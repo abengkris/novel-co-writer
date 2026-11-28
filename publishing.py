@@ -5,6 +5,7 @@ Menangani materi depan/belakang, sampul, validasi EPUB, PDF cetak,
 dan laporan naskah.
 """
 
+import argparse
 import json
 import re
 import shutil
@@ -376,14 +377,38 @@ def cmd_pdf(args):
 
 
 def register(sub):
-    p = sub.add_parser("package", help="buat materi depan dan belakang")
+    p = sub.add_parser(
+        "package",
+        help="buat materi depan dan belakang",
+        description="Menulis materi-depan.md dan materi-belakang.md dari publishing.json.",
+        epilog="Materi ini juga otomatis masuk saat build.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.set_defaults(func=cmd_package)
 
-    p = sub.add_parser("report", help="laporan naskah")
+    p = sub.add_parser(
+        "report",
+        help="laporan naskah",
+        description="Kata per bab, keseimbangan, waktu baca, dan benang plot terbuka.",
+        epilog="Hasil disimpan di output/laporan.md.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.set_defaults(func=cmd_report)
 
-    p = sub.add_parser("validate", help="validasi EPUB dengan epubcheck")
+    p = sub.add_parser(
+        "validate",
+        help="validasi EPUB dengan epubcheck",
+        description="Menjalankan epubcheck pada output/buku.epub.",
+        epilog="Kode keluar 2 bila epubcheck tidak ditemukan.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.set_defaults(func=cmd_validate)
 
-    p = sub.add_parser("pdf", help="PDF cetak dengan trim dan margin")
+    p = sub.add_parser(
+        "pdf",
+        help="PDF cetak dengan trim dan margin",
+        description="Membuat output/buku-cetak.pdf dengan ukuran trim dan bleed dari publishing.json.",
+        epilog="Butuh xelatex, lualatex, atau tectonic.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.set_defaults(func=cmd_pdf)

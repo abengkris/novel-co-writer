@@ -572,37 +572,84 @@ def cmd_doctor(args):
 # ---------------------------------------------------------------- main
 
 def main():
-    ap = argparse.ArgumentParser(prog="novel", description="Novel Co-Writer")
-    ap.add_argument("--dir", default=".", help="akar proyek novel")
+    ap = argparse.ArgumentParser(
+        prog="novel",
+        description="Novel Co-Writer: bible, pemeriksa suara dan fakta, kit, dan ekspor.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Contoh:\n"
+            "  novel init ./buku --title \"Judul\" --author \"Nama\"\n"
+            "  novel check\n"
+            "  novel build\n"
+            "  novel report"
+        ),
+    )
+    ap.add_argument("--dir", default=".", help="akar proyek novel (default: direktori saat ini)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("init", help="buat proyek novel baru")
-    p.add_argument("folder")
-    p.add_argument("--title", required=True)
-    p.add_argument("--author", required=True)
-    p.add_argument("--lang", default="id")
-    p.add_argument("--date", default="2026-01-01")
+    p = sub.add_parser(
+        "init",
+        help="buat proyek novel baru",
+        description="Membuat struktur proyek, novel.json, dan template bible.",
+        epilog="Contoh: novel init ./buku --title \"Judul\" --author \"Nama\" --lang id",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("folder", help="folder tujuan; harus kosong atau belum ada")
+    p.add_argument("--title", required=True, help="judul novel")
+    p.add_argument("--author", required=True, help="nama penulis")
+    p.add_argument("--lang", default="id", help="kode bahasa (default: id)")
+    p.add_argument("--date", default="2026-01-01", help="tanggal mulai atau terbit (YYYY-MM-DD)")
     p.set_defaults(func=cmd_init)
 
-    p = sub.add_parser("build", help="bangun md, docx, epub")
+    p = sub.add_parser(
+        "build",
+        help="bangun md, docx, epub",
+        description="Menghasilkan output/buku.md, buku.docx, dan buku.epub dari chapters/.",
+        epilog="Butuh pandoc. Sampul dan materi depan diambil dari publishing.json.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.set_defaults(func=cmd_build)
 
-    p = sub.add_parser("check", help="cek voice dan fakta")
-    p.add_argument("--ringkas", action="store_true")
+    p = sub.add_parser(
+        "check",
+        help="cek voice dan fakta",
+        description="Memeriksa ritme, kata terlarang, KBBI/EYD, dan fakta di semua bab.",
+        epilog="Kode keluar 1 bila ada kegagalan. Catatan tidak menggagalkan.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--ringkas", action="store_true", help="hanya tampilkan bab yang bermasalah")
     p.set_defaults(func=cmd_check)
 
-    p = sub.add_parser("compare", help="bandingkan dua versi")
-    p.add_argument("lama")
-    p.add_argument("baru")
-    p.add_argument("--ketat", action="store_true")
-    p.add_argument("--maks", type=int, default=12)
+    p = sub.add_parser(
+        "compare",
+        help="bandingkan dua versi",
+        description="Membandingkan kata, metrik, dialog, angka, dan nama antara dua berkas.",
+        epilog="Contoh: novel compare chapters/bab-06.md drafts/bab-06-baru.md --ketat",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("lama", help="berkas versi lama")
+    p.add_argument("baru", help="berkas versi baru")
+    p.add_argument("--ketat", action="store_true", help="gagal bila dialog berubah atau panjang di luar 90-110%%")
+    p.add_argument("--maks", type=int, default=12, help="batas baris yang ditampilkan (default: 12)")
     p.set_defaults(func=cmd_compare)
 
-    p = sub.add_parser("kit", help="buat kerangka kit menulis ulang")
-    p.add_argument("bab", type=int)
+    p = sub.add_parser(
+        "kit",
+        help="buat kerangka kit menulis ulang",
+        description="Membuat rewrite-kit/bab-N.md berisi beat kosong, dialog, angka, dan nama.",
+        epilog="Lengkapi beat dan larangan sebelum diberikan ke penulis.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help="nomor bab, misalnya 6")
     p.set_defaults(func=cmd_kit)
 
-    p = sub.add_parser("doctor", help="cek prasyarat")
+    p = sub.add_parser(
+        "doctor",
+        help="cek prasyarat",
+        description="Memeriksa pandoc, novel.json, bible, sampul, epubcheck, dan mesin PDF.",
+        epilog="Peringatan tidak menggagalkan. Hanya pandoc dan novel.json yang wajib.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.set_defaults(func=cmd_doctor)
 
     publishing.register(sub)

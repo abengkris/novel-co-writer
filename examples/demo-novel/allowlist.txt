@@ -1,0 +1,3 @@
+# Kata yang sengaja dipertahankan.
+# Format: kata | alasan | tanggal
+

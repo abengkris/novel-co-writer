@@ -1,0 +1,90 @@
+# Novel Co-Writer
+
+A toolkit for writing a novel with a split story bible, automatic voice and fact checks, rewrite kits, and export to Markdown, DOCX, and EPUB.
+
+The full documentation is in Indonesian. This file is the English quickstart.
+
+## Requirements
+
+- Python 3.9+
+- `pandoc`
+- Optional: `epubcheck` and Java for EPUB validation
+- Optional: xelatex, lualatex, or tectonic for print PDF
+
+## Install
+
+```bash
+git clone <url> novel-co-writer
+cd novel-co-writer
+./install.sh
+```
+
+Or clone directly into a skills directory:
+
+```bash
+git clone <url> ~/.config/opencode/skills/novel-co-writer
+```
+
+Or use the CLI from a checkout:
+
+```bash
+pip install -e .
+novel --help
+```
+
+## Quick start
+
+```bash
+novel init ./my-novel --title "Title" --author "Name" --lang en
+cd my-novel
+novel doctor
+novel check
+novel build
+```
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `init` | Create a project from templates |
+| `doctor` | Check pandoc, config, bible, cover, epubcheck |
+| `check` | Voice, fact, and KBBI/EYD checks |
+| `build` | Produce Markdown, DOCX, EPUB |
+| `compare` | Compare two chapter versions |
+| `kit` | Scaffold a rewrite kit |
+| `package` | Generate front and back matter |
+| `report` | Manuscript report |
+| `validate` | Validate EPUB with epubcheck |
+| `pdf` | Print PDF with trim and margins |
+
+## Structure
+
+```
+novel.json          project config
+publishing.json     ISBN, publisher, BISAC, trim, cover
+chapters/bab-01.md
+bible/              timeline, glossary, plot threads, voice, characters, world
+assets/epub.css
+allowlist.txt
+```
+
+## What the checks do
+
+The voice check reads the Voice Card and verifies rhythm, banned words, point of view, and mechanics. The fact check reads the glossary and timeline, flags forbidden variants, and reports amounts missing from the bible. The KBBI/EYD check uses a bundled wordlist; non-standard words fail in narration and only produce notes in dialogue.
+
+## Language
+
+The tool and its documentation are Indonesian-first. The skill description is in English so agents can discover it. The KBBI/EYD references are in Indonesian.
+
+## Docs
+
+- `docs/commands.md`
+- `docs/publishing.md`
+- `docs/troubleshooting.md`
+- `docs/architecture.md`
+- `CONTRIBUTING.md`
+- `ATTRIBUTION.md`
+
+## License
+
+MIT.

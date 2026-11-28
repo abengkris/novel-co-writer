@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 — 2026-11-28
+
+- Contoh proyek lengkap di `examples/demo-novel`.
+- `README.en.md` untuk pembaca internasional.
+- Bantuan `--help` per subperintah dengan contoh dan kode keluar.
+
 ## 2.0.2 — 2026-11-28
 
 - Dokumentasi: perintah, penerbitan, pemecahan masalah, arsitektur, kontribusi, atribusi.

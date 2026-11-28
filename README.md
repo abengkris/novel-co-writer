@@ -1,5 +1,7 @@
 # Novel Co-Writer
 
+English quickstart: [`README.en.md`](README.en.md).
+
 Alat untuk menulis novel secara konsisten: bible terpisah, pemeriksa suara dan fakta, kit menulis ulang, dan ekspor ke Markdown, DOCX, EPUB.
 
 ## Pasang
