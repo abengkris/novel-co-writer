@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1 — 2026-11-28
+
+- `pyproject.toml` dan entry point `novel` untuk pemasangan pip.
+- Pencarian aset untuk instalasi editable.
+- GitHub Actions: cek sintaks dan smoke test.
+
 ## 2.0.0 — 2026-11-28
 
 - CLI `novel.py`: init, doctor, check, build, compare, kit, package, report, validate, pdf.

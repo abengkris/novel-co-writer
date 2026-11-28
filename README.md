@@ -12,6 +12,15 @@ python3 novel.py --help
 
 Butuh Python 3.9+ dan `pandoc`.
 
+## Pasang lewat pip
+
+```bash
+pip install -e .
+novel --help
+```
+
+Cara utama tetap `./install.sh` atau menjalankan `novel.py` langsung. Pemasangan pip berguna untuk memakai perintah `novel` dari mana saja.
+
 ## Mulai
 
 ```bash

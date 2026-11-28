@@ -30,8 +30,19 @@ from pathlib import Path
 import publishing
 
 AKAR = Path(__file__).resolve().parent
-TEMPLATE = AKAR / "templates"
-DATA = AKAR / "data" / "kbbi-wordlist.json"
+def _aset(nama):
+    kandidat = [
+        Path(__file__).resolve().parent / nama,
+        Path(sys.prefix) / "share" / "novel-co-writer" / nama,
+    ]
+    for k in kandidat:
+        if k.exists():
+            return k
+    return kandidat[0]
+
+
+TEMPLATE = _aset("templates")
+DATA = _aset("data") / "kbbi-wordlist.json"
 
 BAWAAN = {
     "title": "Judul Novel",

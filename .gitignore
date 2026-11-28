@@ -7,3 +7,7 @@ rewrite/
 *.pdf
 *.epub
 *.docx
+.venv/
+build/
+dist/
+*.egg-info/
