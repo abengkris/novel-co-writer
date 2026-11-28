@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+AKAR="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+python3 "$AKAR/novel.py" init "$TMP/demo" --title "Smoke" --author "Test" >/dev/null
+cd "$TMP/demo"
+
+python3 novel.py doctor >/dev/null
+python3 novel.py build >/dev/null
+test -s output/buku.md
+test -s output/buku.docx
+test -s output/buku.epub
+
+python3 novel.py package >/dev/null
+test -s output/materi-depan.md
+
+python3 novel.py report >/dev/null
+test -s output/laporan.md
+
+if command -v epubcheck >/dev/null 2>&1 || [ -f /usr/share/java/epubcheck.jar ]; then
+  python3 novel.py validate >/dev/null
+fi
+
+echo "smoke ok"

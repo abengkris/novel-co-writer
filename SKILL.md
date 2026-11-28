@@ -1,0 +1,230 @@
+---
+name: novel-co-writer
+description: "Novel co-writer toolkit: split story bible, chapter drafting, voice and fact checks, rewrite kits, and one-command export to Markdown, DOCX, and EPUB. Use when starting, continuing, revising, or packaging a novel."
+compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
+metadata:
+  author: Abengisme
+  version: 2.0.0
+  category: writing
+  tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
+---
+
+# Novel Co-Writer
+
+Satu paket untuk menulis novel secara konsisten: bible terpisah, pemeriksa suara dan fakta, kit menulis ulang, dan ekspor ke Markdown, DOCX, EPUB.
+
+Agent adalah rekan penulis. Penulis adalah pemutus akhir. Jangan mengubah canon tanpa izin.
+
+## Kapan dipakai
+
+- Memulai novel baru: premis, outline, bible, bab pertama.
+- Melanjutkan novel: menulis bab, menjaga kontinuitas.
+- Merevisi: memeriksa suara, fakta, dialog, dan panjang.
+- Mengemas: menghasilkan md, docx, epub dengan metadata benar.
+- Menyiapkan kit agar penulis menulis ulang dengan tangannya sendiri.
+
+## Prasyarat
+
+- Python 3.9 atau lebih baru.
+- `pandoc` untuk build. Cek dengan `python3 novel.py doctor`.
+- Tidak ada dependensi Python eksternal.
+
+## Mulai cepat
+
+```bash
+python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id
+cd novel-baru
+python3 novel.py doctor
+python3 novel.py check
+python3 novel.py build
+```
+
+`init` membuat struktur proyek, `novel.json`, template bible, dan salinan `assets/epub.css`.
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `init <folder> --title --author [--lang] [--date]` | Buat proyek baru |
+| `doctor` | Cek pandoc, config, dan berkas wajib |
+| `check [--ringkas]` | Jalankan pemeriksa suara dan fakta untuk semua bab |
+| `build` | Hasilkan `output/buku.md`, `.docx`, `.epub` |
+| `compare lama.md baru.md [--ketat]` | Bandingkan dua versi |
+| `kit <N>` | Buat kerangka kit untuk bab N |
+| `package` | Buat materi depan dan belakang |
+| `report` | Laporan naskah dan benang terbuka |
+| `validate` | Validasi EPUB dengan epubcheck |
+| `pdf` | PDF cetak dengan trim dan margin |
+
+Semua perintah dijalankan dari akar proyek (folder berisi `novel.json`). Gunakan `--dir` untuk menunjuk proyek lain.
+
+## Struktur proyek
+
+```
+novel.json
+publishing.json
+chapters/bab-01.md ...
+bible/
+  index.md
+  timeline.md
+  canon-glossary.md
+  plot-threads.md
+  voice.md
+  voice-penulis.md
+  blurb.md
+  characters/
+  world/
+assets/epub.css
+assets/cover.jpg
+allowlist.txt
+rewrite-kit/
+output/
+```
+
+## `novel.json`
+
+```json
+{
+  "title": "Judul",
+  "author": "Nama",
+  "language": "id",
+  "date": "2026-01-01",
+  "uuid": "urn:uuid:...",
+  "blurb": "bible/blurb.md",
+  "voice_card": "bible/voice-penulis.md",
+  "glossary": "bible/canon-glossary.md",
+  "timeline": "bible/timeline.md",
+  "chapters": "chapters",
+  "output": "output",
+  "css": "assets/epub.css",
+  "toc_depth": 1,
+  "voice": {
+    "rata_min": 8.5,
+    "rata_maks": 13.5,
+    "sd_min": 5.0,
+    "p30_min": 0.5,
+    "p30_maks": 8.0,
+    "pembuka_min": 35.0,
+    "kata_batas": 1.0
+  }
+}
+```
+
+`uuid` dibuat sekali saat `init` supaya build ulang tidak dianggap buku baru.
+
+## Alur kerja
+
+### 1. Kunci bahasa dan POV
+
+Tanya penulis: bahasa apa, orang pertama atau ketiga, tense apa. Simpan di `bible/index.md` dan `bible/voice.md`. Jangan mencampur bahasa.
+
+### 2. Isi bible sebelum menulis
+
+- `timeline.md`: satu-satunya sumber tanggal dan urutan.
+- `canon-glossary.md`: ejaan nama, istilah, harga. Tulis varian terlarang dengan pola `"baku" (bukan "varian")` agar `check` bisa menangkapnya.
+- `plot-threads.md`: benang yang harus ditutup.
+- `voice.md`: aturan narator.
+- `voice-penulis.md`: Voice Card dari sampel tulisan asli penulis.
+
+Satu fakta, satu tempat. Jangan menduplikasi angka di dua berkas.
+
+### 3. Tulis bab
+
+Satu berkas per bab: `chapters/bab-01.md`, `bab-02.md`, dan seterusnya. Judul wajib `# Bab N — Judul`.
+
+Jangan menulis bab baru sebelum `check` pada bab sebelumnya bersih.
+
+### 4. Periksa
+
+```bash
+python3 novel.py check
+```
+
+Pemeriksa suara:
+
+- Kata dari daftar `### Dilarang` di Voice Card.
+- Kata dari `### Dibatasi` bila melebihi batas per 1.000 kata.
+- "Saya" di narasi, em dash, tanda kurung, tag dialog kapital.
+- Ejaan "di" ditempel dan daftar EYD.
+- Kata dari daftar KBBI: gagal di narasi, catatan di dialog.
+- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
+
+Pemeriksa fakta:
+
+- Varian terlarang dari glosarium, hanya di narasi.
+- Format judul dan nomor bab.
+- Angka ribuan yang tidak ada di glosarium atau timeline. Ini "tinjau", bukan gagal: bisa berarti bible perlu diperbarui.
+
+`--ringkas` hanya menampilkan bab yang bermasalah. Kode keluar 1 bila ada kegagalan.
+
+### 5. Paket penerbitan
+
+Isi `publishing.json`: ISBN, penerbit, imprint, tahun hak cipta, kategori BISAC, kata kunci, trim, bleed, sampul, persembahan, ucapan terima kasih, dan bio penulis.
+
+```bash
+python3 novel.py package
+```
+
+Materi depan (hak cipta, persembahan) dan belakang (ucapan terima kasih, tentang penulis) otomatis masuk saat `build`.
+
+Sampul: taruh di `assets/cover.jpg` atau `.png`, minimal 1200x1800 px, ideal 1600x2560 px.
+
+### 6. Bangun
+
+```bash
+python3 novel.py build
+```
+
+Menghasilkan:
+
+- `output/buku.md`: judul, blurb sebagai halaman Sinopsis, lalu semua bab.
+- `output/buku.docx`: metadata, halaman judul, page break sebelum setiap Heading 1.
+- `output/buku.epub`: EPUB 3, metadata, `dc:description`, ISBN, penerbit, subjek BISAC, sampul, TOC, CSS.
+
+### 7. Validasi dan cetak
+
+```bash
+python3 novel.py validate
+python3 novel.py pdf
+```
+
+`validate` membutuhkan `epubcheck`. `pdf` membutuhkan xelatex atau tectonic. Bila belum terpasang, perintah memberi instruksi, bukan gagal diam-diam.
+
+### 8. Bandingkan versi
+
+```bash
+python3 novel.py compare chapters/bab-06.md drafts/bab-06-baru.md --ketat
+```
+
+Menampilkan perubahan jumlah kata, metrik, dialog yang hilang/bertambah/berubah. `--ketat` gagal bila dialog berubah atau panjang bergeser lebih dari 10%.
+
+### 9. Kit menulis ulang
+
+```bash
+python3 novel.py kit 6
+```
+
+Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis ulang dengan tangannya sendiri.
+
+## Aturan untuk agent
+
+- Jangan mengubah alur, tokoh, atau canon tanpa izin penulis.
+- Jangan menambah nama, angka, atau peristiwa yang tidak ada di bible.
+- Dialog yang sudah ada dipertahankan kata per kata saat merevisi gaya.
+- Jangan mengejar skor detektor AI. Jangan menyisipkan karakter tak terlihat, typo, atau parafrase untuk mengecoh detektor.
+- Tunjukkan perubahan dan minta persetujuan sebelum menimpa naskah utama.
+- Kalau penulis memakai jalur tulisan tangan, agent menyiapkan kit dan memeriksa, bukan menulis prosa akhir.
+
+## Bahasa
+
+- `id`: `check` sudah menjalankan EYD dasar dan daftar KBBI dari `data/kbbi-wordlist.json`. Panduan lengkap ada di `references/kbbi-eyd/`. Skill `kbbi-eyd-editor` tetap opsional untuk proofreading mendalam.
+- `en`: ikuti gaya fiksi Inggris standar.
+- Jangan mencampur bahasa dalam satu novel.
+
+## Portabilitas
+
+Folder ini mandiri. Salin ke direktori skill agent apa pun, atau jalankan `python3 novel.py` langsung tanpa agent. Tidak ada path absolut selain yang diberikan pengguna.
+
+## Lisensi
+
+MIT.

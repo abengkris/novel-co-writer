@@ -1,0 +1,54 @@
+# Novel Co-Writer
+
+Alat untuk menulis novel secara konsisten: bible terpisah, pemeriksa suara dan fakta, kit menulis ulang, dan ekspor ke Markdown, DOCX, EPUB.
+
+## Pasang
+
+Salin folder ini ke direktori skill agent, atau pakai langsung:
+
+```bash
+python3 novel.py --help
+```
+
+Butuh Python 3.9+ dan `pandoc`.
+
+## Mulai
+
+```bash
+python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id
+cd novel-baru
+python3 novel.py doctor
+```
+
+Isi `bible/`, tulis `chapters/bab-01.md`, lalu:
+
+```bash
+python3 novel.py check
+python3 novel.py build
+```
+
+Hasil ada di `output/`.
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `init` | Buat proyek baru |
+| `doctor` | Cek prasyarat |
+| `check` | Cek suara dan fakta |
+| `build` | Hasilkan md, docx, epub |
+| `compare` | Bandingkan dua versi |
+| `kit` | Kerangka kit menulis ulang |
+| `package` | Materi depan dan belakang |
+| `report` | Laporan naskah |
+| `validate` | Validasi EPUB |
+| `pdf` | PDF cetak |
+
+## Prinsip
+
+- Bible adalah canon.
+- Satu fakta, satu tempat.
+- Penulis memutuskan, agent mengerjakan.
+- Tidak ada trik mengecoh detektor.
+
+Lisensi MIT.

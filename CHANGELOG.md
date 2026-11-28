@@ -1,0 +1,17 @@
+# Changelog
+
+## 2.0.0 — 2026-11-28
+
+- CLI `novel.py`: init, doctor, check, build, compare, kit, package, report, validate, pdf.
+- Pemeriksa suara: ritme, kata terlarang, "saya" di narasi, mekanika.
+- Pemeriksa fakta: glosarium, judul bab, angka di luar bible.
+- Pemeriksa KBBI/EYD bawaan dengan allowlist.
+- Ekspor md, docx, epub; page break antarbab; metadata; sampul.
+- `publishing.json`: ISBN, penerbit, BISAC, trim, bleed, materi depan-belakang.
+- Laporan naskah: kata per bab, keseimbangan, waktu baca, benang terbuka.
+- Integrasi epubcheck dan PDF cetak.
+- Template bible, Voice Card, kit menulis ulang, dan CSS EPUB.
+
+## 1.0.0
+
+- Skill perencanaan novel dengan bible terpisah.

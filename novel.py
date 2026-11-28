@@ -1,0 +1,605 @@
+#!/usr/bin/env python3
+"""Novel Co-Writer: satu alat untuk menulis novel secara konsisten.
+
+Perintah:
+    python3 novel.py init <folder> --title "..." --author "..." [--lang id]
+    python3 novel.py doctor
+    python3 novel.py build
+    python3 novel.py check [--ringkas]
+    python3 novel.py compare lama.md baru.md [--ketat]
+    python3 novel.py kit 6
+
+Semua perintah dijalankan dari akar proyek novel (folder yang berisi novel.json).
+"""
+
+import argparse
+import difflib
+import glob
+import json
+import os
+import re
+import shutil
+import statistics as st
+import subprocess
+import sys
+import tempfile
+import uuid
+import zipfile
+from pathlib import Path
+
+import publishing
+
+AKAR = Path(__file__).resolve().parent
+TEMPLATE = AKAR / "templates"
+DATA = AKAR / "data" / "kbbi-wordlist.json"
+
+BAWAAN = {
+    "title": "Judul Novel",
+    "author": "Penulis",
+    "language": "id",
+    "date": "2026-01-01",
+    "uuid": "",
+    "blurb": "bible/blurb.md",
+    "voice_card": "bible/voice-penulis.md",
+    "glossary": "bible/canon-glossary.md",
+    "timeline": "bible/timeline.md",
+    "chapters": "chapters",
+    "output": "output",
+    "css": "assets/epub.css",
+    "allowlist": "allowlist.txt",
+    "publishing": "publishing.json",
+    "toc_depth": 1,
+    "voice": {
+        "rata_min": 8.5,
+        "rata_maks": 13.5,
+        "sd_min": 5.0,
+        "p30_min": 0.5,
+        "p30_maks": 8.0,
+        "pembuka_min": 35.0,
+        "kata_batas": 1.0,
+    },
+}
+
+DI_LEKAT = [
+    "diatas", "didepan", "dirumah", "disini", "disana", "kesini", "kesana",
+    "dimeja", "dikamar", "disofa", "dipinggir", "kebelakang", "kesuasana",
+    "dipelbagai", "kearah", "disebelah", "dikedua", "disisi", "dikasur",
+    "diluar", "didalam", "dilantai", "dijalan", "dipasar", "ditoko",
+    "dikantor", "disekolah", "diruang", "dihalaman",
+]
+
+EYD_LEKAT = [
+    "terimakasih", "kantung", "praktek", "jaman", "resiko", "nafas",
+    "sekedar", "sistim", "standart", "tehnik", "telpon", "atlit", "apotik",
+    "nasehat", "analisa", "obyek", "subyek", "ijin", "jadual",
+]
+
+TAG_KAPITAL = re.compile(
+    r'[”"]\s+(Jawab|Ucap|Kata|Tanya|Sahut|Bisik|Teriak|Ujarnya|Jawabnya|Tanyanya)\b'
+)
+
+
+# ---------------------------------------------------------------- utilitas
+
+def baca(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def tulis(path, teks):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(teks, encoding="utf-8")
+
+
+def muat(project="."):
+    p = Path(project) / "novel.json"
+    if not p.exists():
+        sys.exit("novel.json tidak ditemukan. Jalankan dari akar proyek novel.")
+    cfg = dict(BAWAAN)
+    cfg.update(json.loads(p.read_text(encoding="utf-8")))
+    cfg["_akar"] = Path(project).resolve()
+    return cfg
+
+
+def kata(s):
+    return re.findall(r"[a-zA-Z0-9À-ÿ']+", s.lower())
+
+
+def narasi(teks):
+    t = re.sub(r'"[^"]*"', "", teks)
+    return re.sub(r"“[^”]*”", "", t)
+
+
+def dialog(teks):
+    return [x.strip() for x in re.findall(r'"([^"]*)"', teks)]
+
+
+def kalimat(teks):
+    return [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+", teks)
+        if len(s.split()) > 1
+    ]
+
+
+def berkas_bab(cfg):
+    pola = str(cfg["_akar"] / cfg["chapters"] / "bab-*.md")
+    return sorted(Path(p) for p in glob.glob(pola))
+
+
+def metrik(teks):
+    S = kalimat(narasi(teks))
+    W = [len(s.split()) for s in S]
+    if not W:
+        return {"kata": len(teks.split()), "kalimat": 0}
+    return {
+        "kata": len(teks.split()),
+        "kalimat": len(S),
+        "rata": st.mean(W),
+        "median": st.median(W),
+        "sd": st.pstdev(W) if len(W) > 1 else 0.0,
+        "p30": 100 * sum(1 for x in W if x >= 30) / len(W),
+    }
+
+
+# ---------------------------------------------------------------- init
+
+def cmd_init(args):
+    dest = Path(args.folder).resolve()
+    if dest.exists() and any(dest.iterdir()):
+        sys.exit(f"Folder {dest} sudah ada dan tidak kosong.")
+
+    for sub in ("chapters", "bible/characters", "bible/world", "output",
+                "assets", "rewrite-kit", "drafts"):
+        (dest / sub).mkdir(parents=True, exist_ok=True)
+
+    nilai = {
+        "{{TITLE}}": args.title,
+        "{{AUTHOR}}": args.author,
+        "{{LANG}}": args.lang,
+        "{{DATE}}": args.date,
+    }
+    for src in sorted(TEMPLATE.rglob("*")):
+        if src.is_dir():
+            continue
+        rel = src.relative_to(TEMPLATE)
+        teks = src.read_text(encoding="utf-8")
+        for a, b in nilai.items():
+            teks = teks.replace(a, b)
+        tulis(dest / rel, teks)
+
+    cfg = dict(BAWAAN)
+    cfg.update({
+        "title": args.title,
+        "author": args.author,
+        "language": args.lang,
+        "date": args.date,
+        "uuid": f"urn:uuid:{uuid.uuid4()}",
+    })
+    tulis(dest / "novel.json", json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+
+    tulis(dest / ".gitignore", "output/\ndrafts/\nrewrite/\n")
+    shutil.copy2(AKAR / "novel.py", dest / "novel.py")
+    if (AKAR / "publishing.py").exists():
+        shutil.copy2(AKAR / "publishing.py", dest / "publishing.py")
+    if (AKAR / "data").exists():
+        shutil.copytree(AKAR / "data", dest / "data", dirs_exist_ok=True)
+    print(f"Proyek dibuat di {dest}")
+    print("Langkah berikutnya:")
+    print("  1. Isi bible/index.md, timeline.md, canon-glossary.md, voice-penulis.md.")
+    print("  2. Tulis bab di chapters/.")
+    print("  3. python3 novel.py check")
+    print("  4. python3 novel.py build")
+
+
+# ---------------------------------------------------------------- build
+
+def cmd_build(args):
+    cfg = muat(args.dir)
+    akar = cfg["_akar"]
+    bab = berkas_bab(cfg)
+    if not bab:
+        sys.exit("Tidak ada chapters/bab-*.md")
+
+    pub = publishing.muat_pub(cfg)
+    isi = publishing.susun_isi(cfg, pub)
+
+    out = akar / cfg["output"]
+    out.mkdir(exist_ok=True)
+    md_path = out / "buku.md"
+    tulis(md_path, f"# {cfg['title']}\n\n\n" + isi + "\n")
+
+    cover = akar / pub.get("cover", "assets/cover.jpg")
+    with tempfile.TemporaryDirectory() as tmp:
+        body = Path(tmp) / "isi.md"
+        body.write_text(isi, encoding="utf-8")
+
+        docx_body = body
+        if cover.exists():
+            docx_body = Path(tmp) / "isi-docx.md"
+            docx_body.write_text(f"![]({cover}){{width=12cm}}\n\n" + isi, encoding="utf-8")
+
+        docx = out / "buku.docx"
+        subprocess.run([
+            "pandoc", str(docx_body), "-o", str(docx),
+            "--metadata", f"title={cfg['title']}",
+            "--metadata", f"author={cfg['author']}",
+            "--metadata", f"date={cfg['date']}",
+            "--metadata", f"lang={cfg['language']}",
+        ], check=True)
+        tambah_pagebreak(docx)
+
+        epub = out / "buku.epub"
+        deskripsi = " ".join(pub.get("blurb", "").split()) if pub.get("blurb") else ""
+        if not deskripsi:
+            bp = akar / cfg.get("blurb", "bible/blurb.md")
+            if bp.exists():
+                deskripsi = " ".join(bp.read_text(encoding="utf-8").split())
+        cmd = [
+            "pandoc", str(body), "-o", str(epub),
+            "--metadata", f"title={cfg['title']}",
+            "--metadata", f"author={cfg['author']}",
+            "--metadata", f"lang={cfg['language']}",
+            "--metadata", f"date={cfg['date']}",
+            "--metadata", f"identifier={cfg['uuid']}",
+            "--toc", f"--toc-depth={cfg['toc_depth']}",
+        ]
+        css = akar / cfg["css"]
+        if css.exists():
+            cmd.append(f"--css={css}")
+        if cover.exists():
+            cmd.append(f"--epub-cover-image={cover}")
+        if deskripsi:
+            cmd += ["--metadata", f"description={deskripsi}"]
+        subprocess.run(cmd, check=True)
+        publishing.tambah_metadata_epub(epub, pub)
+
+    print(f"md   {md_path.stat().st_size:>7} byte")
+    print(f"docx {(out / 'buku.docx').stat().st_size:>7} byte")
+    print(f"epub {(out / 'buku.epub').stat().st_size:>7} byte")
+    print(f"{len(bab)} bab, {sum(len(p.read_text(encoding='utf-8').split()) for p in bab)} kata")
+
+
+def tambah_pagebreak(path):
+    tmp = str(path) + ".tmp"
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "word/styles.xml":
+                teks = data.decode("utf-8")
+                m = re.search(r'<w:style [^>]*w:styleId="Heading1".*?</w:style>', teks, re.S)
+                if m and "w:pageBreakBefore" not in m.group(0):
+                    blok = m.group(0)
+                    if "<w:keepLines />" in blok:
+                        blok = blok.replace("<w:keepLines />",
+                                            "<w:keepLines />\n      <w:pageBreakBefore />", 1)
+                    else:
+                        blok = blok.replace("<w:pPr>", "<w:pPr>\n      <w:pageBreakBefore />", 1)
+                    teks = teks[:m.start()] + blok + teks[m.end():]
+                data = teks.encode("utf-8")
+            zout.writestr(item, data, compress_type=item.compress_type)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- voice
+
+def bagian_kartu(teks, nama, berikut):
+    m = re.search(rf"### {nama}\s*(.*?)(?=### {berikut}|\Z)", teks, re.S | re.I)
+    if not m:
+        return []
+    isi = re.sub(r"[`*]", "", m.group(1))
+    kata_ = [k.strip().lower() for k in re.split(r"[,\n]", isi)]
+    return [k for k in kata_ if k and not k.startswith("-") and "." not in k and len(k.split()) <= 3]
+
+
+def cmd_kbbi(cfg, path):
+    if not DATA.exists():
+        return [], []
+    data = json.loads(DATA.read_text(encoding="utf-8"))
+    allow = set()
+    p_allow = cfg["_akar"] / cfg.get("allowlist", "allowlist.txt")
+    if p_allow.exists():
+        for baris in p_allow.read_text(encoding="utf-8").splitlines():
+            baris = baris.strip()
+            if baris and not baris.startswith("#"):
+                allow.add(baris.split("|")[0].strip().lower())
+
+    teks = baca(path)
+    _, nar, dia = pisah_teks(teks)
+    gagal, catatan = [], []
+    for salah, benar in data.items():
+        if salah in allow:
+            continue
+        for m in re.finditer(r"\b" + re.escape(salah) + r"\b", nar, re.I):
+            baris = nar.count("\n", 0, m.start()) + 1
+            gagal.append(f"KBBI: '{salah}' -> '{benar}' (narasi baris {baris})")
+        for d in dia:
+            if re.search(r"\b" + re.escape(salah) + r"\b", d, re.I):
+                catatan.append(f"KBBI di dialog: '{salah}' -> '{benar}'")
+                break
+    return gagal, catatan
+
+
+def cmd_voice(cfg, path, ringkas=False):
+    kartu = cfg["_akar"] / cfg["voice_card"]
+    dilarang, dibatasi = ([], [])
+    if kartu.exists():
+        teks = kartu.read_text(encoding="utf-8")
+        dilarang = bagian_kartu(teks, "Dilarang", "Dibatasi")
+        dibatasi = bagian_kartu(teks, "Dibatasi", "Bebas")
+
+    teks = baca(path)
+    _, nar, dia = pisah_teks(teks)
+    S = kalimat(nar)
+    total = len(teks.split())
+    v = cfg["voice"]
+    gagal, catatan = [], []
+
+    if not S:
+        return ["tidak ada kalimat narasi"], []
+
+    W = [len(s.split()) for s in S]
+    rata, sd = st.mean(W), st.pstdev(W) if len(W) > 1 else 0
+    p30 = 100 * sum(1 for x in W if x >= 30) / len(W)
+    pembuka = [re.findall(r"[A-Za-zÀ-ÿ']+", s)[0] for s in S if re.findall(r"[A-Za-zÀ-ÿ']+", s)]
+    keragaman = 100 * len(set(pembuka)) / len(pembuka) if pembuka else 0
+
+    for k in dilarang:
+        n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
+        if n:
+            gagal.append(f"kata dilarang: '{k}' x{n}")
+    for k in dibatasi:
+        n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
+        if total and n / total * 1000 > v["kata_batas"]:
+            gagal.append(f"kata dibatasi: '{k}' x{n}")
+
+    if re.search(r"\bsaya\b", nar, re.I):
+        gagal.append("'saya' di narasi")
+    if "—" in nar:
+        gagal.append("em dash di narasi")
+    if "(" in nar or ")" in nar:
+        gagal.append("tanda kurung di narasi")
+    if TAG_KAPITAL.search(teks):
+        gagal.append("tag dialog kapital setelah kutip")
+
+    kbbi_keys = set()
+    if DATA.exists():
+        try:
+            kbbi_keys = set(json.loads(DATA.read_text(encoding="utf-8")))
+        except ValueError:
+            pass
+    for k in DI_LEKAT + [x for x in EYD_LEKAT if x not in kbbi_keys]:
+        n = len(re.findall(r"\b" + re.escape(k) + r"\b", teks, re.I))
+        if n:
+            gagal.append(f"ejaan belum EYD: '{k}' x{n}")
+
+    if not (v["rata_min"] <= rata <= v["rata_maks"]):
+        gagal.append(f"rata-rata {rata:.1f} (target {v['rata_min']}-{v['rata_maks']})")
+    if sd < v["sd_min"]:
+        gagal.append(f"stdev {sd:.1f} (minimal {v['sd_min']})")
+
+    if p30 < v["p30_min"]:
+        catatan.append(f"kalimat 30+ kata {p30:.1f}%")
+    if p30 > v["p30_maks"]:
+        catatan.append(f"kalimat 30+ kata {p30:.1f}% (banyak)")
+    if keragaman < v["pembuka_min"]:
+        catatan.append(f"pembuka unik {keragaman:.0f}%")
+    if dia and st.mean([len(d.split()) for d in dia]) < 4:
+        catatan.append("dialog pendek")
+
+    return gagal, catatan
+
+
+def pisah_teks(teks):
+    t = re.sub(r"^#.*$", "", teks, flags=re.M)
+    d = re.findall(r'"([^"]*)"', t) + re.findall(r"“([^”]*)”", t)
+    n = re.sub(r'"[^"]*"', "", t)
+    n = re.sub(r"“[^”]*”", "", n)
+    return t, n, d
+
+
+# ---------------------------------------------------------------- fakta
+
+def cmd_fakta(cfg, path):
+    glos = baca(cfg["_akar"] / cfg["glossary"]) if (cfg["_akar"] / cfg["glossary"]).exists() else ""
+    tim = baca(cfg["_akar"] / cfg["timeline"]) if (cfg["_akar"] / cfg["timeline"]).exists() else ""
+    teks = baca(path)
+    _, nar, _ = pisah_teks(teks)
+    gagal, tinjau = [], []
+
+    for m in re.finditer(r'bukan\s+"([^"]+)"', glos, re.I):
+        varian = m.group(1).strip().lower()
+        for hit in re.finditer(r"\b" + re.escape(varian) + r"\b", nar, re.I):
+            baris = nar.count("\n", 0, hit.start()) + 1
+            gagal.append(f"'{varian}' di narasi baris {baris}")
+
+    judul = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
+    nomor = re.search(r"bab-(\d+)\.md$", str(path))
+    if not judul:
+        gagal.append("judul tidak sesuai format '# Bab N — Judul'")
+    elif nomor and int(judul.group(1)) != int(nomor.group(1)):
+        gagal.append("nomor judul tidak cocok dengan nama berkas")
+
+    acuan = set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", glos + "\n" + tim))
+    for n in sorted(set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks))):
+        if n not in acuan:
+            tinjau.append(f"angka {n} tidak ada di bible")
+
+    return gagal, tinjau
+
+
+# ---------------------------------------------------------------- compare
+
+def cmd_compare(args):
+    lama, baru = baca(args.lama), baca(args.baru)
+    ml, mb = metrik(lama), metrik(baru)
+    print(f"kata {ml['kata']} -> {mb['kata']} ({mb['kata']/ml['kata']:.2f}x)")
+    if ml.get("kalimat") and mb.get("kalimat"):
+        print(f"rata2 {ml['rata']:.1f} -> {mb['rata']:.1f} | sd {ml['sd']:.1f} -> {mb['sd']:.1f}")
+
+    a = [tuple(kata(x)) for x in dialog(lama)]
+    b = [tuple(kata(x)) for x in dialog(baru)]
+    hilang, tambah, ubah = [], [], []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b).get_opcodes():
+        if tag == "delete":
+            hilang += dialog(lama)[i1:i2]
+        elif tag == "insert":
+            tambah += dialog(baru)[j1:j2]
+        elif tag == "replace":
+            ubah += list(zip(dialog(lama)[i1:i2], dialog(baru)[j1:j2]))
+    print(f"dialog {len(a)} -> {len(b)}")
+    for x in hilang[:args.maks]:
+        print(f"  hilang: {x}")
+    for x in tambah[:args.maks]:
+        print(f"  tambah: {x}")
+    for x, y in ubah[:args.maks]:
+        print(f"  ubah: {x} -> {y}")
+
+    gagal = bool(hilang or tambah or ubah)
+    rasio = mb["kata"] / ml["kata"]
+    if rasio < 0.9 or rasio > 1.1:
+        gagal = True
+    print("STATUS:", "gagal" if (args.ketat and gagal) else "ok")
+    return 1 if (args.ketat and gagal) else 0
+
+
+# ---------------------------------------------------------------- kit
+
+def cmd_kit(args):
+    cfg = muat(args.dir)
+    path = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
+    if not path.exists():
+        sys.exit(f"Tidak ada {path}")
+    teks = baca(path)
+    judul = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
+    judul = judul.group(1) if judul else "Tanpa Judul"
+    dia = dialog(teks)
+    pilih = [d for d in dia if 2 <= len(d.split()) <= 14]
+    kunci = pilih[::max(1, len(pilih) // 12)][:12] if pilih else []
+    angka = sorted(set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks)))
+    nama = sorted(set(re.findall(r"\b[A-Z][a-z]{2,}\b", teks)))
+    nar = narasi(teks)
+    par = [p for p in nar.split("\n\n") if p.strip()]
+    n_beat = max(5, min(8, len(par) // 4 or 5))
+
+    baris = [
+        f"# Kit Bab {int(args.bab)} — {judul}", "",
+        f"Target: {len(teks.split())} kata. Tulis dari kit ini, bukan dari naskah lama.", "",
+        "## Peta adegan", "",
+        "| # | Waktu dan tempat | Yang terjadi | Fungsi | Kata |",
+        "|---|---|---|---|---|",
+    ]
+    for i in range(n_beat):
+        baris.append(f"| {i+1} | [isi] | [isi] | [fungsi] | [kata] |")
+    baris += ["", "## Kalimat kunci", ""]
+    baris += [f'- "{k}"' for k in kunci] or ["- [isi]"]
+    baris += ["", "## Daftar fakta", "", "### Waktu", "- [isi]", "", "### Uang",
+              f"- {', '.join(angka) if angka else '[isi]'}", "", "### Benda",
+              "- [isi]", "", "### Tokoh dan aturan",
+              f"- Nama yang muncul: {', '.join(nama[:20]) if nama else '[isi]'}", "",
+              "### Larangan", "- [isi]", "", "## Cara menulis", "",
+              "- Tulis per beat, 300 sampai 450 kata sekali duduk.",
+              "- Mulai dari gestur atau benda, bukan ringkasan perasaan.",
+              "- Satu detail sensorik per beat.",
+              "- Dialog disalin persis. Narasi bebas.",
+              "- Jangan menyunting sambil menulis.", "",
+              "## Setelah draf selesai", "",
+              f"1. Jalankan `python3 novel.py check`.",
+              "2. Saya cek fakta, dialog, dan kontinuitas.", ""]
+    out = cfg["_akar"] / "rewrite-kit" / f"bab-{int(args.bab):02d}.md"
+    tulis(out, "\n".join(baris))
+    print(f"Kit ditulis ke {out}")
+    print("Lengkapi tabel beat dan larangan sebelum dipakai.")
+
+
+# ---------------------------------------------------------------- check
+
+def cmd_check(args):
+    cfg = muat(args.dir)
+    total = 0
+    for p in berkas_bab(cfg):
+        g1, c1 = cmd_voice(cfg, p, args.ringkas)
+        g2, t2 = cmd_fakta(cfg, p)
+        g3, c3 = cmd_kbbi(cfg, p)
+        gagal = g1 + g2 + g3
+        total += len(gagal)
+        if args.ringkas and not gagal:
+            continue
+        print(f"== {p.name} | {'OK' if not gagal else str(len(gagal)) + ' masalah'}")
+        for g in gagal:
+            print(f"  - {g}")
+        if not args.ringkas:
+            for t in c1 + t2 + c3:
+                print(f"  tinjau: {t}")
+    print(f"\n{total} masalah.")
+    return 1 if total else 0
+
+
+# ---------------------------------------------------------------- doctor
+
+def cmd_doctor(args):
+    ok = True
+    for alat in ("pandoc",):
+        if shutil.which(alat):
+            print(f"ok   {alat}")
+        else:
+            print(f"GAGAL {alat} tidak ditemukan")
+            ok = False
+    try:
+        cfg = muat(args.dir)
+        print(f"ok   novel.json: {cfg['title']}")
+        for k in ("glossary", "timeline", "voice_card"):
+            p = cfg["_akar"] / cfg[k]
+            print(f"{'ok  ' if p.exists() else 'WARN'} {k}: {p.name}")
+        print(f"ok   {len(berkas_bab(cfg))} bab")
+        publishing.cek(cfg)
+    except SystemExit:
+        ok = False
+    print("Siap." if ok else "Perbaiki item di atas.")
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------- main
+
+def main():
+    ap = argparse.ArgumentParser(prog="novel", description="Novel Co-Writer")
+    ap.add_argument("--dir", default=".", help="akar proyek novel")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("init", help="buat proyek novel baru")
+    p.add_argument("folder")
+    p.add_argument("--title", required=True)
+    p.add_argument("--author", required=True)
+    p.add_argument("--lang", default="id")
+    p.add_argument("--date", default="2026-01-01")
+    p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("build", help="bangun md, docx, epub")
+    p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("check", help="cek voice dan fakta")
+    p.add_argument("--ringkas", action="store_true")
+    p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("compare", help="bandingkan dua versi")
+    p.add_argument("lama")
+    p.add_argument("baru")
+    p.add_argument("--ketat", action="store_true")
+    p.add_argument("--maks", type=int, default=12)
+    p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("kit", help="buat kerangka kit menulis ulang")
+    p.add_argument("bab", type=int)
+    p.set_defaults(func=cmd_kit)
+
+    p = sub.add_parser("doctor", help="cek prasyarat")
+    p.set_defaults(func=cmd_doctor)
+
+    publishing.register(sub)
+
+    args = ap.parse_args()
+    hasil = args.func(args)
+    return hasil if isinstance(hasil, int) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
