@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4 — 2026-11-28
+
+- Bagian biaya dan batas gratis dilengkapi di `docs/detect.md`.
+
 ## 2.3.3 — 2026-11-28
 
 - Dokumentasi batas gratis, trial, kredit akademik, dan biaya per cakupan.

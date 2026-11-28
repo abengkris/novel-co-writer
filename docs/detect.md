@@ -12,14 +12,43 @@ Fitur opsional untuk mengukur seberapa besar sebuah teks terbaca sebagai tulisan
 
 Bahasa Indonesia **tidak** ada dalam daftar bahasa yang didukung Pangram. Hasil untuk prosa Indonesia harus dibaca dengan hati-hati.
 
-## Biaya
+## Biaya dan batas gratis
 
-- $0.05 per 100 kata untuk teks.
-- Bulk 20% lebih murah.
-- Minimum kredit $5.
-- Estimasi novel ini: 31.457 kata, 321 unit, sekitar **$12,84** lewat bulk.
+Tidak ada tier API gratis umum. API dan MCP memakai kredit berbayar.
 
-Harga dapat berubah. Cek halaman harga Pangram sebelum memakai.
+| Jalur | Biaya | Kredit API |
+|---|---|---|
+| API teks | $0.05 per 100 kata | Beli minimum $5 |
+| Bulk API | 20% lebih murah | |
+| MCP resmi | Sama dengan API | Memakai saldo yang sama |
+| Individual $20/bulan | Trial 7 hari | Tidak termasuk selama trial; $10/bulan setelahnya |
+| Professional $65/bulan | | $200/bulan |
+| Riset akademik | Gratis | Ajukan, nonkomersial |
+
+Catatan:
+
+- Halaman pricing resmi tidak lagi menampilkan paket gratis 2.000 kata per hari. Beberapa halaman bantuan lama masih menyebutnya. Jangan diandalkan.
+- Kredit API terpisah dari kredit scan dashboard.
+- Trial Individual bisa dipakai untuk scan manual di web, tanpa API. Batalkan sebelum ditagih $20.
+- Harga dan aturan kredit bisa berubah. Cek halaman pricing sebelum membeli.
+
+### Pilihan untuk development
+
+1. **Beli $5 kredit API.** Cukup untuk sekitar 10.000 kata single, atau 12.500 kata bulk.
+2. **Trial Individual 7 hari.** Scan manual lewat dashboard, tanpa kredit API.
+3. **Kredit riset akademik.** Untuk proyek nonkomersial dengan institusi.
+4. **Tunggu.** `--estimate` dan `--balance` gratis dan tidak memakai kredit.
+
+### Biaya novel ini
+
+| Cakupan | Unit | Biaya |
+|---|---:|---:|
+| Bab 1 | 21 | sekitar $1,05 |
+| 5 bab | sekitar 90 | sekitar $4,50 |
+| 18 bab, single | 321 | sekitar $16,05 |
+| 18 bab, bulk | 321 | sekitar **$12,84** |
+
+Dengan $5, paling jauh sekitar 5 bab. Untuk seluruh novel, siapkan sekitar $15.
 
 ## Menyiapkan API key
 
