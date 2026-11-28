@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.3.2
+  version: 2.3.3
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -218,7 +218,7 @@ python3 novel.py detect --chapter 1
 python3 novel.py detect --all --estimate
 ```
 
-Memakai kredit Pangram. Hasil adalah sinyal editorial, bukan putusan. Jangan memakai hasil untuk mengecoh detektor. Bahasa Indonesia tidak ada dalam daftar bahasa yang didukung Pangram, jadi baca hasilnya dengan hati-hati.
+Memakai kredit Pangram. Tidak ada tier API gratis; minimum $5. Trial Individual tidak termasuk kredit API. Riset akademik bisa mengajukan kredit gratis. Hasil adalah sinyal editorial, bukan putusan. Jangan memakai hasil untuk mengecoh detektor. Bahasa Indonesia tidak ada dalam daftar bahasa yang didukung Pangram, jadi baca hasilnya dengan hati-hati.
 
 MCP resmi tersedia di `https://www.pangram.com/mcp` lewat OAuth, dengan alat `check_for_ai`, `check_for_similarity`, dan `list_models`.
 

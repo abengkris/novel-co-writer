@@ -168,6 +168,8 @@ python3 novel.py detect --all
 
 Kode keluar: 0 berhasil, 1 gagal API atau key tidak ada. Lihat `docs/detect.md`.
 
+Tidak ada tier API gratis umum. Kredit API minimum $5. Trial Individual tidak termasuk kredit API. Riset akademik nonkomersial bisa mengajukan kredit gratis.
+
 ## `package`
 
 Membuat materi depan dan belakang dari `publishing.json`.

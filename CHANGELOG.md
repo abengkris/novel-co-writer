@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3 — 2026-11-28
+
+- Dokumentasi batas gratis, trial, kredit akademik, dan biaya per cakupan.
+
 ## 2.3.2 — 2026-11-28
 
 - `detect --balance` untuk membaca saldo kredit API.
