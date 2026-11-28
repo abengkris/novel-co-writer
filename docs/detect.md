@@ -71,6 +71,7 @@ novel detect --models
 | `--estimate` | Hitung unit dan biaya, tanpa memanggil API |
 | `--key-file` | Berkas berisi API key |
 | `--models` | Tampilkan model yang tersedia untuk key |
+| `--balance` | Tampilkan saldo kredit API |
 | `--single` | Paksa satu task per teks, meski lebih dari satu |
 | `--dashboard-link` | Sertakan tautan dashboard publik |
 | `--json` | Cetak hasil mentah |

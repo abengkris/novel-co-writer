@@ -199,6 +199,13 @@ def cmd_detect(args):
     _KEY_FILE = args.key_file
     cfg = muat_cfg(args.dir)
 
+    if args.balance:
+        r = panggil("GET", "/balance")
+        print(f"Tersedia : ${r.get('available_balance_usd', '?')}")
+        print(f"Pembelian: ${r.get('purchased_balance_usd', '?')}")
+        print(f"Langganan: ${r.get('subscription_included_balance_usd', '?')}")
+        return 0
+
     if args.models:
         r = panggil("GET", "/models")
         print("\n".join(r.get("models", [])))
@@ -269,6 +276,7 @@ def register(sub):
     p.add_argument("--model", help="model Pangram (default: pangram-4)")
     p.add_argument("--key-file", help="berkas berisi PANGRAM_API_KEY=...")
     p.add_argument("--models", action="store_true", help="tampilkan model yang tersedia")
+    p.add_argument("--balance", action="store_true", help="tampilkan saldo kredit API")
     p.add_argument("--estimate", action="store_true", help="perkiraan unit dan biaya, tanpa memanggil API")
     p.add_argument("--single", action="store_true", help="paksa satu task per teks")
     p.add_argument("--dashboard-link", action="store_true", help="sertakan tautan dashboard publik")

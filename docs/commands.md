@@ -157,6 +157,7 @@ python3 novel.py detect --all
 | `--text` | Teks langsung |
 | `--estimate` | Perkiraan unit dan biaya, tanpa API |
 | `--models` | Daftar model untuk key |
+| `--balance` | Saldo kredit API |
 | `--key-file` | Berkas berisi API key |
 | `--single` | Satu task per teks |
 | `--dashboard-link` | Tautan dashboard publik |

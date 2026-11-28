@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.2 — 2026-11-28
+
+- `detect --balance` untuk membaca saldo kredit API.
+
 ## 2.3.1 — 2026-11-28
 
 - `detect` membaca API key dari `.env`, `~/.config/novel-co-writer/env`, atau `--key-file`.
