@@ -33,6 +33,24 @@ export PANGRAM_API_KEY=...
 
 Jangan menaruh key di `novel.json`, repo, atau berkas yang ikut ter-commit.
 
+Kalau key tidak terbaca oleh shell agent, simpan di salah satu tempat:
+
+```bash
+# proyek
+printf 'PANGRAM_API_KEY=...\n' > .env
+
+# global
+mkdir -p ~/.config/novel-co-writer
+printf 'PANGRAM_API_KEY=...\n' > ~/.config/novel-co-writer/env
+chmod 600 ~/.config/novel-co-writer/env
+```
+
+Atau tunjuk berkas sendiri:
+
+```bash
+novel detect --chapter 1 --key-file /path/ke/key
+```
+
 ## Perintah
 
 ```bash
@@ -51,6 +69,7 @@ novel detect --models
 | `--file` | Berkas teks |
 | `--text` | Teks langsung |
 | `--estimate` | Hitung unit dan biaya, tanpa memanggil API |
+| `--key-file` | Berkas berisi API key |
 | `--models` | Tampilkan model yang tersedia untuk key |
 | `--single` | Paksa satu task per teks, meski lebih dari satu |
 | `--dashboard-link` | Sertakan tautan dashboard publik |

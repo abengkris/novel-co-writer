@@ -14,4 +14,10 @@ HASIL="$(python3 "$AKAR/novel.py" --dir "$AKAR/examples/demo-novel" detect --cha
 echo "$HASIL" | grep -q 'bab-01'
 echo "$HASIL" | grep -q 'AI'
 
+KEYFILE="$(mktemp)"
+printf 'PANGRAM_API_KEY=dummy\n' > "$KEYFILE"
+HASIL2="$(env -u PANGRAM_API_KEY python3 "$AKAR/novel.py" --dir "$AKAR/examples/demo-novel" detect --chapter 1 --key-file "$KEYFILE")"
+echo "$HASIL2" | grep -q 'bab-01'
+rm -f "$KEYFILE"
+
 echo "detect smoke ok"

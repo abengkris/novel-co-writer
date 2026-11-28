@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1 — 2026-11-28
+
+- `detect` membaca API key dari `.env`, `~/.config/novel-co-writer/env`, atau `--key-file`.
+
 ## 2.3.0 — 2026-11-28
 
 - Perintah `detect` untuk Pangram lewat REST API.

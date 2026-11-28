@@ -37,15 +37,45 @@ def muat_cfg(project):
     return cfg
 
 
+_KEY_FILE = None
+
+
+def _dari_berkas(path):
+    try:
+        for baris in Path(path).read_text(encoding="utf-8").splitlines():
+            baris = baris.strip()
+            if baris.startswith("export "):
+                baris = baris[7:].strip()
+            if baris.startswith("PANGRAM_API_KEY="):
+                nilai = baris.split("=", 1)[1].strip().strip('"').strip("'")
+                if nilai:
+                    return nilai
+    except OSError:
+        return None
+    return None
+
+
 def kunci():
     nilai = os.environ.get("PANGRAM_API_KEY", "").strip()
-    if not nilai:
-        sys.exit(
-            "PANGRAM_API_KEY belum diisi.\n"
-            "Buat API key di https://www.pangram.com/apikey, lalu:\n"
-            "  export PANGRAM_API_KEY=..."
-        )
-    return nilai
+    if nilai:
+        return nilai
+    kandidat = []
+    if _KEY_FILE:
+        kandidat.append(Path(_KEY_FILE))
+    kandidat += [Path(".env"), Path.home() / ".config" / "novel-co-writer" / "env"]
+    for p in kandidat:
+        if p.exists():
+            nilai = _dari_berkas(p)
+            if nilai:
+                return nilai
+    sys.exit(
+        "PANGRAM_API_KEY belum diisi.\n"
+        "Buat key di https://www.pangram.com/apikey, lalu pilih satu:\n"
+        "  export PANGRAM_API_KEY=...\n"
+        "  tulis PANGRAM_API_KEY=... di .env proyek\n"
+        "  tulis di ~/.config/novel-co-writer/env (chmod 600)\n"
+        "  pakai --key-file /path/ke/berkas"
+    )
 
 
 def panggil(method, path, payload=None, timeout=60):
@@ -165,6 +195,8 @@ def ringkas(label, hasil, maks_window=3):
 
 
 def cmd_detect(args):
+    global _KEY_FILE
+    _KEY_FILE = args.key_file
     cfg = muat_cfg(args.dir)
 
     if args.models:
@@ -235,6 +267,7 @@ def register(sub):
     p.add_argument("--chapter", type=int, help="nomor bab")
     p.add_argument("--all", action="store_true", help="semua bab lewat Bulk API")
     p.add_argument("--model", help="model Pangram (default: pangram-4)")
+    p.add_argument("--key-file", help="berkas berisi PANGRAM_API_KEY=...")
     p.add_argument("--models", action="store_true", help="tampilkan model yang tersedia")
     p.add_argument("--estimate", action="store_true", help="perkiraan unit dan biaya, tanpa memanggil API")
     p.add_argument("--single", action="store_true", help="paksa satu task per teks")

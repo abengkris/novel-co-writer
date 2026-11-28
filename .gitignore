@@ -11,3 +11,4 @@ rewrite/
 build/
 dist/
 *.egg-info/
+.env
