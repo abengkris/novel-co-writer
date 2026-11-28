@@ -1,0 +1,173 @@
+# Referensi Perintah
+
+Semua perintah dijalankan dari akar proyek novel, kecuali memakai `--dir`.
+
+```bash
+python3 novel.py --dir /path/ke/novel <perintah>
+```
+
+## Kode keluar
+
+| Kode | Arti |
+|---|---|
+| 0 | Berhasil |
+| 1 | Ada masalah yang perlu diperbaiki, atau pemeriksaan gagal |
+| 2 | Alat pendukung tidak ditemukan, atau argumen salah |
+
+## `init`
+
+Membuat proyek baru dari template.
+
+```bash
+python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id --date 2026-01-01
+```
+
+| Opsi | Wajib | Default |
+|---|---|---|
+| `folder` | ya | |
+| `--title` | ya | |
+| `--author` | ya | |
+| `--lang` | tidak | `id` |
+| `--date` | tidak | `2026-01-01` |
+
+Folder harus kosong atau belum ada. Perintah ini membuat `novel.json` dengan UUID baru, menyalin template bible, `publishing.json`, `assets/epub.css`, dan `novel.py`.
+
+## `doctor`
+
+Memeriksa prasyarat dan berkas wajib.
+
+```bash
+python3 novel.py doctor
+```
+
+Yang diperiksa:
+
+- `pandoc` tersedia.
+- `novel.json` bisa dibaca.
+- Glosarium, timeline, dan Voice Card ada.
+- Jumlah bab.
+- `publishing.json`, ukuran sampul, `epubcheck`, dan mesin PDF.
+
+Peringatan tidak menggagalkan perintah. Hanya `pandoc` dan `novel.json` yang wajib.
+
+## `check`
+
+Menjalankan pemeriksa suara, fakta, dan KBBI/EYD pada semua bab.
+
+```bash
+python3 novel.py check
+python3 novel.py check --ringkas
+```
+
+`--ringkas` hanya menampilkan bab yang bermasalah.
+
+Yang diperiksa:
+
+- Kata dari daftar `Dilarang` di Voice Card.
+- Kata dari daftar `Dibatasi` bila melebihi batas per 1.000 kata.
+- "Saya" di narasi.
+- Em dash dan tanda kurung di narasi.
+- Tag dialog kapital setelah kutip.
+- Ejaan "di" ditempel dan daftar EYD.
+- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
+- Varian terlarang dari glosarium.
+- Judul bab dan nomornya.
+- Angka ribuan yang tidak ada di glosarium atau timeline.
+- Kata dari `data/kbbi-wordlist.json`.
+
+Kata KBBI di narasi menggagalkan pemeriksaan. Di dialog hanya menjadi catatan, karena dialog adalah suara tokoh. Kata di `allowlist.txt` dilewati.
+
+## `build`
+
+Menghasilkan tiga berkas.
+
+```bash
+python3 novel.py build
+```
+
+| Berkas | Isi |
+|---|---|
+| `output/buku.md` | Judul, materi depan, Sinopsis, semua bab, materi belakang |
+| `output/buku.docx` | Metadata, sampul bila ada, page break sebelum setiap Heading 1 |
+| `output/buku.epub` | EPUB 3, metadata, sampul, TOC, CSS, deskripsi |
+
+Butuh `pandoc`. Sampul diambil dari `publishing.json` (`cover`), default `assets/cover.jpg`. Bila tidak ada, build tetap berjalan tanpa sampul.
+
+## `compare`
+
+Membandingkan dua versi bab.
+
+```bash
+python3 novel.py compare chapters/bab-06.md drafts/bab-06-baru.md
+python3 novel.py compare lama.md baru.md --ketat
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--ketat` | Gagal bila dialog berubah atau panjang di luar 90–110% |
+| `--maks N` | Batas jumlah baris yang ditampilkan, default 12 |
+
+Yang dibandingkan: jumlah kata, rata-rata, stdev, dialog hilang/tambah/ubah, angka, dan nama.
+
+## `kit`
+
+Membuat kerangka kit menulis ulang.
+
+```bash
+python3 novel.py kit 6
+```
+
+Menghasilkan `rewrite-kit/bab-06.md` berisi tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis draf di `rewrite/`.
+
+## `package`
+
+Membuat materi depan dan belakang dari `publishing.json`.
+
+```bash
+python3 novel.py package
+```
+
+| Berkas | Isi |
+|---|---|
+| `output/materi-depan.md` | Hak cipta, persembahan |
+| `output/materi-belakang.md` | Ucapan terima kasih, tentang penulis, karya lain |
+
+Materi ini juga otomatis masuk saat `build`, meski `package` belum dijalankan.
+
+## `report`
+
+Membuat laporan naskah.
+
+```bash
+python3 novel.py report
+```
+
+Isi: kata per bab, kalimat, rata-rata, dialog, total kata, estimasi waktu baca 220 kata per menit, bab yang timpang, dan benang plot yang masih terbuka.
+
+Hasil disimpan di `output/laporan.md`.
+
+## `validate`
+
+Memvalidasi EPUB dengan `epubcheck`.
+
+```bash
+python3 novel.py validate
+```
+
+Mencari `epubcheck` di PATH, atau JAR di `/usr/share/java/epubcheck.jar`, atau `EPUBCHECK_JAR`. Bila hanya ada JAR, dijalankan lewat `java -jar`.
+
+Kode keluar: 0 valid, 1 ada masalah, 2 `epubcheck` tidak ditemukan.
+
+## `pdf`
+
+Membuat PDF cetak.
+
+```bash
+python3 novel.py pdf
+```
+
+Memakai `xelatex`, `tectonic`, atau `lualatex`, mana yang tersedia. Ukuran halaman = trim + 2 x bleed dari `publishing.json`. Margin 2 cm, font DejaVu bila ada.
+
+Tanda potong belum ditambahkan. Bleed sudah masuk ukuran halaman.
+
+Kode keluar: 0 berhasil, 1 gagal, 2 mesin PDF tidak ditemukan.

@@ -53,6 +53,15 @@ Hasil ada di `output/`.
 | `validate` | Validasi EPUB |
 | `pdf` | PDF cetak |
 
+## Dokumentasi
+
+- `docs/commands.md`: referensi semua perintah.
+- `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
+- `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
+- `docs/architecture.md`: peta berkas dan cara menambah fitur.
+- `CONTRIBUTING.md`: aturan kontribusi.
+- `ATTRIBUTION.md`: sumber KBBI, EYD, dan alat eksternal.
+
 ## Prinsip
 
 - Bible adalah canon.

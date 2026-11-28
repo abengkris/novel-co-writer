@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.2 — 2026-11-28
+
+- Dokumentasi: perintah, penerbitan, pemecahan masalah, arsitektur, kontribusi, atribusi.
+- Referensi KBBI/EYD diterjemahkan ke bahasa Indonesia.
+- CSS EPUB ditulis ulang, tidak lagi menyalin stylesheet pandoc.
+
 ## 2.0.1 — 2026-11-28
 
 - `pyproject.toml` dan entry point `novel` untuk pemasangan pip.

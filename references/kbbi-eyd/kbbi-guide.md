@@ -1,13 +1,16 @@
-# KBBI Guide
+# Panduan KBBI
 
-KBBI (Kamus Besar Bahasa Indonesia) is the official dictionary. It decides if a word exists and what its standard form is. It does NOT decide punctuation or capitalisation in a sentence. That is EYD.
+KBBI adalah kamus resmi. KBBI menentukan apakah sebuah kata ada dan apa bentuk bakunya. KBBI tidak mengatur tanda baca atau huruf kapital dalam kalimat. Itu wilayah EYD.
 
-How to use:
-1. Check word itself. If not in standard list, suggest standard form.
-2. Check meaning. A word can be standard but wrong for context. See meaning-traps.md.
-3. Keep proper nouns out. Names, places, brands, invented terms are not KBBI words. Put them in allowlist.
+## Cara memakai
 
-Narration: must use standard words. apotik -> apotek.
-Dialogue: may use non-standard if it shows voice. Gue nggak tahu in dialogue is not an error if character speaks that way. Flag as Review, not Must fix.
+1. **Periksa katanya.** Kalau tidak ada di daftar baku, usulkan bentuk baku.
+2. **Periksa maknanya.** Kata bisa baku tetapi salah konteks. Lihat `meaning-traps.md`.
+3. **Sisihkan nama diri.** Nama orang, tempat, merek, dan istilah karangan bukan kata KBBI. Masukkan ke `allowlist.txt`.
 
-Wordlist.json contains common errors only. It is not full KBBI. Full KBBI is copyrighted and has no stable free API for offline scripts.
+## Narasi dan dialog
+
+- **Narasi:** wajib memakai bentuk baku. `apotik` menjadi `apotek`.
+- **Dialog:** bentuk tidak baku boleh dipakai kalau itu suara tokoh. "Gue nggak tahu" bukan kesalahan kalau tokohnya memang bicara begitu. Tandai sebagai catatan, bukan kegagalan.
+
+`data/kbbi-wordlist.json` hanya memuat kesalahan umum, bukan KBBI lengkap. KBBI lengkap berhak cipta dan tidak punya API offline yang stabil.

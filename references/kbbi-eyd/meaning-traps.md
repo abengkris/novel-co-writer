@@ -1,15 +1,14 @@
-# Meaning Traps
+# Jebakan Makna
 
-Words that are standard in KBBI but often used with reversed or wrong meaning. Script cannot catch these, agent must read context.
+Kata yang baku di KBBI tetapi sering dipakai dengan makna terbalik. Skrip tidak bisa menangkap ini. Agent harus membaca konteks.
 
-- mengacuhkan: means to ignore, not to pay attention. Wrong: Dita mengacuhkan ibunya dengan penuh perhatian. Correct: Dita memperhatikan ibunya.
-- acuh: means to care. tidak acuh means to not care. Often reversed: acuh tak acuh means indifferent.
-- absen: means not present. In Indonesia often used as present. Wrong: Dita absen hari ini, dia hadir. Correct: Dita hadir hari ini.
-- memprakarsai vs memprakarsai is standard, check context.
-- mengenyampingkan vs mengesampingkan: standard is mengesampingkan.
-- bergeming: means not moving, silent. Wrong: Dita bergeming dan berteriak. Correct: Dita diam, tidak bergeming.
-- khalayak: means audience, public. Not a single person.
-- memercayai vs mempercayai: standard is mempercayai.
-- mengejawantahkan: formal, means to manifest. Do not use for simple to show.
+- **mengacuhkan** berarti mengabaikan, bukan memperhatikan. Salah: "Dita mengacuhkan ibunya dengan penuh perhatian." Benar: "Dita memperhatikan ibunya."
+- **acuh** berarti peduli. "Tidak acuh" berarti tidak peduli. "Acuh tak acuh" berarti tidak peduli.
+- **absen** berarti tidak hadir. Sering dipakai terbalik. Salah: "Dita absen hari ini, dia hadir." Benar: "Dita hadir hari ini."
+- **mengesampingkan** bentuk baku, bukan "mengenyampingkan".
+- **bergeming** berarti tidak bergerak atau diam. Salah: "Dita bergeming dan berteriak." Benar: "Dita diam, tidak bergeming."
+- **khalayak** berarti orang banyak, bukan satu orang.
+- **mempercayai** bentuk baku, bukan "memercayai".
+- **mengejawantahkan** formal, berarti mewujudkan. Jangan dipakai untuk sekadar "menunjukkan".
 
-How to flag: Reason = meaning, not KBBI. Example: Line 12, mengacuhkan, suggestion memperhatikan, reason meaning, confidence medium, because meaning depends on sentence.
+Tandai dengan alasan `makna`, bukan `KBBI`. Keyakinan sedang, karena makna bergantung pada kalimat.

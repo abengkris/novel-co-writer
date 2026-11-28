@@ -1,14 +1,30 @@
-# Dialogue Punctuation
+# Tanda Baca Dialog
 
-Pattern 1: Tag after speech. Aku tidak mencuri, kata Dita. Comma inside quotes, kata lowercase.
-Pattern 2: New sentence after speech. Aku tidak mencuri. Dita diam. Period inside quotes, Dita capital.
-Pattern 3: Question. Di mana uang itu? tanya Dita. Question mark inside, tag lowercase.
-Pattern 4: Action before speech. Dita menatap Kirana. Aku tidak mencuri. Action ends with period, speech capital.
-Pattern 5: Interrupted. Aku tidak - Dita berhenti. Use em dash.
+**Pola 1: tag setelah ucapan.**
+"Aku tidak mencuri," kata Dita.
+Koma di dalam kutip, `kata` huruf kecil.
 
-Common errors:
-- Aku tidak mencuri. kata Dita. Wrong. Should be comma + kata Dita because kata Dita is a tag.
-- Aku tidak mencuri, Dita diam. Wrong. Should be period + Dita diam because Dita diam is a new sentence, not a tag.
-- aku tidak mencuri, kata dita. Wrong. Aku capital, Dita capital.
+**Pola 2: kalimat baru setelah ucapan.**
+"Aku tidak mencuri." Dita diam.
+Titik di dalam kutip, `Dita` huruf besar.
 
-How to decide: Is clause after quote a tag (kata, ujar, tanya, jawab, bisik, teriak) or action (diam, menatap, berdiri)? Tag -> comma, lowercase. Action -> period, capital.
+**Pola 3: pertanyaan.**
+"Di mana uang itu?" tanya Dita.
+Tanda tanya di dalam kutip, tag huruf kecil.
+
+**Pola 4: aksi sebelum ucapan.**
+Dita menatap Kirana. "Aku tidak mencuri."
+Aksi diakhiri titik, ucapan huruf besar.
+
+**Pola 5: terpotong.**
+"Aku tidak—" Dita berhenti.
+
+## Kesalahan umum
+
+| Salah | Benar | Alasan |
+|---|---|---|
+| "Aku tidak mencuri." kata Dita. | "Aku tidak mencuri," kata Dita. | `kata Dita` adalah tag |
+| "Aku tidak mencuri, Dita diam." | "Aku tidak mencuri." Dita diam. | `Dita diam` kalimat baru, bukan tag |
+| "aku tidak mencuri," kata dita. | "Aku tidak mencuri," kata Dita. | Huruf kapital |
+
+Cara memutuskan: klausa setelah kutip itu tag (`kata`, `ujar`, `tanya`, `jawab`, `bisik`, `teriak`) atau aksi (`diam`, `menatap`, `berdiri`)? Tag: koma, huruf kecil. Aksi: titik, huruf besar.

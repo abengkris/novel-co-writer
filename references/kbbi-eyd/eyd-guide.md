@@ -1,11 +1,11 @@
-# EYD Guide
+# Panduan EYD
 
-EYD (Ejaan Yang Disempurnakan) is the spelling guide. Current version EYD 2022.
+EYD (Ejaan yang Disempurnakan) mengatur ejaan. Versi berlaku: EYD 2022.
 
-1. Separated vs Joined: di, ke, dari as prepositions are separated. As prefixes joined. dimana -> di mana, diantara -> di antara, kemana -> ke mana, disana -> di sana, kesini -> ke sini.
-2. Capitalisation: Proper names capital. Direct address capital: Ibu, tolong duduk. Common noun lowercase: kata ibu. Start of sentence capital.
-3. Spacing: No space before comma or period. One space after. No double spaces. Rp joined: Rp15 juta. Time: pukul 19.00.
-4. Numbers: One to ten in narration often words: tiga hari. Larger digits: 15 juta.
-5. Abbreviations: dsb. dll. dst. keep period.
+1. **Pisah atau gabung.** `di`, `ke`, `dari` sebagai preposisi dipisah. Sebagai awalan, digabung. Contoh: di mana, di antara, ke mana, di sana, ke sini. Bukan: dimana, diantara, kemana, disana, kesini.
+2. **Huruf kapital.** Nama diri kapital. Sapaan langsung kapital: "Ibu, tolong duduk." Kata acuan huruf kecil: "kata ibu". Awal kalimat kapital.
+3. **Spasi.** Tidak ada spasi sebelum koma atau titik. Satu spasi sesudahnya. Tidak ada spasi ganda. `Rp` menempel: Rp15 juta. Jam: pukul 19.00.
+4. **Angka.** Satu sampai sepuluh dalam narasi biasanya ditulis dengan kata: tiga hari. Angka besar: 15 juta.
+5. **Singkatan.** dsb., dll., dst. tetap memakai titik.
 
-eyd-check.py can check separated words, double spaces, space before comma. It cannot decide Ibu vs ibu without context. That needs human read.
+Skrip hanya bisa memeriksa pola yang pasti: kata terpisah, spasi ganda, spasi sebelum tanda baca. Pemilihan Ibu atau ibu butuh bacaan manusia.
