@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.1.0
+  version: 2.2.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -51,6 +51,7 @@ python3 novel.py build
 | `build` | Hasilkan `output/buku.md`, `.docx`, `.epub` |
 | `compare lama.md baru.md [--ketat]` | Bandingkan dua versi |
 | `kit <N>` | Buat kerangka kit untuk bab N |
+| `riset [N]` | Ringkasan ledger riset atau brief untuk bab N |
 | `package` | Buat materi depan dan belakang |
 | `report` | Laporan naskah dan benang terbuka |
 | `validate` | Validasi EPUB dengan epubcheck |
@@ -127,6 +128,16 @@ Tanya penulis: bahasa apa, orang pertama atau ketiga, tense apa. Simpan di `bibl
 - `voice-penulis.md`: Voice Card dari sampel tulisan asli penulis.
 
 Satu fakta, satu tempat. Jangan menduplikasi angka di dua berkas.
+
+### 2b. Riset (opsional)
+
+Untuk fiksi sejarah, prosedural, atau latar asing, isi `bible/riset/`. Satu berkas per topik dengan pertanyaan, jawaban, sumber, tanggal akses, keyakinan, dan status.
+
+```bash
+python3 novel.py riset 13
+```
+
+Perintah itu membuat brief pertanyaan untuk bab 13. Entri berstatus `perlu cek` akan muncul sebagai catatan di `check` dan di `report`.
 
 ### 3. Tulis bab
 
@@ -227,6 +238,7 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 - `docs/publishing.md`: `publishing.json`, sampul, ISBN, BISAC, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas, alur, cara menambah pemeriksaan.
+- `docs/riset.md`: ledger riset dan aturan sumber.
 - `CONTRIBUTING.md` dan `ATTRIBUTION.md`.
 
 ## Portabilitas

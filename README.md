@@ -61,6 +61,7 @@ Hasil ada di `output/`.
 - `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
+- `docs/riset.md`: ledger riset dan aturan sumber.
 - `CONTRIBUTING.md`: aturan kontribusi.
 - `ATTRIBUTION.md`: sumber KBBI, EYD, dan alat eksternal.
 

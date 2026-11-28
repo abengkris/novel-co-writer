@@ -296,6 +296,36 @@ def cmd_report(args):
         baris += terbuka or ["- Tidak ada."]
         baris.append("")
 
+    riset_dir = cfg["_akar"] / "bible" / "riset"
+    if riset_dir.exists():
+        entri = []
+        for berkas in sorted(riset_dir.glob("*.md")):
+            if berkas.name == "_template.md" or berkas.name.startswith("bab-"):
+                continue
+            isi = berkas.read_text(encoding="utf-8")
+
+            def ambil(label, teks=isi):
+                m = re.search(rf"^-\s*{re.escape(label)}\s*:\s*(.+)$", teks, re.M | re.I)
+                return m.group(1).strip() if m else ""
+
+            entri.append((berkas.name, ambil("Status").lower(), ambil("Dipakai di")))
+        if entri:
+            baris += ["## Riset", ""]
+            hitung = {}
+            for _, status, _ in entri:
+                kunci = status or "belum diisi"
+                hitung[kunci] = hitung.get(kunci, 0) + 1
+            for kunci in ("terverifikasi", "perlu cek", "asumsi", "belum diisi"):
+                if kunci in hitung:
+                    baris.append(f"- {kunci}: {hitung[kunci]}")
+            perlu = [(n, d) for n, s, d in entri if s == "perlu cek"]
+            if perlu:
+                baris.append("")
+                baris.append("Perlu cek:")
+                for n, d in perlu:
+                    baris.append(f"- {n} ({d or 'bab belum dicatat'})")
+            baris.append("")
+
     teks = "\n".join(baris)
     out = cfg["_akar"] / cfg["output"] / "laporan.md"
     tulis(out, teks + "\n")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 — 2026-11-28
+
+- Ledger riset di `bible/riset/`.
+- Perintah `novel riset [N]` untuk ringkasan dan brief bab.
+- `check` dan `report` menampilkan status riset.
+- Dokumentasi `docs/riset.md`.
+
 ## 2.1.0 — 2026-11-28
 
 - Contoh proyek lengkap di `examples/demo-novel`.

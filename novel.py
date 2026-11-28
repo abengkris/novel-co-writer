@@ -524,6 +524,101 @@ def cmd_kit(args):
 
 # ---------------------------------------------------------------- check
 
+def parse_riset(path):
+    teks = baca(path)
+
+    def ambil(label):
+        m = re.search(rf"^-\s*{re.escape(label)}\s*:\s*(.+)$", teks, re.M | re.I)
+        return m.group(1).strip() if m else ""
+
+    judul = re.search(r"^#\s+(.+)$", teks, re.M)
+    return {
+        "file": Path(path).name,
+        "judul": judul.group(1).strip() if judul else Path(path).stem,
+        "status": ambil("Status").lower(),
+        "dipakai": ambil("Dipakai di"),
+        "sumber": ambil("Sumber"),
+        "keyakinan": ambil("Keyakinan"),
+    }
+
+
+def baca_riset(cfg):
+    folder = cfg["_akar"] / "bible" / "riset"
+    if not folder.exists():
+        return []
+    return [parse_riset(p) for p in sorted(folder.glob("*.md"))
+            if p.name != "_template.md" and not p.name.startswith("bab-")]
+
+
+def catatan_riset(cfg):
+    catatan = []
+    for item in baca_riset(cfg):
+        status = item["status"]
+        if status == "perlu cek":
+            catatan.append(f"riset: {item['file']} perlu cek ({item['dipakai'] or 'bab belum dicatat'})")
+        elif status == "terverifikasi" and not item["sumber"]:
+            catatan.append(f"riset: {item['file']} terverifikasi tanpa sumber")
+        elif not status:
+            catatan.append(f"riset: {item['file']} status belum diisi")
+    return catatan
+
+
+def cmd_riset(args):
+    cfg = muat(args.dir)
+    folder = cfg["_akar"] / "bible" / "riset"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    if args.bab is None:
+        items = baca_riset(cfg)
+        if not items:
+            print("Belum ada entri riset. Buat brief dengan: novel riset <bab>")
+            return 0
+        hitung = {}
+        for item in items:
+            kunci = item["status"] or "belum diisi"
+            hitung[kunci] = hitung.get(kunci, 0) + 1
+        print("== Ledger riset")
+        for kunci in ("terverifikasi", "perlu cek", "asumsi", "belum diisi"):
+            if kunci in hitung:
+                print(f"  {kunci}: {hitung[kunci]}")
+        perlu = [x for x in items if x["status"] == "perlu cek"]
+        if perlu:
+            print("\nPerlu cek:")
+            for x in perlu:
+                print(f"  - {x['file']} ({x['dipakai'] or 'bab belum dicatat'})")
+        return 0
+
+    path = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
+    if not path.exists():
+        sys.exit(f"Tidak ada {path}")
+    out = folder / f"bab-{int(args.bab):02d}.md"
+    if out.exists() and not args.force:
+        print(f"Sudah ada: {out}")
+        print("Pakai --force untuk menimpa.")
+        return 0
+
+    teks = path.read_text(encoding="utf-8")
+    judul = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
+    judul = judul.group(1) if judul else "Tanpa Judul"
+    angka = sorted(set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks)))
+    nama = sorted(set(re.findall(r"(?<=[a-z,] )[A-Z][a-z]{2,}", teks)))
+
+    baris = [
+        f"# Riset Bab {int(args.bab)} — {judul}", "",
+        "Ini daftar hal yang perlu diverifikasi, bukan entri ledger.", "",
+        "## Angka dan satuan", "",
+    ]
+    baris += [f"- [ ] {x}" for x in angka] or ["- [ ] tidak ada angka ribuan"]
+    baris += ["", "## Nama dan tempat", ""]
+    baris += [f"- [ ] {x}" for x in nama] or ["- [ ] tidak ada nama baru"]
+    baris += ["", "## Catatan", "", "- [ ] ", "",
+              "## Cara mengisi", "",
+              "Buat entri di `bible/riset/<topik>.md` dengan format `_template.md`.", ""]
+    tulis(out, "\n".join(baris))
+    print(f"Brief riset ditulis ke {out}")
+    return 0
+
+
 def cmd_check(args):
     cfg = muat(args.dir)
     total = 0
@@ -541,6 +636,13 @@ def cmd_check(args):
         if not args.ringkas:
             for t in c1 + t2 + c3:
                 print(f"  tinjau: {t}")
+    if not args.ringkas:
+        catatan = catatan_riset(cfg)
+        if catatan:
+            print("== Riset")
+            for x in catatan:
+                print(f"  - {x}")
+
     print(f"\n{total} masalah.")
     return 1 if total else 0
 
@@ -651,6 +753,17 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_doctor)
+
+    p = sub.add_parser(
+        "riset",
+        help="ledger dan brief riset",
+        description="Menampilkan ringkasan ledger riset, atau membuat brief untuk satu bab.",
+        epilog="Contoh: novel riset 13   |   novel riset",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", nargs="?", type=int, help="nomor bab untuk membuat brief")
+    p.add_argument("--force", action="store_true", help="timpa brief yang sudah ada")
+    p.set_defaults(func=cmd_riset)
 
     publishing.register(sub)
 

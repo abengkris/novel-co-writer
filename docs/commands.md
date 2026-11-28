@@ -119,6 +119,21 @@ python3 novel.py kit 6
 
 Menghasilkan `rewrite-kit/bab-06.md` berisi tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis draf di `rewrite/`.
 
+## `riset`
+
+Mengelola ledger riset.
+
+```bash
+python3 novel.py riset
+python3 novel.py riset 13
+```
+
+Tanpa nomor bab: ringkasan status dan daftar entri yang perlu dicek.
+
+Dengan nomor bab: membuat `bible/riset/bab-NN.md` berisi daftar angka dan nama yang perlu diverifikasi. File yang sudah ada tidak ditimpa kecuali memakai `--force`.
+
+`check` menambahkan catatan untuk entri `perlu cek`, `terverifikasi` tanpa sumber, atau tanpa status. Catatan tidak menggagalkan.
+
 ## `package`
 
 Membuat materi depan dan belakang dari `publishing.json`.
