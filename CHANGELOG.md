@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.2 — 2026-11-28
+
+- Catatan "dialog pendek" diringkas menjadi satu baris, tidak lagi diulang per bab.
+
 ## 2.2.1 — 2026-11-28
 
 - `kit` tidak menimpa kit yang sudah ada tanpa `--force`.

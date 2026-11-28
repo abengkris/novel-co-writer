@@ -628,12 +628,16 @@ def cmd_riset(args):
 def cmd_check(args):
     cfg = muat(args.dir)
     total = 0
+    dialog_pendek = 0
     for p in berkas_bab(cfg):
         g1, c1 = cmd_voice(cfg, p, args.ringkas)
         g2, t2 = cmd_fakta(cfg, p)
         g3, c3 = cmd_kbbi(cfg, p)
         gagal = g1 + g2 + g3
         total += len(gagal)
+        if "dialog pendek" in c1:
+            dialog_pendek += 1
+        c1 = [x for x in c1 if x != "dialog pendek"]
         if args.ringkas and not gagal:
             continue
         print(f"== {p.name} | {'OK' if not gagal else str(len(gagal)) + ' masalah'}")
@@ -642,6 +646,9 @@ def cmd_check(args):
         if not args.ringkas:
             for t in c1 + t2 + c3:
                 print(f"  tinjau: {t}")
+    if not args.ringkas and dialog_pendek:
+        print(f"== Catatan\n  - dialog pendek di {dialog_pendek} bab (bukan kegagalan)")
+
     if not args.ringkas:
         catatan = catatan_riset(cfg)
         if catatan:
