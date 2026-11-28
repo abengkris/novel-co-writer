@@ -103,6 +103,11 @@ def susun_isi(cfg, pub):
     return isi
 
 
+def _titik(teks):
+    teks = teks.strip()
+    return teks if teks.endswith((".", "!", "?")) else teks + "."
+
+
 def materi_depan(cfg, pub):
     baris = []
     holder = pub.get("copyright_holder") or cfg.get("author", "")
@@ -112,19 +117,19 @@ def materi_depan(cfg, pub):
         baris.append(f"Hak cipta © {tahun} {holder}.")
         baris.append("Hak cipta dilindungi undang-undang.")
         if pub.get("publisher"):
-            baris.append(f"Penerbit: {pub['publisher']}.")
+            baris.append(f"Penerbit: {_titik(pub['publisher'])}")
         if pub.get("imprint"):
-            baris.append(f"Imprint: {pub['imprint']}.")
+            baris.append(f"Imprint: {_titik(pub['imprint'])}")
         if pub.get("isbn"):
             baris.append(f"ISBN: {pub['isbn']}.")
         if pub.get("edition"):
-            baris.append(f"{pub['edition']}.")
+            baris.append(_titik(pub['edition']))
         if pub.get("bisac"):
             baris.append("Kategori: " + ", ".join(pub["bisac"]) + ".")
         if pub.get("keywords"):
             baris.append("Kata kunci: " + ", ".join(pub["keywords"]) + ".")
         if pub.get("cover_credit"):
-            baris.append(f"Sampul: {pub['cover_credit']}.")
+            baris.append(f"Sampul: {_titik(pub['cover_credit'])}")
         if pub.get("website"):
             baris.append(pub["website"])
         baris += ["", ""]
