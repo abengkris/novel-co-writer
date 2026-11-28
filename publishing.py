@@ -107,7 +107,7 @@ def materi_depan(cfg, pub):
     baris = []
     holder = pub.get("copyright_holder") or cfg.get("author", "")
     tahun = pub.get("copyright_year") or str(cfg.get("date", ""))[:4]
-    if pub.get("isbn") or pub.get("imprint") or pub.get("publisher"):
+    if pub.get("isbn") or pub.get("imprint") or pub.get("publisher") or pub.get("copyright_holder"):
         baris += ["# Hak Cipta", ""]
         baris.append(f"Hak cipta © {tahun} {holder}.")
         baris.append("Hak cipta dilindungi undang-undang.")
@@ -336,9 +336,10 @@ def cmd_report(args):
 
 def cmd_validate(args):
     cfg = muat_cfg(args.dir)
-    epub = cfg["_akar"] / cfg["output"] / "buku.epub"
+    nama = cfg.get("basename", "buku")
+    epub = cfg["_akar"] / cfg["output"] / f"{nama}.epub"
     if not epub.exists():
-        sys.exit("Belum ada output/buku.epub. Jalankan build dulu.")
+        sys.exit(f"Belum ada output/{nama}.epub. Jalankan build dulu.")
     jenis, path = cari_epubcheck()
     if jenis == "jar":
         cmd = ["java", "-jar", path, str(epub)]
@@ -376,7 +377,7 @@ def cmd_pdf(args):
     with tempfile.TemporaryDirectory() as tmp:
         body = Path(tmp) / "isi.md"
         body.write_text(isi, encoding="utf-8")
-        target = out / "buku-cetak.pdf"
+        target = out / f"{cfg.get('basename', 'buku')}-cetak.pdf"
         cmd = [
             "pandoc", str(body), "-o", str(target),
             "--pdf-engine", engine,

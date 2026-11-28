@@ -56,6 +56,7 @@ BAWAAN = {
     "timeline": "bible/timeline.md",
     "chapters": "chapters",
     "output": "output",
+    "basename": "buku",
     "css": "assets/epub.css",
     "allowlist": "allowlist.txt",
     "publishing": "publishing.json",
@@ -216,7 +217,8 @@ def cmd_build(args):
 
     out = akar / cfg["output"]
     out.mkdir(exist_ok=True)
-    md_path = out / "buku.md"
+    nama = cfg.get("basename", "buku")
+    md_path = out / f"{nama}.md"
     tulis(md_path, f"# {cfg['title']}\n\n\n" + isi + "\n")
 
     cover = akar / pub.get("cover", "assets/cover.jpg")
@@ -229,7 +231,7 @@ def cmd_build(args):
             docx_body = Path(tmp) / "isi-docx.md"
             docx_body.write_text(f"![]({cover}){{width=12cm}}\n\n" + isi, encoding="utf-8")
 
-        docx = out / "buku.docx"
+        docx = out / f"{nama}.docx"
         subprocess.run([
             "pandoc", str(docx_body), "-o", str(docx),
             "--metadata", f"title={cfg['title']}",
@@ -239,7 +241,7 @@ def cmd_build(args):
         ], check=True)
         tambah_pagebreak(docx)
 
-        epub = out / "buku.epub"
+        epub = out / f"{nama}.epub"
         deskripsi = " ".join(pub.get("blurb", "").split()) if pub.get("blurb") else ""
         if not deskripsi:
             bp = akar / cfg.get("blurb", "bible/blurb.md")
@@ -265,8 +267,8 @@ def cmd_build(args):
         publishing.tambah_metadata_epub(epub, pub)
 
     print(f"md   {md_path.stat().st_size:>7} byte")
-    print(f"docx {(out / 'buku.docx').stat().st_size:>7} byte")
-    print(f"epub {(out / 'buku.epub').stat().st_size:>7} byte")
+    print(f"docx {docx.stat().st_size:>7} byte")
+    print(f"epub {epub.stat().st_size:>7} byte")
     print(f"{len(bab)} bab, {sum(len(p.read_text(encoding='utf-8').split()) for p in bab)} kata")
 
 
@@ -517,6 +519,10 @@ def cmd_kit(args):
               f"1. Jalankan `python3 novel.py check`.",
               "2. Saya cek fakta, dialog, dan kontinuitas.", ""]
     out = cfg["_akar"] / "rewrite-kit" / f"bab-{int(args.bab):02d}.md"
+    if out.exists() and not args.force:
+        print(f"Sudah ada: {out}")
+        print("Pakai --force untuk menimpa.")
+        return 0
     tulis(out, "\n".join(baris))
     print(f"Kit ditulis ke {out}")
     print("Lengkapi tabel beat dan larangan sebelum dipakai.")
@@ -743,6 +749,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("bab", type=int, help="nomor bab, misalnya 6")
+    p.add_argument("--force", action="store_true", help="timpa kit yang sudah ada")
     p.set_defaults(func=cmd_kit)
 
     p = sub.add_parser(

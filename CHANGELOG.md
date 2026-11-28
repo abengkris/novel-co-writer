@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.1 — 2026-11-28
+
+- `kit` tidak menimpa kit yang sudah ada tanpa `--force`.
+- Halaman hak cipta dibuat bila `copyright_holder` diisi, meski tanpa penerbit atau ISBN.
+- Nama berkas keluaran bisa diatur lewat `basename` di `novel.json`.
+
 ## 2.2.0 — 2026-11-28
 
 - Ledger riset di `bible/riset/`.

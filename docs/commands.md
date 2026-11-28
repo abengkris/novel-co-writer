@@ -87,9 +87,11 @@ python3 novel.py build
 
 | Berkas | Isi |
 |---|---|
-| `output/buku.md` | Judul, materi depan, Sinopsis, semua bab, materi belakang |
-| `output/buku.docx` | Metadata, sampul bila ada, page break sebelum setiap Heading 1 |
-| `output/buku.epub` | EPUB 3, metadata, sampul, TOC, CSS, deskripsi |
+| `output/<basename>.md` | Judul, materi depan, Sinopsis, semua bab, materi belakang |
+| `output/<basename>.docx` | Metadata, sampul bila ada, page break sebelum setiap Heading 1 |
+| `output/<basename>.epub` | EPUB 3, metadata, sampul, TOC, CSS, deskripsi |
+
+`<basename>` diambil dari `novel.json`, default `buku`.
 
 Butuh `pandoc`. Sampul diambil dari `publishing.json` (`cover`), default `assets/cover.jpg`. Bila tidak ada, build tetap berjalan tanpa sampul.
 
@@ -115,7 +117,10 @@ Membuat kerangka kit menulis ulang.
 
 ```bash
 python3 novel.py kit 6
+python3 novel.py kit 6 --force
 ```
+
+Tanpa `--force`, kit yang sudah ada tidak ditimpa.
 
 Menghasilkan `rewrite-kit/bab-06.md` berisi tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis draf di `rewrite/`.
 
