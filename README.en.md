@@ -78,6 +78,7 @@ The tool and its documentation are Indonesian-first. The skill description is in
 
 ## Docs
 
+- `docs/install.md`
 - `docs/commands.md`
 - `docs/publishing.md`
 - `docs/troubleshooting.md`

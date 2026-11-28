@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.3.5
+  version: 2.3.6
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -247,6 +247,7 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 
 ## Dokumentasi
 
+- `docs/install.md`: pemasangan per agent.
 - `docs/commands.md`: semua perintah, opsi, kode keluar.
 - `docs/publishing.md`: `publishing.json`, sampul, ISBN, BISAC, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.

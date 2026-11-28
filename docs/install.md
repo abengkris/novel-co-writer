@@ -1,0 +1,170 @@
+# Instalasi dan Pemakaian
+
+Novel Co-Writer adalah skill berbasis `SKILL.md` plus CLI Python. Agent yang bisa membaca berkas dan menjalankan shell mendapat fitur penuh. Agent yang hanya bisa membaca teks tetap bisa memakai panduannya, tetapi tidak bisa menjalankan `build`, `validate`, atau `pdf`.
+
+## Kebutuhan
+
+| Alat | Wajib | Untuk |
+|---|---|---|
+| Python 3.9+ | Ya | CLI |
+| pandoc | Ya | build md/docx/epub |
+| epubcheck + Java | Tidak | validate |
+| xelatex, lualatex, atau tectonic | Tidak | pdf |
+| API key Pangram | Tidak | detect |
+
+## Cara universal
+
+```bash
+git clone https://github.com/abengkris/novel-co-writer.git
+cd novel-co-writer
+./install.sh ~/.config/opencode/skills
+```
+
+Ganti target sesuai agent. Folder tujuan harus berisi `SKILL.md` di akarnya, bukan folder bersarang.
+
+## OpenCode
+
+Global:
+
+```bash
+git clone https://github.com/abengkris/novel-co-writer.git \
+  ~/.config/opencode/skills/novel-co-writer
+```
+
+Atau:
+
+```bash
+git clone https://github.com/abengkris/novel-co-writer.git /tmp/ncw
+/tmp/ncw/install.sh ~/.config/opencode/skills
+```
+
+Mulai sesi baru, lalu panggil `@novel-co-writer` atau minta agent memakai skill itu. OpenCode bisa menjalankan seluruh CLI.
+
+## Claude Code
+
+```bash
+mkdir -p ~/.claude/skills
+git clone https://github.com/abengkris/novel-co-writer.git \
+  ~/.claude/skills/novel-co-writer
+```
+
+Untuk satu proyek saja, pasang di `.claude/skills/novel-co-writer` di dalam repo proyek.
+
+Claude Code punya shell, jadi `check`, `build`, `validate`, dan `pdf` bisa dijalankan.
+
+## Claude.ai
+
+Claude.ai menerima skill lewat unggahan, bukan clone langsung.
+
+1. Dari dalam folder repo:
+
+```bash
+zip -r novel-co-writer.zip .
+```
+
+2. Buka Settings, lalu Capabilities, lalu Skills.
+3. Unggah `novel-co-writer.zip`.
+4. Pastikan `SKILL.md` ada di akar zip, bukan di dalam subfolder tambahan.
+
+Claude.ai tidak menjalankan perintah shell di komputermu. Artinya skill ini berguna untuk panduan menulis, tetapi `build`, `validate`, `pdf`, dan `detect` tidak bisa dijalankan di sana. Untuk pipeline lengkap, pakai Claude Code, OpenCode, atau Hermes.
+
+## Hermes
+
+```bash
+mkdir -p ~/.hermes/skills
+git clone https://github.com/abengkris/novel-co-writer.git \
+  ~/.hermes/skills/novel-co-writer
+```
+
+Atau letakkan di kategori:
+
+```bash
+git clone https://github.com/abengkris/novel-co-writer.git \
+  ~/.hermes/skills/creative/novel-co-writer
+```
+
+Mulai ulang sesi Hermes. Hermes punya shell, jadi seluruh CLI bisa dipakai.
+
+## Agent lain
+
+- **Cursor, Codex, Gemini CLI, Windsurf, dan agent lain:** cari direktori skill atau aturan agent-nya, lalu salin folder ini ke sana. Pastikan `SKILL.md` terbaca.
+- **Tanpa dukungan skill:** jalankan CLI dari terminal. Agent yang punya akses shell juga bisa memanggil `python3 novel.py`.
+- **MCP:** Novel Co-Writer bukan MCP server. Yang punya MCP adalah Pangram, di `https://www.pangram.com/mcp`.
+
+## Verifikasi
+
+```bash
+python3 ~/.config/opencode/skills/novel-co-writer/novel.py --help
+```
+
+Buat proyek percobaan:
+
+```bash
+python3 ~/.config/opencode/skills/novel-co-writer/novel.py \
+  init /tmp/demo-novel --title "Demo" --author "Nama"
+cd /tmp/demo-novel
+python3 novel.py doctor
+```
+
+`init` menyalin `novel.py`, `publishing.py`, dan `detect.py` ke proyek, jadi perintah berikutnya bisa dijalankan dari akar proyek.
+
+## Alur pakai
+
+```bash
+# proyek baru
+novel init ./buku --title "Judul" --author "Nama" --lang id
+cd buku
+
+# isi bible, lalu tulis bab di chapters/
+
+novel check
+novel build
+novel validate
+novel pdf
+novel report
+novel package
+novel kit 6
+novel riset 6
+novel detect --chapter 1
+```
+
+| Perintah | Fungsi |
+|---|---|
+| `check` | Suara, fakta, KBBI/EYD |
+| `build` | md, docx, epub |
+| `validate` | epubcheck |
+| `pdf` | PDF cetak |
+| `report` | Laporan naskah |
+| `package` | Materi depan dan belakang |
+| `kit` | Kerangka menulis ulang |
+| `riset` | Ledger riset |
+| `detect` | Deteksi AI Pangram |
+
+## Memperbarui
+
+```bash
+cd ~/.config/opencode/skills/novel-co-writer
+git pull
+```
+
+Proyek yang sudah ada menyimpan salinan `novel.py`, `publishing.py`, dan `detect.py`. Perbarui juga salinan itu:
+
+```bash
+cp ~/.config/opencode/skills/novel-co-writer/{novel.py,publishing.py,detect.py} .
+```
+
+## API key Pangram
+
+```bash
+export PANGRAM_API_KEY=...
+```
+
+Atau simpan di `.env` proyek, `~/.config/novel-co-writer/env`, atau pakai `--key-file`. Tidak ada tier API gratis; lihat `docs/detect.md`.
+
+## Pemecahan masalah
+
+- `pandoc: command not found`: pasang pandoc.
+- `epubcheck` tidak ada: pasang `epubcheck` dan Java.
+- PDF gagal karena font: pasang `texlive-luatex` dan `lmodern`.
+- `novel.json tidak ditemukan`: jalankan dari akar proyek, atau pakai `--dir`.
+- Windows: pakai WSL atau Git Bash.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.6 — 2026-11-28
+
+- Panduan instalasi untuk OpenCode, Claude Code, Claude.ai, Hermes, dan agent lain.
+
 ## 2.3.5 — 2026-11-28
 
 - Titik akhir tidak lagi berulang di halaman hak cipta.
