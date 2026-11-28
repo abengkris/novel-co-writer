@@ -62,6 +62,7 @@ Hasil ada di `output/`.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
 - `docs/riset.md`: ledger riset dan aturan sumber.
+- `docs/detect.md`: deteksi AI Pangram lewat API dan MCP.
 - `CONTRIBUTING.md`: aturan kontribusi.
 - `ATTRIBUTION.md`: sumber KBBI, EYD, dan alat eksternal.
 

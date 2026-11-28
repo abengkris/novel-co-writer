@@ -28,6 +28,7 @@ import zipfile
 from pathlib import Path
 
 import publishing
+import detect
 
 AKAR = Path(__file__).resolve().parent
 def _aset(nama):
@@ -57,6 +58,7 @@ BAWAAN = {
     "chapters": "chapters",
     "output": "output",
     "basename": "buku",
+    "pangram_model": "pangram-4",
     "css": "assets/epub.css",
     "allowlist": "allowlist.txt",
     "publishing": "publishing.json",
@@ -193,6 +195,8 @@ def cmd_init(args):
     shutil.copy2(AKAR / "novel.py", dest / "novel.py")
     if (AKAR / "publishing.py").exists():
         shutil.copy2(AKAR / "publishing.py", dest / "publishing.py")
+    if (AKAR / "detect.py").exists():
+        shutil.copy2(AKAR / "detect.py", dest / "detect.py")
     if (AKAR / "data").exists():
         shutil.copytree(AKAR / "data", dest / "data", dirs_exist_ok=True)
     print(f"Proyek dibuat di {dest}")
@@ -780,6 +784,7 @@ def main():
     p.set_defaults(func=cmd_riset)
 
     publishing.register(sub)
+    detect.register(sub)
 
     args = ap.parse_args()
     hasil = args.func(args)

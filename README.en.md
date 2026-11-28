@@ -83,6 +83,7 @@ The tool and its documentation are Indonesian-first. The skill description is in
 - `docs/troubleshooting.md`
 - `docs/architecture.md`
 - `docs/riset.md`
+- `docs/detect.md`
 - `CONTRIBUTING.md`
 - `ATTRIBUTION.md`
 

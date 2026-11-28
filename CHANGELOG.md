@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 — 2026-11-28
+
+- Perintah `detect` untuk Pangram lewat REST API.
+- Mode single, bulk, dan perkiraan biaya.
+- Dokumentasi API, harga, dan MCP resmi.
+
 ## 2.2.2 — 2026-11-28
 
 - Catatan "dialog pendek" diringkas menjadi satu baris, tidak lagi diulang per bab.

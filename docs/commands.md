@@ -139,6 +139,33 @@ Dengan nomor bab: membuat `bible/riset/bab-NN.md` berisi daftar angka dan nama y
 
 `check` menambahkan catatan untuk entri `perlu cek`, `terverifikasi` tanpa sumber, atau tanpa status. Catatan tidak menggagalkan.
 
+## `detect`
+
+Deteksi AI lewat Pangram. Butuh `PANGRAM_API_KEY` dan memakai kredit.
+
+```bash
+python3 novel.py detect --chapter 13
+python3 novel.py detect --all --estimate
+python3 novel.py detect --all
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--chapter N` | Satu bab |
+| `--all` | Semua bab lewat Bulk API |
+| `--file` | Berkas teks |
+| `--text` | Teks langsung |
+| `--estimate` | Perkiraan unit dan biaya, tanpa API |
+| `--models` | Daftar model untuk key |
+| `--single` | Satu task per teks |
+| `--dashboard-link` | Tautan dashboard publik |
+| `--json` | Hasil mentah ke layar |
+| `--top N` | Jumlah window yang ditampilkan |
+| `--timeout` | Batas tunggu detik |
+| `--out` | Folder hasil, default `output/deteksi` |
+
+Kode keluar: 0 berhasil, 1 gagal API atau key tidak ada. Lihat `docs/detect.md`.
+
 ## `package`
 
 Membuat materi depan dan belakang dari `publishing.json`.

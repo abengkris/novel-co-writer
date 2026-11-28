@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.2.2
+  version: 2.3.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -52,6 +52,7 @@ python3 novel.py build
 | `compare lama.md baru.md [--ketat]` | Bandingkan dua versi |
 | `kit <N>` | Buat kerangka kit untuk bab N |
 | `riset [N]` | Ringkasan ledger riset atau brief untuk bab N |
+| `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
 | `package` | Buat materi depan dan belakang |
 | `report` | Laporan naskah dan benang terbuka |
 | `validate` | Validasi EPUB dengan epubcheck |
@@ -209,7 +210,19 @@ python3 novel.py compare chapters/bab-06.md drafts/bab-06-baru.md --ketat
 
 Menampilkan perubahan jumlah kata, metrik, dialog yang hilang/bertambah/berubah. `--ketat` gagal bila dialog berubah atau panjang bergeser lebih dari 10%.
 
-### 9. Kit menulis ulang
+### 9. Deteksi AI (opsional)
+
+```bash
+export PANGRAM_API_KEY=...
+python3 novel.py detect --chapter 1
+python3 novel.py detect --all --estimate
+```
+
+Memakai kredit Pangram. Hasil adalah sinyal editorial, bukan putusan. Jangan memakai hasil untuk mengecoh detektor. Bahasa Indonesia tidak ada dalam daftar bahasa yang didukung Pangram, jadi baca hasilnya dengan hati-hati.
+
+MCP resmi tersedia di `https://www.pangram.com/mcp` lewat OAuth, dengan alat `check_for_ai`, `check_for_similarity`, dan `list_models`.
+
+### 10. Kit menulis ulang
 
 ```bash
 python3 novel.py kit 6
@@ -239,6 +252,7 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas, alur, cara menambah pemeriksaan.
 - `docs/riset.md`: ledger riset dan aturan sumber.
+- `docs/detect.md`: deteksi AI Pangram, biaya, API, dan MCP.
 - `CONTRIBUTING.md` dan `ATTRIBUTION.md`.
 
 ## Portabilitas

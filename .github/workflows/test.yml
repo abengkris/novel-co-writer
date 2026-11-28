@@ -20,3 +20,5 @@ jobs:
         run: python -m py_compile novel.py publishing.py
       - name: Smoke test
         run: bash tests/smoke.sh
+      - name: Detect smoke
+        run: bash tests/detect_smoke.sh
