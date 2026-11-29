@@ -52,6 +52,9 @@ novel build
 | `build` | Produce Markdown, DOCX, EPUB |
 | `compare` | Compare two chapter versions |
 | `kit` | Scaffold a rewrite kit |
+| `snapshot` | Back up and restore chapters and bible |
+| `cold-read` | Prepare a blind reader copy |
+| `review` | Chapter review checklist |
 | `package` | Generate front and back matter |
 | `report` | Manuscript report |
 | `validate` | Validate EPUB with epubcheck |

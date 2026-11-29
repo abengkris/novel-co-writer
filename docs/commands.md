@@ -124,6 +124,41 @@ Tanpa `--force`, kit yang sudah ada tidak ditimpa.
 
 Menghasilkan `rewrite-kit/bab-06.md` berisi tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis draf di `rewrite/`.
 
+## `snapshot`
+
+Menyimpan dan memulihkan salinan `chapters/` dan `bible/`.
+
+```bash
+python3 novel.py snapshot --label sebelum-revisi
+python3 novel.py snapshot --list
+python3 novel.py snapshot --restore 20261129-083234-sebelum-revisi --force
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--label` | Label tambahan pada nama snapshot |
+| `--list` | Tampilkan snapshot yang ada |
+| `--restore NAMA` | Pulihkan snapshot |
+| `--force` | Izinkan restore menimpa berkas |
+
+Restore menimpa `chapters/` dan `bible/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
+
+## `cold-read`
+
+```bash
+python3 novel.py cold-read 13
+```
+
+Menghasilkan `output/cold-reads/bab-13.md` berisi teks bab dan pertanyaan untuk pembaca baru. Berikan berkas itu ke agent atau pembaca tanpa outline dan bible.
+
+## `review`
+
+```bash
+python3 novel.py review 13
+```
+
+Menghasilkan `output/review/bab-13.md` berisi metrik, checklist struktur, prosa, kontinuitas, tension map, dan checklist bab pembuka untuk bab 1.
+
 ## `riset`
 
 Mengelola ledger riset.

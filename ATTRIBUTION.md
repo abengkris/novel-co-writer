@@ -25,6 +25,10 @@ PDF memakai DejaVu Serif bila tersedia. Font tidak dibundel. Lisensi DejaVu: Bit
 
 `templates/assets/epub.css` ditulis untuk proyek ini dan dilisensikan MIT. Versi sebelumnya menyalin stylesheet bawaan pandoc; sekarang tidak lagi.
 
+## book-writer-skill
+
+Konsep cold reader, revision checklist, tension map, dan revision snapshot diadaptasi dari [book-writer-skill](https://github.com/kshanxs/book-writer-skill) oleh Shubhanshu Shukla, lisensi MIT.
+
 ## Lisensi proyek
 
 MIT. Lihat `LICENSE`.

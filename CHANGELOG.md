@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0 — 2026-11-29
+
+- `snapshot` dan `snapshot --restore` untuk cadangan sebelum revisi.
+- `cold-read N` untuk menyiapkan bacaan pembaca baru.
+- `review N` untuk checklist struktur, prosa, kontinuitas, dan tension map.
+- Konsep cold reader, revision checklist, tension map, dan snapshot diadaptasi dari `book-writer-skill` (MIT).
+
 ## 2.3.7 — 2026-11-29
 
 - `install.sh` menyalin `detect.py`, docs, examples, dan tests.

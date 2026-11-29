@@ -137,6 +137,9 @@ novel detect --chapter 1
 | `report` | Laporan naskah |
 | `package` | Materi depan dan belakang |
 | `kit` | Kerangka menulis ulang |
+| `snapshot` | Cadangan dan restore |
+| `cold-read` | Berkas untuk pembaca baru |
+| `review` | Checklist review bab |
 | `riset` | Ledger riset |
 | `detect` | Deteksi AI Pangram |
 

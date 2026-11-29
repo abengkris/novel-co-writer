@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.3.7
+  version: 2.4.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -52,6 +52,9 @@ python3 novel.py build
 | `compare lama.md baru.md [--ketat]` | Bandingkan dua versi |
 | `kit <N>` | Buat kerangka kit untuk bab N |
 | `riset [N]` | Ringkasan ledger riset atau brief untuk bab N |
+| `snapshot` | Snapshot dan restore chapters/bible |
+| `cold-read <N>` | Berkas bacaan untuk pembaca baru |
+| `review <N>` | Checklist dan metrik review bab |
 | `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
 | `package` | Buat materi depan dan belakang |
 | `report` | Laporan naskah dan benang terbuka |
@@ -169,6 +172,28 @@ Pemeriksa fakta:
 
 `--ringkas` hanya menampilkan bab yang bermasalah. Kode keluar 1 bila ada kegagalan.
 
+### 4b. Review dan snapshot
+
+Sebelum merevisi bab, buat snapshot:
+
+```bash
+python3 novel.py snapshot --label sebelum-revisi
+```
+
+Buat checklist review:
+
+```bash
+python3 novel.py review 13
+```
+
+Siapkan cold read untuk pembaca baru:
+
+```bash
+python3 novel.py cold-read 13
+```
+
+Beri `output/cold-reads/bab-13.md` ke agent atau pembaca baru tanpa outline dan bible. Jangan beri konteks lain.
+
 ### 5. Paket penerbitan
 
 Isi `publishing.json`: ISBN, penerbit, imprint, tahun hak cipta, kategori BISAC, kata kunci, trim, bleed, sampul, persembahan, ucapan terima kasih, dan bio penulis.
@@ -249,6 +274,8 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 
 - `docs/install.md`: pemasangan per agent.
 - `docs/commands.md`: semua perintah, opsi, kode keluar.
+- `docs/cold-read.md`: cold read untuk pembaca baru.
+- `docs/revision.md`: checklist review, tension map, dan snapshot.
 - `docs/publishing.md`: `publishing.json`, sampul, ISBN, BISAC, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas, alur, cara menambah pemeriksaan.

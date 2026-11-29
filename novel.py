@@ -23,6 +23,7 @@ import statistics as st
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -202,7 +203,7 @@ def cmd_init(args):
     })
     tulis(dest / "novel.json", json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
 
-    tulis(dest / ".gitignore", "output/\ndrafts/\nrewrite/\n")
+    tulis(dest / ".gitignore", "output/\ndrafts/\nrewrite/\nrevisions/\n")
     shutil.copy2(AKAR / "novel.py", dest / "novel.py")
     if (AKAR / "publishing.py").exists():
         shutil.copy2(AKAR / "publishing.py", dest / "publishing.py")
@@ -640,6 +641,172 @@ def cmd_riset(args):
     return 0
 
 
+def _label_snapshot(label=None):
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    if not label:
+        return stamp
+    bersih = re.sub(r"[^a-zA-Z0-9_-]+", "-", label).strip("-")[:40]
+    return f"{stamp}-{bersih}" if bersih else stamp
+
+
+def buat_snapshot(akar, label=None):
+    dest = akar / "revisions" / _label_snapshot(label)
+    dest.mkdir(parents=True)
+    for sub in ("chapters", "bible"):
+        src = akar / sub
+        if src.exists():
+            shutil.copytree(src, dest / sub)
+    for nama in ("novel.json", "publishing.json"):
+        src = akar / nama
+        if src.exists():
+            shutil.copy2(src, dest / nama)
+    return dest
+
+
+def cmd_snapshot(args):
+    cfg = muat(args.dir)
+    akar = cfg["_akar"]
+    folder = akar / "revisions"
+
+    if args.list:
+        if not folder.exists():
+            print("Belum ada snapshot.")
+            return 0
+        for p in sorted((x for x in folder.iterdir() if x.is_dir()), reverse=True):
+            bab = len(list((p / "chapters").glob("bab-*.md"))) if (p / "chapters").exists() else 0
+            print(f"{p.name}  ({bab} bab)")
+        return 0
+
+    if args.restore:
+        src = folder / args.restore
+        if not src.is_dir():
+            sys.exit(f"Snapshot tidak ditemukan: {src}")
+        if not args.force:
+            sys.exit("Restore menimpa chapters/ dan bible/. Pakai --force bila yakin.")
+        cadangan = buat_snapshot(akar, "sebelum-restore")
+        for sub in ("chapters", "bible"):
+            if (src / sub).exists():
+                shutil.copytree(src / sub, akar / sub, dirs_exist_ok=True)
+        for nama in ("novel.json", "publishing.json"):
+            if (src / nama).exists():
+                shutil.copy2(src / nama, akar / nama)
+        print(f"Dipulihkan dari {src.name}. Cadangan sebelumnya: {cadangan.name}")
+        return 0
+
+    dest = buat_snapshot(akar, args.label)
+    print(f"Snapshot: {dest}")
+    return 0
+
+
+def cmd_cold_read(args):
+    cfg = muat(args.dir)
+    p = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
+    if not p.exists():
+        sys.exit(f"Tidak ada {p}")
+    teks = p.read_text(encoding="utf-8").strip()
+    judul = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
+    judul = judul.group(1) if judul else "Tanpa Judul"
+
+    isi = f"""# Cold Read — Bab {int(args.bab)} — {judul}
+
+Berkas ini untuk pembaca baru. Jangan beri outline, bible, timeline, atau opini penulis.
+
+## Teks
+
+{teks}
+
+## Pertanyaan
+
+1. HOOK: Di mana kamu mulai tertarik? Kutip barisnya.
+2. BOSAN: Di mana perhatianmu mulai pergi? Kutip barisnya.
+3. BINGUNG: Di mana kamu tidak yakin siapa, di mana, kapan, atau kenapa?
+4. RASA: Apa yang kamu rasakan, dan di bagian mana? Mana yang terasa diceritakan, bukan dialami?
+5. PERCAYA: Di mana tokoh atau peristiwa berhenti terasa nyata?
+6. SUARA: Kalau nama dan tag dialog dihapus, bisakah kamu membedakan siapa bicara?
+7. KENAL: Baris mana yang terasa sudah sering kamu baca?
+8. LANJUT: Apakah kamu mau membaca bab berikutnya? Pertanyaan apa yang menarikmu?
+
+Kutip teks untuk setiap poin. Jangan menulis ulang atau menyarankan perbaikan. Sebutkan juga yang sudah bekerja. Jangan mengarang masalah.
+"""
+    out = cfg["_akar"] / "output" / "cold-reads" / f"bab-{int(args.bab):02d}.md"
+    tulis(out, isi)
+    print(f"Cold read: {out}")
+    print("Beri berkas ini ke pembaca atau agent baru tanpa konteks lain.")
+    return 0
+
+
+def cmd_review(args):
+    cfg = muat(args.dir)
+    p = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
+    if not p.exists():
+        sys.exit(f"Tidak ada {p}")
+    teks = p.read_text(encoding="utf-8")
+    judul = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
+    judul = judul.group(1) if judul else "Tanpa Judul"
+    m = metrik(teks)
+    dia = dialog(teks)
+    par = [x for x in teks.split("\n\n") if x.strip() and not x.startswith("#")]
+    adegan = len(re.findall(r"^\s*\*\*\*\s*$", teks, re.M)) + 1
+    kata = len(teks.split())
+    rasio = 100 * sum(len(x.split()) for x in dia) / kata if kata else 0
+
+    baris = [
+        f"# Review Bab {int(args.bab)} — {judul}", "",
+        "## Metrik", "",
+        "| Item | Nilai |", "|---|---:|",
+        f"| Kata | {kata} |",
+        f"| Kalimat narasi | {m.get('kalimat', 0)} |",
+        f"| Rata-rata kata/kalimat | {m.get('rata', 0):.1f} |",
+        f"| Stdev | {m.get('sd', 0):.1f} |",
+        f"| Dialog | {len(dia)} baris ({rasio:.0f}% kata) |",
+        f"| Paragraf | {len(par)} |",
+        f"| Adegan (pemisah ***) | {adegan} |",
+        "", "## Checklist struktur", "",
+        "- [ ] Bab punya pembuka yang mengikat dalam satu paragraf.",
+        "- [ ] Bab punya akhir yang menutup satu beat atau membuka loop.",
+        "- [ ] Ada satu perubahan: plot, tokoh, tema, atau dunia.",
+        "- [ ] Taruhan jelas. Pembaca tahu apa yang bisa hilang.",
+        "- [ ] Tempo tidak terburu-buru dan tidak berhenti.",
+        "", "## Checklist prosa", "",
+        "- [ ] Ritme bervariasi. Tidak semua kalimat pendek.",
+        "- [ ] Dialog terdengar berbeda antar tokoh.",
+        "- [ ] Eksposisi masuk lewat tindakan, bukan penjelasan.",
+        "- [ ] Tidak ada emosi yang dijelaskan setelah sudah terlihat.",
+        "- [ ] Baca keras. Tidak ada kalimat yang tersandung.",
+        "", "## Checklist kontinuitas", "",
+        "- [ ] Tanggal, hari, dan usia cocok dengan bible.",
+        "- [ ] Nama, benda, dan harga konsisten.",
+        "- [ ] Tokoh tidak tahu hal yang belum terjadi.",
+        "- [ ] Adegan sebelumnya tidak dilupakan.",
+        "", "## Tension map", "",
+        "| Adegan | Deskripsi | Skor 1-10 | Catatan |",
+        "|---|---|---:|---|",
+        "| 1 |  |  |  |",
+        "| 2 |  |  |  |",
+        "| 3 |  |  |  |",
+        "",
+        "Skor harus bergelombang, misalnya 3, 8, 4, 9. Jangan tiga adegan 8+ berturut-turut.",
+        "",
+    ]
+    if int(args.bab) == 1:
+        baris += [
+            "## Checklist bab pembuka", "",
+            "- [ ] Genre dan nada terbangun di halaman pertama.",
+            "- [ ] Tokoh POV jelas dalam tiga paragraf.",
+            "- [ ] Satu pertanyaan utama dibuka.",
+            "- [ ] Aturan dunia tersirat, bukan info dump.",
+            "- [ ] Baris pertama tidak mulai dengan cuaca, bangun tidur, atau deskripsi.",
+            "- [ ] Halaman pertama punya tarikan ke halaman dua.",
+            "- [ ] Keinginan atau luka tokoh terasa, bukan dikatakan.",
+            "",
+        ]
+    out = cfg["_akar"] / "output" / "review" / f"bab-{int(args.bab):02d}.md"
+    tulis(out, "\n".join(baris))
+    print(f"Review: {out}")
+    print(f"{kata} kata | {m.get('rata', 0):.1f} kata/kalimat | dialog {rasio:.0f}%")
+    return 0
+
+
 def cmd_check(args):
     cfg = muat(args.dir)
     total = 0
@@ -793,6 +960,39 @@ def main():
     p.add_argument("bab", nargs="?", type=int, help="nomor bab untuk membuat brief")
     p.add_argument("--force", action="store_true", help="timpa brief yang sudah ada")
     p.set_defaults(func=cmd_riset)
+
+    p = sub.add_parser(
+        "snapshot",
+        help="snapshot dan restore",
+        description="Menyimpan salinan chapters/ dan bible/ ke revisions/, atau memulihkannya.",
+        epilog="Contoh: novel snapshot --label sebelum-revisi   |   novel snapshot --list",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--list", action="store_true", help="tampilkan daftar snapshot")
+    p.add_argument("--restore", metavar="NAMA", help="pulihkan snapshot berdasarkan nama")
+    p.add_argument("--force", action="store_true", help="izinkan restore menimpa berkas")
+    p.add_argument("--label", help="label tambahan untuk nama snapshot")
+    p.set_defaults(func=cmd_snapshot)
+
+    p = sub.add_parser(
+        "cold-read",
+        help="siapkan bacaan untuk pembaca baru",
+        description="Membuat berkas berisi teks bab dan pertanyaan untuk pembaca tanpa konteks.",
+        epilog="Contoh: novel cold-read 13",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help="nomor bab")
+    p.set_defaults(func=cmd_cold_read)
+
+    p = sub.add_parser(
+        "review",
+        help="checklist dan metrik review bab",
+        description="Membuat checklist struktur, prosa, kontinuitas, dan tension map untuk satu bab.",
+        epilog="Contoh: novel review 13",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help="nomor bab")
+    p.set_defaults(func=cmd_review)
 
     publishing.register(sub)
     detect.register(sub)

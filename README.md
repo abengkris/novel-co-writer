@@ -59,6 +59,8 @@ Hasil ada di `output/`.
 
 - `docs/install.md`: pasang di OpenCode, Claude Code, Claude.ai, Hermes, dan agent lain.
 - `docs/commands.md`: referensi semua perintah.
+- `docs/cold-read.md`: cold read untuk pembaca baru.
+- `docs/revision.md`: checklist review, tension map, dan snapshot.
 - `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
