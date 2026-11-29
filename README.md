@@ -53,7 +53,7 @@ Hasil ada di `output/`.
 | `snapshot` | Snapshot dan restore |
 | `cold-read` | Berkas untuk pembaca baru |
 | `review` | Checklist review bab |
-| `cards` | Kartu adegan per bab |
+| `cards` | Kartu adegan dan rencana |
 | `pacing` | Pacing blueprint seluruh buku |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `package` | Materi depan dan belakang |

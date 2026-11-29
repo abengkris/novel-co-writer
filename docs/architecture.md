@@ -19,6 +19,7 @@ references/
   workflow.md
   voice-card.md
   kbbi-eyd/...
+scenes/             kartu rencana sebelum bab ditulis
 docs/
 tests/smoke.sh
 ```
@@ -28,6 +29,9 @@ tests/smoke.sh
 ```
 init
   └─ menyalin template, membuat novel.json dan UUID
+
+scenes/bab-*.md
+  └─ cards --plan (sumber rencana, ikut snapshot)
 
 chapters/bab-*.md
   └─ check
@@ -53,7 +57,7 @@ build
 Field penting:
 
 - `title`, `author`, `language`, `date`, `uuid`.
-- `chapters`, `output`, `blurb`, `css`.
+- `chapters`, `scenes`, `output`, `blurb`, `css`.
 - `voice_card`, `glossary`, `timeline`, `publishing`.
 - `toc_depth`.
 - `voice`: ambang pemeriksaan ritme.

@@ -2,7 +2,36 @@
 
 Dua alat untuk melihat novel dari dua jarak: satu adegan, lalu seluruh buku.
 
-## Kartu adegan
+## Kartu rencana (sebelum menulis)
+
+```bash
+novel cards 13 --plan
+novel cards 13 --plan --adegan 4 --judul "Hujan"
+novel cards 13 --plan --force
+```
+
+Membuat `scenes/bab-13.md` tanpa membutuhkan `chapters/bab-13.md`. Default tiga kartu. `--adegan` menerima 1–12. `--judul` mengisi judul bab; tanpa itu, alat memakai judul naskah kalau sudah ada, atau `[Judul Bab N]`.
+
+Berkas di `scenes/` adalah sumber perencanaan, bukan output. Berkas ini ikut `snapshot` dan tidak masuk `.gitignore`.
+
+Isi tiap kartu:
+
+- POV
+- Lokasi dan waktu
+- Gambaran pembuka
+- Keinginan
+- Konflik
+- Hasil
+- Reaksi
+- Fungsi cerita
+- Hook
+- Tension
+- Target kata
+- Catatan
+
+Di akhir ada checklist singkat sebelum menulis. Setelah bab ditulis, `novel cards N` tetap bisa dipakai untuk membandingkan rencana dengan naskah.
+
+## Kartu dari naskah
 
 ```bash
 novel cards 13

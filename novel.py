@@ -57,6 +57,7 @@ BAWAAN = {
     "glossary": "bible/canon-glossary.md",
     "timeline": "bible/timeline.md",
     "chapters": "chapters",
+    "scenes": "scenes",
     "output": "output",
     "basename": "buku",
     "pangram_model": "pangram-4",
@@ -175,7 +176,7 @@ def cmd_init(args):
         sys.exit(f"Folder {dest} sudah ada dan tidak kosong.")
 
     for sub in ("chapters", "bible/characters", "bible/world", "output",
-                "assets", "rewrite-kit", "drafts"):
+                "assets", "rewrite-kit", "drafts", "scenes"):
         (dest / sub).mkdir(parents=True, exist_ok=True)
 
     nilai = {
@@ -652,7 +653,7 @@ def _label_snapshot(label=None):
 def buat_snapshot(akar, label=None):
     dest = akar / "revisions" / _label_snapshot(label)
     dest.mkdir(parents=True)
-    for sub in ("chapters", "bible"):
+    for sub in ("chapters", "bible", "scenes"):
         src = akar / sub
         if src.exists():
             shutil.copytree(src, dest / sub)
@@ -684,7 +685,7 @@ def cmd_snapshot(args):
         if not args.force:
             sys.exit("Restore menimpa chapters/ dan bible/. Pakai --force bila yakin.")
         cadangan = buat_snapshot(akar, "sebelum-restore")
-        for sub in ("chapters", "bible"):
+        for sub in ("chapters", "bible", "scenes"):
             if (src / sub).exists():
                 shutil.copytree(src / sub, akar / sub, dirs_exist_ok=True)
         for nama in ("novel.json", "publishing.json"):
@@ -943,8 +944,74 @@ def _kartu_bab(cfg, bab, force):
     return "ok", out, len(adegan), len(teks.split())
 
 
+def _kartu_rencana(cfg, bab, args):
+    p = cfg["_akar"] / cfg["chapters"] / f"bab-{bab:02d}.md"
+    if args.judul:
+        judul = args.judul
+    elif p.exists():
+        judul = _judul_bab(p.read_text(encoding="utf-8"), p)
+    else:
+        judul = f"[Judul Bab {bab}]"
+
+    baris = [
+        f"# Rencana Adegan — Bab {bab} — {judul}", "",
+        "Status: rencana. Naskah belum ditulis.", "",
+        "Target kata bab: ____", "",
+        "Satu kartu untuk satu adegan. Setiap adegan harus punya konflik dan perubahan.", "",
+    ]
+    for i in range(1, args.adegan + 1):
+        baris += [
+            f"## Adegan {i}", "",
+            "- POV:",
+            "- Lokasi dan waktu:",
+            "- Pembuka (gambaran):",
+            "- Keinginan:",
+            "- Konflik:",
+            "- Hasil (ya, tapi / tidak, dan):",
+            "- Reaksi:",
+            "- Fungsi cerita (plot / karakter / tema / dunia):",
+            "- Hook ke adegan berikut:",
+            "- Tension 1-10:",
+            "- Target kata:",
+            "",
+            "Catatan:", "", "",
+        ]
+
+    baris += [
+        "## Cek sebelum menulis", "",
+        "- [ ] Setiap adegan punya konflik, bukan hanya informasi.",
+        "- [ ] Hasil bukan kemenangan bersih; ada biaya atau komplikasi.",
+        "- [ ] Tokoh keluar dari adegan dalam keadaan berbeda.",
+        "- [ ] Hook antar adegan membentuk rantai, bukan daftar.",
+        "- [ ] Skor tension bergelombang, tidak datar.",
+        "- [ ] Total target kata masuk akal untuk posisi bab.",
+        "",
+    ]
+
+    out = cfg["_akar"] / cfg.get("scenes", "scenes") / f"bab-{bab:02d}.md"
+    if out.exists() and not args.force:
+        return "ada", out, args.adegan, 0
+    tulis(out, "\n".join(baris))
+    return "ok", out, args.adegan, 0
+
+
 def cmd_cards(args):
     cfg = muat(args.dir)
+    if args.plan:
+        if args.all:
+            sys.exit("--plan butuh nomor bab; tidak bisa digabung dengan --all.")
+        if args.bab is None:
+            sys.exit("Sebutkan nomor bab untuk --plan.")
+        if not 1 <= args.adegan <= 12:
+            sys.exit("--adegan harus 1-12.")
+        status, out, jml, _ = _kartu_rencana(cfg, int(args.bab), args)
+        if status == "ada":
+            print(f"Sudah ada: {out} (pakai --force untuk menimpa)")
+        else:
+            print(f"Rencana adegan: {out}")
+            print(f"  {jml} adegan")
+        return 0
+
     if args.all:
         nomor = [_nomor_bab(p) for p in berkas_bab(cfg)]
         if not nomor:
@@ -1333,13 +1400,16 @@ def main():
 
     p = sub.add_parser(
         "cards",
-        help="kartu adegan untuk satu bab",
-        description="Memecah bab menjadi adegan dan membuat kartu untuk POV, tujuan, konflik, dan hasil.",
-        epilog="Contoh: novel cards 13   |   novel cards 13 --force",
+        help="kartu adegan untuk naskah atau rencana",
+        description="Memecah bab menjadi adegan, atau membuat kartu rencana sebelum bab ditulis.",
+        epilog="Contoh: novel cards 13   |   novel cards 13 --plan --adegan 4 --judul \"Hujan\"",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("bab", nargs="?", type=int, help="nomor bab")
     p.add_argument("--all", action="store_true", help="buat kartu untuk semua bab")
+    p.add_argument("--plan", action="store_true", help="buat kartu rencana di scenes/, tanpa naskah")
+    p.add_argument("--adegan", type=int, default=3, help="jumlah kartu rencana (default: 3)")
+    p.add_argument("--judul", help="judul bab untuk kartu rencana")
     p.add_argument("--force", action="store_true", help="timpa kartu yang sudah ada")
     p.set_defaults(func=cmd_cards)
 

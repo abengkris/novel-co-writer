@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0 — 2026-11-29
+
+- `cards N --plan` membuat kartu rencana di `scenes/` sebelum bab ditulis.
+- `--adegan` mengatur jumlah kartu; `--judul` mengisi judul bab.
+- `scenes/` ikut snapshot dan restore.
+
 ## 2.6.0 — 2026-11-29
 
 - `cards N` memecah bab menjadi kartu adegan di `output/scene-cards/`.

@@ -25,4 +25,7 @@ test -s output/scene-cards/bab-01.md
 python3 novel.py pacing >/dev/null
 test -s output/pacing.md
 
+python3 novel.py cards 2 --plan --adegan 2 >/dev/null
+test -s scenes/bab-02.md
+
 echo "install smoke ok"

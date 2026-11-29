@@ -15,7 +15,7 @@ novel snapshot --list
 novel snapshot --restore 20261129-080000-sebelum-revisi --force
 ```
 
-Restore menimpa `chapters/` dan `bible/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
+Restore menimpa `chapters/`, `bible/`, dan `scenes/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
 
 ## Checklist review
 

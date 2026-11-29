@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.6.0
+  version: 2.7.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -52,10 +52,10 @@ python3 novel.py build
 | `compare lama.md baru.md [--ketat]` | Bandingkan dua versi |
 | `kit <N>` | Buat kerangka kit untuk bab N |
 | `riset [N]` | Ringkasan ledger riset atau brief untuk bab N |
-| `snapshot` | Snapshot dan restore chapters/bible |
+| `snapshot` | Snapshot dan restore chapters, bible, scenes |
 | `cold-read <N>` | Berkas bacaan untuk pembaca baru |
 | `review <N>` | Checklist dan metrik review bab |
-| `cards [N] [--all]` | Kartu adegan per bab |
+| `cards [N] [--plan]` | Kartu adegan dan rencana |
 | `pacing` | Pacing blueprint seluruh buku |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
@@ -72,6 +72,7 @@ Semua perintah dijalankan dari akar proyek (folder berisi `novel.json`). Gunakan
 novel.json
 publishing.json
 chapters/bab-01.md ...
+scenes/bab-01.md ...
 bible/
   index.md
   timeline.md
@@ -204,9 +205,10 @@ Pecah bab menjadi kartu adegan:
 ```bash
 python3 novel.py cards 13
 python3 novel.py cards --all
+python3 novel.py cards 13 --plan --adegan 4 --judul "Hujan"
 ```
 
-Isi `output/scene-cards/bab-13.md`: POV, lokasi, tujuan, konflik, hasil, reaksi, fungsi, hook, dan tension. Kartu yang sudah ada tidak ditimpa tanpa `--force`.
+Tanpa `--plan`, isi `output/scene-cards/bab-13.md`: POV, lokasi, tujuan, konflik, hasil, reaksi, fungsi, hook, dan tension. Kartu yang sudah ada tidak ditimpa tanpa `--force`.
 
 Lihat pacing seluruh buku:
 
@@ -221,7 +223,9 @@ bab-01: 3
 bab-02: 5
 ```
 
-Hasil di `output/pacing.md`: panjang bab, adegan, dialog, kurva tension, grid struktur, dan catatan anomali.
+Dengan `--plan`, alat membuat `scenes/bab-13.md` berisi kartu rencana kosong tanpa membutuhkan naskah. `--adegan` mengatur jumlah kartu, `--judul` mengisi judul. Berkas ini sumber perencanaan dan ikut `snapshot`.
+
+Hasil `pacing` di `output/pacing.md`: panjang bab, adegan, dialog, kurva tension, grid struktur, dan catatan anomali.
 
 ### 5. Paket penerbitan
 

@@ -126,7 +126,7 @@ Menghasilkan `rewrite-kit/bab-06.md` berisi tabel beat kosong, kutipan dialog, a
 
 ## `snapshot`
 
-Menyimpan dan memulihkan salinan `chapters/` dan `bible/`.
+Menyimpan dan memulihkan salinan `chapters/`, `bible/`, dan `scenes/`.
 
 ```bash
 python3 novel.py snapshot --label sebelum-revisi
@@ -141,7 +141,7 @@ python3 novel.py snapshot --restore 20261129-083234-sebelum-revisi --force
 | `--restore NAMA` | Pulihkan snapshot |
 | `--force` | Izinkan restore menimpa berkas |
 
-Restore menimpa `chapters/` dan `bible/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
+Restore menimpa `chapters/`, `bible/`, dan `scenes/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
 
 ## `cold-read`
 
@@ -165,11 +165,16 @@ Menghasilkan `output/review/bab-13.md` berisi metrik, checklist struktur, prosa,
 python3 novel.py cards 13
 python3 novel.py cards --all
 python3 novel.py cards 13 --force
+
+python3 novel.py cards 13 --plan
+python3 novel.py cards 13 --plan --adegan 4 --judul "Hujan"
 ```
 
-Memecah bab pada `***`, `* * *`, atau `---`, lalu menulis `output/scene-cards/bab-13.md`. Satu kartu per adegan berisi kata, dialog, tokoh terdeteksi, pembuka, penutup, dan kolom POV, tujuan, konflik, hasil, reaksi, fungsi, hook, serta tension.
+Tanpa `--plan`: memecah bab pada `***`, `* * *`, atau `---`, lalu menulis `output/scene-cards/bab-13.md`. Satu kartu per adegan berisi kata, dialog, tokoh terdeteksi, pembuka, penutup, dan kolom POV, tujuan, konflik, hasil, reaksi, fungsi, hook, serta tension.
 
-Berkas yang sudah ada tidak ditimpa tanpa `--force`.
+Dengan `--plan`: membuat `scenes/bab-13.md` berisi kartu rencana kosong, tanpa membutuhkan naskah. `--adegan` mengatur jumlah kartu (default 3, maksimal 12). `--judul` mengisi judul bab.
+
+Berkas yang sudah ada tidak ditimpa tanpa `--force`. `--plan` tidak bisa digabung dengan `--all`.
 
 ## `pacing`
 

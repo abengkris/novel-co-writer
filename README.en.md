@@ -55,7 +55,7 @@ novel build
 | `snapshot` | Back up and restore chapters and bible |
 | `cold-read` | Prepare a blind reader copy |
 | `review` | Chapter review checklist |
-| `cards` | Per-chapter scene cards |
+| `cards` | Scene cards and pre-draft planning |
 | `pacing` | Book-level pacing blueprint |
 | `pitch` | Logline, blurb, synopsis, query |
 | `package` | Generate front and back matter |

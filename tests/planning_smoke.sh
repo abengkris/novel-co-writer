@@ -48,6 +48,23 @@ python3 novel.py cards 1 --force >/dev/null
 python3 novel.py cards --all --force >/dev/null
 test -s output/scene-cards/bab-01.md
 
+rm -f chapters/bab-02.md
+python3 novel.py cards 2 --plan --adegan 4 --judul "Rencana Dua" >/dev/null
+test -s scenes/bab-02.md
+test "$(grep -c '^## Adegan' scenes/bab-02.md)" -eq 4
+grep -q 'Rencana Dua' scenes/bab-02.md
+
+python3 novel.py cards 2 --plan --adegan 4 | grep -q 'Sudah ada'
+python3 novel.py cards 2 --plan --adegan 2 --force >/dev/null
+test "$(grep -c '^## Adegan' scenes/bab-02.md)" -eq 2
+if python3 novel.py cards --all --plan >/dev/null 2>&1; then
+  echo "--all --plan seharusnya gagal"
+  exit 1
+fi
+
+python3 novel.py snapshot --label rencana >/dev/null
+find revisions -path '*/scenes/bab-02.md' | grep -q .
+
 python3 novel.py pacing >/dev/null
 test -s output/pacing.md
 grep -q '| 1 |' output/pacing.md
