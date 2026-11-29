@@ -1126,6 +1126,13 @@ def _tanpa_akhir(teks):
     return str(teks).strip().rstrip(".!?…").rstrip()
 
 
+def _tanpa_awalan(teks, awalan):
+    t = str(teks).strip()
+    if t.lower().startswith(awalan.lower() + " "):
+        return t[len(awalan):].strip()
+    return t
+
+
 def _akhiri(teks):
     teks = str(teks).strip()
     if not teks or teks.endswith((".", "!", "?", "…", '."', '!"', '?"', '.”', '!”', '?”')):
@@ -1138,9 +1145,10 @@ def _baris_beat(kartu):
     for x in kartu:
         pov = x.get("pov") or "[POV]"
         lokasi = x.get("lokasi") or "[lokasi]"
-        keinginan = _tanpa_akhir(x.get("keinginan") or "[keinginan]")
-        konflik = _tanpa_akhir(x.get("konflik") or "[konflik]")
-        hasil = _tanpa_akhir(x.get("hasil") or "[hasil]")
+        keinginan = _tanpa_akhir(_tanpa_awalan(x.get("keinginan") or "[keinginan]", "ingin"))
+        konflik = _tanpa_akhir(_tanpa_awalan(x.get("konflik") or "[konflik]", "tetapi"))
+        konflik = _tanpa_akhir(_tanpa_awalan(konflik, "tapi"))
+        hasil = _tanpa_akhir(_tanpa_awalan(x.get("hasil") or "[hasil]", "hasil"))
         hook = _akhiri(x.get("hook") or "[hook]")
         pembuka = f" — *{_tanpa_akhir(x['pembuka'])}*" if x.get("pembuka") else ""
         baris.append(

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.2 — 2026-11-29
+
+- Beat outline tidak lagi menggandakan kata "ingin", "tetapi", "tapi", atau "hasil" bila kolom sudah memakainya.
+
 ## 2.9.1 — 2026-11-29
 
 - `check` dan `doctor` memperingatkan bila `data/kbbi-wordlist.json` tidak ditemukan.

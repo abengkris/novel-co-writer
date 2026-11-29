@@ -81,7 +81,7 @@ blok = """- POV:
 isi1 = """- POV: Sari
 - Lokasi dan waktu: Laundry, malam
 - Pembuka (gambaran): Hujan
-- Keinginan: menutup laundry
+- Keinginan: ingin menutup laundry
 - Konflik: Rangga datang
 - Hasil (ya, tapi / tidak, dan): ya, tapi hujan
 - Reaksi: mengelap meja
@@ -111,6 +111,11 @@ grep -q 'tension 4 → 8' output/outline/bab-02.md
 grep -q 'Adegan 2: konflik belum diisi' output/outline/bab-02.md
 if grep -q '\.\.' output/outline/bab-02.md; then
   echo "outline menghasilkan titik ganda"
+  exit 1
+fi
+grep -q 'Ingin menutup laundry' output/outline/bab-02.md
+if grep -q 'Ingin ingin' output/outline/bab-02.md; then
+  echo "outline menggandakan kata ingin"
   exit 1
 fi
 
