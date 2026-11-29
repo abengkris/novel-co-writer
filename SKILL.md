@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.4.0
+  version: 2.5.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -55,6 +55,7 @@ python3 novel.py build
 | `snapshot` | Snapshot dan restore chapters/bible |
 | `cold-read <N>` | Berkas bacaan untuk pembaca baru |
 | `review <N>` | Checklist dan metrik review bab |
+| `pitch` | Logline, blurb, sinopsis, query |
 | `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
 | `package` | Buat materi depan dan belakang |
 | `report` | Laporan naskah dan benang terbuka |
@@ -276,6 +277,7 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 - `docs/commands.md`: semua perintah, opsi, kode keluar.
 - `docs/cold-read.md`: cold read untuk pembaca baru.
 - `docs/revision.md`: checklist review, tension map, dan snapshot.
+- `docs/pitch.md`: logline, sinopsis, dan query letter.
 - `docs/publishing.md`: `publishing.json`, sampul, ISBN, BISAC, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas, alur, cara menambah pemeriksaan.

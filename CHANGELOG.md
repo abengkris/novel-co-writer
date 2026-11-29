@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0 — 2026-11-29
+
+- `pitch` untuk logline, blurb, sinopsis, query letter, dan checklist agen.
+- Dokumentasi `docs/pitch.md`.
+
 ## 2.4.0 — 2026-11-29
 
 - `snapshot` dan `snapshot --restore` untuk cadangan sebelum revisi.

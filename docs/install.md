@@ -135,6 +135,7 @@ novel detect --chapter 1
 | `validate` | epubcheck |
 | `pdf` | PDF cetak |
 | `report` | Laporan naskah |
+| `pitch` | Logline, blurb, sinopsis, query |
 | `package` | Materi depan dan belakang |
 | `kit` | Kerangka menulis ulang |
 | `snapshot` | Cadangan dan restore |

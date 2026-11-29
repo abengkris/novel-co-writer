@@ -50,6 +50,7 @@ Hasil ada di `output/`.
 | `build` | Hasilkan md, docx, epub |
 | `compare` | Bandingkan dua versi |
 | `kit` | Kerangka kit menulis ulang |
+| `pitch` | Logline, blurb, sinopsis, query |
 | `package` | Materi depan dan belakang |
 | `report` | Laporan naskah |
 | `validate` | Validasi EPUB |
@@ -61,6 +62,7 @@ Hasil ada di `output/`.
 - `docs/commands.md`: referensi semua perintah.
 - `docs/cold-read.md`: cold read untuk pembaca baru.
 - `docs/revision.md`: checklist review, tension map, dan snapshot.
+- `docs/pitch.md`: logline, sinopsis, dan query letter.
 - `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.

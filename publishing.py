@@ -412,7 +412,119 @@ def cmd_pdf(args):
     return 0
 
 
+def cmd_pitch(args):
+    cfg = muat_cfg(args.dir)
+    pub = muat_pub(cfg)
+    akar = cfg["_akar"]
+
+    blurb = ""
+    p = akar / cfg.get("blurb", "bible/blurb.md")
+    if p.exists():
+        blurb = p.read_text(encoding="utf-8").strip()
+
+    bab = berkas_bab(cfg)
+    total = sum(len(x.read_text(encoding="utf-8").split()) for x in bab)
+    def daftar(nilai):
+        if isinstance(nilai, str):
+            return [nilai] if nilai.strip() else []
+        return list(nilai or [])
+
+    bisac = ", ".join(daftar(pub.get("bisac"))) or "[isi BISAC]"
+    kata_kunci = ", ".join(daftar(pub.get("keywords"))) or "[isi kata kunci]"
+    bio = pub.get("author_bio") or "[bio penulis 2-3 kalimat]"
+
+    isi = f"""# Paket Pitching — {cfg['title']}
+
+## Logline
+
+[25-30 kata: tokoh utama, keinginan, hambatan, taruhan.]
+
+## Blurb
+
+{blurb or '[Isi blurb 150-200 kata.]'}
+
+## Sinopsis Satu Halaman
+
+Target 500-700 kata. Jangan menyalin blurb. Sebut ending.
+
+### Tokoh utama
+- Nama:
+- Usia:
+- Pekerjaan:
+- Keinginan:
+- Ketakutan:
+
+### Kondisi awal
+[ ... ]
+
+### Pemicu
+[ ... ]
+
+### Titik balik
+[ ... ]
+
+### Krisis
+[ ... ]
+
+### Pilihan
+[ ... ]
+
+### Akhir
+[ ... ]
+
+## Query Letter
+
+Kepada [Nama Agen],
+
+[Paragraf 1: hook, genre, jumlah kata.]
+
+[Paragraf 2: tokoh, konflik, taruhan.]
+
+[Paragraf 3: bio, comp titles.]
+
+Terima kasih atas waktu dan pertimbangannya.
+
+Hormat saya,
+{cfg['author']}
+
+---
+
+- Judul: {cfg['title']}
+- Penulis: {cfg['author']}
+- Genre/BISAC: {bisac}
+- Kata kunci: {kata_kunci}
+- Jumlah kata: {total}
+- Bio: {bio}
+- AI disclosure: [sesuaikan dengan kebijakan agen atau penerbit]
+
+## Checklist sebelum kirim
+
+- [ ] Nama agen dan alasan memilihnya sudah spesifik.
+- [ ] Logline 25-30 kata.
+- [ ] Blurb tidak membocorkan ending.
+- [ ] Sinopsis 500-700 kata dan menyebut ending.
+- [ ] Query letter di bawah 350 kata.
+- [ ] Comp titles relevan dan terbit 3-5 tahun terakhir.
+- [ ] Bio singkat, bukan riwayat hidup.
+- [ ] AI disclosure sesuai kebijakan.
+"""
+    out = akar / cfg["output"] / "pitch.md"
+    tulis(out, isi)
+    print(f"Pitch: {out}")
+    print(f"{total} kata | {len(bab)} bab | {bisac}")
+    return 0
+
+
 def register(sub):
+    p = sub.add_parser(
+        "pitch",
+        help="paket pitching: logline, blurb, sinopsis, query",
+        description="Membuat output/pitch.md berisi logline, blurb, sinopsis, dan query letter.",
+        epilog="Isi placeholder sebelum dikirim. Jangan mengarang nama agen atau comp titles.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.set_defaults(func=cmd_pitch)
+
     p = sub.add_parser(
         "package",
         help="buat materi depan dan belakang",

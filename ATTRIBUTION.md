@@ -27,7 +27,7 @@ PDF memakai DejaVu Serif bila tersedia. Font tidak dibundel. Lisensi DejaVu: Bit
 
 ## book-writer-skill
 
-Konsep cold reader, revision checklist, tension map, dan revision snapshot diadaptasi dari [book-writer-skill](https://github.com/kshanxs/book-writer-skill) oleh Shubhanshu Shukla, lisensi MIT.
+Konsep cold reader, revision checklist, tension map, revision snapshot, serta struktur query letter dan sinopsis diadaptasi dari [book-writer-skill](https://github.com/kshanxs/book-writer-skill) oleh Shubhanshu Shukla, lisensi MIT.
 
 ## Lisensi proyek
 

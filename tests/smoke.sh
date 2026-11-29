@@ -17,6 +17,9 @@ test -s output/buku.epub
 python3 novel.py package >/dev/null
 test -s output/materi-depan.md
 
+python3 novel.py pitch >/dev/null
+test -s output/pitch.md
+
 python3 novel.py report >/dev/null
 test -s output/laporan.md
 
