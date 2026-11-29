@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.0 — 2026-11-29
+
+- PDF default memakai `openany`, sehingga bab tidak memaksa halaman ganjil dan halaman kosong berkurang.
+- `pdf_chapter_start: "right"` mengembalikan perilaku bab mulai di halaman ganjil.
+- `doctor` melaporkan mesin PDF yang tersedia dalam satu baris.
+
 ## 2.9.2 — 2026-11-29
 
 - Beat outline tidak lagi menggandakan kata "ingin", "tetapi", "tapi", atau "hasil" bila kolom sudah memakainya.

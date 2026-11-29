@@ -28,6 +28,7 @@ BAWAAN = {
     "price": {},
     "trim": {"width_cm": 13.0, "height_cm": 19.0},
     "bleed_mm": 0,
+    "pdf_chapter_start": "any",
     "cover": "assets/cover.jpg",
     "cover_credit": "",
     "dedication": "",
@@ -239,8 +240,8 @@ def cek(cfg):
         print("WARN sampul belum ada")
     jenis, _ = cari_epubcheck()
     print(f"{'ok  ' if jenis else 'WARN'} epubcheck")
-    for alat in ("xelatex", "lualatex", "tectonic"):
-        print(f"{'ok  ' if shutil.which(alat) else 'WARN'} {alat}")
+    mesin = [alat for alat in ("xelatex", "lualatex", "tectonic") if shutil.which(alat)]
+    print(f"{'ok  ' if mesin else 'WARN'} pdf: {', '.join(mesin) if mesin else 'tidak ada'}")
 
 
 # ---------------------------------------------------------------- perintah
@@ -392,6 +393,9 @@ def cmd_pdf(args):
             "-V", "fontsize=11pt",
             "-V", "documentclass=book",
         ]
+        mulai = str(pub.get("pdf_chapter_start", "any")).lower()
+        classoption = "openright" if mulai in {"right", "recto", "ganjil"} else "openany"
+        cmd += ["-V", f"classoption={classoption}"]
         font = None
         if shutil.which("fc-list"):
             daftar = subprocess.run(["fc-list"], capture_output=True, text=True).stdout

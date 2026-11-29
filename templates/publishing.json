@@ -10,6 +10,7 @@
   "price": {},
   "trim": {"width_cm": 13.0, "height_cm": 19.0},
   "bleed_mm": 0,
+  "pdf_chapter_start": "any",
   "cover": "assets/cover.jpg",
   "cover_credit": "",
   "dedication": "",

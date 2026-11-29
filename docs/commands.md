@@ -317,6 +317,8 @@ python3 novel.py pdf
 
 Memakai `xelatex`, `tectonic`, atau `lualatex`, mana yang tersedia. Ukuran halaman = trim + 2 x bleed dari `publishing.json`. Margin 2 cm, font DejaVu bila ada.
 
+`pdf_chapter_start` di `publishing.json` mengatur awal bab: `"any"` (default) mulai di halaman berikutnya; `"right"` memaksa bab baru di halaman ganjil, yang menambah halaman kosong.
+
 Tanda potong belum ditambahkan. Bleed sudah masuk ukuran halaman.
 
 Kode keluar: 0 berhasil, 1 gagal, 2 mesin PDF tidak ditemukan.

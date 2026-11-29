@@ -17,6 +17,7 @@ Semua data penerbitan ada di `publishing.json`. Berkas ini opsional: tanpa itu, 
 | `price` | objek | `{}` | Disiapkan untuk katalog, belum dipakai |
 | `trim` | objek | 13 x 19 cm | Ukuran jadi untuk PDF |
 | `bleed_mm` | angka | `0` | Bleed tiap sisi untuk PDF |
+| `pdf_chapter_start` | string | `"any"` | `"any"` mulai halaman berikutnya; `"right"` paksa halaman ganjil |
 | `cover` | string | `assets/cover.jpg` | Berkas sampul |
 | `cover_credit` | string | `""` | Kredit ilustrasi |
 | `dedication` | string | `""` | Halaman persembahan |
