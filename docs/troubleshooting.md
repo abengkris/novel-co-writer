@@ -32,6 +32,16 @@ Itu pemeriksaan ritme, bukan ejaan. Baca angkanya:
 
 Ambang ada di `novel.json` pada objek `voice`. Ubah bila novel ini memang punya ritme berbeda.
 
+## `check` bilang `data/kbbi-wordlist.json` tidak ditemukan
+
+Proyek belum punya daftar KBBI. Pemeriksaan EYD dasar tetap jalan, tetapi daftar kata KBBI dilewati.
+
+```bash
+cp -a ~/.config/opencode/skills/novel-co-writer/data .
+```
+
+Atau buat proyek baru dengan `novel init`; template sudah menyalin `data/`.
+
 ## `check` menandai kata KBBI di dialog
 
 Itu catatan, bukan kegagalan. Dialog boleh memakai bentuk tidak baku bila cocok dengan tokoh.

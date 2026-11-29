@@ -1118,20 +1118,35 @@ def _judul_kartu(cfg, bab, teks):
     return judul
 
 
+def _tanpa_titik(teks):
+    return str(teks).strip().rstrip(".").rstrip()
+
+
+def _tanpa_akhir(teks):
+    return str(teks).strip().rstrip(".!?…").rstrip()
+
+
+def _akhiri(teks):
+    teks = str(teks).strip()
+    if not teks or teks.endswith((".", "!", "?", "…", '."', '!"', '?"', '.”', '!”', '?”')):
+        return teks
+    return teks + "."
+
+
 def _baris_beat(kartu):
     baris = []
     for x in kartu:
         pov = x.get("pov") or "[POV]"
         lokasi = x.get("lokasi") or "[lokasi]"
-        keinginan = x.get("keinginan") or "[keinginan]"
-        konflik = x.get("konflik") or "[konflik]"
-        hasil = x.get("hasil") or "[hasil]"
-        hook = x.get("hook") or "[hook]"
-        pembuka = f" — *{x['pembuka']}*" if x.get("pembuka") else ""
+        keinginan = _tanpa_akhir(x.get("keinginan") or "[keinginan]")
+        konflik = _tanpa_akhir(x.get("konflik") or "[konflik]")
+        hasil = _tanpa_akhir(x.get("hasil") or "[hasil]")
+        hook = _akhiri(x.get("hook") or "[hook]")
+        pembuka = f" — *{_tanpa_akhir(x['pembuka'])}*" if x.get("pembuka") else ""
         baris.append(
             f"{x['nomor']}. **{pov}** di **{lokasi}**{pembuka}. "
             f"Ingin {keinginan}; tetapi {konflik}; hasil {hasil}. "
-            f"Hook: {hook}."
+            f"Hook: {hook}"
         )
     return baris
 
@@ -1181,7 +1196,7 @@ def _outline_bab(cfg, bab):
     ringkas = [f"{len(kartu)} adegan"]
     ringkas.append(_teks_target(target, all(x.get("target") for x in kartu)))
     if tension:
-        ringkas.append(f"tension {min(tension):g} → {max(tension):g}")
+        ringkas.append(f"tension {_rentang_tension(tension)}")
 
     baris = [
         f"# Outline Bab {bab} — {judul}", "",
@@ -1194,7 +1209,7 @@ def _outline_bab(cfg, bab):
     for x in kartu:
         konflik = x.get("konflik", "")
         hasil = x.get("hasil", "")
-        gabung = " → ".join(v for v in (konflik, hasil) if v) or "—"
+        gabung = " → ".join(_tanpa_titik(v) for v in (konflik, hasil) if v) or "—"
         tension_txt = f"{x['tension']:g}" if x.get("tension") is not None else "—"
         target_txt = _format_angka(x["target"]) if x.get("target") else "—"
         baris.append(
@@ -1521,6 +1536,8 @@ def cmd_pacing(args):
 
 def cmd_check(args):
     cfg = muat(args.dir)
+    if not DATA.exists():
+        print("Peringatan: data/kbbi-wordlist.json tidak ditemukan; pemeriksaan KBBI dilewati.")
     total = 0
     dialog_pendek = 0
     for p in berkas_bab(cfg):
@@ -1564,6 +1581,7 @@ def cmd_doctor(args):
         else:
             print(f"GAGAL {alat} tidak ditemukan")
             ok = False
+    print(f"{'ok  ' if DATA.exists() else 'WARN'} kbbi: {DATA.name}")
     try:
         cfg = muat(args.dir)
         print(f"ok   novel.json: {cfg['title']}")

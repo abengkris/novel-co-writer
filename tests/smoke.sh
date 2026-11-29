@@ -9,6 +9,14 @@ python3 "$AKAR/novel.py" init "$TMP/demo" --title "Smoke" --author "Test" >/dev/
 cd "$TMP/demo"
 
 python3 novel.py doctor >/dev/null
+
+mv data data.bak
+python3 novel.py check --ringkas > "$TMP/check-no-kbbi.txt" 2>&1 || true
+grep -q 'kbbi-wordlist.json tidak ditemukan' "$TMP/check-no-kbbi.txt"
+python3 novel.py doctor > "$TMP/doctor-no-kbbi.txt" 2>&1 || true
+grep -q 'WARN kbbi' "$TMP/doctor-no-kbbi.txt"
+mv data.bak data
+
 python3 novel.py build >/dev/null
 test -s output/buku.md
 test -s output/buku.docx

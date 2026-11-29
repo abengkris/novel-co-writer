@@ -54,6 +54,8 @@ Peringatan tidak menggagalkan perintah. Hanya `pandoc` dan `novel.json` yang waj
 
 Menjalankan pemeriksa suara, fakta, dan KBBI/EYD pada semua bab.
 
+Bila `data/kbbi-wordlist.json` tidak ditemukan, perintah menampilkan peringatan dan melewati pemeriksaan KBBI. Salin folder `data/` dari skill atau jalankan `init` untuk proyek baru.
+
 ```bash
 python3 novel.py check
 python3 novel.py check --ringkas

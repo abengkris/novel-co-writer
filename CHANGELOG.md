@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.1 — 2026-11-29
+
+- `check` dan `doctor` memperingatkan bila `data/kbbi-wordlist.json` tidak ditemukan.
+- Beat outline tidak lagi menambah titik ganda saat kolom sudah berakhir dengan tanda baca.
+
 ## 2.9.0 — 2026-11-29
 
 - `outline --book` menggabungkan semua kartu rencana menjadi `output/outline/buku.md`.

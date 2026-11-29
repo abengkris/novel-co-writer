@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.9.0
+  version: 2.9.1
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---

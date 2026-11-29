@@ -86,7 +86,7 @@ isi1 = """- POV: Sari
 - Hasil (ya, tapi / tidak, dan): ya, tapi hujan
 - Reaksi: mengelap meja
 - Fungsi cerita (plot / karakter / tema / dunia): karakter
-- Hook ke adegan berikut: seragam basah
+- Hook ke adegan berikut: seragam basah.
 - Tension 1-10: 4
 - Target kata: 800"""
 isi2 = """- POV: Rangga
@@ -109,6 +109,10 @@ test -s output/outline/bab-02.md
 grep -q '2 adegan | target 2.400 kata' output/outline/bab-02.md
 grep -q 'tension 4 → 8' output/outline/bab-02.md
 grep -q 'Adegan 2: konflik belum diisi' output/outline/bab-02.md
+if grep -q '\.\.' output/outline/bab-02.md; then
+  echo "outline menghasilkan titik ganda"
+  exit 1
+fi
 
 python3 novel.py outline --all >/dev/null
 test -s output/outline/bab-02.md
