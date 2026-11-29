@@ -9,7 +9,6 @@ import argparse
 import json
 import math
 import os
-import re
 import sys
 import time
 import urllib.error
@@ -38,6 +37,7 @@ def muat_cfg(project):
 
 
 _KEY_FILE = None
+_PROJECT_DIR = None
 
 
 def _dari_berkas(path):
@@ -62,6 +62,8 @@ def kunci():
     kandidat = []
     if _KEY_FILE:
         kandidat.append(Path(_KEY_FILE))
+    if _PROJECT_DIR:
+        kandidat.append(Path(_PROJECT_DIR) / ".env")
     kandidat += [Path(".env"), Path.home() / ".config" / "novel-co-writer" / "env"]
     for p in kandidat:
         if p.exists():
@@ -195,9 +197,10 @@ def ringkas(label, hasil, maks_window=3):
 
 
 def cmd_detect(args):
-    global _KEY_FILE
+    global _KEY_FILE, _PROJECT_DIR
     _KEY_FILE = args.key_file
     cfg = muat_cfg(args.dir)
+    _PROJECT_DIR = cfg["_akar"]
 
     if args.balance:
         r = panggil("GET", "/balance")
@@ -239,8 +242,8 @@ def cmd_detect(args):
         for gagal in r.get("failed_items", []):
             hasil[gagal.get("id", str(gagal.get("index")))] = {"stage": "STAGE_FAILED", "error": gagal.get("error")}
     else:
-        nama, isi_teks = teks[0]
-        hasil[nama] = task(isi_teks, model, args.dashboard_link, args.timeout)
+        for nama, isi_teks in teks:
+            hasil[nama] = task(isi_teks, model, args.dashboard_link, args.timeout)
 
     if args.json:
         print(json.dumps(hasil, indent=2, ensure_ascii=False))

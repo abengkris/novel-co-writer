@@ -22,3 +22,5 @@ jobs:
         run: bash tests/smoke.sh
       - name: Detect smoke
         run: bash tests/detect_smoke.sh
+      - name: Install smoke
+        run: bash tests/install_smoke.sh

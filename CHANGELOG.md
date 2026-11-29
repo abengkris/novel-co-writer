@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.7 — 2026-11-29
+
+- `install.sh` menyalin `detect.py`, docs, examples, dan tests.
+- `init` gagal jelas bila template tidak ditemukan.
+- `detect --all --single` memproses semua bab, bukan hanya yang pertama.
+- `.env` proyek dibaca saat memakai `--dir`.
+- CI menguji hasil instalasi lewat `tests/install_smoke.sh`.
+
 ## 2.3.6 — 2026-11-28
 
 - Panduan instalasi untuk OpenCode, Claude Code, Claude.ai, Hermes, dan agent lain.

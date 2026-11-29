@@ -158,6 +158,17 @@ def metrik(teks):
 # ---------------------------------------------------------------- init
 
 def cmd_init(args):
+    wajib = [
+        TEMPLATE / "bible" / "index.md",
+        TEMPLATE / "chapters" / "bab-01.md",
+    ]
+    if not all(p.exists() for p in wajib):
+        sys.exit(
+            f"Template tidak ditemukan di {TEMPLATE}.\n"
+            "Jalankan init dari clone repo atau instalasi yang menyertakan templates/.\n"
+            "Untuk pip, gunakan mode editable: pip install -e ."
+        )
+
     dest = Path(args.folder).resolve()
     if dest.exists() and any(dest.iterdir()):
         sys.exit(f"Folder {dest} sudah ada dan tidak kosong.")
