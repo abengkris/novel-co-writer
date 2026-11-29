@@ -1,6 +1,6 @@
 # Kartu Adegan dan Pacing
 
-Dua alat untuk melihat novel dari dua jarak: satu adegan, lalu seluruh buku.
+Tiga alat untuk melihat novel dari tiga jarak: satu adegan, satu bab, lalu seluruh buku.
 
 ## Kartu rencana (sebelum menulis)
 
@@ -30,6 +30,35 @@ Isi tiap kartu:
 - Catatan
 
 Di akhir ada checklist singkat sebelum menulis. Setelah bab ditulis, `novel cards N` tetap bisa dipakai untuk membandingkan rencana dengan naskah.
+
+## Outline bab
+
+```bash
+novel outline 13
+novel outline --all
+```
+
+Membaca `scenes/bab-13.md`, lalu menulis `output/outline/bab-13.md` sebagai satu halaman ringkas.
+
+Isinya:
+
+- Ringkasan jumlah adegan, total target kata, dan rentang tension.
+- Tabel: POV, lokasi dan waktu, konflik → hasil, fungsi, tension, target.
+- Beat berurutan, satu baris per adegan.
+- Catatan yang sudah diisi.
+- Peringatan untuk kolom wajib yang masih kosong.
+
+`--all` membuat outline untuk semua berkas di `scenes/`. Berkas kartu tidak diubah; outline hanya turunan dan bisa dibuat ulang.
+
+Contoh hasil:
+
+```text
+3 adegan | target 2.400 kata | tension 4 → 8
+
+1. **Sari** di **Laundry, malam** — *Hujan mengetuk atap*. Ingin menutup laundry; tetapi Rangga datang basah; hasil ya, tapi ia membuka pintu. Hook: seragam Rangga menetes di lantai.
+```
+
+Kalau kolom konflik, hasil, atau target kata kosong, outline tetap dibuat dan menandainya di bagian **Peringatan**.
 
 ## Kartu dari naskah
 
@@ -127,11 +156,14 @@ Posisi ini hanya patokan. Novel slice-of-life, literer, atau berseri bisa memaka
 
 ## Alur kerja yang disarankan
 
-1. Tulis atau revisi bab.
-2. `novel cards N` untuk melihat adegan dan mengisi tujuan, konflik, serta hasil.
-3. `novel pacing` setelah beberapa bab untuk melihat panjang dan kurva tension.
-4. Isi `bible/tension.md` dari kartu adegan atau penilaian sendiri.
-5. Ulangi setelah revisi besar.
+1. `novel cards N --plan` untuk membuat kartu rencana.
+2. Isi POV, tujuan, konflik, hasil, dan target kata.
+3. `novel outline N` untuk menggabungkan kartu menjadi satu halaman.
+4. Tulis atau revisi bab.
+5. `novel cards N` untuk membandingkan rencana dengan naskah.
+6. `novel pacing` setelah beberapa bab untuk melihat panjang dan kurva tension.
+7. Isi `bible/tension.md` dari kartu adegan atau penilaian sendiri.
+8. Ulangi setelah revisi besar.
 
 ## Atribusi
 

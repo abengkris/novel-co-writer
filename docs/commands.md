@@ -176,6 +176,19 @@ Dengan `--plan`: membuat `scenes/bab-13.md` berisi kartu rencana kosong, tanpa m
 
 Berkas yang sudah ada tidak ditimpa tanpa `--force`. `--plan` tidak bisa digabung dengan `--all`.
 
+## `outline`
+
+```bash
+python3 novel.py outline 13
+python3 novel.py outline --all
+```
+
+Menggabungkan kartu di `scenes/bab-13.md` menjadi `output/outline/bab-13.md`.
+
+Isi: ringkasan target kata dan tension, tabel adegan, beat berurutan, catatan, dan peringatan untuk kolom yang kosong.
+
+`--all` memproses semua `scenes/bab-*.md`. Tanpa kartu rencana, perintah berhenti dan menyarankan `novel cards N --plan`.
+
 ## `pacing`
 
 ```bash

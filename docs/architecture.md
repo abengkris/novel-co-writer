@@ -31,7 +31,8 @@ init
   └─ menyalin template, membuat novel.json dan UUID
 
 scenes/bab-*.md
-  └─ cards --plan (sumber rencana, ikut snapshot)
+  ├─ cards --plan (sumber rencana, ikut snapshot)
+  └─ outline (ringkasan ke output/outline/)
 
 chapters/bab-*.md
   └─ check

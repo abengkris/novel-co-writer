@@ -1040,6 +1040,193 @@ def cmd_cards(args):
     return 0
 
 
+# ---------------------------------------------------------------- outline
+
+def _angka_kata(teks):
+    m = re.search(r"\d[\d.,]*", str(teks))
+    if not m:
+        return 0
+    angka = re.sub(r"[.,]", "", m.group(0))
+    return int(angka) if angka else 0
+
+
+def _angka_tension(teks):
+    m = re.search(r"\d+(?:[.,]\d+)?", str(teks))
+    return float(m.group(0).replace(",", ".")) if m else None
+
+
+def _format_angka(n):
+    return f"{n:,}".replace(",", ".")
+
+
+def _kartu_dari_rencana(teks):
+    bagian = re.split(r"^## Adegan\s+(\d+)\s*$", teks, flags=re.M)
+    kartu = []
+    for i in range(1, len(bagian), 2):
+        nomor = int(bagian[i])
+        isi = re.split(r"^## ", bagian[i + 1], maxsplit=1, flags=re.M)[0]
+        data = {"nomor": nomor}
+        for baris in isi.splitlines():
+            m = re.match(r"^-\s*([^:]+):\s*(.*)$", baris)
+            if not m:
+                continue
+            kunci = m.group(1).strip().lower()
+            nilai = m.group(2).strip()
+            if kunci == "pov":
+                data["pov"] = nilai
+            elif kunci.startswith("lokasi"):
+                data["lokasi"] = nilai
+            elif kunci.startswith("pembuka"):
+                data["pembuka"] = nilai
+            elif kunci.startswith("keinginan"):
+                data["keinginan"] = nilai
+            elif kunci.startswith("konflik"):
+                data["konflik"] = nilai
+            elif kunci.startswith("hasil"):
+                data["hasil"] = nilai
+            elif kunci.startswith("reaksi"):
+                data["reaksi"] = nilai
+            elif kunci.startswith("fungsi"):
+                data["fungsi"] = nilai
+            elif kunci.startswith("hook"):
+                data["hook"] = nilai
+            elif kunci.startswith("tension"):
+                data["tension"] = _angka_tension(nilai)
+            elif kunci.startswith("target"):
+                data["target"] = _angka_kata(nilai)
+        m = re.search(r"^Catatan:[ \t]*(.*)$", isi, re.M)
+        if m:
+            sisa = isi[m.end():].strip()
+            data["catatan"] = " ".join(x for x in (m.group(1).strip(), sisa) if x)
+        else:
+            data["catatan"] = ""
+        kartu.append(data)
+    return kartu
+
+
+def _judul_rencana(teks, bab):
+    m = re.search(r"^# Rencana Adegan\s+—\s+Bab\s+\d+\s+—\s+(.+)$", teks, re.M)
+    return m.group(1).strip() if m else f"Bab {bab}"
+
+
+def _outline_bab(cfg, bab):
+    p = cfg["_akar"] / cfg.get("scenes", "scenes") / f"bab-{bab:02d}.md"
+    if not p.exists():
+        return "hilang", p, 0, 0
+
+    teks = p.read_text(encoding="utf-8")
+    kartu = _kartu_dari_rencana(teks)
+    if not kartu:
+        return "kosong", p, 0, 0
+
+    judul = _judul_rencana(teks, bab)
+    if judul.startswith("[Judul Bab"):
+        p_ch = cfg["_akar"] / cfg["chapters"] / f"bab-{bab:02d}.md"
+        if p_ch.exists():
+            judul = _judul_bab(p_ch.read_text(encoding="utf-8"), p_ch)
+
+    target = sum(x.get("target", 0) for x in kartu)
+    tension = [x["tension"] for x in kartu if x.get("tension") is not None]
+
+    ringkas = [f"{len(kartu)} adegan"]
+    ringkas.append(f"target {_format_angka(target)} kata" if target else "target kata belum diisi")
+    if tension:
+        ringkas.append(f"tension {min(tension):g} → {max(tension):g}")
+
+    baris = [
+        f"# Outline Bab {bab} — {judul}", "",
+        f"Sumber: `{_relatif(p, cfg['_akar'])}`", "",
+        " | ".join(ringkas), "",
+        "## Ringkasan", "",
+        "| Adegan | POV | Lokasi / waktu | Konflik → hasil | Fungsi | T | Target |",
+        "|---:|---|---|---|---|---:|---:|",
+    ]
+    for x in kartu:
+        konflik = x.get("konflik", "")
+        hasil = x.get("hasil", "")
+        gabung = " → ".join(v for v in (konflik, hasil) if v) or "—"
+        tension_txt = f"{x['tension']:g}" if x.get("tension") is not None else "—"
+        target_txt = _format_angka(x["target"]) if x.get("target") else "—"
+        baris.append(
+            f"| {x['nomor']} | {_sel(x.get('pov') or '—')} | {_sel(x.get('lokasi') or '—')} | "
+            f"{_sel(gabung)} | {_sel(x.get('fungsi') or '—')} | {tension_txt} | {target_txt} |"
+        )
+
+    baris += ["", "## Beat", ""]
+    for x in kartu:
+        pov = x.get("pov") or "[POV]"
+        lokasi = x.get("lokasi") or "[lokasi]"
+        keinginan = x.get("keinginan") or "[keinginan]"
+        konflik = x.get("konflik") or "[konflik]"
+        hasil = x.get("hasil") or "[hasil]"
+        hook = x.get("hook") or "[hook]"
+        pembuka = f" — *{x['pembuka']}*" if x.get("pembuka") else ""
+        baris.append(
+            f"{x['nomor']}. **{pov}** di **{lokasi}**{pembuka}. "
+            f"Ingin {keinginan}; tetapi {konflik}; hasil {hasil}. "
+            f"Hook: {hook}."
+        )
+
+    catatan = [x for x in kartu if x.get("catatan")]
+    if catatan:
+        baris += ["", "## Catatan", ""]
+        for x in catatan:
+            baris.append(f"- **Adegan {x['nomor']}:** {x['catatan']}")
+
+    wajib = [("POV", "pov"), ("keinginan", "keinginan"), ("konflik", "konflik"), ("hasil", "hasil")]
+    peringatan = []
+    for x in kartu:
+        kosong = [label for label, kunci in wajib if not x.get(kunci)]
+        if kosong:
+            peringatan.append(f"Adegan {x['nomor']}: {', '.join(kosong)} belum diisi.")
+    tanpa_target = [x["nomor"] for x in kartu if not x.get("target")]
+    if tanpa_target:
+        peringatan.append(f"Target kata belum diisi: adegan {', '.join(map(str, tanpa_target))}.")
+    if peringatan:
+        baris += ["", "## Peringatan", ""] + [f"- {x}" for x in peringatan]
+
+    baris.append("")
+
+    out = cfg["_akar"] / cfg["output"] / "outline" / f"bab-{bab:02d}.md"
+    tulis(out, "\n".join(baris))
+    return "ok", out, len(kartu), target
+
+
+def cmd_outline(args):
+    cfg = muat(args.dir)
+    if args.all:
+        folder = cfg["_akar"] / cfg.get("scenes", "scenes")
+        berkas = sorted(folder.glob("bab-*.md")) if folder.exists() else []
+        if not berkas:
+            sys.exit(f"Tidak ada kartu rencana di {folder}. Jalankan novel cards N --plan dulu.")
+        nomor = [_nomor_bab(p) for p in berkas]
+    else:
+        if args.bab is None:
+            sys.exit("Sebutkan nomor bab atau pakai --all.")
+        nomor = [int(args.bab)]
+
+    dibuat = 0
+    for bab in nomor:
+        status, out, jml, target = _outline_bab(cfg, bab)
+        if status == "hilang":
+            if not args.all:
+                sys.exit(f"Tidak ada {out}. Jalankan: novel cards {bab} --plan")
+            print(f"Lewati: {out} tidak ada")
+        elif status == "kosong":
+            if not args.all:
+                sys.exit(f"{out} tidak punya kartu adegan.")
+            print(f"Lewati: {out} tidak punya kartu adegan")
+        else:
+            print(f"Outline: {out}")
+            target_txt = f"target {_format_angka(target)} kata" if target else "target kata belum diisi"
+            print(f"  {jml} adegan | {target_txt}")
+            dibuat += 1
+
+    if args.all:
+        print(f"{dibuat} outline dibuat.")
+    return 0
+
+
 # ---------------------------------------------------------------- pacing
 
 def _skor_tension(cfg, path=None):
@@ -1412,6 +1599,17 @@ def main():
     p.add_argument("--judul", help="judul bab untuk kartu rencana")
     p.add_argument("--force", action="store_true", help="timpa kartu yang sudah ada")
     p.set_defaults(func=cmd_cards)
+
+    p = sub.add_parser(
+        "outline",
+        help="ringkas kartu rencana menjadi outline bab",
+        description="Menggabungkan kartu di scenes/bab-NN.md menjadi satu halaman outline.",
+        epilog="Contoh: novel outline 13   |   novel outline --all",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", nargs="?", type=int, help="nomor bab")
+    p.add_argument("--all", action="store_true", help="buat outline untuk semua kartu rencana")
+    p.set_defaults(func=cmd_outline)
 
     p = sub.add_parser(
         "pacing",

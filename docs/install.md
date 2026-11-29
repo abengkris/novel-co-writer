@@ -141,6 +141,7 @@ novel detect --chapter 1
 | `snapshot` | Cadangan dan restore |
 | `cold-read` | Berkas untuk pembaca baru |
 | `cards` | Kartu adegan dan rencana |
+| `outline` | Ringkasan kartu menjadi outline bab |
 | `pacing` | Pacing blueprint seluruh buku |
 | `review` | Checklist review bab |
 | `riset` | Ledger riset |

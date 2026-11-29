@@ -62,6 +62,57 @@ if python3 novel.py cards --all --plan >/dev/null 2>&1; then
   exit 1
 fi
 
+python3 - <<'PYFILL'
+from pathlib import Path
+
+p = Path("scenes/bab-02.md")
+t = p.read_text(encoding="utf-8")
+blok = """- POV:
+- Lokasi dan waktu:
+- Pembuka (gambaran):
+- Keinginan:
+- Konflik:
+- Hasil (ya, tapi / tidak, dan):
+- Reaksi:
+- Fungsi cerita (plot / karakter / tema / dunia):
+- Hook ke adegan berikut:
+- Tension 1-10:
+- Target kata:"""
+isi1 = """- POV: Sari
+- Lokasi dan waktu: Laundry, malam
+- Pembuka (gambaran): Hujan
+- Keinginan: menutup laundry
+- Konflik: Rangga datang
+- Hasil (ya, tapi / tidak, dan): ya, tapi hujan
+- Reaksi: mengelap meja
+- Fungsi cerita (plot / karakter / tema / dunia): karakter
+- Hook ke adegan berikut: seragam basah
+- Tension 1-10: 4
+- Target kata: 800"""
+isi2 = """- POV: Rangga
+- Lokasi dan waktu: Teras, pagi
+- Pembuka (gambaran): Air tergenang
+- Keinginan: pamit
+- Konflik:
+- Hasil (ya, tapi / tidak, dan): tidak, dan pergi
+- Reaksi: memperbaiki engsel
+- Fungsi cerita (plot / karakter / tema / dunia): plot
+- Hook ke adegan berikut: tiket bus
+- Tension 1-10: 8
+- Target kata: 1.600"""
+assert t.count(blok) == 2
+p.write_text(t.replace(blok, isi1, 1).replace(blok, isi2, 1), encoding="utf-8")
+PYFILL
+
+python3 novel.py outline 2 >/dev/null
+test -s output/outline/bab-02.md
+grep -q '2 adegan | target 2.400 kata' output/outline/bab-02.md
+grep -q 'tension 4 → 8' output/outline/bab-02.md
+grep -q 'Adegan 2: konflik belum diisi' output/outline/bab-02.md
+
+python3 novel.py outline --all >/dev/null
+test -s output/outline/bab-02.md
+
 python3 novel.py snapshot --label rencana >/dev/null
 find revisions -path '*/scenes/bab-02.md' | grep -q .
 

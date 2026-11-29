@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.0 — 2026-11-29
+
+- `outline N` menggabungkan kartu rencana menjadi satu halaman ringkas.
+- `outline --all` memproses semua `scenes/bab-*.md`.
+- Outline menampilkan tabel adegan, beat, catatan, total target kata, dan peringatan kolom kosong.
+
 ## 2.7.0 — 2026-11-29
 
 - `cards N --plan` membuat kartu rencana di `scenes/` sebelum bab ditulis.
