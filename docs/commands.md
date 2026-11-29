@@ -159,6 +159,34 @@ python3 novel.py review 13
 
 Menghasilkan `output/review/bab-13.md` berisi metrik, checklist struktur, prosa, kontinuitas, tension map, dan checklist bab pembuka untuk bab 1.
 
+## `cards`
+
+```bash
+python3 novel.py cards 13
+python3 novel.py cards --all
+python3 novel.py cards 13 --force
+```
+
+Memecah bab pada `***`, `* * *`, atau `---`, lalu menulis `output/scene-cards/bab-13.md`. Satu kartu per adegan berisi kata, dialog, tokoh terdeteksi, pembuka, penutup, dan kolom POV, tujuan, konflik, hasil, reaksi, fungsi, hook, serta tension.
+
+Berkas yang sudah ada tidak ditimpa tanpa `--force`.
+
+## `pacing`
+
+```bash
+python3 novel.py pacing
+python3 novel.py pacing --tension bible/tension.md
+```
+
+Menghasilkan `output/pacing.md`: tabel per bab, grafik panjang, kurva tension, grid struktur, dan catatan anomali.
+
+Skor tension dibaca dari `bible/tension.md`, satu baris per bab:
+
+```text
+bab-01: 3
+bab-02: 5
+```
+
 ## `riset`
 
 Mengelola ledger riset.

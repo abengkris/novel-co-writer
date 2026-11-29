@@ -17,10 +17,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pandoc epubcheck default-jre-headless
       - name: Cek sintaks
-        run: python -m py_compile novel.py publishing.py
+        run: python -m py_compile novel.py publishing.py detect.py
       - name: Smoke test
         run: bash tests/smoke.sh
       - name: Detect smoke
         run: bash tests/detect_smoke.sh
+      - name: Planning smoke
+        run: bash tests/planning_smoke.sh
       - name: Install smoke
         run: bash tests/install_smoke.sh

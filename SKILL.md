@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.5.1
+  version: 2.6.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -55,6 +55,8 @@ python3 novel.py build
 | `snapshot` | Snapshot dan restore chapters/bible |
 | `cold-read <N>` | Berkas bacaan untuk pembaca baru |
 | `review <N>` | Checklist dan metrik review bab |
+| `cards [N] [--all]` | Kartu adegan per bab |
+| `pacing` | Pacing blueprint seluruh buku |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
 | `package` | Buat materi depan dan belakang |
@@ -195,6 +197,32 @@ python3 novel.py cold-read 13
 
 Beri `output/cold-reads/bab-13.md` ke agent atau pembaca baru tanpa outline dan bible. Jangan beri konteks lain.
 
+### 4c. Kartu adegan dan pacing
+
+Pecah bab menjadi kartu adegan:
+
+```bash
+python3 novel.py cards 13
+python3 novel.py cards --all
+```
+
+Isi `output/scene-cards/bab-13.md`: POV, lokasi, tujuan, konflik, hasil, reaksi, fungsi, hook, dan tension. Kartu yang sudah ada tidak ditimpa tanpa `--force`.
+
+Lihat pacing seluruh buku:
+
+```bash
+python3 novel.py pacing
+```
+
+Isi `bible/tension.md` dengan skor 1-10 per bab agar kurva tension muncul:
+
+```text
+bab-01: 3
+bab-02: 5
+```
+
+Hasil di `output/pacing.md`: panjang bab, adegan, dialog, kurva tension, grid struktur, dan catatan anomali.
+
 ### 5. Paket penerbitan
 
 Isi `publishing.json`: ISBN, penerbit, imprint, tahun hak cipta, kategori BISAC, kata kunci, trim, bleed, sampul, persembahan, ucapan terima kasih, dan bio penulis.
@@ -278,6 +306,7 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 - `docs/cold-read.md`: cold read untuk pembaca baru.
 - `docs/revision.md`: checklist review, tension map, dan snapshot.
 - `docs/pitch.md`: logline, sinopsis, dan query letter.
+- `docs/planning.md`: kartu adegan, kurva tension, dan pacing blueprint.
 - `docs/publishing.md`: `publishing.json`, sampul, ISBN, BISAC, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas, alur, cara menambah pemeriksaan.

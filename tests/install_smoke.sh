@@ -19,4 +19,10 @@ test -f bible/canon-glossary.md
 
 python3 novel.py doctor >/dev/null
 
+python3 novel.py cards 1 >/dev/null
+test -s output/scene-cards/bab-01.md
+
+python3 novel.py pacing >/dev/null
+test -s output/pacing.md
+
 echo "install smoke ok"

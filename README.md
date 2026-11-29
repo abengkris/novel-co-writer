@@ -50,6 +50,11 @@ Hasil ada di `output/`.
 | `build` | Hasilkan md, docx, epub |
 | `compare` | Bandingkan dua versi |
 | `kit` | Kerangka kit menulis ulang |
+| `snapshot` | Snapshot dan restore |
+| `cold-read` | Berkas untuk pembaca baru |
+| `review` | Checklist review bab |
+| `cards` | Kartu adegan per bab |
+| `pacing` | Pacing blueprint seluruh buku |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `package` | Materi depan dan belakang |
 | `report` | Laporan naskah |
@@ -63,6 +68,7 @@ Hasil ada di `output/`.
 - `docs/cold-read.md`: cold read untuk pembaca baru.
 - `docs/revision.md`: checklist review, tension map, dan snapshot.
 - `docs/pitch.md`: logline, sinopsis, dan query letter.
+- `docs/planning.md`: kartu adegan, kurva tension, dan pacing blueprint.
 - `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.

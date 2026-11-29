@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.0 — 2026-11-29
+
+- `cards N` memecah bab menjadi kartu adegan di `output/scene-cards/`.
+- `pacing` membuat blueprint panjang bab, kurva tension, dan grid struktur di `output/pacing.md`.
+- `bible/tension.md` menyimpan skor tension 1-10 per bab.
+- Konsep scene card dan pacing blueprint diadaptasi dari `book-writer-skill` (MIT).
+
 ## 2.5.1 — 2026-11-29
 
 - `pitch` membaca `bible/logline.md` dan `bible/synopsis.md` bila ada.

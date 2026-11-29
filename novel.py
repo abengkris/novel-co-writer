@@ -746,7 +746,7 @@ def cmd_review(args):
     m = metrik(teks)
     dia = dialog(teks)
     par = [x for x in teks.split("\n\n") if x.strip() and not x.startswith("#")]
-    adegan = len(re.findall(r"^\s*\*\*\*\s*$", teks, re.M)) + 1
+    adegan = hitung_adegan(teks)
     kata = len(teks.split())
     rasio = 100 * sum(len(x.split()) for x in dia) / kata if kata else 0
 
@@ -804,6 +804,343 @@ def cmd_review(args):
     tulis(out, "\n".join(baris))
     print(f"Review: {out}")
     print(f"{kata} kata | {m.get('rata', 0):.1f} kata/kalimat | dialog {rasio:.0f}%")
+    return 0
+
+
+# ---------------------------------------------------------------- kartu adegan
+
+PEMISAH = re.compile(r"^\s*(?:\*\s*){3,}\s*$|^\s*-{3,}\s*$", re.M)
+
+
+def _nomor_bab(p):
+    m = re.search(r"(\d+)", Path(p).stem)
+    return int(m.group(1)) if m else 0
+
+
+def _judul_bab(teks, p):
+    m = re.search(r"^# Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
+    return m.group(1).strip() if m else Path(p).stem
+
+
+def hitung_adegan(teks):
+    return len([x for x in PEMISAH.split(teks) if x.strip()])
+
+
+def _kutip(teks, awal=True, maks=28):
+    teks = re.sub(r"^#.*$", "", teks, flags=re.M)
+    teks = re.sub(r"\s+", " ", teks).strip()
+    if not teks:
+        return ""
+    kal = kalimat(teks)
+    if not kal:
+        return ""
+    s = kal[0] if awal else kal[-1]
+    if len(s.split()) > maks:
+        s = " ".join(s.split()[:maks]) + "…"
+    return s
+
+
+def _nama_judul(baris):
+    return re.split(r"\s+[—–-]\s+", baris)[0].strip()
+
+
+def _daftar_tokoh(cfg):
+    folder = cfg["_akar"] / "bible" / "characters"
+    nama = []
+    if not folder.exists():
+        return nama
+    generik = {"karakter", "karakter pendukung", "index", "tokoh"}
+    for p in sorted(folder.glob("*.md")):
+        if p.name.startswith("_") or p.name == "index.md":
+            continue
+        teks = p.read_text(encoding="utf-8")
+        h1 = re.search(r"^#\s+(.+?)\s*$", teks, re.M)
+        judul = _nama_judul(h1.group(1)) if h1 else ""
+        if judul and judul.lower() not in generik:
+            kandidat = [judul]
+        else:
+            kandidat = [_nama_judul(x) for x in re.findall(r"^##\s+(.+?)\s*$", teks, re.M)]
+        for x in kandidat:
+            if x and x.lower() not in generik and x not in nama:
+                nama.append(x)
+    return nama
+
+
+def _tokoh_adegan(teks, daftar):
+    hasil = []
+    for nama in daftar:
+        bagian = nama.split()
+        if not bagian:
+            continue
+        kunci = nama if bagian[0] in {"Pak", "Bu", "Mbak", "Mas"} else bagian[0]
+        n = len(re.findall(r"\b" + re.escape(kunci) + r"\b", teks))
+        if n:
+            hasil.append((n, nama))
+    hasil.sort(key=lambda x: (-x[0], x[1]))
+    return [nama for _, nama in hasil]
+
+
+def _kartu_bab(cfg, bab, force):
+    p = cfg["_akar"] / cfg["chapters"] / f"bab-{bab:02d}.md"
+    if not p.exists():
+        return "hilang", p, 0, 0
+
+    teks = p.read_text(encoding="utf-8")
+    judul = _judul_bab(teks, p)
+    adegan = [x.strip() for x in PEMISAH.split(teks) if x.strip()]
+    tokoh = _daftar_tokoh(cfg)
+
+    baris = [
+        f"# Kartu Adegan — Bab {bab} — {judul}", "",
+        f"Sumber: `{p.relative_to(cfg['_akar'])}`", "",
+        f"{len(adegan)} adegan, {len(teks.split())} kata.", "",
+        "| Adegan | Kata | Dialog | Tokoh terdeteksi |",
+        "|---:|---:|---:|---|",
+    ]
+    for i, isi in enumerate(adegan, 1):
+        d = dialog(isi)
+        k = len(isi.split())
+        rasio = 100 * sum(len(x.split()) for x in d) / k if k else 0
+        nama = _tokoh_adegan(isi, tokoh)
+        baris.append(f"| {i} | {k} | {len(d)} ({rasio:.0f}%) | {', '.join(nama) or '—'} |")
+
+    baris += [
+        "",
+        "Tokoh terdeteksi hanya dari nama di `bible/characters/`. Periksa manual.",
+        "",
+    ]
+
+    for i, isi in enumerate(adegan, 1):
+        d = dialog(isi)
+        k = len(isi.split())
+        rasio = 100 * sum(len(x.split()) for x in d) / k if k else 0
+        nama = _tokoh_adegan(isi, tokoh)
+        baris += [
+            f"## Adegan {i}", "",
+            f"- Kata: {k}",
+            f"- Dialog: {len(d)} baris ({rasio:.0f}% kata)",
+            f"- Tokoh terdeteksi: {', '.join(nama) or '—'}",
+            f"- Pembuka: “{_kutip(isi, True)}”",
+            f"- Penutup: “{_kutip(isi, False)}”", "",
+            "| Elemen | Isi |", "|---|---|",
+            "| POV | |",
+            "| Lokasi dan waktu | |",
+            "| Keinginan | |",
+            "| Konflik | |",
+            "| Hasil (ya, tapi / tidak, dan) | |",
+            "| Reaksi | |",
+            "| Fungsi cerita | |",
+            "| Hook ke adegan berikut | |",
+            "| Skor tension 1-10 | |",
+            "",
+            "Catatan:", "", "",
+        ]
+
+    out = cfg["_akar"] / "output" / "scene-cards" / f"bab-{bab:02d}.md"
+    if out.exists() and not force:
+        return "ada", out, len(adegan), len(teks.split())
+    tulis(out, "\n".join(baris))
+    return "ok", out, len(adegan), len(teks.split())
+
+
+def cmd_cards(args):
+    cfg = muat(args.dir)
+    if args.all:
+        nomor = [_nomor_bab(p) for p in berkas_bab(cfg)]
+        if not nomor:
+            sys.exit("Tidak ada chapters/bab-*.md")
+    else:
+        if args.bab is None:
+            sys.exit("Sebutkan nomor bab atau pakai --all.")
+        nomor = [int(args.bab)]
+
+    dibuat = 0
+    for bab in nomor:
+        status, out, jml, kata = _kartu_bab(cfg, bab, args.force)
+        if status == "hilang":
+            if not args.all:
+                sys.exit(f"Tidak ada {out}")
+            print(f"Lewati: {out} tidak ada")
+        elif status == "ada":
+            print(f"Sudah ada: {out} (pakai --force untuk menimpa)")
+        else:
+            print(f"Kartu adegan: {out}")
+            print(f"  {jml} adegan | {kata} kata")
+            dibuat += 1
+
+    if args.all:
+        print(f"{dibuat} kartu dibuat.")
+    return 0
+
+
+# ---------------------------------------------------------------- pacing
+
+def _skor_tension(cfg, path=None):
+    if path:
+        p = Path(path)
+        if not p.is_absolute():
+            p = cfg["_akar"] / p
+    else:
+        p = cfg["_akar"] / cfg.get("tension", "bible/tension.md")
+    skor = {}
+    if p.exists():
+        for baris in p.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"^\s*(?:bab[-\s]*)?(\d+)\s*[:=]\s*(\d+(?:[.,]\d+)?)\s*$", baris, re.I)
+            if not m:
+                continue
+            n = int(m.group(1))
+            v = float(m.group(2).replace(",", "."))
+            if 1 <= v <= 10:
+                skor[n] = v
+    return skor, p
+
+
+def _relatif(p, akar):
+    try:
+        return Path(p).relative_to(akar)
+    except ValueError:
+        return Path(p)
+
+
+def _sel(teks):
+    return str(teks).replace("|", "\\|")
+
+
+def _kurva(nilai):
+    blok = "▁▂▃▄▅▆▇█"
+    i = max(0, min(7, round((nilai - 1) / 9 * 7)))
+    return blok[i]
+
+
+def cmd_pacing(args):
+    cfg = muat(args.dir)
+    bab = berkas_bab(cfg)
+    if not bab:
+        sys.exit("Tidak ada chapters/bab-*.md")
+
+    skor, sumber = _skor_tension(cfg, args.tension)
+    data = []
+    for p in bab:
+        teks = p.read_text(encoding="utf-8")
+        n = _nomor_bab(p)
+        m = metrik(teks)
+        d = dialog(teks)
+        k = len(teks.split())
+        rasio = 100 * sum(len(x.split()) for x in d) / k if k else 0
+        data.append({
+            "n": n,
+            "judul": _judul_bab(teks, p),
+            "kata": k,
+            "adegan": hitung_adegan(teks),
+            "dialog": rasio,
+            "rata": m.get("rata", 0),
+            "skor": skor.get(n),
+        })
+
+    total = sum(x["kata"] for x in data)
+    angka = [x["kata"] for x in data]
+    median = st.median(angka)
+    maks = max(angka)
+    adegan = sum(x["adegan"] for x in data)
+
+    baris = [
+        f"# Pacing Blueprint — {cfg['title']}", "",
+        f"{len(data)} bab, {total} kata, {adegan} adegan. "
+        f"Median {median:.0f} kata/bab, rentang {min(angka)}–{maks}.", "",
+        "## Tabel bab", "",
+        "| Bab | Judul | Kata | Adegan | Dialog | Rata kalimat | Tension |",
+        "|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    for x in data:
+        skor_txt = f"{x['skor']:g}" if x["skor"] is not None else "—"
+        baris.append(
+            f"| {x['n']} | {_sel(x['judul'])} | {x['kata']} | {x['adegan']} | "
+            f"{x['dialog']:.0f}% | {x['rata']:.1f} | {skor_txt} |"
+        )
+
+    baris += ["", "## Panjang bab", "", "```text"]
+    for x in data:
+        lebar = max(1, round(x["kata"] / maks * 30)) if maks else 0
+        baris.append(f"Bab {x['n']:>2} {'█' * lebar:<30} {x['kata']:>6}")
+    baris += ["```", ""]
+
+    baris += [
+        "## Kurva tension", "",
+    ]
+    if skor:
+        baris += ["| Bab | Skor | Kurva |", "|---:|---:|---|"]
+        for x in data:
+            if x["skor"] is None:
+                baris.append(f"| {x['n']} | — | |")
+            else:
+                baris.append(f"| {x['n']} | {x['skor']:g} | {_kurva(x['skor'])} |")
+        hilang = [x["n"] for x in data if x["skor"] is None]
+        if hilang:
+            baris += ["", f"Skor belum diisi: {', '.join(f'bab {n}' for n in hilang)}."]
+    else:
+        baris += [
+            f"Belum ada skor tension di `{_relatif(sumber, cfg['_akar'])}`.",
+            "",
+            "Isi satu baris per bab, skala 1-10:",
+            "",
+            "```text",
+            "bab-01: 3",
+            "bab-02: 4",
+            "```",
+        ]
+
+    baris += ["", "## Grid struktur (perkiraan)", "",
+              "| Posisi | Perkiraan bab | Kata | Peran (isi sendiri) |",
+              "|---|---:|---:|---|"]
+    posisi = [
+        ("Pembuka", 0.00),
+        ("Pemicu", 0.10),
+        ("Ambang pertama", 0.15),
+        ("Komplikasi naik", 0.25),
+        ("Midpoint", 0.50),
+        ("Titik terendah", 0.72),
+        ("Malam tergelap", 0.78),
+        ("Klimaks", 0.93),
+        ("Resolusi", 1.00),
+    ]
+    for label, pct in posisi:
+        i = len(data) - 1 if pct >= 1 else min(len(data) - 1, round(pct * (len(data) - 1)))
+        x = data[i]
+        baris.append(f"| {label} | {x['n']} | {x['kata']} | |")
+
+    catatan = []
+    if len(data) >= 3:
+        for x in data:
+            if x["kata"] < 0.65 * median:
+                catatan.append(f"Bab {x['n']} pendek: {x['kata']} kata (median {median:.0f}).")
+            elif x["kata"] > 1.5 * median:
+                catatan.append(f"Bab {x['n']} panjang: {x['kata']} kata (median {median:.0f}).")
+    if skor:
+        nilai = [x["skor"] for x in data if x["skor"] is not None]
+        if len(nilai) >= 3 and st.pstdev(nilai) < 0.8:
+            catatan.append("Kurva tension relatif datar. Variasikan tekanan antar bab.")
+        if len(nilai) >= 3 and all(v >= 8 for v in nilai):
+            catatan.append("Semua skor tension 8+. Pembaca tidak mendapat jeda.")
+        for i in range(len(data) - 3):
+            jendela = [data[i + j]["skor"] for j in range(3)]
+            if all(v is not None for v in jendela) and len(set(jendela)) == 1:
+                catatan.append(
+                    f"Bab {data[i]['n']}–{data[i + 2]['n']} punya skor tension sama ({jendela[0]:g})."
+                )
+    if not catatan:
+        catatan.append("Tidak ada anomali panjang atau tension yang mencolok.")
+
+    baris += ["", "## Catatan", ""] + [f"- {x}" for x in catatan]
+    baris += [
+        "",
+        "Posisi grid hanya patokan persentase. Sesuaikan dengan struktur dan genre novel.",
+        "",
+    ]
+
+    out = cfg["_akar"] / cfg["output"] / "pacing.md"
+    tulis(out, "\n".join(baris))
+    print(f"Pacing: {out}")
+    print(f"{len(data)} bab | {total} kata | median {median:.0f} | {adegan} adegan")
     return 0
 
 
@@ -993,6 +1330,28 @@ def main():
     )
     p.add_argument("bab", type=int, help="nomor bab")
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "cards",
+        help="kartu adegan untuk satu bab",
+        description="Memecah bab menjadi adegan dan membuat kartu untuk POV, tujuan, konflik, dan hasil.",
+        epilog="Contoh: novel cards 13   |   novel cards 13 --force",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", nargs="?", type=int, help="nomor bab")
+    p.add_argument("--all", action="store_true", help="buat kartu untuk semua bab")
+    p.add_argument("--force", action="store_true", help="timpa kartu yang sudah ada")
+    p.set_defaults(func=cmd_cards)
+
+    p = sub.add_parser(
+        "pacing",
+        help="blueprint pacing seluruh buku",
+        description="Membuat tabel panjang bab, adegan, dialog, kurva tension, dan grid struktur.",
+        epilog="Contoh: novel pacing   |   novel pacing --tension bible/tension.md",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--tension", metavar="BERKAS", help="berkas skor tension (default: bible/tension.md)")
+    p.set_defaults(func=cmd_pacing)
 
     publishing.register(sub)
     detect.register(sub)

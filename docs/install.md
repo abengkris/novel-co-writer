@@ -140,6 +140,8 @@ novel detect --chapter 1
 | `kit` | Kerangka menulis ulang |
 | `snapshot` | Cadangan dan restore |
 | `cold-read` | Berkas untuk pembaca baru |
+| `cards` | Kartu adegan per bab |
+| `pacing` | Pacing blueprint seluruh buku |
 | `review` | Checklist review bab |
 | `riset` | Ledger riset |
 | `detect` | Deteksi AI Pangram |
