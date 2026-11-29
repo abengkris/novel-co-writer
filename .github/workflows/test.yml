@@ -18,6 +18,8 @@ jobs:
           sudo apt-get install -y pandoc epubcheck default-jre-headless
       - name: Cek sintaks
         run: python -m py_compile novel.py publishing.py detect.py
+      - name: Cek mirror skill
+        run: python scripts/sync_skill.py --check
       - name: Smoke test
         run: bash tests/smoke.sh
       - name: Detect smoke

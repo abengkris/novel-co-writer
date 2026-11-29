@@ -14,6 +14,24 @@ python3 novel.py --help
 
 Butuh Python 3.9+ dan `pandoc`.
 
+## MCP Market dan folder skill
+
+Akar repo adalah sumber proyek. Paket skill yang bisa diimpor MCP Market ada di:
+
+```text
+.claude/skills/novel-co-writer/
+```
+
+Impor lewat GitHub dengan URL:
+
+```text
+https://github.com/abengkris/novel-co-writer/tree/main/.claude/skills/novel-co-writer
+```
+
+Folder itu berisi `SKILL.md` di akarnya. Jangan menunjuk ke akar repo untuk import skill.
+
+`chapters/`, `bible/`, `assets/`, `output/`, dan `scenes/` adalah folder **proyek novel** yang dibuat oleh `novel init`. Folder itu tidak ada di paket skill, kecuali sebagai template di `templates/` dan contoh di `examples/`.
+
 ## Pasang lewat pip
 
 ```bash

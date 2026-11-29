@@ -1,0 +1,1 @@
+Hujan berhenti, dan Karim membuka lagi warungnya. Malam itu datang seorang ibu dan anaknya, membawa soal matematika dan uang yang kurang dua ribu. Tidak ada yang besar terjadi di warung kecil itu, hanya percakapan yang pelan dan sebuah catatan yang ditinggalkan di bawah piring.

@@ -1,0 +1,89 @@
+# Berkontribusi
+
+Terima kasih sudah mau membantu. Proyek ini kecil dan sengaja tanpa dependensi Python eksternal.
+
+## Prasyarat
+
+- Python 3.9 atau lebih baru.
+- `pandoc` untuk build.
+- `epubcheck` dan Java untuk validasi EPUB, opsional.
+- xelatex, lualatex, atau tectonic untuk PDF, opsional.
+
+## Menyiapkan
+
+```bash
+git clone <url> novel-co-writer
+cd novel-co-writer
+bash tests/smoke.sh
+```
+
+Smoke test membuat proyek sementara, menjalankan init, doctor, build, package, report, dan validate bila tersedia.
+
+## Gaya kode
+
+- Hanya pustaka standar Python.
+- Pesan pengguna dalam bahasa Indonesia.
+- Nama fungsi dan variabel boleh Indonesia atau Inggris, yang penting konsisten dalam satu berkas.
+- Jangan menaruh path absolut.
+- Jangan menambah dependensi tanpa alasan kuat.
+- Jangan menulis prosa atau kalimat novel ke dalam kode.
+
+## Menambah fitur
+
+1. Tulis fungsi yang mengembalikan kode keluar integer.
+2. Daftarkan subperintah di `main()` atau `publishing.register()`.
+3. Tambahkan bagian di `docs/commands.md`.
+4. Tambahkan uji di `tests/smoke.sh` bila tidak memperlambat.
+5. Jalankan `bash tests/smoke.sh`.
+
+## Dokumentasi
+
+- Dokumen utama berbahasa Indonesia.
+- `description` di frontmatter `SKILL.md` tetap bahasa Inggris agar mudah ditemukan agent.
+- Setiap perintah baru wajib punya contoh dan kode keluar di `docs/commands.md`.
+- Perubahan perilaku wajib masuk `CHANGELOG.md`.
+
+## Commit
+
+Pesan singkat, kalimat perintah, bahasa Indonesia:
+
+```
+Tambah perintah report
+Perbaiki deteksi epubcheck JAR
+```
+
+Satu commit satu maksud. Jangan mencampur refactor besar dengan perbaikan kecil.
+
+## Pull request
+
+Sertakan:
+
+- Apa yang berubah dan kenapa.
+- Perintah yang dipakai untuk menguji.
+- Keluaran `tests/smoke.sh`.
+- Perubahan dokumen yang menyertainya.
+
+## Melaporkan bug
+
+Sertakan:
+
+- Perintah yang dijalankan.
+- Keluaran lengkap, bukan potongannya.
+- Hasil `python3 novel.py doctor`.
+- Versi Python dan sistem operasi.
+
+## Lisensi
+
+Dengan berkontribusi, kamu setuju kontribusimu dilisensikan MIT, sama seperti proyek ini.
+
+## Sinkronisasi paket skill
+
+Akar repo adalah sumber utama. Paket yang diimpor MCP Market ada di `.claude/skills/novel-co-writer/`.
+
+Setelah mengubah `SKILL.md`, `novel.py`, `publishing.py`, `detect.py`, `data/`, `templates/`, `references/`, `docs/`, `examples/`, atau `tests/`, jalankan:
+
+```bash
+python3 scripts/sync_skill.py
+```
+
+Jangan mengedit `.claude/skills/novel-co-writer/` secara langsung; perubahan akan tertimpa. CI menjalankan `python3 scripts/sync_skill.py --check`.

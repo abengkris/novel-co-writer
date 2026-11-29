@@ -1,0 +1,324 @@
+# Referensi Perintah
+
+Semua perintah dijalankan dari akar proyek novel, kecuali memakai `--dir`.
+
+```bash
+python3 novel.py --dir /path/ke/novel <perintah>
+```
+
+## Kode keluar
+
+| Kode | Arti |
+|---|---|
+| 0 | Berhasil |
+| 1 | Ada masalah yang perlu diperbaiki, atau pemeriksaan gagal |
+| 2 | Alat pendukung tidak ditemukan, atau argumen salah |
+
+## `init`
+
+Membuat proyek baru dari template.
+
+```bash
+python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id --date 2026-01-01
+```
+
+| Opsi | Wajib | Default |
+|---|---|---|
+| `folder` | ya | |
+| `--title` | ya | |
+| `--author` | ya | |
+| `--lang` | tidak | `id` |
+| `--date` | tidak | `2026-01-01` |
+
+Folder harus kosong atau belum ada. Perintah ini membuat `novel.json` dengan UUID baru, menyalin template bible, `publishing.json`, `assets/epub.css`, dan `novel.py`.
+
+## `doctor`
+
+Memeriksa prasyarat dan berkas wajib.
+
+```bash
+python3 novel.py doctor
+```
+
+Yang diperiksa:
+
+- `pandoc` tersedia.
+- `novel.json` bisa dibaca.
+- Glosarium, timeline, dan Voice Card ada.
+- Jumlah bab.
+- `publishing.json`, ukuran sampul, `epubcheck`, dan mesin PDF.
+
+Peringatan tidak menggagalkan perintah. Hanya `pandoc` dan `novel.json` yang wajib.
+
+## `check`
+
+Menjalankan pemeriksa suara, fakta, dan KBBI/EYD pada semua bab.
+
+Bila `data/kbbi-wordlist.json` tidak ditemukan, perintah menampilkan peringatan dan melewati pemeriksaan KBBI. Salin folder `data/` dari skill atau jalankan `init` untuk proyek baru.
+
+```bash
+python3 novel.py check
+python3 novel.py check --ringkas
+```
+
+`--ringkas` hanya menampilkan bab yang bermasalah.
+
+Yang diperiksa:
+
+- Kata dari daftar `Dilarang` di Voice Card.
+- Kata dari daftar `Dibatasi` bila melebihi batas per 1.000 kata.
+- "Saya" di narasi.
+- Em dash dan tanda kurung di narasi.
+- Tag dialog kapital setelah kutip.
+- Ejaan "di" ditempel dan daftar EYD.
+- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
+- Varian terlarang dari glosarium.
+- Judul bab dan nomornya.
+- Angka ribuan yang tidak ada di glosarium atau timeline.
+- Kata dari `data/kbbi-wordlist.json`.
+
+Kata KBBI di narasi menggagalkan pemeriksaan. Di dialog hanya menjadi catatan, karena dialog adalah suara tokoh. Kata di `allowlist.txt` dilewati.
+
+## `build`
+
+Menghasilkan tiga berkas.
+
+```bash
+python3 novel.py build
+```
+
+| Berkas | Isi |
+|---|---|
+| `output/<basename>.md` | Judul, materi depan, Sinopsis, semua bab, materi belakang |
+| `output/<basename>.docx` | Metadata, sampul bila ada, page break sebelum setiap Heading 1 |
+| `output/<basename>.epub` | EPUB 3, metadata, sampul, TOC, CSS, deskripsi |
+
+`<basename>` diambil dari `novel.json`, default `buku`.
+
+Butuh `pandoc`. Sampul diambil dari `publishing.json` (`cover`), default `assets/cover.jpg`. Bila tidak ada, build tetap berjalan tanpa sampul.
+
+## `compare`
+
+Membandingkan dua versi bab.
+
+```bash
+python3 novel.py compare chapters/bab-06.md drafts/bab-06-baru.md
+python3 novel.py compare lama.md baru.md --ketat
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--ketat` | Gagal bila dialog berubah atau panjang di luar 90–110% |
+| `--maks N` | Batas jumlah baris yang ditampilkan, default 12 |
+
+Yang dibandingkan: jumlah kata, rata-rata, stdev, dialog hilang/tambah/ubah, angka, dan nama.
+
+## `kit`
+
+Membuat kerangka kit menulis ulang.
+
+```bash
+python3 novel.py kit 6
+python3 novel.py kit 6 --force
+```
+
+Tanpa `--force`, kit yang sudah ada tidak ditimpa.
+
+Menghasilkan `rewrite-kit/bab-06.md` berisi tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis draf di `rewrite/`.
+
+## `snapshot`
+
+Menyimpan dan memulihkan salinan `chapters/`, `bible/`, dan `scenes/`.
+
+```bash
+python3 novel.py snapshot --label sebelum-revisi
+python3 novel.py snapshot --list
+python3 novel.py snapshot --restore 20261129-083234-sebelum-revisi --force
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--label` | Label tambahan pada nama snapshot |
+| `--list` | Tampilkan snapshot yang ada |
+| `--restore NAMA` | Pulihkan snapshot |
+| `--force` | Izinkan restore menimpa berkas |
+
+Restore menimpa `chapters/`, `bible/`, dan `scenes/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
+
+## `cold-read`
+
+```bash
+python3 novel.py cold-read 13
+```
+
+Menghasilkan `output/cold-reads/bab-13.md` berisi teks bab dan pertanyaan untuk pembaca baru. Berikan berkas itu ke agent atau pembaca tanpa outline dan bible.
+
+## `review`
+
+```bash
+python3 novel.py review 13
+```
+
+Menghasilkan `output/review/bab-13.md` berisi metrik, checklist struktur, prosa, kontinuitas, tension map, dan checklist bab pembuka untuk bab 1.
+
+## `cards`
+
+```bash
+python3 novel.py cards 13
+python3 novel.py cards --all
+python3 novel.py cards 13 --force
+
+python3 novel.py cards 13 --plan
+python3 novel.py cards 13 --plan --adegan 4 --judul "Hujan"
+```
+
+Tanpa `--plan`: memecah bab pada `***`, `* * *`, atau `---`, lalu menulis `output/scene-cards/bab-13.md`. Satu kartu per adegan berisi kata, dialog, tokoh terdeteksi, pembuka, penutup, dan kolom POV, tujuan, konflik, hasil, reaksi, fungsi, hook, serta tension.
+
+Dengan `--plan`: membuat `scenes/bab-13.md` berisi kartu rencana kosong, tanpa membutuhkan naskah. `--adegan` mengatur jumlah kartu (default 3, maksimal 12). `--judul` mengisi judul bab.
+
+Berkas yang sudah ada tidak ditimpa tanpa `--force`. `--plan` tidak bisa digabung dengan `--all`.
+
+## `outline`
+
+```bash
+python3 novel.py outline 13
+python3 novel.py outline --all
+python3 novel.py outline --book
+```
+
+Menggabungkan kartu di `scenes/bab-13.md` menjadi `output/outline/bab-13.md`.
+
+Isi: ringkasan target kata dan tension, tabel adegan, beat berurutan, catatan, dan peringatan untuk kolom yang kosong.
+
+`--all` memproses semua `scenes/bab-*.md`. `--book` menggabungkan semuanya menjadi `output/outline/buku.md`: peta bab, total target, rentang tension, beat per bab, dan peringatan. `--book` berdiri sendiri.
+
+Tanpa kartu rencana, perintah berhenti dan menyarankan `novel cards N --plan`.
+
+## `pacing`
+
+```bash
+python3 novel.py pacing
+python3 novel.py pacing --tension bible/tension.md
+```
+
+Menghasilkan `output/pacing.md`: tabel per bab, grafik panjang, kurva tension, grid struktur, dan catatan anomali.
+
+Skor tension dibaca dari `bible/tension.md`, satu baris per bab:
+
+```text
+bab-01: 3
+bab-02: 5
+```
+
+## `riset`
+
+Mengelola ledger riset.
+
+```bash
+python3 novel.py riset
+python3 novel.py riset 13
+```
+
+Tanpa nomor bab: ringkasan status dan daftar entri yang perlu dicek.
+
+Dengan nomor bab: membuat `bible/riset/bab-NN.md` berisi daftar angka dan nama yang perlu diverifikasi. File yang sudah ada tidak ditimpa kecuali memakai `--force`.
+
+`check` menambahkan catatan untuk entri `perlu cek`, `terverifikasi` tanpa sumber, atau tanpa status. Catatan tidak menggagalkan.
+
+## `detect`
+
+Deteksi AI lewat Pangram. Butuh `PANGRAM_API_KEY` dan memakai kredit.
+
+```bash
+python3 novel.py detect --chapter 13
+python3 novel.py detect --all --estimate
+python3 novel.py detect --all
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--chapter N` | Satu bab |
+| `--all` | Semua bab lewat Bulk API |
+| `--file` | Berkas teks |
+| `--text` | Teks langsung |
+| `--estimate` | Perkiraan unit dan biaya, tanpa API |
+| `--models` | Daftar model untuk key |
+| `--balance` | Saldo kredit API |
+| `--key-file` | Berkas berisi API key |
+| `--single` | Satu task per teks |
+| `--dashboard-link` | Tautan dashboard publik |
+| `--json` | Hasil mentah ke layar |
+| `--top N` | Jumlah window yang ditampilkan |
+| `--timeout` | Batas tunggu detik |
+| `--out` | Folder hasil, default `output/deteksi` |
+
+Kode keluar: 0 berhasil, 1 gagal API atau key tidak ada. Lihat `docs/detect.md`.
+
+Tidak ada tier API gratis umum. Kredit API minimum $5. Trial Individual tidak termasuk kredit API. Riset akademik nonkomersial bisa mengajukan kredit gratis.
+
+## `pitch`
+
+Membuat paket pitching untuk agen atau penerbit.
+
+```bash
+python3 novel.py pitch
+```
+
+Menghasilkan `output/pitch.md`: logline, blurb, sinopsis, kerangka query letter, data buku, dan checklist.
+
+Isi diambil dari `bible/logline.md`, `bible/blurb.md`, dan `bible/synopsis.md` bila ada. Bagian yang kosong tetap menjadi placeholder untuk diisi penulis.
+
+## `package`
+
+Membuat materi depan dan belakang dari `publishing.json`.
+
+```bash
+python3 novel.py package
+```
+
+| Berkas | Isi |
+|---|---|
+| `output/materi-depan.md` | Hak cipta, persembahan |
+| `output/materi-belakang.md` | Ucapan terima kasih, tentang penulis, karya lain |
+
+Materi ini juga otomatis masuk saat `build`, meski `package` belum dijalankan.
+
+## `report`
+
+Membuat laporan naskah.
+
+```bash
+python3 novel.py report
+```
+
+Isi: kata per bab, kalimat, rata-rata, dialog, total kata, estimasi waktu baca 220 kata per menit, bab yang timpang, dan benang plot yang masih terbuka.
+
+Hasil disimpan di `output/laporan.md`.
+
+## `validate`
+
+Memvalidasi EPUB dengan `epubcheck`.
+
+```bash
+python3 novel.py validate
+```
+
+Mencari `epubcheck` di PATH, atau JAR di `/usr/share/java/epubcheck.jar`, atau `EPUBCHECK_JAR`. Bila hanya ada JAR, dijalankan lewat `java -jar`.
+
+Kode keluar: 0 valid, 1 ada masalah, 2 `epubcheck` tidak ditemukan.
+
+## `pdf`
+
+Membuat PDF cetak.
+
+```bash
+python3 novel.py pdf
+```
+
+Memakai `xelatex`, `tectonic`, atau `lualatex`, mana yang tersedia. Ukuran halaman = trim + 2 x bleed dari `publishing.json`. Margin 2 cm, font DejaVu bila ada.
+
+`pdf_chapter_start` di `publishing.json` mengatur awal bab: `"any"` (default) mulai di halaman berikutnya; `"right"` memaksa bab baru di halaman ganjil, yang menambah halaman kosong.
+
+Tanda potong belum ditambahkan. Bleed sudah masuk ukuran halaman.
+
+Kode keluar: 0 berhasil, 1 gagal, 2 mesin PDF tidak ditemukan.

@@ -19,6 +19,14 @@ cd novel-co-writer
 ./install.sh
 ```
 
+For MCP Market, import the skill folder:
+
+```text
+https://github.com/abengkris/novel-co-writer/tree/main/.claude/skills/novel-co-writer
+```
+
+The repo root is the source project; the importable skill lives in `.claude/skills/novel-co-writer/` and has `SKILL.md` at its root. `chapters/`, `bible/`, `assets/`, and `output/` are novel-project folders created by `novel init`, not part of the skill package.
+
 Or clone directly into a skills directory:
 
 ```bash

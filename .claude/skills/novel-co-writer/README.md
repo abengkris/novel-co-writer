@@ -1,0 +1,106 @@
+# Novel Co-Writer
+
+English quickstart: [`README.en.md`](README.en.md).
+
+Alat untuk menulis novel secara konsisten: bible terpisah, pemeriksa suara dan fakta, kit menulis ulang, dan ekspor ke Markdown, DOCX, EPUB.
+
+## Pasang
+
+Salin folder ini ke direktori skill agent, atau pakai langsung:
+
+```bash
+python3 novel.py --help
+```
+
+Butuh Python 3.9+ dan `pandoc`.
+
+## MCP Market dan folder skill
+
+Akar repo adalah sumber proyek. Paket skill yang bisa diimpor MCP Market ada di:
+
+```text
+.claude/skills/novel-co-writer/
+```
+
+Impor lewat GitHub dengan URL:
+
+```text
+https://github.com/abengkris/novel-co-writer/tree/main/.claude/skills/novel-co-writer
+```
+
+Folder itu berisi `SKILL.md` di akarnya. Jangan menunjuk ke akar repo untuk import skill.
+
+`chapters/`, `bible/`, `assets/`, `output/`, dan `scenes/` adalah folder **proyek novel** yang dibuat oleh `novel init`. Folder itu tidak ada di paket skill, kecuali sebagai template di `templates/` dan contoh di `examples/`.
+
+## Pasang lewat pip
+
+```bash
+pip install -e .
+novel --help
+```
+
+Cara utama tetap `./install.sh` atau menjalankan `novel.py` langsung. Pemasangan pip berguna untuk memakai perintah `novel` dari mana saja.
+
+## Mulai
+
+```bash
+python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id
+cd novel-baru
+python3 novel.py doctor
+```
+
+Isi `bible/`, tulis `chapters/bab-01.md`, lalu:
+
+```bash
+python3 novel.py check
+python3 novel.py build
+```
+
+Hasil ada di `output/`.
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `init` | Buat proyek baru |
+| `doctor` | Cek prasyarat |
+| `check` | Cek suara dan fakta |
+| `build` | Hasilkan md, docx, epub |
+| `compare` | Bandingkan dua versi |
+| `kit` | Kerangka kit menulis ulang |
+| `snapshot` | Snapshot dan restore |
+| `cold-read` | Berkas untuk pembaca baru |
+| `review` | Checklist review bab |
+| `cards` | Kartu adegan dan rencana |
+| `outline` | Outline bab dan seluruh buku |
+| `pacing` | Pacing blueprint seluruh buku |
+| `pitch` | Logline, blurb, sinopsis, query |
+| `package` | Materi depan dan belakang |
+| `report` | Laporan naskah |
+| `validate` | Validasi EPUB |
+| `pdf` | PDF cetak |
+
+## Dokumentasi
+
+- `docs/install.md`: pasang di OpenCode, Claude Code, Claude.ai, Hermes, dan agent lain.
+- `docs/commands.md`: referensi semua perintah.
+- `docs/cold-read.md`: cold read untuk pembaca baru.
+- `docs/revision.md`: checklist review, tension map, dan snapshot.
+- `docs/pitch.md`: logline, sinopsis, dan query letter.
+- `docs/planning.md`: kartu adegan, kurva tension, dan pacing blueprint.
+- `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
+- `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
+- `docs/architecture.md`: peta berkas dan cara menambah fitur.
+- `docs/riset.md`: ledger riset dan aturan sumber.
+- `docs/detect.md`: deteksi AI Pangram lewat API dan MCP.
+- `CONTRIBUTING.md`: aturan kontribusi.
+- `ATTRIBUTION.md`: sumber KBBI, EYD, dan alat eksternal.
+
+## Prinsip
+
+- Bible adalah canon.
+- Satu fakta, satu tempat.
+- Penulis memutuskan, agent mengerjakan.
+- Tidak ada trik mengecoh detektor.
+
+Lisensi MIT.

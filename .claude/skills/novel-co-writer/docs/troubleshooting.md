@@ -1,0 +1,135 @@
+# Pemecahan Masalah
+
+## `pandoc: command not found`
+
+`build` membutuhkan pandoc.
+
+```bash
+sudo apt-get install pandoc
+```
+
+Cek dengan `pandoc --version`.
+
+## `novel.json tidak ditemukan`
+
+Jalankan perintah dari akar proyek, atau tunjuk foldernya:
+
+```bash
+python3 novel.py --dir /path/ke/novel check
+```
+
+## `init` menolak folder
+
+Folder tujuan harus kosong atau belum ada. Pindahkan isinya, atau pakai nama lain.
+
+## `check` gagal pada rata-rata atau stdev
+
+Itu pemeriksaan ritme, bukan ejaan. Baca angkanya:
+
+- Rata-rata terlalu rendah: kalimat terlalu pendek dan seragam. Gabungkan beberapa.
+- Rata-rata terlalu tinggi: kalimat terlalu panjang. Pecah.
+- Stdev rendah: variasi kurang. Sisipkan kalimat pendek dan satu kalimat panjang.
+
+Ambang ada di `novel.json` pada objek `voice`. Ubah bila novel ini memang punya ritme berbeda.
+
+## `check` bilang `data/kbbi-wordlist.json` tidak ditemukan
+
+Proyek belum punya daftar KBBI. Pemeriksaan EYD dasar tetap jalan, tetapi daftar kata KBBI dilewati.
+
+```bash
+cp -a ~/.config/opencode/skills/novel-co-writer/data .
+```
+
+Atau buat proyek baru dengan `novel init`; template sudah menyalin `data/`.
+
+## `check` menandai kata KBBI di dialog
+
+Itu catatan, bukan kegagalan. Dialog boleh memakai bentuk tidak baku bila cocok dengan tokoh.
+
+Kalau kata itu memang disengaja, tambahkan ke `allowlist.txt`:
+
+```
+kalo | suara Pak Darto | 2026-11-28
+```
+
+## `'saya' di narasi` padahal ada di dialog
+
+Pemeriksa memotong kutip lurus (`"..."`) dan kutip keriting (`“...”`). Kalau tanda kutipnya tidak berpasangan, potongan bisa gagal. Periksa jumlah kutip di bab itu.
+
+## `epubcheck` tidak ditemukan
+
+Pasang:
+
+```bash
+sudo apt-get install epubcheck default-jre-headless
+```
+
+Atau unduh dari <https://github.com/w3c/epubcheck>, lalu:
+
+```bash
+EPUBCHECK_JAR=/path/epubcheck.jar python3 novel.py validate
+```
+
+## `epubcheck: Exec format error`
+
+Di Debian/Ubuntu, `/usr/bin/epubcheck` adalah symlink ke JAR, bukan skrip. Versi terbaru `novel.py` sudah mendeteksi ini dan menjalankan `java -jar`. Kalau masih gagal, pastikan `java` terpasang.
+
+## `pdf` bilang mesin tidak ditemukan
+
+Pasang salah satu:
+
+```bash
+sudo apt-get install texlive-xetex texlive-luatex
+```
+
+atau tectonic dari <https://tectonic-typesetting.github.io/>.
+
+## `pdf` gagal dengan `metric data not found`
+
+TeX Live tidak lengkap. Error seperti:
+
+```
+Font \TU/lmr/m/n/10.95=[lmroman10-regular] not loadable
+```
+
+artinya `luaotfload` tidak ada. Pasang:
+
+```bash
+sudo apt-get install texlive-luatex lmodern
+```
+
+## PDF tidak punya tanda potong
+
+Itu memang belum dilakukan. Ukuran halaman sudah mencakup bleed. Minta percetakan menambahkan crop mark, atau tambahkan di perangkat tata letak.
+
+## `pip install` berhasil tetapi `init` gagal
+
+Pemasangan pip non-editable tidak membawa folder `templates`. Untuk pemakaian penuh, pakai `install.sh` atau clone langsung ke direktori skill.
+
+Mode editable dari hasil clone aman:
+
+```bash
+pip install -e /path/ke/novel-co-writer
+```
+
+## EPUB ditolak toko
+
+Jalankan:
+
+```bash
+python3 novel.py validate
+```
+
+Penyebab umum: metadata kosong, XHTML tidak valid, sampul terlalu kecil, atau ISBN ganda. Perbaiki, lalu build ulang.
+
+## Jumlah kata berbeda dengan hitungan editor
+
+`build` menyertakan materi depan, blurb, dan materi belakang di `buku.md`. Untuk menghitung isi bab saja:
+
+```bash
+wc -w chapters/bab-*.md
+```
+
+## Berkas berantakan di Windows
+
+Alat ini memakai path POSIX. Jalankan lewat WSL, atau Git Bash. Jangan mencampur path Windows dan Linux dalam satu perintah.

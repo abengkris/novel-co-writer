@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.0 — 2026-11-29
+
+- Tambah `.claude/skills/novel-co-writer/` sebagai paket skill yang bisa diimpor MCP Market.
+- Tambah `scripts/sync_skill.py` dan pemeriksaan sinkronisasi di CI.
+- Dokumentasi memisahkan akar repo, folder skill, dan folder proyek novel.
+
 ## 2.10.0 — 2026-11-29
 
 - PDF default memakai `openany`, sehingga bab tidak memaksa halaman ganjil dan halaman kosong berkurang.

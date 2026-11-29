@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""Modul penerbitan untuk Novel Co-Writer.
+
+Menangani materi depan/belakang, sampul, validasi EPUB, PDF cetak,
+dan laporan naskah.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import statistics as st
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+BAWAAN = {
+    "isbn": "",
+    "imprint": "",
+    "publisher": "",
+    "copyright_year": "",
+    "copyright_holder": "",
+    "edition": "",
+    "bisac": [],
+    "keywords": [],
+    "price": {},
+    "trim": {"width_cm": 13.0, "height_cm": 19.0},
+    "bleed_mm": 0,
+    "pdf_chapter_start": "any",
+    "cover": "assets/cover.jpg",
+    "cover_credit": "",
+    "dedication": "",
+    "acknowledgments": "",
+    "author_bio": "",
+    "also_by": [],
+    "website": "",
+}
+
+
+def baca(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def tulis(path, teks):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(teks, encoding="utf-8")
+
+
+def muat_cfg(project):
+    p = Path(project) / "novel.json"
+    if not p.exists():
+        sys.exit("novel.json tidak ditemukan.")
+    cfg = json.loads(p.read_text(encoding="utf-8"))
+    cfg["_akar"] = Path(project).resolve()
+    return cfg
+
+
+def muat_pub(cfg):
+    p = cfg["_akar"] / cfg.get("publishing", "publishing.json")
+    pub = dict(BAWAAN)
+    if p.exists():
+        pub.update(json.loads(p.read_text(encoding="utf-8")))
+    return pub
+
+
+def berkas_bab(cfg):
+    import glob
+    pola = str(cfg["_akar"] / cfg["chapters"] / "bab-*.md")
+    return sorted(Path(x) for x in glob.glob(pola))
+
+
+def dialog(teks):
+    return [x.strip() for x in re.findall(r'"([^"]*)"', teks)]
+
+
+def metrik(teks):
+    t = re.sub(r'"[^"]*"', "", teks)
+    S = [s for s in re.split(r"(?<=[.!?])\s+", t) if len(s.split()) > 1]
+    W = [len(s.split()) for s in S]
+    return {
+        "kata": len(teks.split()),
+        "kalimat": len(S),
+        "rata": st.mean(W) if W else 0,
+        "sd": st.pstdev(W) if len(W) > 1 else 0,
+    }
+
+
+def susun_isi(cfg, pub):
+    akar = cfg["_akar"]
+    blurb = ""
+    p = akar / cfg.get("blurb", "bible/blurb.md")
+    if p.exists():
+        blurb = p.read_text(encoding="utf-8").strip()
+
+    isi = materi_depan(cfg, pub)
+    if blurb:
+        isi += "# Sinopsis\n\n" + blurb + "\n\n\n"
+    isi += "\n\n\n".join(x.read_text(encoding="utf-8").rstrip("\n") for x in berkas_bab(cfg))
+    belakang = materi_belakang(cfg, pub)
+    if belakang:
+        isi += "\n\n\n" + belakang
+    return isi
+
+
+def _titik(teks):
+    teks = teks.strip()
+    return teks if teks.endswith((".", "!", "?")) else teks + "."
+
+
+def materi_depan(cfg, pub):
+    baris = []
+    holder = pub.get("copyright_holder") or cfg.get("author", "")
+    tahun = pub.get("copyright_year") or str(cfg.get("date", ""))[:4]
+    if pub.get("isbn") or pub.get("imprint") or pub.get("publisher") or pub.get("copyright_holder"):
+        baris += ["# Hak Cipta", ""]
+        baris.append(f"Hak cipta © {tahun} {holder}.")
+        baris.append("Hak cipta dilindungi undang-undang.")
+        if pub.get("publisher"):
+            baris.append(f"Penerbit: {_titik(pub['publisher'])}")
+        if pub.get("imprint"):
+            baris.append(f"Imprint: {_titik(pub['imprint'])}")
+        if pub.get("isbn"):
+            baris.append(f"ISBN: {pub['isbn']}.")
+        if pub.get("edition"):
+            baris.append(_titik(pub['edition']))
+        if pub.get("bisac"):
+            baris.append("Kategori: " + ", ".join(pub["bisac"]) + ".")
+        if pub.get("keywords"):
+            baris.append("Kata kunci: " + ", ".join(pub["keywords"]) + ".")
+        if pub.get("cover_credit"):
+            baris.append(f"Sampul: {_titik(pub['cover_credit'])}")
+        if pub.get("website"):
+            baris.append(pub["website"])
+        baris += ["", ""]
+    if pub.get("dedication"):
+        baris += ["# Persembahan", "", pub["dedication"].strip(), "", ""]
+    return "\n".join(baris)
+
+
+def materi_belakang(cfg, pub):
+    baris = []
+    if pub.get("acknowledgments"):
+        baris += ["# Ucapan Terima Kasih", "", pub["acknowledgments"].strip(), ""]
+    if pub.get("author_bio"):
+        baris += ["# Tentang Penulis", "", pub["author_bio"].strip(), ""]
+    if pub.get("also_by"):
+        baris += ["# Karya Lain", ""] + [f"- {x}" for x in pub["also_by"]] + [""]
+    return "\n".join(baris)
+
+
+def ukuran_gambar(path):
+    p = Path(path)
+    if not p.exists():
+        return None
+    data = p.read_bytes()[:2_000_000]
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data[:2] == b"\xff\xd8":
+        i = 2
+        while i < len(data) - 9:
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                          0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h = int.from_bytes(data[i + 5:i + 7], "big")
+                w = int.from_bytes(data[i + 7:i + 9], "big")
+                return w, h
+            if marker in (0xD8, 0xD9):
+                i += 2
+                continue
+            length = int.from_bytes(data[i + 2:i + 4], "big")
+            i += 2 + length
+    return None
+
+
+def cari_epubcheck():
+    import os
+    jar = os.environ.get("EPUBCHECK_JAR", "")
+    if jar and Path(jar).exists() and shutil.which("java"):
+        return "jar", jar
+    for kandidat in ("/usr/share/java/epubcheck.jar",):
+        if Path(kandidat).exists() and shutil.which("java"):
+            return "jar", kandidat
+    exe = shutil.which("epubcheck")
+    if exe:
+        p = Path(exe).resolve()
+        if p.suffix == ".jar" and shutil.which("java"):
+            return "jar", str(p)
+        try:
+            if p.read_bytes()[:2] == b"PK" and shutil.which("java"):
+                return "jar", str(p)
+        except OSError:
+            pass
+        return "exe", exe
+    return None, None
+
+
+def tambah_metadata_epub(path, pub):
+    if not (pub.get("isbn") or pub.get("publisher") or pub.get("bisac")):
+        return
+    from xml.sax.saxutils import escape
+    tmp = str(path) + ".tmp"
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "EPUB/content.opf":
+                teks = data.decode("utf-8")
+                tambahan = ""
+                if pub.get("publisher"):
+                    tambahan += f"    <dc:publisher>{escape(pub['publisher'])}</dc:publisher>\n"
+                if pub.get("isbn"):
+                    tambahan += f'    <dc:identifier id="isbn">{escape("urn:isbn:" + pub["isbn"])}</dc:identifier>\n'
+                for subjek in pub.get("bisac", []):
+                    tambahan += f"    <dc:subject>{escape(subjek)}</dc:subject>\n"
+                teks = teks.replace("  </metadata>", tambahan + "  </metadata>", 1)
+                data = teks.encode("utf-8")
+            zout.writestr(item, data, compress_type=item.compress_type)
+    import os
+    os.replace(tmp, path)
+
+
+def cek(cfg):
+    pub = muat_pub(cfg)
+    akar = cfg["_akar"]
+    print(f"{'ok  ' if (akar / cfg.get('publishing', 'publishing.json')).exists() else 'WARN'} publishing.json")
+    cover = akar / pub["cover"]
+    if cover.exists():
+        ukuran = ukuran_gambar(cover)
+        if ukuran:
+            w, h = ukuran
+            tanda = "ok  " if w >= 1200 and h >= 1800 else "WARN"
+            print(f"{tanda} sampul {w}x{h} px")
+        else:
+            print(f"WARN sampul tidak terbaca: {cover}")
+    else:
+        print("WARN sampul belum ada")
+    jenis, _ = cari_epubcheck()
+    print(f"{'ok  ' if jenis else 'WARN'} epubcheck")
+    mesin = [alat for alat in ("xelatex", "lualatex", "tectonic") if shutil.which(alat)]
+    print(f"{'ok  ' if mesin else 'WARN'} pdf: {', '.join(mesin) if mesin else 'tidak ada'}")
+
+
+# ---------------------------------------------------------------- perintah
+
+def cmd_package(args):
+    cfg = muat_cfg(args.dir)
+    pub = muat_pub(cfg)
+    out = cfg["_akar"] / cfg["output"]
+    out.mkdir(exist_ok=True)
+    depan = materi_depan(cfg, pub) or "[Belum ada materi depan.]\n"
+    belakang = materi_belakang(cfg, pub) or "[Belum ada materi belakang.]\n"
+    tulis(out / "materi-depan.md", depan)
+    tulis(out / "materi-belakang.md", belakang)
+    print(f"materi depan  : {out / 'materi-depan.md'}")
+    print(f"materi belakang: {out / 'materi-belakang.md'}")
+    kurang = [k for k in ("isbn", "publisher", "bisac", "keywords", "author_bio")
+              if not pub.get(k)]
+    if kurang:
+        print("Belum diisi:", ", ".join(kurang))
+    return 0
+
+
+def cmd_report(args):
+    cfg = muat_cfg(args.dir)
+    bab = berkas_bab(cfg)
+    if not bab:
+        sys.exit("Tidak ada bab.")
+    baris = ["# Laporan Naskah", ""]
+    baris += ["| Bab | Kata | Kalimat | Rata2 | Dialog |", "|---|---:|---:|---:|---:|"]
+    total = 0
+    kata_bab = []
+    for p in bab:
+        t = p.read_text(encoding="utf-8")
+        m = metrik(t)
+        total += m["kata"]
+        kata_bab.append((p.name, m["kata"]))
+        baris.append(f"| {p.stem} | {m['kata']} | {m['kalimat']} | {m['rata']:.1f} | {len(dialog(t))} |")
+
+    rata = total / len(bab)
+    menit = total / 220
+    baris += ["", f"Total: **{total} kata**, sekitar **{menit:.0f} menit baca** "
+                  f"(220 kata per menit).", "",
+              f"Rata-rata per bab: **{rata:.0f} kata**.", ""]
+
+    timpang = [(n, k) for n, k in kata_bab if k > rata * 1.25 or k < rata * 0.75]
+    if timpang:
+        baris += ["## Bab yang timpang", ""]
+        for n, k in timpang:
+            baris.append(f"- {n}: {k} kata ({k / rata:.2f}x rata-rata)")
+        baris.append("")
+
+    pt = cfg["_akar"] / "bible" / "plot-threads.md"
+    if pt.exists():
+        terbuka = [x.strip() for x in pt.read_text(encoding="utf-8").splitlines()
+                   if x.strip().startswith("|") and "terbuka" in x.lower()
+                   and "---" not in x]
+        baris += ["## Benang yang masih terbuka", ""]
+        baris += terbuka or ["- Tidak ada."]
+        baris.append("")
+
+    riset_dir = cfg["_akar"] / "bible" / "riset"
+    if riset_dir.exists():
+        entri = []
+        for berkas in sorted(riset_dir.glob("*.md")):
+            if berkas.name == "_template.md" or berkas.name.startswith("bab-"):
+                continue
+            isi = berkas.read_text(encoding="utf-8")
+
+            def ambil(label, teks=isi):
+                m = re.search(rf"^-\s*{re.escape(label)}\s*:\s*(.+)$", teks, re.M | re.I)
+                return m.group(1).strip() if m else ""
+
+            entri.append((berkas.name, ambil("Status").lower(), ambil("Dipakai di")))
+        if entri:
+            baris += ["## Riset", ""]
+            hitung = {}
+            for _, status, _ in entri:
+                kunci = status or "belum diisi"
+                hitung[kunci] = hitung.get(kunci, 0) + 1
+            for kunci in ("terverifikasi", "perlu cek", "asumsi", "belum diisi"):
+                if kunci in hitung:
+                    baris.append(f"- {kunci}: {hitung[kunci]}")
+            perlu = [(n, d) for n, s, d in entri if s == "perlu cek"]
+            if perlu:
+                baris.append("")
+                baris.append("Perlu cek:")
+                for n, d in perlu:
+                    baris.append(f"- {n} ({d or 'bab belum dicatat'})")
+            baris.append("")
+
+    teks = "\n".join(baris)
+    out = cfg["_akar"] / cfg["output"] / "laporan.md"
+    tulis(out, teks + "\n")
+    print(teks)
+    print(f"\nDisimpan ke {out}")
+    return 0
+
+
+def cmd_validate(args):
+    cfg = muat_cfg(args.dir)
+    nama = cfg.get("basename", "buku")
+    epub = cfg["_akar"] / cfg["output"] / f"{nama}.epub"
+    if not epub.exists():
+        sys.exit(f"Belum ada output/{nama}.epub. Jalankan build dulu.")
+    jenis, path = cari_epubcheck()
+    if jenis == "jar":
+        cmd = ["java", "-jar", path, str(epub)]
+    elif jenis == "exe":
+        cmd = [path, str(epub)]
+    else:
+        print("epubcheck tidak ditemukan.")
+        print("Pasang dari https://github.com/w3c/epubcheck lalu jalankan ulang,")
+        print("atau set EPUBCHECK_JAR=/path/epubcheck.jar bila Java tersedia.")
+        return 2
+
+    hasil = subprocess.run(cmd, capture_output=True, text=True)
+    keluaran = (hasil.stdout or "") + (hasil.stderr or "")
+    print(keluaran[-4000:])
+    ok = hasil.returncode == 0 and ("No errors" in keluaran or "0 errors" in keluaran)
+    print("STATUS:", "valid" if ok else "ada masalah")
+    return 0 if ok else 1
+
+
+def cmd_pdf(args):
+    cfg = muat_cfg(args.dir)
+    pub = muat_pub(cfg)
+    engine = shutil.which("xelatex") or shutil.which("tectonic") or shutil.which("lualatex")
+    if not engine:
+        print("Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.")
+        return 2
+
+    trim = pub.get("trim", {})
+    w = float(trim.get("width_cm", 13.0)) + 2 * float(pub.get("bleed_mm", 0)) / 10
+    h = float(trim.get("height_cm", 19.0)) + 2 * float(pub.get("bleed_mm", 0)) / 10
+    isi = susun_isi(cfg, pub)
+    out = cfg["_akar"] / cfg["output"]
+    out.mkdir(exist_ok=True)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        body = Path(tmp) / "isi.md"
+        body.write_text(isi, encoding="utf-8")
+        target = out / f"{cfg.get('basename', 'buku')}-cetak.pdf"
+        cmd = [
+            "pandoc", str(body), "-o", str(target),
+            "--pdf-engine", engine,
+            "--metadata", f"title={cfg['title']}",
+            "--metadata", f"author={cfg['author']}",
+            "-V", f"geometry:paperwidth={w}cm,paperheight={h}cm,top=2cm,bottom=2cm,inner=2cm,outer=1.5cm",
+            "-V", "fontsize=11pt",
+            "-V", "documentclass=book",
+        ]
+        mulai = str(pub.get("pdf_chapter_start", "any")).lower()
+        classoption = "openright" if mulai in {"right", "recto", "ganjil"} else "openany"
+        cmd += ["-V", f"classoption={classoption}"]
+        font = None
+        if shutil.which("fc-list"):
+            daftar = subprocess.run(["fc-list"], capture_output=True, text=True).stdout
+            if "DejaVu Serif" in daftar:
+                font = "DejaVu Serif"
+        if font:
+            cmd += ["-V", f"mainfont={font}", "-V", "monofont=DejaVu Sans Mono"]
+        try:
+            subprocess.run(cmd, check=True)
+        except subprocess.CalledProcessError:
+            print("Gagal membuat PDF. Mesin LaTeX ada, tetapi font atau template bermasalah.")
+            print("Coba pasang TeX Live lengkap atau gunakan tectonic.")
+            return 1
+    print(f"PDF {target} ({target.stat().st_size} byte)")
+    if pub.get("bleed_mm"):
+        print("Bleed sudah masuk ukuran halaman. Tanda potong belum ditambahkan;")
+        print("minta percetakan menambahkan crop mark saat produksi.")
+    return 0
+
+
+def cmd_pitch(args):
+    cfg = muat_cfg(args.dir)
+    pub = muat_pub(cfg)
+    akar = cfg["_akar"]
+
+    def ambil(kunci, bawaan):
+        p = akar / cfg.get(kunci, bawaan)
+        return p.read_text(encoding="utf-8").strip() if p.exists() else ""
+
+    blurb = ambil("blurb", "bible/blurb.md")
+    logline = ambil("logline", "bible/logline.md")
+    sinopsis = ambil("synopsis", "bible/synopsis.md")
+
+    bab = berkas_bab(cfg)
+    total = sum(len(x.read_text(encoding="utf-8").split()) for x in bab)
+    def daftar(nilai):
+        if isinstance(nilai, str):
+            return [nilai] if nilai.strip() else []
+        return list(nilai or [])
+
+    sinopsis_tampil = sinopsis or """Target 500-700 kata. Jangan menyalin blurb. Sebut ending.
+
+### Tokoh utama
+- Nama:
+- Usia:
+- Pekerjaan:
+- Keinginan:
+- Ketakutan:
+
+### Kondisi awal
+[ ... ]
+
+### Pemicu
+[ ... ]
+
+### Titik balik
+[ ... ]
+
+### Krisis
+[ ... ]
+
+### Pilihan
+[ ... ]
+
+### Akhir
+[ ... ]"""
+
+    bisac = ", ".join(daftar(pub.get("bisac"))) or "[isi BISAC]"
+    kata_kunci = ", ".join(daftar(pub.get("keywords"))) or "[isi kata kunci]"
+    bio = pub.get("author_bio") or "[bio penulis 2-3 kalimat]"
+
+    isi = f"""# Paket Pitching — {cfg['title']}
+
+## Logline
+
+{logline or '[25-30 kata: tokoh utama, keinginan, hambatan, taruhan.]'}
+
+## Blurb
+
+{blurb or '[Isi blurb 150-200 kata.]'}
+
+## Sinopsis Satu Halaman
+
+{sinopsis_tampil}
+
+## Query Letter
+
+Kepada [Nama Agen],
+
+[Paragraf 1: hook, genre, jumlah kata.]
+
+[Paragraf 2: tokoh, konflik, taruhan.]
+
+[Paragraf 3: bio, comp titles.]
+
+Terima kasih atas waktu dan pertimbangannya.
+
+Hormat saya,
+{cfg['author']}
+
+---
+
+- Judul: {cfg['title']}
+- Penulis: {cfg['author']}
+- Genre/BISAC: {bisac}
+- Kata kunci: {kata_kunci}
+- Jumlah kata: {total}
+- Bio: {bio}
+- AI disclosure: [sesuaikan dengan kebijakan agen atau penerbit]
+
+## Checklist sebelum kirim
+
+- [ ] Nama agen dan alasan memilihnya sudah spesifik.
+- [ ] Logline 25-30 kata.
+- [ ] Blurb tidak membocorkan ending.
+- [ ] Sinopsis 500-700 kata dan menyebut ending.
+- [ ] Query letter di bawah 350 kata.
+- [ ] Comp titles relevan dan terbit 3-5 tahun terakhir.
+- [ ] Bio singkat, bukan riwayat hidup.
+- [ ] AI disclosure sesuai kebijakan.
+"""
+    out = akar / cfg["output"] / "pitch.md"
+    tulis(out, isi)
+    print(f"Pitch: {out}")
+    print(f"{total} kata | {len(bab)} bab | {bisac}")
+    return 0
+
+
+def register(sub):
+    p = sub.add_parser(
+        "pitch",
+        help="paket pitching: logline, blurb, sinopsis, query",
+        description="Membuat output/pitch.md berisi logline, blurb, sinopsis, dan query letter.",
+        epilog="Isi placeholder sebelum dikirim. Jangan mengarang nama agen atau comp titles.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.set_defaults(func=cmd_pitch)
+
+    p = sub.add_parser(
+        "package",
+        help="buat materi depan dan belakang",
+        description="Menulis materi-depan.md dan materi-belakang.md dari publishing.json.",
+        epilog="Materi ini juga otomatis masuk saat build.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.set_defaults(func=cmd_package)
+
+    p = sub.add_parser(
+        "report",
+        help="laporan naskah",
+        description="Kata per bab, keseimbangan, waktu baca, dan benang plot terbuka.",
+        epilog="Hasil disimpan di output/laporan.md.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser(
+        "validate",
+        help="validasi EPUB dengan epubcheck",
+        description="Menjalankan epubcheck pada output/buku.epub.",
+        epilog="Kode keluar 2 bila epubcheck tidak ditemukan.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser(
+        "pdf",
+        help="PDF cetak dengan trim dan margin",
+        description="Membuat output/buku-cetak.pdf dengan ukuran trim dan bleed dari publishing.json.",
+        epilog="Butuh xelatex, lualatex, atau tectonic.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.set_defaults(func=cmd_pdf)

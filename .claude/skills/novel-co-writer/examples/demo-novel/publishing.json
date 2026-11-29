@@ -1,0 +1,20 @@
+{
+  "isbn": "",
+  "imprint": "",
+  "publisher": "Contoh Penerbit",
+  "copyright_year": "2026",
+  "copyright_holder": "Contoh",
+  "edition": "Contoh, 2026",
+  "bisac": ["FIC000000"],
+  "keywords": ["contoh", "warung", "fiksi"],
+  "price": {},
+  "trim": {"width_cm": 13.0, "height_cm": 19.0},
+  "bleed_mm": 0,
+  "cover": "assets/cover.jpg",
+  "cover_credit": "",
+  "dedication": "Untuk pembaca contoh.",
+  "acknowledgments": "",
+  "author_bio": "Contoh adalah nama samaran untuk proyek demonstrasi.",
+  "also_by": [],
+  "website": ""
+}

@@ -12,6 +12,38 @@ Novel Co-Writer adalah skill berbasis `SKILL.md` plus CLI Python. Agent yang bis
 | xelatex, lualatex, atau tectonic | Tidak | pdf |
 | API key Pangram | Tidak | detect |
 
+## MCP Market
+
+MCP Market mengimpor satu folder skill, bukan seluruh repo. Paket skill ada di:
+
+```text
+https://github.com/abengkris/novel-co-writer/tree/main/.claude/skills/novel-co-writer
+```
+
+Tempel URL itu di **Skills → Add skill → Import from GitHub**. Folder tersebut berisi `SKILL.md` di akarnya, plus `data/`, `templates/`, `references/`, `docs/`, `examples/`, dan `tests/`.
+
+Akar repo bukan folder skill untuk MCP Market. Akar repo adalah sumber proyek, CI, dan skrip sinkronisasi.
+
+## Repo, skill, dan proyek novel
+
+Tiga hal yang berbeda:
+
+| Lokasi | Isi |
+|---|---|
+| Akar repo | Sumber utama, README, CI, `scripts/sync_skill.py` |
+| `.claude/skills/novel-co-writer/` | Paket skill yang diimpor MCP Market atau agent lain |
+| Proyek novel | `chapters/`, `bible/`, `assets/`, `output/`, `scenes/` yang dibuat `novel init` |
+
+`chapters/` dan `bible/` bukan isi paket skill. Yang ada di paket skill adalah `templates/chapters/` dan `templates/bible/` untuk membuat proyek baru.
+
+Setelah mengubah berkas skill di akar repo, jalankan:
+
+```bash
+python3 scripts/sync_skill.py
+```
+
+CI memeriksa apakah folder salinan masih sinkron.
+
 ## Cara universal
 
 ```bash
