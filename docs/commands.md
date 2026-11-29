@@ -213,7 +213,9 @@ Membuat paket pitching untuk agen atau penerbit.
 python3 novel.py pitch
 ```
 
-Menghasilkan `output/pitch.md`: logline, blurb, kerangka sinopsis, kerangka query letter, data buku, dan checklist. Placeholder harus diisi penulis.
+Menghasilkan `output/pitch.md`: logline, blurb, sinopsis, kerangka query letter, data buku, dan checklist.
+
+Isi diambil dari `bible/logline.md`, `bible/blurb.md`, dan `bible/synopsis.md` bila ada. Bagian yang kosong tetap menjadi placeholder untuk diisi penulis.
 
 ## `package`
 

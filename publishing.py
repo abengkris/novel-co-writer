@@ -417,10 +417,13 @@ def cmd_pitch(args):
     pub = muat_pub(cfg)
     akar = cfg["_akar"]
 
-    blurb = ""
-    p = akar / cfg.get("blurb", "bible/blurb.md")
-    if p.exists():
-        blurb = p.read_text(encoding="utf-8").strip()
+    def ambil(kunci, bawaan):
+        p = akar / cfg.get(kunci, bawaan)
+        return p.read_text(encoding="utf-8").strip() if p.exists() else ""
+
+    blurb = ambil("blurb", "bible/blurb.md")
+    logline = ambil("logline", "bible/logline.md")
+    sinopsis = ambil("synopsis", "bible/synopsis.md")
 
     bab = berkas_bab(cfg)
     total = sum(len(x.read_text(encoding="utf-8").split()) for x in bab)
@@ -429,23 +432,7 @@ def cmd_pitch(args):
             return [nilai] if nilai.strip() else []
         return list(nilai or [])
 
-    bisac = ", ".join(daftar(pub.get("bisac"))) or "[isi BISAC]"
-    kata_kunci = ", ".join(daftar(pub.get("keywords"))) or "[isi kata kunci]"
-    bio = pub.get("author_bio") or "[bio penulis 2-3 kalimat]"
-
-    isi = f"""# Paket Pitching — {cfg['title']}
-
-## Logline
-
-[25-30 kata: tokoh utama, keinginan, hambatan, taruhan.]
-
-## Blurb
-
-{blurb or '[Isi blurb 150-200 kata.]'}
-
-## Sinopsis Satu Halaman
-
-Target 500-700 kata. Jangan menyalin blurb. Sebut ending.
+    sinopsis_tampil = sinopsis or """Target 500-700 kata. Jangan menyalin blurb. Sebut ending.
 
 ### Tokoh utama
 - Nama:
@@ -470,7 +457,25 @@ Target 500-700 kata. Jangan menyalin blurb. Sebut ending.
 [ ... ]
 
 ### Akhir
-[ ... ]
+[ ... ]"""
+
+    bisac = ", ".join(daftar(pub.get("bisac"))) or "[isi BISAC]"
+    kata_kunci = ", ".join(daftar(pub.get("keywords"))) or "[isi kata kunci]"
+    bio = pub.get("author_bio") or "[bio penulis 2-3 kalimat]"
+
+    isi = f"""# Paket Pitching — {cfg['title']}
+
+## Logline
+
+{logline or '[25-30 kata: tokoh utama, keinginan, hambatan, taruhan.]'}
+
+## Blurb
+
+{blurb or '[Isi blurb 150-200 kata.]'}
+
+## Sinopsis Satu Halaman
+
+{sinopsis_tampil}
 
 ## Query Letter
 

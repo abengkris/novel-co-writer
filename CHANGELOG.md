@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 — 2026-11-29
+
+- `pitch` membaca `bible/logline.md` dan `bible/synopsis.md` bila ada.
+- `pitch` menerima BISAC dan kata kunci berupa string maupun daftar.
+
 ## 2.5.0 — 2026-11-29
 
 - `pitch` untuk logline, blurb, sinopsis, query letter, dan checklist agen.

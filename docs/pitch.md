@@ -9,13 +9,23 @@ novel pitch
 Menghasilkan `output/pitch.md` berisi:
 
 1. Logline.
-2. Blurb dari `bible/blurb.md`.
-3. Kerangka sinopsis satu halaman.
+2. Blurb.
+3. Sinopsis satu halaman.
 4. Kerangka query letter.
 5. Data buku: BISAC, kata kunci, jumlah kata, bio.
 6. Checklist sebelum kirim.
 
-Semua bagian yang belum tahu isinya sengaja dibiarkan sebagai placeholder. Alat ini tidak mengarang nama agen, comp titles, atau isi sinopsis.
+## Sumber isi
+
+Alat membaca berkas proyek kalau ada. Kalau tidak ada, bagian itu diisi placeholder.
+
+| Bagian | Berkas | Kunci `novel.json` |
+|---|---|---|
+| Logline | `bible/logline.md` | `logline` |
+| Blurb | `bible/blurb.md` | `blurb` |
+| Sinopsis | `bible/synopsis.md` | `synopsis` |
+
+Kunci di `novel.json` opsional. Isi berkas tanpa judul H1; cukup paragrafnya. Alat tidak mengarang nama agen, comp titles, atau mengisi sinopsis sendiri.
 
 ## Logline
 
@@ -30,7 +40,7 @@ Hindari nama diri kalau tidak perlu. Tulis seperti rekomendasi lisan, bukan sino
 
 ## Blurb
 
-150–200 kata. Ambil dari `bible/blurb.md`. Jangan bocorkan ending. Akhiri dengan pertanyaan atau pilihan yang membuat pembaca ingin tahu.
+150–200 kata. Ambil dari `bible/blurb.md` atau berkas yang ditunjuk kunci `blurb`. Jangan bocorkan ending. Akhiri dengan pertanyaan atau pilihan yang membuat pembaca ingin tahu.
 
 ## Sinopsis
 
