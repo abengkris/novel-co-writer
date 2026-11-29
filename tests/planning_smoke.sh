@@ -113,6 +113,25 @@ grep -q 'Adegan 2: konflik belum diisi' output/outline/bab-02.md
 python3 novel.py outline --all >/dev/null
 test -s output/outline/bab-02.md
 
+python3 novel.py cards 3 --plan --adegan 1 --judul "Bab Tiga" >/dev/null
+python3 - <<'PYTARGET'
+from pathlib import Path
+p = Path("scenes/bab-03.md")
+t = p.read_text(encoding="utf-8")
+t = t.replace("- Target kata:", "- Target kata: 1.000", 1)
+p.write_text(t, encoding="utf-8")
+PYTARGET
+
+python3 novel.py outline --book >/dev/null
+test -s output/outline/buku.md
+grep -q '2 bab | 3 adegan | target 3.400 kata' output/outline/buku.md
+grep -q 'Bab 3 — Bab Tiga' output/outline/buku.md
+grep -q 'Bab 2 — Adegan 2: konflik belum diisi' output/outline/buku.md
+if python3 novel.py outline --book --all >/dev/null 2>&1; then
+  echo "--book --all seharusnya gagal"
+  exit 1
+fi
+
 python3 novel.py snapshot --label rencana >/dev/null
 find revisions -path '*/scenes/bab-02.md' | grep -q .
 

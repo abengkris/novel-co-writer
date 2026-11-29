@@ -56,7 +56,7 @@ novel build
 | `cold-read` | Prepare a blind reader copy |
 | `review` | Chapter review checklist |
 | `cards` | Scene cards and pre-draft planning |
-| `outline` | Planning cards to chapter outline |
+| `outline` | Chapter and book outlines from cards |
 | `pacing` | Book-level pacing blueprint |
 | `pitch` | Logline, blurb, synopsis, query |
 | `package` | Generate front and back matter |

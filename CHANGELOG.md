@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0 — 2026-11-29
+
+- `outline --book` menggabungkan semua kartu rencana menjadi `output/outline/buku.md`.
+- Peta bab berisi target, tension, dan POV; setiap bab menampilkan beat berurutan.
+- Peringatan mencakup bab yang belum punya kartu dan target kata yang belum lengkap.
+
 ## 2.8.0 — 2026-11-29
 
 - `outline N` menggabungkan kartu rencana menjadi satu halaman ringkas.

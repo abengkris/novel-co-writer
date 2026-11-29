@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.8.0
+  version: 2.9.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -56,7 +56,7 @@ python3 novel.py build
 | `cold-read <N>` | Berkas bacaan untuk pembaca baru |
 | `review <N>` | Checklist dan metrik review bab |
 | `cards [N] [--plan]` | Kartu adegan dan rencana |
-| `outline [N] [--all]` | Ringkasan kartu menjadi outline bab |
+| `outline [N] [--all] [--book]` | Outline bab dan seluruh buku |
 | `pacing` | Pacing blueprint seluruh buku |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
@@ -233,6 +233,14 @@ python3 novel.py outline 13
 ```
 
 Hasil di `output/outline/bab-13.md`: tabel adegan, beat berurutan, catatan, dan peringatan kolom kosong. `--all` memproses semua kartu rencana.
+
+Untuk peta seluruh buku:
+
+```bash
+python3 novel.py outline --book
+```
+
+Hasil di `output/outline/buku.md`: ringkasan total, peta bab, beat per bab, dan peringatan.
 
 Hasil `pacing` di `output/pacing.md`: panjang bab, adegan, dialog, kurva tension, grid struktur, dan catatan anomali.
 

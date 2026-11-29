@@ -31,4 +31,7 @@ test -s scenes/bab-02.md
 python3 novel.py outline 2 >/dev/null
 test -s output/outline/bab-02.md
 
+python3 novel.py outline --book >/dev/null
+test -s output/outline/buku.md
+
 echo "install smoke ok"

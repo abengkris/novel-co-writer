@@ -32,7 +32,8 @@ init
 
 scenes/bab-*.md
   ├─ cards --plan (sumber rencana, ikut snapshot)
-  └─ outline (ringkasan ke output/outline/)
+  ├─ outline (ringkasan per bab ke output/outline/)
+  └─ outline --book (peta seluruh buku)
 
 chapters/bab-*.md
   └─ check

@@ -54,7 +54,7 @@ Hasil ada di `output/`.
 | `cold-read` | Berkas untuk pembaca baru |
 | `review` | Checklist review bab |
 | `cards` | Kartu adegan dan rencana |
-| `outline` | Ringkasan kartu menjadi outline bab |
+| `outline` | Outline bab dan seluruh buku |
 | `pacing` | Pacing blueprint seluruh buku |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `package` | Materi depan dan belakang |

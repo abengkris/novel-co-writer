@@ -181,13 +181,16 @@ Berkas yang sudah ada tidak ditimpa tanpa `--force`. `--plan` tidak bisa digabun
 ```bash
 python3 novel.py outline 13
 python3 novel.py outline --all
+python3 novel.py outline --book
 ```
 
 Menggabungkan kartu di `scenes/bab-13.md` menjadi `output/outline/bab-13.md`.
 
 Isi: ringkasan target kata dan tension, tabel adegan, beat berurutan, catatan, dan peringatan untuk kolom yang kosong.
 
-`--all` memproses semua `scenes/bab-*.md`. Tanpa kartu rencana, perintah berhenti dan menyarankan `novel cards N --plan`.
+`--all` memproses semua `scenes/bab-*.md`. `--book` menggabungkan semuanya menjadi `output/outline/buku.md`: peta bab, total target, rentang tension, beat per bab, dan peringatan. `--book` berdiri sendiri.
+
+Tanpa kartu rencana, perintah berhenti dan menyarankan `novel cards N --plan`.
 
 ## `pacing`
 

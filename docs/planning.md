@@ -60,6 +60,23 @@ Contoh hasil:
 
 Kalau kolom konflik, hasil, atau target kata kosong, outline tetap dibuat dan menandainya di bagian **Peringatan**.
 
+## Outline seluruh buku
+
+```bash
+novel outline --book
+```
+
+Menggabungkan semua `scenes/bab-*.md` menjadi `output/outline/buku.md`.
+
+Isinya:
+
+- Ringkasan jumlah bab, adegan, total target kata, dan rentang tension.
+- Peta bab: judul, jumlah adegan, target, tension, dan POV.
+- Satu bagian per bab berisi beat berurutan.
+- Peringatan untuk bab yang belum punya kartu, kolom wajib yang kosong, dan target kata yang belum lengkap.
+
+`--book` berdiri sendiri; tidak digabung dengan nomor bab atau `--all`. Untuk membuat outline per bab, pakai `novel outline N` atau `novel outline --all`.
+
 ## Kartu dari naskah
 
 ```bash
@@ -159,11 +176,12 @@ Posisi ini hanya patokan. Novel slice-of-life, literer, atau berseri bisa memaka
 1. `novel cards N --plan` untuk membuat kartu rencana.
 2. Isi POV, tujuan, konflik, hasil, dan target kata.
 3. `novel outline N` untuk menggabungkan kartu menjadi satu halaman.
-4. Tulis atau revisi bab.
-5. `novel cards N` untuk membandingkan rencana dengan naskah.
-6. `novel pacing` setelah beberapa bab untuk melihat panjang dan kurva tension.
-7. Isi `bible/tension.md` dari kartu adegan atau penilaian sendiri.
-8. Ulangi setelah revisi besar.
+4. `novel outline --book` setelah beberapa bab punya kartu, untuk melihat peta naskah.
+5. Tulis atau revisi bab.
+6. `novel cards N` untuk membandingkan rencana dengan naskah.
+7. `novel pacing` setelah beberapa bab untuk melihat panjang dan kurva tension.
+8. Isi `bible/tension.md` dari kartu adegan atau penilaian sendiri.
+9. Ulangi setelah revisi besar.
 
 ## Atribusi
 
