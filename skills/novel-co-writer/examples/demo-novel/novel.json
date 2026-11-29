@@ -1,0 +1,17 @@
+{
+  "title": "Warung Tutup Pukul Sepuluh",
+  "author": "Contoh",
+  "language": "id",
+  "date": "2026-01-01",
+  "uuid": "urn:uuid:11111111-1111-4111-8111-111111111111",
+  "blurb": "bible/blurb.md",
+  "voice_card": "bible/voice-penulis.md",
+  "glossary": "bible/canon-glossary.md",
+  "timeline": "bible/timeline.md",
+  "publishing": "publishing.json",
+  "chapters": "chapters",
+  "output": "output",
+  "css": "assets/epub.css",
+  "toc_depth": 1,
+  "allowlist": "allowlist.txt"
+}

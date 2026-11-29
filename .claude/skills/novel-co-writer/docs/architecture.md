@@ -23,7 +23,8 @@ scenes/             kartu rencana sebelum bab ditulis
 docs/
 scripts/sync_skill.py
 tests/smoke.sh
-.claude/skills/novel-co-writer/   paket skill untuk MCP Market (hasil sync)
+skills/novel-co-writer/           paket skill netral (hasil sync)
+.claude/skills/novel-co-writer/   salinan Claude Code (hasil sync)
 ```
 
 ## Alur data
@@ -86,13 +87,13 @@ Ambang di `novel.json` sengaja bisa diubah. Novel dengan suara berbeda butuh amb
 
 ## Paket skill untuk MCP Market
 
-Akar repo adalah sumber utama. MCP Market mengimpor satu folder yang berisi `SKILL.md` di akarnya, yaitu `.claude/skills/novel-co-writer/`.
+Akar repo adalah sumber utama. MCP Market mengimpor satu folder yang berisi `SKILL.md` di akarnya, yaitu `skills/novel-co-writer/`. Salinan yang sama ditulis ke `.claude/skills/novel-co-writer/` untuk Claude Code.
 
 Alur:
 
 1. Ubah berkas di akar repo.
 2. Jalankan `python3 scripts/sync_skill.py`.
-3. Commit akar dan folder salinan.
+3. Commit akar dan kedua folder salinan.
 4. CI menjalankan `python3 scripts/sync_skill.py --check`.
 
 Jangan mengedit folder salinan secara langsung.

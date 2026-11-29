@@ -17,10 +17,12 @@ Novel Co-Writer adalah skill berbasis `SKILL.md` plus CLI Python. Agent yang bis
 MCP Market mengimpor satu folder skill, bukan seluruh repo. Paket skill ada di:
 
 ```text
-https://github.com/abengkris/novel-co-writer/tree/main/.claude/skills/novel-co-writer
+https://github.com/abengkris/novel-co-writer/tree/main/skills/novel-co-writer
 ```
 
 Tempel URL itu di **Skills → Add skill → Import from GitHub**. Folder tersebut berisi `SKILL.md` di akarnya, plus `data/`, `templates/`, `references/`, `docs/`, `examples/`, dan `tests/`.
+
+Salinan yang sama ada di `.claude/skills/novel-co-writer/` untuk Claude Code. Keduanya dihasilkan dari akar repo.
 
 Akar repo bukan folder skill untuk MCP Market. Akar repo adalah sumber proyek, CI, dan skrip sinkronisasi.
 
@@ -31,7 +33,8 @@ Tiga hal yang berbeda:
 | Lokasi | Isi |
 |---|---|
 | Akar repo | Sumber utama, README, CI, `scripts/sync_skill.py` |
-| `.claude/skills/novel-co-writer/` | Paket skill yang diimpor MCP Market atau agent lain |
+| `skills/novel-co-writer/` | Paket skill netral untuk MCP Market dan agent lain |
+| `.claude/skills/novel-co-writer/` | Salinan paket untuk Claude Code |
 | Proyek novel | `chapters/`, `bible/`, `assets/`, `output/`, `scenes/` yang dibuat `novel init` |
 
 `chapters/` dan `bible/` bukan isi paket skill. Yang ada di paket skill adalah `templates/chapters/` dan `templates/bible/` untuk membuat proyek baru.
@@ -42,7 +45,18 @@ Setelah mengubah berkas skill di akar repo, jalankan:
 python3 scripts/sync_skill.py
 ```
 
-CI memeriksa apakah folder salinan masih sinkron.
+CI memeriksa apakah kedua folder salinan masih sinkron.
+
+## Pasang per agent
+
+| Agent | Target | Perintah |
+|---|---|---|
+| OpenCode | `~/.config/opencode/skills/novel-co-writer` | `./install.sh ~/.config/opencode/skills` |
+| Claude Code | `~/.claude/skills/novel-co-writer` | `./install.sh ~/.claude/skills` |
+| Hermes | `~/.hermes/skills/creative/novel-co-writer` | `./install.sh ~/.hermes/skills/creative` |
+| Agent lain | folder skill masing-masing | salin `skills/novel-co-writer/` |
+
+Isi `SKILL.md` sama untuk semua agent. Yang berbeda hanya lokasi pemasangan.
 
 ## Cara universal
 

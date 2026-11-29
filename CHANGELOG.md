@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.12.0 — 2026-11-29
+
+- Tambah `skills/novel-co-writer/` sebagai paket skill netral untuk MCP Market dan agent lain.
+- `.claude/skills/novel-co-writer/` tetap disediakan untuk Claude Code.
+- `scripts/sync_skill.py` menulis dan memeriksa kedua folder.
+- Dokumentasi pemasangan per agent: OpenCode, Claude Code, Hermes, dan agent lain.
+
 ## 2.11.0 — 2026-11-29
 
 - Tambah `.claude/skills/novel-co-writer/` sebagai paket skill yang bisa diimpor MCP Market.

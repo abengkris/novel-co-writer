@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novel-co-writer"
+version = "2.12.0"
+description = "Novel writing toolkit: split bible, voice and fact checks, rewrite kits, and export to Markdown, DOCX, EPUB."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {file = "LICENSE"}
+authors = [{name = "Abengisme"}]
+keywords = ["novel", "fiction", "writing", "epub", "indonesian"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Text Processing :: Markup",
+]
+
+[project.scripts]
+novel = "novel:main"
+
+[tool.setuptools]
+py-modules = ["novel", "publishing", "detect"]
+
+[tool.setuptools.data-files]
+"share/novel-co-writer" = ["README.md", "LICENSE", "SKILL.md"]

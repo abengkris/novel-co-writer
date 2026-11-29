@@ -19,18 +19,31 @@ Butuh Python 3.9+ dan `pandoc`.
 Akar repo adalah sumber proyek. Paket skill yang bisa diimpor MCP Market ada di:
 
 ```text
-.claude/skills/novel-co-writer/
+skills/novel-co-writer/
 ```
 
 Impor lewat GitHub dengan URL:
 
 ```text
-https://github.com/abengkris/novel-co-writer/tree/main/.claude/skills/novel-co-writer
+https://github.com/abengkris/novel-co-writer/tree/main/skills/novel-co-writer
 ```
 
-Folder itu berisi `SKILL.md` di akarnya. Jangan menunjuk ke akar repo untuk import skill.
+Ada salinan yang sama di `.claude/skills/novel-co-writer/` untuk Claude Code. Keduanya dihasilkan dari akar repo oleh `scripts/sync_skill.py`.
+
+Folder skill berisi `SKILL.md` di akarnya. Jangan menunjuk ke akar repo untuk import skill.
 
 `chapters/`, `bible/`, `assets/`, `output/`, dan `scenes/` adalah folder **proyek novel** yang dibuat oleh `novel init`. Folder itu tidak ada di paket skill, kecuali sebagai template di `templates/` dan contoh di `examples/`.
+
+## Pasang ke agent
+
+| Agent | Perintah |
+|---|---|
+| OpenCode | `./install.sh ~/.config/opencode/skills` |
+| Claude Code | `./install.sh ~/.claude/skills` |
+| Hermes | `./install.sh ~/.hermes/skills/creative` |
+| Agent lain | salin `skills/novel-co-writer/` ke folder skill |
+
+`SKILL.md` adalah format Agent Skills, bukan format khusus Claude. Isi paketnya sama untuk semua agent.
 
 ## Pasang lewat pip
 

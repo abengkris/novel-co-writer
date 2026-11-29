@@ -78,7 +78,7 @@ Dengan berkontribusi, kamu setuju kontribusimu dilisensikan MIT, sama seperti pr
 
 ## Sinkronisasi paket skill
 
-Akar repo adalah sumber utama. Paket yang diimpor MCP Market ada di `.claude/skills/novel-co-writer/`.
+Akar repo adalah sumber utama. Paket yang diimpor MCP Market ada di `skills/novel-co-writer/`, dengan salinan Claude Code di `.claude/skills/novel-co-writer/`.
 
 Setelah mengubah `SKILL.md`, `novel.py`, `publishing.py`, `detect.py`, `data/`, `templates/`, `references/`, `docs/`, `examples/`, atau `tests/`, jalankan:
 
@@ -86,4 +86,4 @@ Setelah mengubah `SKILL.md`, `novel.py`, `publishing.py`, `detect.py`, `data/`, 
 python3 scripts/sync_skill.py
 ```
 
-Jangan mengedit `.claude/skills/novel-co-writer/` secara langsung; perubahan akan tertimpa. CI menjalankan `python3 scripts/sync_skill.py --check`.
+Jangan mengedit `skills/novel-co-writer/` atau `.claude/skills/novel-co-writer/` secara langsung; perubahan akan tertimpa. CI menjalankan `python3 scripts/sync_skill.py --check`.

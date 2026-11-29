@@ -1,0 +1,21 @@
+{
+  "isbn": "",
+  "imprint": "",
+  "publisher": "",
+  "copyright_year": "",
+  "copyright_holder": "{{AUTHOR}}",
+  "edition": "",
+  "bisac": [],
+  "keywords": [],
+  "price": {},
+  "trim": {"width_cm": 13.0, "height_cm": 19.0},
+  "bleed_mm": 0,
+  "pdf_chapter_start": "any",
+  "cover": "assets/cover.jpg",
+  "cover_credit": "",
+  "dedication": "",
+  "acknowledgments": "",
+  "author_bio": "",
+  "also_by": [],
+  "website": ""
+}

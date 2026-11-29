@@ -1,0 +1,160 @@
+# Changelog
+
+## 2.12.0 — 2026-11-29
+
+- Tambah `skills/novel-co-writer/` sebagai paket skill netral untuk MCP Market dan agent lain.
+- `.claude/skills/novel-co-writer/` tetap disediakan untuk Claude Code.
+- `scripts/sync_skill.py` menulis dan memeriksa kedua folder.
+- Dokumentasi pemasangan per agent: OpenCode, Claude Code, Hermes, dan agent lain.
+
+## 2.11.0 — 2026-11-29
+
+- Tambah `.claude/skills/novel-co-writer/` sebagai paket skill yang bisa diimpor MCP Market.
+- Tambah `scripts/sync_skill.py` dan pemeriksaan sinkronisasi di CI.
+- Dokumentasi memisahkan akar repo, folder skill, dan folder proyek novel.
+
+## 2.10.0 — 2026-11-29
+
+- PDF default memakai `openany`, sehingga bab tidak memaksa halaman ganjil dan halaman kosong berkurang.
+- `pdf_chapter_start: "right"` mengembalikan perilaku bab mulai di halaman ganjil.
+- `doctor` melaporkan mesin PDF yang tersedia dalam satu baris.
+
+## 2.9.2 — 2026-11-29
+
+- Beat outline tidak lagi menggandakan kata "ingin", "tetapi", "tapi", atau "hasil" bila kolom sudah memakainya.
+
+## 2.9.1 — 2026-11-29
+
+- `check` dan `doctor` memperingatkan bila `data/kbbi-wordlist.json` tidak ditemukan.
+- Beat outline tidak lagi menambah titik ganda saat kolom sudah berakhir dengan tanda baca.
+
+## 2.9.0 — 2026-11-29
+
+- `outline --book` menggabungkan semua kartu rencana menjadi `output/outline/buku.md`.
+- Peta bab berisi target, tension, dan POV; setiap bab menampilkan beat berurutan.
+- Peringatan mencakup bab yang belum punya kartu dan target kata yang belum lengkap.
+
+## 2.8.0 — 2026-11-29
+
+- `outline N` menggabungkan kartu rencana menjadi satu halaman ringkas.
+- `outline --all` memproses semua `scenes/bab-*.md`.
+- Outline menampilkan tabel adegan, beat, catatan, total target kata, dan peringatan kolom kosong.
+
+## 2.7.0 — 2026-11-29
+
+- `cards N --plan` membuat kartu rencana di `scenes/` sebelum bab ditulis.
+- `--adegan` mengatur jumlah kartu; `--judul` mengisi judul bab.
+- `scenes/` ikut snapshot dan restore.
+
+## 2.6.0 — 2026-11-29
+
+- `cards N` memecah bab menjadi kartu adegan di `output/scene-cards/`.
+- `pacing` membuat blueprint panjang bab, kurva tension, dan grid struktur di `output/pacing.md`.
+- `bible/tension.md` menyimpan skor tension 1-10 per bab.
+- Konsep scene card dan pacing blueprint diadaptasi dari `book-writer-skill` (MIT).
+
+## 2.5.1 — 2026-11-29
+
+- `pitch` membaca `bible/logline.md` dan `bible/synopsis.md` bila ada.
+- `pitch` menerima BISAC dan kata kunci berupa string maupun daftar.
+
+## 2.5.0 — 2026-11-29
+
+- `pitch` untuk logline, blurb, sinopsis, query letter, dan checklist agen.
+- Dokumentasi `docs/pitch.md`.
+
+## 2.4.0 — 2026-11-29
+
+- `snapshot` dan `snapshot --restore` untuk cadangan sebelum revisi.
+- `cold-read N` untuk menyiapkan bacaan pembaca baru.
+- `review N` untuk checklist struktur, prosa, kontinuitas, dan tension map.
+- Konsep cold reader, revision checklist, tension map, dan snapshot diadaptasi dari `book-writer-skill` (MIT).
+
+## 2.3.7 — 2026-11-29
+
+- `install.sh` menyalin `detect.py`, docs, examples, dan tests.
+- `init` gagal jelas bila template tidak ditemukan.
+- `detect --all --single` memproses semua bab, bukan hanya yang pertama.
+- `.env` proyek dibaca saat memakai `--dir`.
+- CI menguji hasil instalasi lewat `tests/install_smoke.sh`.
+
+## 2.3.6 — 2026-11-28
+
+- Panduan instalasi untuk OpenCode, Claude Code, Claude.ai, Hermes, dan agent lain.
+
+## 2.3.5 — 2026-11-28
+
+- Titik akhir tidak lagi berulang di halaman hak cipta.
+
+## 2.3.4 — 2026-11-28
+
+- Bagian biaya dan batas gratis dilengkapi di `docs/detect.md`.
+
+## 2.3.3 — 2026-11-28
+
+- Dokumentasi batas gratis, trial, kredit akademik, dan biaya per cakupan.
+
+## 2.3.2 — 2026-11-28
+
+- `detect --balance` untuk membaca saldo kredit API.
+
+## 2.3.1 — 2026-11-28
+
+- `detect` membaca API key dari `.env`, `~/.config/novel-co-writer/env`, atau `--key-file`.
+
+## 2.3.0 — 2026-11-28
+
+- Perintah `detect` untuk Pangram lewat REST API.
+- Mode single, bulk, dan perkiraan biaya.
+- Dokumentasi API, harga, dan MCP resmi.
+
+## 2.2.2 — 2026-11-28
+
+- Catatan "dialog pendek" diringkas menjadi satu baris, tidak lagi diulang per bab.
+
+## 2.2.1 — 2026-11-28
+
+- `kit` tidak menimpa kit yang sudah ada tanpa `--force`.
+- Halaman hak cipta dibuat bila `copyright_holder` diisi, meski tanpa penerbit atau ISBN.
+- Nama berkas keluaran bisa diatur lewat `basename` di `novel.json`.
+
+## 2.2.0 — 2026-11-28
+
+- Ledger riset di `bible/riset/`.
+- Perintah `novel riset [N]` untuk ringkasan dan brief bab.
+- `check` dan `report` menampilkan status riset.
+- Dokumentasi `docs/riset.md`.
+
+## 2.1.0 — 2026-11-28
+
+- Contoh proyek lengkap di `examples/demo-novel`.
+- `README.en.md` untuk pembaca internasional.
+- Bantuan `--help` per subperintah dengan contoh dan kode keluar.
+
+## 2.0.2 — 2026-11-28
+
+- Dokumentasi: perintah, penerbitan, pemecahan masalah, arsitektur, kontribusi, atribusi.
+- Referensi KBBI/EYD diterjemahkan ke bahasa Indonesia.
+- CSS EPUB ditulis ulang, tidak lagi menyalin stylesheet pandoc.
+
+## 2.0.1 — 2026-11-28
+
+- `pyproject.toml` dan entry point `novel` untuk pemasangan pip.
+- Pencarian aset untuk instalasi editable.
+- GitHub Actions: cek sintaks dan smoke test.
+
+## 2.0.0 — 2026-11-28
+
+- CLI `novel.py`: init, doctor, check, build, compare, kit, package, report, validate, pdf.
+- Pemeriksa suara: ritme, kata terlarang, "saya" di narasi, mekanika.
+- Pemeriksa fakta: glosarium, judul bab, angka di luar bible.
+- Pemeriksa KBBI/EYD bawaan dengan allowlist.
+- Ekspor md, docx, epub; page break antarbab; metadata; sampul.
+- `publishing.json`: ISBN, penerbit, BISAC, trim, bleed, materi depan-belakang.
+- Laporan naskah: kata per bab, keseimbangan, waktu baca, benang terbuka.
+- Integrasi epubcheck dan PDF cetak.
+- Template bible, Voice Card, kit menulis ulang, dan CSS EPUB.
+
+## 1.0.0
+
+- Skill perencanaan novel dengan bible terpisah.

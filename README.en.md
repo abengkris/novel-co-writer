@@ -22,10 +22,17 @@ cd novel-co-writer
 For MCP Market, import the skill folder:
 
 ```text
-https://github.com/abengkris/novel-co-writer/tree/main/.claude/skills/novel-co-writer
+https://github.com/abengkris/novel-co-writer/tree/main/skills/novel-co-writer
 ```
 
-The repo root is the source project; the importable skill lives in `.claude/skills/novel-co-writer/` and has `SKILL.md` at its root. `chapters/`, `bible/`, `assets/`, and `output/` are novel-project folders created by `novel init`, not part of the skill package.
+The same package is mirrored at `.claude/skills/novel-co-writer/` for Claude Code. The repo root is the source project; the importable skill lives in `skills/novel-co-writer/` and has `SKILL.md` at its root. `chapters/`, `bible/`, `assets/`, and `output/` are novel-project folders created by `novel init`, not part of the skill package.
+
+| Agent | Install |
+|---|---|
+| OpenCode | `./install.sh ~/.config/opencode/skills` |
+| Claude Code | `./install.sh ~/.claude/skills` |
+| Hermes | `./install.sh ~/.hermes/skills/creative` |
+| Other agents | copy `skills/novel-co-writer/` into your skills directory |
 
 Or clone directly into a skills directory:
 
