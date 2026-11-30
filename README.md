@@ -115,6 +115,7 @@ Hasil ada di `output/`.
 | `validate` | Validasi EPUB |
 | `pdf` | PDF cetak |
 | `serial` | Paket serial per bab (HTML bersih atau PDF A5) |
+| `write` | Draf bab lewat LLM (opsional, ke `drafts/`) |
 
 ## Dokumentasi
 

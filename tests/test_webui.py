@@ -6,6 +6,7 @@ Jalankan dari akar repo:  python3 tests/test_webui.py
 
 import http.client
 import json
+import os
 import shutil
 import socket
 import sys
@@ -425,6 +426,126 @@ class SerialTest(unittest.TestCase):
             self.assertIn("⁂", html)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class SettingsPromoteTest(unittest.TestCase):
+    """Fase 4: pengaturan kredensial server dan promosi draf."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-set-"))
+        cls.proyek = cls.tmp / "buku"
+        assert novel.run(["init", str(cls.proyek), "--title", "S", "--author", "A"])[0] == 0
+        (cls.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nHujan berhenti.\n", encoding="utf-8")
+        cls._cfg_lama = os.environ.get("NOVEL_CONFIG_DIR")
+        os.environ["NOVEL_CONFIG_DIR"] = str(cls.tmp / "cfg")
+        cls._env_lama = {k: os.environ.get(k) for k in
+                         ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")}
+        for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"):
+            os.environ.pop(k, None)
+        cls.mock, cls.base = _mock_llm()
+        cls.server = ServerUji(cls.proyek)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.tutup()
+        cls.mock.shutdown()
+        cls.mock.server_close()
+        if cls._cfg_lama is None:
+            os.environ.pop("NOVEL_CONFIG_DIR", None)
+        else:
+            os.environ["NOVEL_CONFIG_DIR"] = cls._cfg_lama
+        for k, v in cls._env_lama.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_awal_kunci_kosong(self):
+        status, data, _ = self.server.get_json("/api/settings")
+        self.assertEqual(status, 200)
+        self.assertFalse(data["llm"]["key_set"])
+
+    def test_simpan_kunci_tidak_mengembalikan_nilai(self):
+        status, data = self.server.kirim("POST", "/api/settings/llm", {
+            "base_url": self.base, "model": "model-a", "api_key": "sk-rahasia-panjang-1234"})
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data["key_set"])
+        self.assertNotIn("sk-rahasia", json.dumps(data))
+        env = (self.tmp / "cfg" / "env")
+        self.assertTrue(env.exists())
+        self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+        self.assertIn("sk-rahasia-panjang-1234", env.read_text(encoding="utf-8"))
+        _, s, _ = self.server.get_json("/api/settings")
+        self.assertTrue(s["llm"]["key_set"])
+        self.assertEqual(s["llm"]["key_tail"], "1234")
+        self.assertNotIn("rahasia", json.dumps(s))
+
+    def test_base_url_tidak_valid(self):
+        status, _ = self.server.kirim("POST", "/api/settings/llm", {"base_url": "ftp://x"})
+        self.assertEqual(status, 400)
+
+    def test_kunci_terlalu_pendek(self):
+        status, _ = self.server.kirim("POST", "/api/settings/llm", {"api_key": "abc"})
+        self.assertEqual(status, 400)
+
+    def test_tes_koneksi_ke_mock(self):
+        self.server.kirim("POST", "/api/settings/llm", {
+            "base_url": self.base, "model": "model-a", "api_key": "sk-uji-12345678"})
+        os.environ["LLM_BASE_URL"] = self.base
+        try:
+            status, data = self.server.kirim("POST", "/api/settings/test", {})
+            self.assertEqual(status, 200, data)
+            self.assertTrue(data["ok"], data)
+            self.assertEqual(data["jumlah"], 2)
+        finally:
+            os.environ.pop("LLM_BASE_URL", None)
+
+    def test_promote_draf_ke_chapters(self):
+        isi_draf = "# Bab 1 — Awal\n\nDraf dari AI yang lebih panjang.\n"
+        status, d = self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": isi_draf, "if_match": ""})
+        self.assertEqual(status, 200, d)
+        _, bab, _ = self.server.get_json("/api/file?path=chapters/bab-01.md")
+        status, data = self.server.kirim("POST", "/api/promote", {
+            "bab": 1, "if_match": bab["hash"]})
+        self.assertEqual(status, 200, data)
+        _, baru, _ = self.server.get_json("/api/file?path=chapters/bab-01.md")
+        self.assertEqual(baru["isi"], isi_draf)
+        self.assertTrue((self.proyek / "revisions").exists())
+
+    def test_promote_konflik(self):
+        self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": "# Bab 1 — Awal\n\nDraf.\n", "if_match": ""})
+        status, _ = self.server.kirim("POST", "/api/promote", {"bab": 1, "if_match": "hash-basi"})
+        self.assertEqual(status, 409)
+
+    def test_promote_tanpa_draf(self):
+        status, _ = self.server.kirim("POST", "/api/promote", {"bab": 7, "if_match": ""})
+        self.assertEqual(status, 404)
+
+
+def _mock_llm():
+    """Server OpenAI-compatible kecil untuk /models."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            b = json.dumps({"data": [{"id": "model-a"}, {"id": "model-b"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}/v1"
 
 
 if __name__ == "__main__":

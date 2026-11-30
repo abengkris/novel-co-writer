@@ -17,7 +17,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pandoc epubcheck default-jre-headless
       - name: Cek sintaks
-        run: python -m py_compile novel.py publishing.py detect.py webui.py
+        run: python -m py_compile novel.py publishing.py detect.py webui.py writer.py
       - name: Cek mirror skill
         run: python scripts/sync_skill.py --check
       - name: Smoke test
@@ -30,5 +30,7 @@ jobs:
         run: python tests/test_novel.py
       - name: Web UI test
         run: python tests/test_webui.py
+      - name: Writer test
+        run: python tests/test_writer.py
       - name: Install smoke
         run: bash tests/install_smoke.sh

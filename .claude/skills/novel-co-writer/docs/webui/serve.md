@@ -60,6 +60,10 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/api/history?path=&versi=` | isi satu versi |
 | POST | `/api/history/restore` | `{path, versi, if_match}`; snapshot dulu |
 | POST | `/api/snapshot` | `{label}` |
+| GET | `/api/settings` | status kunci LLM/Pangram (tanpa nilai) |
+| POST | `/api/settings/llm` | simpan base URL, model, API key ke config server |
+| POST | `/api/settings/test` | uji koneksi (`/models`) |
+| POST | `/api/promote` | `{bab, if_match}`: drafts/bab-NN.md → chapters/ |
 | POST | `/api/run` | `{cmd, args[]}` → 202 `{id}` |
 | GET | `/api/jobs` | 10 job terakhir |
 | GET | `/api/jobs/{id}` | status + log bertahap |
@@ -78,6 +82,22 @@ Semua respons `application/json` kecuali halaman dan aset. Galat berbentuk:
 ```json
 {"error": {"kode": "path_di_luar_proyek", "pesan": "Path berada di luar folder proyek."}}
 ```
+
+## AI: draf satu bab
+
+Tab AI memakai `novel write`, satu panggilan per bab:
+
+1. Isi Base URL, model, dan API key di tab AI → Simpan. Nilai disimpan di
+   `~/.config/novel-co-writer/env` (mode 600) dan tidak pernah dikirim balik ke browser.
+2. Pilih bab (di tab Publish), atur target kata, klik **Tulis draf bab**.
+3. Server menjalankan job `write`; draf masuk `drafts/bab-NN.md`.
+4. **Promote ke chapters/** menyalin draf ke `chapters/`, membuat snapshot
+   `sebelum-promote`, menyimpan versi lama ke riwayat, lalu menjalankan `check`.
+
+Draf tidak pernah menimpa `chapters/` tanpa langkah promote. Bila `check` menemukan
+masalah voice/fakta, job check berakhir kode 1 dan panel job menampilkan temuannya.
+
+Panduan VPS: `docs/webui/deploy.md`.
 
 ## Job dan batasan
 

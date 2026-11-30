@@ -132,6 +132,7 @@
       <button id="tab-cek" role="tab">Check</button>
       <button id="tab-riwayat" role="tab">Riwayat</button>
       <button id="tab-publish" role="tab">Publish</button>
+      <button id="tab-ai" role="tab">AI</button>
     </div>
     <div class="isi-panel" id="isi-panel">
       <pre id="panel" class="kosong">Pilih berkas bab untuk menyusun konteks.</pre>
@@ -145,6 +146,24 @@
         <div id="serial-pratinjau" class="kosong" hidden></div>
         <div><button id="btn-salin" class="kecil" hidden>Salin rich text</button></div>
         <p class="kosong" id="serial-info" style="font-size:12.5px">HTML bersih tanpa judul internal; PDF A5 butuh mesin LaTeX.</p>
+      </div>
+
+      <div class="publish" id="ai" hidden>
+        <label>Base URL <input id="llm-base" size="20"></label>
+        <label>Model <input id="llm-model" size="14"></label>
+        <label>API key <input id="llm-key" type="password" size="14" placeholder="••••"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="kecil" id="btn-simpan-llm">Simpan</button>
+          <button class="kecil" id="btn-hapus-key">Hapus key</button>
+          <button class="kecil" id="btn-tes-llm">Tes koneksi</button>
+        </div>
+        <p class="kosong" id="llm-status" style="font-size:12.5px">Memuat pengaturan…</p>
+        <hr style="border:0;border-top:1px solid var(--garis);margin:4px 0">
+        <label>Target kata <input id="ai-target" type="number" value="1500" style="width:80px"></label>
+        <div><button id="btn-tulis" class="utama">Tulis draf bab</button></div>
+        <p class="kosong" id="ai-info" style="font-size:12.5px">Draf ditulis ke drafts/, tidak pernah langsung ke chapters/.</p>
+        <pre id="ai-draf" hidden style="max-height:32vh;overflow:auto;border:1px solid var(--garis);border-radius:8px;padding:10px;font-size:12.5px;white-space:pre-wrap"></pre>
+        <div><button id="btn-promote" class="kecil" hidden>Promote ke chapters/</button></div>
       </div>
     </div>
   </aside>
@@ -307,15 +326,17 @@ function modeTulis() {
 function pilihTab(nama, picu = true) {
   const berubah = state.tab !== nama;
   state.tab = nama;
-  for (const t of ["konteks", "cek", "riwayat", "publish"]) el("tab-" + t).classList.toggle("aktif", t === nama);
+  for (const t of ["konteks", "cek", "riwayat", "publish", "ai"]) el("tab-" + t).classList.toggle("aktif", t === nama);
   el("panel").hidden = nama !== "konteks";
   el("daftar-cek").hidden = nama !== "cek";
   el("daftar-riwayat").hidden = nama !== "riwayat";
   el("publish").hidden = nama !== "publish";
+  el("ai").hidden = nama !== "ai";
   if (picu && berubah) {
     if (nama === "cek") jalankanCek();
     if (nama === "riwayat") muatRiwayat();
     if (nama === "publish") isiPilihanBab(state.pohon || {});
+    if (nama === "ai") { isiPilihanBab(state.pohon || {}); muatPengaturan(); }
   }
 }
 
@@ -444,6 +465,86 @@ async function mulai() {
     el("meta").textContent = e.message;
     el("pohon").innerHTML = `<p class="kosong">${e.message}</p>`;
   }
+}
+
+/* ---------------------------------------------------------------- AI */
+async function muatPengaturan() {
+  try {
+    const d = await api("/api/settings");
+    el("llm-base").value = d.llm.base_url;
+    el("llm-model").value = d.llm.model;
+    el("llm-key").value = "";
+    el("llm-key").placeholder = d.llm.key_set ? "••••••" + d.llm.key_tail : "belum diisi";
+    el("llm-status").textContent = d.llm.key_set
+      ? `Kunci tersimpan (${d.llm.di_server ? "server" : "env"}). Pangram: ${d.pangram.key_set ? "ada" : "belum"}.`
+      : "Kunci belum diisi. Tanpa kunci, draf AI mati; fitur lain tetap jalan.";
+  } catch (e) { el("llm-status").textContent = "Gagal: " + e.message; }
+}
+
+async function simpanPengaturan(hapus) {
+  const isi = {base_url: el("llm-base").value.trim(), model: el("llm-model").value.trim()};
+  if (el("llm-key").value.trim()) isi.api_key = el("llm-key").value.trim();
+  if (hapus) isi.hapus_key = true;
+  try {
+    const d = await api("/api/settings/llm", {method: "POST", body: JSON.stringify(isi)});
+    el("llm-key").value = "";
+    el("llm-status").textContent = d.key_set
+      ? `Pengaturan disimpan (${d.model}).` : "Pengaturan disimpan; kunci dihapus.";
+    el("llm-key").placeholder = d.key_set ? "••••••" : "belum diisi";
+  } catch (e) { el("llm-status").textContent = "Gagal: " + e.message; }
+}
+
+async function tesKoneksi() {
+  el("llm-status").textContent = "Menguji koneksi…";
+  try {
+    const d = await api("/api/settings/test", {method: "POST", body: "{}"});
+    el("llm-status").textContent = d.ok
+      ? `OK · ${d.jumlah} model · ${d.base_url}`
+      : `Gagal: ${d.pesan}`;
+  } catch (e) { el("llm-status").textContent = "Gagal: " + e.message; }
+}
+
+async function tulisDraf() {
+  const bab = el("serial-bab").value || (state.bab ? String(state.bab) : "");
+  if (!bab) { el("ai-info").textContent = "Pilih bab dulu di tab Publish."; return; }
+  const target = el("ai-target").value || "1500";
+  el("ai-info").textContent = "meminta draf…";
+  el("btn-promote").hidden = true;
+  const id = await jalankanJob("write", [bab, "--target", target], `draf AI bab ${bab}`);
+  if (!id) return;
+  const tunggu = async () => {
+    const j = await api("/api/jobs/" + id);
+    if (j.status === "antre" || j.status === "jalan") { setTimeout(tunggu, 1200); return; }
+    if (j.kode !== 0) { el("ai-info").textContent = "gagal: lihat log job di bawah"; return; }
+    muatDraf(bab);
+  };
+  tunggu();
+}
+
+async function muatDraf(bab) {
+  const p = `drafts/bab-${nomorDua(bab)}.md`;
+  try {
+    const d = await api("/api/file?path=" + encodeURIComponent(p));
+    el("ai-draf").textContent = d.isi;
+    el("ai-draf").hidden = false;
+    el("ai-info").textContent = `${d.kata} kata · ${p}`;
+    el("btn-promote").hidden = false;
+    state.drafBab = bab;
+  } catch (e) { el("ai-info").textContent = "draf belum ada: " + e.message; }
+}
+
+async function promoteDraf() {
+  if (!state.drafBab) return;
+  if (!confirm("Promote draf ke chapters/? Snapshot dibuat lebih dulu.")) return;
+  try {
+    const p = `chapters/bab-${nomorDua(state.drafBab)}.md`;
+    let hash = "";
+    try { hash = (await api("/api/file?path=" + encodeURIComponent(p))).hash; } catch (e) {}
+    const d = await api("/api/promote", {method: "POST", body: JSON.stringify({bab: state.drafBab, if_match: hash})});
+    el("ai-info").textContent = `dipromosikan: ${d.path} (${d.kata} kata)`;
+    muatPohon();
+    jalankanJob("check", [], "check setelah promote");
+  } catch (e) { el("ai-info").textContent = "gagal promote: " + e.message; }
 }
 
 /* ---------------------------------------------------------------- job */
@@ -592,6 +693,12 @@ el("btn-serial").onclick = buatPaket;
 el("btn-salin").onclick = salinKaya;
 el("job-batal").onclick = batalkanJob;
 el("job-tutup").onclick = () => { el("job").hidden = true; clearTimeout(jobTimer); };
+el("tab-ai").onclick = () => pilihTab("ai");
+el("btn-simpan-llm").onclick = () => simpanPengaturan(false);
+el("btn-hapus-key").onclick = () => simpanPengaturan(true);
+el("btn-tes-llm").onclick = tesKoneksi;
+el("btn-tulis").onclick = tulisDraf;
+el("btn-promote").onclick = promoteDraf;
 
 mulai();
 </script>

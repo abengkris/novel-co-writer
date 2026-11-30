@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.18.0 — 2026-11-30
+
+- Tambah `writer.py` dan perintah `novel write <N> [--target] [--model] [--dry-run]`: satu panggilan LLM OpenAI-compatible per bab, draf ke `drafts/bab-NN.md`, tidak pernah ke `chapters/`. Konfigurasi dari env → `~/.config/novel-co-writer/env` → `.env` proyek; `NOVEL_CONFIG_DIR` untuk mengalihkan folder konfigurasi saat tes.
+- Web UI Fase 4: tab AI (pengaturan base URL/model/kunci, tes koneksi `/models`, tulis draf sebagai job), `POST /api/promote` (snapshot + riwayat + tulis), `GET/POST /api/settings*`. Kunci disimpan mode 600, tidak pernah dikirim balik ke browser.
+- `init` kini menyalin `writer.py`; `install.sh`, `pyproject`, dan `sync_skill.py` ikut menyertakannya.
+- Tambah `tests/test_writer.py` (5 tes dengan mock LLM) dan 8 tes Web UI (pengaturan, kunci, validasi, tes koneksi, promote, konflik, tanpa draf).
+- `docs/webui/deploy.md`: VPS, token, Caddy/SSH tunnel, systemd, checklist keamanan.
+- Dokumentasi: `docs/commands.md` bagian `write`, `docs/webui/serve.md` alur AI, status roadmap.
+
 ## 2.17.0 — 2026-11-30
 
 - Perintah baru `novel serial <N> [--format html|pdf] [--profil nama]`: HTML bersih siap tempel (judul internal dibuang, `***` jadi `⁂`, `<em>`/`<blockquote>` utuh) atau PDF mini A5, dengan profil opsional dari `serial/<nama>.json`.

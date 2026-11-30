@@ -32,6 +32,7 @@ from pathlib import Path
 
 import publishing
 import detect
+import writer
 
 AKAR = Path(__file__).resolve().parent
 def _aset(nama):
@@ -208,11 +209,10 @@ def cmd_init(args):
     tulis(dest / ".gitignore",
           "output/\ndrafts/\nrewrite/\nrevisions/\n"
           ".novel.lock\n*.novel-tmp\n.novel-history/\n")
-    shutil.copy2(AKAR / "novel.py", dest / "novel.py")
-    if (AKAR / "publishing.py").exists():
-        shutil.copy2(AKAR / "publishing.py", dest / "publishing.py")
-    if (AKAR / "detect.py").exists():
-        shutil.copy2(AKAR / "detect.py", dest / "detect.py")
+    for nama in ("novel.py", "publishing.py", "detect.py", "writer.py"):
+        src = AKAR / nama
+        if src.exists():
+            shutil.copy2(src, dest / nama)
     if (AKAR / "data").exists():
         shutil.copytree(AKAR / "data", dest / "data", dirs_exist_ok=True)
     print(f"Proyek dibuat di {dest}")
@@ -2041,6 +2041,7 @@ def main(argv=None):
 
     publishing.register(sub)
     detect.register(sub)
+    writer.register(sub)
 
     args = ap.parse_args(argv)
     return _jalankan(args)

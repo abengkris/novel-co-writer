@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Penulis draf bab lewat LLM OpenAI-compatible — satu panggilan per bab.
+
+Modul ini opsional. Tanpa API key, seluruh fitur lain tetap berjalan. Draf selalu
+ditulis ke ``drafts/bab-NN.md``, tidak pernah langsung ke ``chapters/``; promosi
+dilakukan manusia (CLI: salin manual, Web UI: tombol Promote).
+
+Konfigurasi (urutan prioritas):
+1. variabel lingkungan ``LLM_API_KEY``, ``LLM_BASE_URL``, ``LLM_MODEL``
+2. ``~/.config/novel-co-writer/env``
+3. ``.env`` di folder proyek
+
+Contoh:
+    novel write 13
+    novel write 13 --maks-kata 900 --model gpt-4.1-mini
+    novel write 13 --dry-run          # hanya hitung prompt, tanpa memanggil API
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import publishing
+
+BASE_BAWAAN = "https://api.openai.com/v1"
+MODEL_BAWAAN = "gpt-4.1-mini"
+MAKS_KATA_BAWAAN = 1200
+TIMEOUT_BAWAAN = 180
+
+
+# ---------------------------------------------------------------- konfigurasi
+
+def config_dir():
+    """Folder konfigurasi server; bisa dialihkan lewat NOVEL_CONFIG_DIR (tes)."""
+    env = os.environ.get("NOVEL_CONFIG_DIR")
+    return Path(env) if env else Path.home() / ".config" / "novel-co-writer"
+
+
+def _dari_berkas(path):
+    """Ambil pasangan KEY=VALUE dari berkas gaya .env."""
+    nilai = {}
+    try:
+        for baris in Path(path).read_text(encoding="utf-8").splitlines():
+            baris = baris.strip()
+            if baris.startswith("export "):
+                baris = baris[7:].strip()
+            if not baris or baris.startswith("#") or "=" not in baris:
+                continue
+            k, v = baris.split("=", 1)
+            nilai[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        return {}
+    return nilai
+
+
+def konfigurasi(akar=None):
+    """Gabungkan sumber konfigurasi; kunci tidak pernah dicetak."""
+    kandidat = [config_dir() / "env"]
+    if akar:
+        kandidat.append(Path(akar) / ".env")
+    kandidat.append(Path(".env"))
+    dari_berkas = {}
+    for p in kandidat:
+        if p.exists():
+            dari_berkas.update(_dari_berkas(p))
+
+    def ambil(nama, bawaan=""):
+        return os.environ.get(nama) or dari_berkas.get(nama) or bawaan
+
+    return {
+        "key": ambil("LLM_API_KEY"),
+        "base": ambil("LLM_BASE_URL", BASE_BAWAAN).rstrip("/"),
+        "model": ambil("LLM_MODEL", MODEL_BAWAAN),
+        "timeout": int(ambil("LLM_TIMEOUT", str(TIMEOUT_BAWAAN))),
+    }
+
+
+def _wajib_key(konf):
+    if not konf["key"]:
+        sys.exit(
+            "LLM_API_KEY belum diisi.\n"
+            "Isi salah satu: variabel lingkungan, ~/.config/novel-co-writer/env,\n"
+            "atau .env proyek. Web UI punya panel Pengaturan untuk ini."
+        )
+
+
+# ---------------------------------------------------------------- HTTP
+
+def panggil(chat, konf, timeout=None):
+    """POST /chat/completions dan kembalikan isi pesan asisten."""
+    badan = json.dumps(chat).encode("utf-8")
+    req = urllib.request.Request(konf["base"] + "/chat/completions", data=badan, method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Authorization", f"Bearer {konf['key']}")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout or konf["timeout"]) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        pesan = e.read().decode("utf-8", errors="replace")[:400]
+        sys.exit(f"LLM menolak permintaan (HTTP {e.code}). {pesan}")
+    except urllib.error.URLError as e:
+        sys.exit(f"Tidak bisa menghubungi LLM di {konf['base']}: {e.reason}")
+    try:
+        return data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        sys.exit("Balasan LLM tidak berisi choices[0].message.content.")
+
+
+def daftar_model(konf):
+    req = urllib.request.Request(konf["base"] + "/models")
+    req.add_header("Authorization", f"Bearer {konf['key']}")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    return [m.get("id", "") for m in data.get("data", []) if m.get("id")]
+
+
+# ---------------------------------------------------------------- prompt
+
+SISTEM = (
+    "Kamu co-writer novel berbahasa Indonesia. Kamu menulis satu bab dari paket "
+    "konteks yang diberikan. Patuhi kanon (ejaan nama, istilah, angka), timeline, "
+    "dan larangan voice. Jangan mengarang fakta yang tidak ada di paket konteks. "
+    "Keluarkan HANYA naskah bab dalam markdown, tanpa penjelasan, tanpa pagar kode."
+)
+
+
+def _instruksi(bab, maks_kata):
+    return (
+        f"Tulis Bab {bab} sekarang.\n"
+        f"- Target {maks_kata} kata (boleh ±10%).\n"
+        f"- Awali dengan heading '# Bab {bab} — <judul>' memakai judul dari rencana.\n"
+        "- Satu adegan per bagian, dialog memakai tanda kutip lurus, narasi orang ketiga.\n"
+        "- Jangan menulis ringkasan atau catatan di luar naskah."
+    )
+
+
+def _bersihkan(jawaban, bab, judul):
+    teks = jawaban.strip()
+    teks = re.sub(r"^```(?:markdown|md)?\s*", "", teks)
+    teks = re.sub(r"\s*```$", "", teks).strip()
+    if not re.match(rf"^#\s+Bab\s+{bab}\b", teks, re.M):
+        teks = f"# Bab {bab} — {judul}\n\n" + teks
+    return teks.rstrip() + "\n"
+
+
+def _judul_dari_konteks(konteks, bab):
+    m = re.search(r"^- Judul bab:\s*(.+)$", konteks, re.M)
+    judul = m.group(1).strip() if m else ""
+    return judul if judul and judul != "belum ada" else f"Bab {bab}"
+
+
+# ---------------------------------------------------------------- perintah
+
+def cmd_write(args):
+    # Impor lambat: novel.py mengimpor writer untuk mendaftarkan subperintah.
+    import novel
+
+    cfg = publishing.muat_cfg(args.dir)
+    akar = cfg["_akar"]
+    bab = int(args.bab)
+    if bab < 1:
+        sys.exit("Nomor bab harus 1 atau lebih.")
+
+    konf = konfigurasi(akar)
+    if args.model:
+        konf["model"] = args.model
+    _wajib_key(konf)
+
+    kode, konteks, galat = novel.run(
+        ["--dir", str(akar), "context", str(bab), "--cetak",
+         "--maks-kata", str(args.maks_kata)]
+    )
+    if kode != 0:
+        sys.exit((galat or konteks or "context gagal").strip())
+
+    judul = _judul_dari_konteks(konteks, bab)
+    pesan = [{"role": "system", "content": SISTEM}]
+    if args.dengan_skill:
+        skill = Path(__file__).resolve().parent / "SKILL.md"
+        if skill.exists():
+            pesan.append({"role": "system", "content": skill.read_text(encoding="utf-8")[:12000]})
+    pesan.append({"role": "user", "content": konteks + "\n\n" + _instruksi(bab, args.target)})
+
+    perkiraan = sum(len(m["content"].split()) for m in pesan) * 1.4
+    if args.dry_run:
+        print(f"Model   : {konf['model']}")
+        print(f"Base URL: {konf['base']}")
+        print(f"Prompt  : {len(konteks.split())} kata konteks, ~{int(perkiraan)} token")
+        print("Mode kering: tidak ada panggilan API.")
+        return 0
+
+    print(f"Meminta draf Bab {bab} dari {konf['model']} …")
+    jawaban = panggil(
+        {"model": konf["model"], "messages": pesan, "temperature": 0.7,
+         "max_tokens": max(600, int(args.target * 2.2))},
+        konf,
+    )
+    teks = _bersihkan(jawaban, bab, judul)
+    out = akar / "drafts" / f"bab-{bab:02d}.md"
+    publishing.tulis(out, teks)
+    print(f"Draf: {out} ({len(teks.split())} kata)")
+    print("Belum masuk chapters/. Bandingkan dulu, lalu promosikan.")
+    return 0
+
+
+def register(sub):
+    p = sub.add_parser(
+        "write",
+        help="tulis draf bab lewat LLM (opsional)",
+        description=(
+            "Satu panggilan LLM OpenAI-compatible untuk menghasilkan draf satu bab "
+            "di drafts/bab-NN.md. Tidak pernah menulis ke chapters/."
+        ),
+        epilog=(
+            "Butuh LLM_API_KEY. Konfigurasi: env, ~/.config/novel-co-writer/env, .env proyek.\n"
+            "Contoh: novel write 13\n"
+            "        novel write 13 --dry-run\n"
+            "        novel write 13 --model gpt-4.1-mini --maks-kata 900"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help="nomor bab yang akan ditulis")
+    p.add_argument("--maks-kata", type=int, default=MAKS_KATA_BAWAAN,
+                   help=f"anggaran konteks (default: {MAKS_KATA_BAWAAN})")
+    p.add_argument("--target", type=int, default=1500, help="target kata bab (default: 1500)")
+    p.add_argument("--model", default="", help="override model dari konfigurasi")
+    p.add_argument("--dengan-skill", action="store_true",
+                   help="sertakan SKILL.md sebagai system prompt tambahan")
+    p.add_argument("--dry-run", action="store_true",
+                   help="hitung prompt tanpa memanggil API")
+    p.set_defaults(func=cmd_write)

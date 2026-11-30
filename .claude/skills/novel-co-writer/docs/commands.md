@@ -374,3 +374,31 @@ Profil dibaca dari `serial/<nama>.json` bila ada, contoh:
 ```
 
 Kode keluar: 0 berhasil, 1 pandoc/LaTeX gagal, 2 pandoc atau mesin PDF tidak ada.
+
+## `write`
+
+Draf satu bab lewat LLM OpenAI-compatible. Opsional; tanpa API key, perintah lain tetap jalan.
+
+```bash
+python3 novel.py write 13
+python3 novel.py write 13 --target 1500 --model gpt-4.1-mini
+python3 novel.py write 13 --dry-run
+```
+
+Alur: menyusun paket konteks (`context N`), mengirim satu permintaan ke LLM, lalu
+menulis hasil ke `drafts/bab-13.md`. **Tidak pernah** menulis ke `chapters/`.
+
+Konfigurasi dibaca berurutan dari: variabel lingkungan (`LLM_API_KEY`,
+`LLM_BASE_URL`, `LLM_MODEL`), `~/.config/novel-co-writer/env`, lalu `.env` proyek.
+Web UI punya panel pengaturan untuk mengisi file konfigurasi server itu.
+
+| Opsi | Default | Keterangan |
+|---|---|---|
+| `bab` | wajib | nomor bab |
+| `--maks-kata` | 1200 | anggaran kata paket konteks |
+| `--target` | 1500 | target kata bab |
+| `--model` | dari konfigurasi | override model |
+| `--dengan-skill` | mati | sertakan SKILL.md di system prompt |
+| `--dry-run` | mati | hitung prompt, tanpa memanggil API |
+
+Kode keluar: 0 draf ditulis, 1 konfigurasi/jaringan/LLM gagal, 2 context gagal.

@@ -29,6 +29,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import novel
 import publishing
+import writer
 
 BASE = Path(__file__).resolve().parent
 
@@ -73,12 +74,12 @@ NOMOR_JOB = 0
 MAKS_JOB = 20
 PERINTAH_JOB = {
     "build", "check", "context", "serial", "snapshot", "package", "report",
-    "review", "cards", "outline", "pacing", "validate", "pdf",
+    "review", "cards", "outline", "pacing", "validate", "pdf", "write",
 }
 FLAG_JOB = {
     "--ringkas", "--cetak", "--maks-kata", "--force", "--ketat", "--format",
     "--profil", "--label", "--adegan", "--all", "--book", "--judul",
-    "--tension", "--out",
+    "--tension", "--out", "--model", "--target", "--dry-run", "--dengan-skill",
 }
 
 
@@ -277,6 +278,29 @@ def _ringkas_job(job, penuh=False):
             "mulai": job["mulai"], "selesai": job["selesai"]}
     data["log"] = job["log"][-600:] if penuh else job["log"][-20:]
     return data
+
+
+def _env_server():
+    return writer.config_dir() / "env"
+
+
+def _baca_env_server():
+    p = _env_server()
+    if not p.exists():
+        return {}
+    return writer._dari_berkas(p)
+
+
+def _simpan_env_server(nilai):
+    """Tulis kredensial server dengan mode 600; kunci tidak pernah dikembalikan."""
+    p = _env_server()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    isi = "".join(f"{k}={v}\n" for k, v in sorted(nilai.items()) if str(v).strip())
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(isi, encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, p)
+    os.chmod(p, 0o600)
 
 
 def _pratinjau(teks):
@@ -500,6 +524,19 @@ def buat_handler(akar, token="", host_diizinkan=None):
                 return self._json(200, {"path": p.relative_to(akar).as_posix(),
                                         "versi": _daftar_riwayat(akar, p)})
 
+            if jalur == "/api/settings":
+                konf = writer.konfigurasi(akar)
+                envs = _baca_env_server()
+                pangram = (os.environ.get("PANGRAM_API_KEY")
+                           or envs.get("PANGRAM_API_KEY") or "")
+                return self._json(200, {
+                    "llm": {"base_url": konf["base"], "model": konf["model"],
+                            "key_set": bool(konf["key"]),
+                            "key_tail": konf["key"][-4:] if konf["key"] else "",
+                            "di_server": "LLM_API_KEY" in envs},
+                    "pangram": {"key_set": bool(pangram)},
+                })
+
             if jalur == "/api/jobs":
                 with JOBS_LOCK:
                     daftar = [_ringkas_job(j, penuh=False) for j in JOBS.values()]
@@ -573,6 +610,72 @@ def buat_handler(akar, token="", host_diizinkan=None):
                             pass
                     return self._json(200, {"id": jid, "status": job["status"],
                                             "diminta_batal": True})
+
+                if jalur == "/api/settings/llm":
+                    data = self._badan()
+                    nilai = _baca_env_server()
+                    base = str(data.get("base_url") or "").strip().rstrip("/")
+                    model = str(data.get("model") or "").strip()
+                    kunci = str(data.get("api_key") or "").strip()
+                    if base and not re.match(r"^https?://[A-Za-z0-9_.:\-/]+$", base):
+                        raise GalatAPI(400, "base_tidak_valid", "Base URL harus http(s)://…")
+                    if model and not re.fullmatch(r"[A-Za-z0-9._:/-]{1,80}", model):
+                        raise GalatAPI(400, "model_tidak_valid", "Nama model tidak valid.")
+                    if kunci and len(kunci) < 8:
+                        raise GalatAPI(400, "kunci_terlalu_pendek", "API key minimal 8 karakter.")
+                    if base:
+                        nilai["LLM_BASE_URL"] = base
+                    if model:
+                        nilai["LLM_MODEL"] = model
+                    if kunci:
+                        nilai["LLM_API_KEY"] = kunci
+                    if data.get("hapus_key"):
+                        nilai.pop("LLM_API_KEY", None)
+                    _simpan_env_server(nilai)
+                    return self._json(200, {"ok": True,
+                                            "key_set": bool(nilai.get("LLM_API_KEY")),
+                                            "base_url": nilai.get("LLM_BASE_URL", writer.BASE_BAWAAN),
+                                            "model": nilai.get("LLM_MODEL", writer.MODEL_BAWAAN)})
+
+                if jalur == "/api/settings/test":
+                    konf = writer.konfigurasi(akar)
+                    if not konf["key"]:
+                        raise GalatAPI(400, "kunci_kosong", "API key belum diisi.")
+                    try:
+                        model = writer.daftar_model(konf)
+                    except Exception as e:  # jaringan/HTTP: laporkan, jangan 500
+                        return self._json(200, {"ok": False, "pesan": str(e)[:200],
+                                                "base_url": konf["base"]})
+                    return self._json(200, {"ok": True, "jumlah": len(model),
+                                            "contoh": model[:5], "base_url": konf["base"]})
+
+                if jalur == "/api/promote":
+                    data = self._badan()
+                    bab = str(data.get("bab") or "").strip()
+                    if not bab.isdigit() or not (1 <= int(bab) <= 999):
+                        raise GalatAPI(400, "bab_tidak_valid", "Nomor bab harus 1-999.")
+                    draf = akar / "drafts" / f"bab-{int(bab):02d}.md"
+                    if not draf.exists():
+                        raise GalatAPI(404, "draf_tidak_ada",
+                                       f"Belum ada draf: drafts/bab-{int(bab):02d}.md")
+                    target = akar / "chapters" / f"bab-{int(bab):02d}.md"
+                    lama, hash_lama, _ = publishing.baca_berkas(target)
+                    if str(data.get("if_match") or "") != hash_lama:
+                        return self._json(409, {
+                            "error": {"kode": "konflik",
+                                      "pesan": "Berkas bab berubah di tempat lain."},
+                            "sekarang": {"isi": lama or "", "hash": hash_lama},
+                        })
+                    isi = draf.read_text(encoding="utf-8")
+                    snap = _jalankan(akar, ["snapshot", "--label", "sebelum-promote"])
+                    if lama is not None and lama != isi:
+                        _simpan_riwayat(akar, target, lama)
+                    publishing.tulis(target, isi)
+                    _, hash_baru, mtime = publishing.baca_berkas(target)
+                    return self._json(200, {"path": target.relative_to(akar).as_posix(),
+                                            "hash": hash_baru, "mtime": mtime,
+                                            "kata": len(isi.split()),
+                                            "snapshot": snap["keluaran"]})
 
                 if jalur == "/api/snapshot":
                     label = str(self._badan().get("label") or "").strip()

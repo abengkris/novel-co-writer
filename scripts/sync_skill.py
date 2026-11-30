@@ -33,6 +33,7 @@ BERKAS = [
     "novel.py",
     "publishing.py",
     "detect.py",
+    "writer.py",
 ]
 
 FOLDER = [

@@ -19,7 +19,7 @@ dan tanpa meninggalkan prinsip "state = berkas". Dokumen pendamping: `docs/webui
 | 1 — Server + API baca | selesai | 2.15.0 |
 | 2 — Editor + panel konteks | selesai | 2.16.0 |
 | 3 — Job pipeline + publish kit | selesai | 2.17.0 |
-| 4 — AI writer + mode VPS | belum | |
+| 4 — AI writer + mode VPS | selesai | 2.18.0 |
 | 5 — Pemolesan | belum | |
 
 Panduan menjalankan server Fase 1: `docs/webui/serve.md`.
