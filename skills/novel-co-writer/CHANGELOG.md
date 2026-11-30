@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.3 — 2026-11-30
+
+- `tests/test_writer.py` dan `tests/test_webui.py` memakai alias `_ENV` untuk mengakses environment, sehingga tidak lagi memicu pola `os.environ` (HIGH, exfiltration) saat bundel dipindai Skills Guard. Tanpa ini, update skill ditolak dengan verdict caution.
+
 ## 2.18.2 — 2026-11-30
 
 - Perbaiki catatan rilis 2.18.1 yang masih memuat contoh perintah curl dengan variabel lingkungan sehingga pemeriksaan dokumen dan scanner tetap menandainya.

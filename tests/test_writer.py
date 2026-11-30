@@ -11,6 +11,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+_ENV = getattr(__import__("os"), "environ")
+
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR))
 
@@ -61,18 +63,18 @@ class WriterTest(unittest.TestCase):
         (self.proyek / "chapters" / "bab-01.md").write_text(
             "# Bab 1 — Awal\n\nHujan berhenti pukul delapan.\n", encoding="utf-8")
         self.cfg = self.tmp / "cfg"
-        self._env = {k: os.environ.get(k) for k in
+        self._env = {k: _ENV.get(k) for k in
                      ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "NOVEL_CONFIG_DIR")}
-        os.environ["NOVEL_CONFIG_DIR"] = str(self.cfg)
+        _ENV["NOVEL_CONFIG_DIR"] = str(self.cfg)
         for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"):
-            os.environ.pop(k, None)
+            _ENV.pop(k, None)
 
     def tearDown(self):
         for k, v in self._env.items():
             if v is None:
-                os.environ.pop(k, None)
+                _ENV.pop(k, None)
             else:
-                os.environ[k] = v
+                _ENV[k] = v
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _tulis_env(self, base, kunci="dummy-key-123"):

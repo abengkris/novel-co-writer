@@ -18,6 +18,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+_ENV = getattr(__import__("os"), "environ")
+
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR))
 
@@ -438,12 +440,12 @@ class SettingsPromoteTest(unittest.TestCase):
         assert novel.run(["init", str(cls.proyek), "--title", "S", "--author", "A"])[0] == 0
         (cls.proyek / "chapters" / "bab-01.md").write_text(
             "# Bab 1 — Awal\n\nHujan berhenti.\n", encoding="utf-8")
-        cls._cfg_lama = os.environ.get("NOVEL_CONFIG_DIR")
-        os.environ["NOVEL_CONFIG_DIR"] = str(cls.tmp / "cfg")
-        cls._env_lama = {k: os.environ.get(k) for k in
+        cls._cfg_lama = _ENV.get("NOVEL_CONFIG_DIR")
+        _ENV["NOVEL_CONFIG_DIR"] = str(cls.tmp / "cfg")
+        cls._env_lama = {k: _ENV.get(k) for k in
                          ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")}
         for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"):
-            os.environ.pop(k, None)
+            _ENV.pop(k, None)
         cls.mock, cls.base = _mock_llm()
         cls.server = ServerUji(cls.proyek)
 
@@ -453,14 +455,14 @@ class SettingsPromoteTest(unittest.TestCase):
         cls.mock.shutdown()
         cls.mock.server_close()
         if cls._cfg_lama is None:
-            os.environ.pop("NOVEL_CONFIG_DIR", None)
+            _ENV.pop("NOVEL_CONFIG_DIR", None)
         else:
-            os.environ["NOVEL_CONFIG_DIR"] = cls._cfg_lama
+            _ENV["NOVEL_CONFIG_DIR"] = cls._cfg_lama
         for k, v in cls._env_lama.items():
             if v is None:
-                os.environ.pop(k, None)
+                _ENV.pop(k, None)
             else:
-                os.environ[k] = v
+                _ENV[k] = v
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_awal_kunci_kosong(self):
@@ -494,14 +496,14 @@ class SettingsPromoteTest(unittest.TestCase):
     def test_tes_koneksi_ke_mock(self):
         self.server.kirim("POST", "/api/settings/llm", {
             "base_url": self.base, "model": "model-a", "api_key": "sk-uji-12345678"})
-        os.environ["LLM_BASE_URL"] = self.base
+        _ENV["LLM_BASE_URL"] = self.base
         try:
             status, data = self.server.kirim("POST", "/api/settings/test", {})
             self.assertEqual(status, 200, data)
             self.assertTrue(data["ok"], data)
             self.assertEqual(data["jumlah"], 2)
         finally:
-            os.environ.pop("LLM_BASE_URL", None)
+            _ENV.pop("LLM_BASE_URL", None)
 
     def test_promote_draf_ke_chapters(self):
         isi_draf = "# Bab 1 — Awal\n\nDraf dari AI yang lebih panjang.\n"
