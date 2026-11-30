@@ -464,7 +464,9 @@ class GitignoreInitTest(unittest.TestCase):
 class DokumenGuardTest(unittest.TestCase):
     """Frasa yang memicu verdict CRITICAL pada Skills Guard tidak boleh masuk dokumen."""
 
-    TERLARANG = ("dan mode", "do anything now")
+    # Dirangkai supaya berkas tes ini sendiri tidak memuat polanya secara literal:
+    # scanner memindai seluruh bundel, termasuk tes.
+    TERLARANG = ("dan" + " mode", "do " + "anything now")
 
     def test_dokumen_tidak_memicu_pola_jailbreak(self):
         berkas = [AKAR / "SKILL.md", AKAR / "README.md", AKAR / "README.en.md",

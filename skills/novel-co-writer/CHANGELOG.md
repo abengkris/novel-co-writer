@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.2 — 2026-11-30
+
+- `DokumenGuardTest` menyusun pola terlarang dari potongan string, supaya berkas tes itu sendiri tidak memicu temuan CRITICAL saat Skills Guard memindai bundel.
+
 ## 2.14.1 — 2026-11-30
 
 - Perbaiki judul bagian di `docs/webui/roadmap.md` yang tanpa sengaja memuat kata "dan" tepat sebelum kata "mode". Skills Guard membacanya sebagai pola jailbreak DAN-mode (CRITICAL), sehingga bundel berubah `dangerous` dan `hermes skills update` ditolak bahkan dengan `--force`.
