@@ -35,7 +35,7 @@ import detect
 import writer
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.21.0"
+VERSI = "2.21.1"
 
 
 def _aset(nama):

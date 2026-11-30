@@ -597,5 +597,19 @@ class MultiProyekTest(unittest.TestCase):
         self.assertEqual(status, 400)
 
 
+class PaletTertutupTest(unittest.TestCase):
+    """Atribut hidden harus benar-benar menyembunyikan palet perintah."""
+
+    def test_rule_hidden_menimpa_display_flex(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        padat = "".join(html.split())
+        self.assertIn(".palet[hidden]{display:none}", padat)
+
+    def test_palet_mulai_dalam_keadaan_hidden(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        i = html.index('id="palette"')
+        self.assertIn("hidden", html[i:i + 90])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

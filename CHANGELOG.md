@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.21.1 — 2026-12-01
+
+- Perbaiki palet perintah yang selalu terbuka dan menutupi ruang kerja. Penyebabnya aturan `.palet{display:flex}` mengalahkan `[hidden]{display:none}` bawaan peramban, sehingga atribut `hidden` tidak berefek. Ditambah `.palet[hidden]{display:none}`.
+- Dua tes penjaga pada aset UI: aturan `hidden` wajib ada, dan elemen palet wajib mulai dengan atribut `hidden`.
+
 ## 2.21.0 — 2026-12-01
 
 - Tambah `novel adopsi <folder>`: membuat `novel.json`, `publishing.json`, folder keluaran, dan baris `.gitignore` untuk folder yang sudah berisi naskah, tanpa mengubah naskah. Judul/penulis/uuid dibaca dari `outline.md` dan skrip `*.sh`, bisa ditimpa lewat opsi. Menolak folder yang sudah punya `novel.json` atau tidak punya `chapters/`/`bible/`.
