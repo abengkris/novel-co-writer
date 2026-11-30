@@ -74,7 +74,7 @@ Contoh:
 ```bash
 curl -s localhost:8080/api/project | head
 curl -s "localhost:8080/api/context?bab=2&maks_kata=800"
-curl -s -H "Authorization: Bearer $NOVEL_WEB_TOKEN" localhost:8080/api/check
+curl -s -H "Authorization: Bearer <token>" localhost:8080/api/check
 ```
 
 Semua respons `application/json` kecuali halaman dan aset. Galat berbentuk:

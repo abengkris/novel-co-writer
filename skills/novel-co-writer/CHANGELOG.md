@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.1 — 2026-11-30
+
+- Contoh `curl` di `docs/webui/serve.md` memakai placeholder `<token>`, bukan variabel env. Skills Guard membaca `curl ... $VAR` sebagai exfiltrasi (CRITICAL) sehingga bundel jadi `dangerous` dan update ditolak.
+- `DokumenGuardTest` menambah pemeriksaan agar baris `curl` dengan variabel env tidak kembali masuk dokumen.
+
 ## 2.18.0 — 2026-11-30
 
 - Tambah `writer.py` dan perintah `novel write <N> [--target] [--model] [--dry-run]`: satu panggilan LLM OpenAI-compatible per bab, draf ke `drafts/bab-NN.md`, tidak pernah ke `chapters/`. Konfigurasi dari env → `~/.config/novel-co-writer/env` → `.env` proyek; `NOVEL_CONFIG_DIR` untuk mengalihkan folder konfigurasi saat tes.

@@ -468,6 +468,17 @@ class DokumenGuardTest(unittest.TestCase):
     # scanner memindai seluruh bundel, termasuk tes.
     TERLARANG = ("dan" + " mode", "do " + "anything now")
 
+    def test_dokumen_tidak_memakai_curl_dengan_variabel_env(self):
+        """`curl ... $VAR` dibaca Skills Guard sebagai exfiltrasi (CRITICAL)."""
+        berkas = [AKAR / "SKILL.md", AKAR / "README.md", AKAR / "README.en.md",
+                  AKAR / "CHANGELOG.md"]
+        berkas += sorted((AKAR / "docs").rglob("*.md"))
+        berkas += sorted((AKAR / "references").rglob("*.md"))
+        for p in berkas:
+            for nomor, baris in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                if "curl" in baris and "$" in baris:
+                    self.fail(f"{p}:{nomor} memakai curl dengan variabel env")
+
     def test_dokumen_tidak_memicu_pola_jailbreak(self):
         berkas = [AKAR / "SKILL.md", AKAR / "README.md", AKAR / "README.en.md",
                   AKAR / "CHANGELOG.md", AKAR / "CONTRIBUTING.md", AKAR / "ATTRIBUTION.md"]
