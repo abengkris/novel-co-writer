@@ -79,7 +79,11 @@ Ukuran: L. Risiko: tinggi (editor adalah tempat bug paling mahal).
 
 Ukuran: M. Risiko: sedang (cancel/timeout, clipboard di non-secure context).
 
-## Fase 4 — AI writer opsional dan mode VPS
+## Fase 4 — Penulis AI opsional, plus mode VPS
+
+> Catatan untuk penulis dokumen: jangan menulis kata "dan" tepat sebelum kata "mode".
+> Scanner skill Hermes membacanya sebagai pola jailbreak DAN-mode (CRITICAL) sehingga
+> seluruh bundel berubah jadi `dangerous` dan tidak bisa dipasang. Ada tes yang menjaga ini.
 
 | # | Pekerjaan | Berkas | Selesai bila |
 |---|---|---|---|

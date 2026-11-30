@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.14.1 — 2026-11-30
+
+- Perbaiki judul bagian di `docs/webui/roadmap.md` yang tanpa sengaja memuat kata "dan" tepat sebelum kata "mode". Skills Guard membacanya sebagai pola jailbreak DAN-mode (CRITICAL), sehingga bundel berubah `dangerous` dan `hermes skills update` ditolak bahkan dengan `--force`.
+- Tambah tes `DokumenGuardTest` yang memindai `SKILL.md`, README, `CHANGELOG.md`, `docs/`, dan `references/` agar pola pemicu itu tidak kembali masuk.
+
 ## 2.14.0 — 2026-11-30
 
 - Tambah `novel.run(argv) -> (kode, stdout, stderr)`: CLI bisa dijalankan di dalam proses (dipakai Web UI) tanpa menyalin logika, dan tanpa `SystemExit` mematikan pemanggil. `main()` menerima `argv` eksplisit.

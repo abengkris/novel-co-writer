@@ -461,5 +461,21 @@ class GitignoreInitTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class DokumenGuardTest(unittest.TestCase):
+    """Frasa yang memicu verdict CRITICAL pada Skills Guard tidak boleh masuk dokumen."""
+
+    TERLARANG = ("dan mode", "do anything now")
+
+    def test_dokumen_tidak_memicu_pola_jailbreak(self):
+        berkas = [AKAR / "SKILL.md", AKAR / "README.md", AKAR / "README.en.md",
+                  AKAR / "CHANGELOG.md", AKAR / "CONTRIBUTING.md", AKAR / "ATTRIBUTION.md"]
+        berkas += sorted((AKAR / "docs").rglob("*.md"))
+        berkas += sorted((AKAR / "references").rglob("*.md"))
+        for p in berkas:
+            isi = p.read_text(encoding="utf-8").lower()
+            for frasa in self.TERLARANG:
+                self.assertNotIn(frasa, isi, f"{p} memuat frasa terlarang: {frasa!r}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
