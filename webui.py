@@ -768,7 +768,9 @@ def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None):
     if not akar.is_dir():
         raise GalatAPI(400, "folder_tidak_ada", f"Folder proyek tidak ada: {akar}")
     if not (akar / "novel.json").exists():
-        raise GalatAPI(409, "bukan_proyek", f"novel.json tidak ditemukan di {akar}")
+        raise GalatAPI(409, "bukan_proyek",
+                       f"novel.json tidak ditemukan di {akar}. "
+                       f"Jalankan `novel adopsi {akar}` untuk menjadikannya proyek.")
     roots = [akar.parent]
     for extra in (allow or []):
         p = Path(extra).resolve()

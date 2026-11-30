@@ -7,6 +7,7 @@ dan laporan naskah.
 
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -96,12 +97,15 @@ def kunci_proyek(akar, tunggu=30.0):
 
     POSIX memakai ``fcntl.flock`` (otomatis lepas saat proses mati). Windows tidak
     punya ``fcntl``, jadi dipakai berkas kunci ``O_EXCL`` dengan deteksi basi 10
-    menit. Dipakai Web UI dan perintah CLI yang menulis, supaya dua proses tidak
-    saling menimpa.
+    menit. Fallback yang sama dipakai bila filesystem menolak ``flock`` (ENOSYS/
+    EOPNOTSUPP), misalnya penyimpanan bersama Android/FUSE di ``/sdcard``.
+    Dipakai Web UI dan perintah CLI yang menulis, supaya dua proses tidak saling
+    menimpa.
     """
     akar = Path(akar)
     akar.mkdir(parents=True, exist_ok=True)
     lock = akar / ".novel.lock"
+    hold = akar / ".novel.lock.hold"
     batas = time.time() + max(0.0, float(tunggu))
 
     try:
@@ -111,36 +115,45 @@ def kunci_proyek(akar, tunggu=30.0):
 
     if fcntl is not None:
         fh = open(lock, "a+", encoding="utf-8")
-        try:
-            while True:
-                try:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except OSError:
-                    if time.time() >= batas:
-                        raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
-                    time.sleep(0.05)
-            yield
-        finally:
+        dapat = False
+        while True:
             try:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                dapat = True
+                break
+            except OSError as e:
+                if not dapat and e.errno in (errno.ENOSYS, errno.EOPNOTSUPP,
+                                             errno.ENOLCK, errno.EINVAL):
+                    fh.close()
+                    fcntl = None  # filesystem tanpa flock: pakai jalur O_EXCL
+                    break
+                if time.time() >= batas:
+                    fh.close()
+                    raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
+                time.sleep(0.05)
+        if fcntl is not None:
+            try:
+                yield
             finally:
-                fh.close()
-        return
+                try:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                finally:
+                    fh.close()
+            return
 
     while True:
         try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            fd = os.open(hold, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             os.write(fd, str(os.getpid()).encode("utf-8"))
             os.close(fd)
             break
         except FileExistsError:
             try:
-                basi = time.time() - lock.stat().st_mtime
+                basi = time.time() - hold.stat().st_mtime
             except FileNotFoundError:
                 continue
             if basi > 600:
-                lock.unlink(missing_ok=True)
+                hold.unlink(missing_ok=True)
                 continue
             if time.time() >= batas:
                 raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
@@ -148,7 +161,7 @@ def kunci_proyek(akar, tunggu=30.0):
     try:
         yield
     finally:
-        lock.unlink(missing_ok=True)
+        hold.unlink(missing_ok=True)
 
 
 def gabung(bawaan, timpa):

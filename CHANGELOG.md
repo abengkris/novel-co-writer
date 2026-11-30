@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.21.0 — 2026-12-01
+
+- Tambah `novel adopsi <folder>`: membuat `novel.json`, `publishing.json`, folder keluaran, dan baris `.gitignore` untuk folder yang sudah berisi naskah, tanpa mengubah naskah. Judul/penulis/uuid dibaca dari `outline.md` dan skrip `*.sh`, bisa ditimpa lewat opsi. Menolak folder yang sudah punya `novel.json` atau tidak punya `chapters/`/`bible/`.
+- Perbaiki kunci proyek pada filesystem yang menolak `flock` (ENOSYS/EOPNOTSUPP, misalnya `/sdcard` Android/FUSE): kini otomatis memakai berkas kunci `O_EXCL` `.novel.lock.hold`. Sebelumnya `check`/`build` gagal dengan `OSError: [Errno 38] Function not implemented`.
+- Pesan `novel.json tidak ditemukan` (CLI dan Web UI) kini menyarankan `novel adopsi`.
+- 8 tes baru: 6 untuk `adopsi`, 2 untuk fallback kunci (total 55).
+
 ## 2.20.0 — 2026-12-01
 
 - Metadata PEP 639: `license = "MIT"` + `license-files`, classifier lisensi dihapus, `setuptools>=77`. Menghilangkan seluruh `BuildBackendWarning` saat `pip install`.

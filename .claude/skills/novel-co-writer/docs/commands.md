@@ -376,6 +376,25 @@ Profil dibaca dari `serial/<nama>.json` bila ada, contoh:
 
 Kode keluar: 0 berhasil, 1 pandoc/LaTeX gagal, 2 pandoc atau mesin PDF tidak ada.
 
+## `adopsi`
+
+Memakai folder yang sudah berisi naskah tetapi belum punya `novel.json` — misalnya
+proyek lama yang dibangun dengan skrip sendiri.
+
+```bash
+novel adopsi ../buku-lama
+novel adopsi ../buku-lama --title "Judul" --author "Nama" --date 2026-11-27
+```
+
+Yang dibuat: `novel.json` (metadata + uuid), `publishing.json` bila belum ada,
+folder `output/`, `drafts/`, `scenes/`, dan baris `.gitignore` yang belum ada.
+Naskah, bible, dan berkas lain **tidak diubah**. Perintah menolak jalan bila
+`novel.json` sudah ada, atau bila folder tidak punya `chapters/` maupun `bible/`.
+
+Tanpa argumen, judul dibaca dari H1 `outline.md` (`# Outline — Judul`), penulis dan
+uuid dibaca dari skrip `*.sh` (`penulis="..."`, `urn:uuid:...`), lalu nama folder.
+Nilai yang diberikan lewat opsi selalu menang.
+
 ## `write`
 
 Draf satu bab lewat LLM OpenAI-compatible. Opsional; tanpa API key, perintah lain tetap jalan.

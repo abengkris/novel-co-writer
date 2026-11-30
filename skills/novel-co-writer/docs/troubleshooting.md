@@ -18,6 +18,18 @@ Jalankan perintah dari akar proyek, atau tunjuk foldernya:
 python3 novel.py --dir /path/ke/novel check
 ```
 
+Kalau foldernya memang berisi naskah lama tetapi belum punya `novel.json`:
+
+```bash
+novel adopsi /path/ke/novel --author "Nama"
+```
+
+## `flock tidak didukung` / `Errno 38` di `/sdcard`
+
+Penyimpanan bersama Android menolak `fcntl.flock`. Sejak 2.21.0 kunci proyek
+otomatis memakai berkas `.novel.lock.hold` (`O_EXCL`) pada filesystem seperti itu,
+jadi `check`, `build`, dan Web UI tetap jalan. Tidak ada yang perlu disetel.
+
 ## `init` menolak folder
 
 Folder tujuan harus kosong atau belum ada. Pindahkan isinya, atau pakai nama lain.

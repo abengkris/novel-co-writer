@@ -35,7 +35,7 @@ import detect
 import writer
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.20.0"
+VERSI = "2.21.0"
 
 
 def _aset(nama):
@@ -115,7 +115,8 @@ def tulis(path, teks):
 def muat(project="."):
     p = Path(project) / "novel.json"
     if not p.exists():
-        sys.exit("novel.json tidak ditemukan. Jalankan dari akar proyek novel.")
+        sys.exit("novel.json tidak ditemukan. Jalankan dari akar proyek novel, "
+                 "atau `novel adopsi <folder>` bila folder itu sudah berisi naskah.")
     cfg = publishing.gabung(BAWAAN, publishing.muat_json(p))
     cfg["_akar"] = Path(project).resolve()
     return cfg
@@ -211,7 +212,7 @@ def cmd_init(args):
 
     tulis(dest / ".gitignore",
           "output/\ndrafts/\nrewrite/\nrevisions/\n"
-          ".novel.lock\n*.novel-tmp\n.novel-history/\n")
+          ".novel.lock\n.novel.lock.hold\n*.novel-tmp\n.novel-history/\n")
     for nama in ("novel.py", "publishing.py", "detect.py", "writer.py"):
         src = AKAR / nama
         if src.exists():
@@ -224,6 +225,79 @@ def cmd_init(args):
     print("  2. Tulis bab di chapters/.")
     print("  3. python3 novel.py check")
     print("  4. python3 novel.py build")
+
+
+def _deteksi_metadata(akar):
+    """Baca judul/penulis/uuid yang sudah disebut di outline.md atau skrip build."""
+    judul = penulis = uuid_ada = ""
+    outline = akar / "outline.md"
+    if outline.is_file():
+        for baris in outline.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"^#\s+(.+)$", baris)
+            if m:
+                judul = re.sub(r"^Outline\s*[—–-]\s*", "", m.group(1).strip())
+                break
+    for skrip in sorted(akar.glob("*.sh")):
+        teks = skrip.read_text(encoding="utf-8", errors="replace")
+        if not penulis:
+            m = re.search(r'^penulis="([^"]+)"', teks, re.M)
+            if m:
+                penulis = m.group(1)
+        if not uuid_ada:
+            m = re.search(r"urn:uuid:[0-9a-fA-F-]{36}", teks)
+            if m:
+                uuid_ada = m.group(0)
+    return judul, penulis, uuid_ada
+
+
+def _tambah_gitignore(akar):
+    jalur = akar / ".gitignore"
+    butuh = ["output/", "drafts/", "rewrite/", "revisions/",
+             ".novel.lock", ".novel.lock.hold", "*.novel-tmp", ".novel-history/"]
+    lama = jalur.read_text(encoding="utf-8").splitlines() if jalur.is_file() else []
+    baru = [b for b in butuh if b not in lama]
+    if not baru and jalur.is_file():
+        return
+    isi = "\n".join(lama + baru).strip() + "\n"
+    tulis(jalur, isi)
+
+
+def cmd_adopsi(args):
+    akar = Path(args.folder).expanduser().resolve()
+    if not akar.is_dir():
+        sys.exit(f"Folder tidak ada: {akar}")
+    if (akar / "novel.json").exists():
+        sys.exit("novel.json sudah ada; folder ini sudah proyek. Tidak ada yang diubah.")
+    if not ((akar / "chapters").is_dir() or (akar / "bible").is_dir()):
+        sys.exit("Bukan folder proyek: chapters/ dan bible/ tidak ditemukan.")
+
+    judul_ada, penulis_ada, uuid_ada = _deteksi_metadata(akar)
+    cfg = dict(BAWAAN)
+    cfg.update({
+        "title": args.title or judul_ada or akar.name.replace("-", " ").replace("_", " ").title(),
+        "author": args.author or penulis_ada or BAWAAN["author"],
+        "language": args.lang,
+        "date": args.date or time.strftime("%Y-%m-%d"),
+        "uuid": uuid_ada or f"urn:uuid:{uuid.uuid4()}",
+    })
+    tulis(akar / "novel.json", json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+
+    if not (akar / "publishing.json").exists() and (TEMPLATE / "publishing.json").is_file():
+        tulis(akar / "publishing.json",
+              (TEMPLATE / "publishing.json").read_text(encoding="utf-8"))
+    for nama in ("output", "drafts", "scenes"):
+        (akar / nama).mkdir(exist_ok=True)
+    _tambah_gitignore(akar)
+
+    bab = sorted((akar / "chapters").glob("bab-*.md"))
+    print(f"novel.json dibuat di {akar}")
+    print(f"  judul   : {cfg['title']}")
+    print(f"  penulis : {cfg['author']}")
+    print(f"  uuid    : {cfg['uuid']}" + (" (dari skrip build)" if uuid_ada else ""))
+    print(f"  bab     : {len(bab)}")
+    print("Naskah tidak diubah. Langkah berikutnya:")
+    print("  python3 novel.py check")
+    print("  python3 novel.py build")
 
 
 # ---------------------------------------------------------------- build
@@ -1887,6 +1961,22 @@ def main(argv=None):
     p.add_argument("--lang", default="id", help="kode bahasa (default: id)")
     p.add_argument("--date", default="2026-01-01", help="tanggal mulai atau terbit (YYYY-MM-DD)")
     p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser(
+        "adopsi",
+        help="pakai folder proyek lama tanpa novel.json",
+        description=("Membuat novel.json (dan publishing.json) untuk folder yang sudah "
+                     "berisi chapters/ atau bible/, tanpa mengubah naskah."),
+        epilog='Contoh: novel adopsi ~/novel/buku-lama --author "Nama"',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("folder", nargs="?", default=".",
+                   help="folder proyek lama (default: direktori saat ini)")
+    p.add_argument("--title", help="judul; default dibaca dari outline.md atau nama folder")
+    p.add_argument("--author", help="penulis; default dari skrip build atau 'Penulis'")
+    p.add_argument("--lang", default="id", help="kode bahasa (default: id)")
+    p.add_argument("--date", help="tanggal ISO (default: hari ini)")
+    p.set_defaults(func=cmd_adopsi)
 
     p = sub.add_parser(
         "build",

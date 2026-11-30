@@ -5,6 +5,7 @@ Jalankan dari akar repo:  python3 tests/test_novel.py
 Hanya memakai standard library, jadi jalan tanpa instalasi tambahan.
 """
 
+import errno
 import json
 import re
 import shutil
@@ -522,6 +523,116 @@ class KemasanTest(unittest.TestCase):
         kode, keluar, _ = novel.run(["--version"])
         self.assertEqual(kode, 0)
         self.assertIn(novel.VERSI, keluar)
+
+
+class AdopsiTest(unittest.TestCase):
+    """`adopsi` memakai folder proyek lama tanpa menyentuh naskah."""
+
+    def setUp(self):
+        self._asli = novel.muat
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-adopsi-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _proyek_lama(self):
+        akar = self.tmp / "buku-lama"
+        (akar / "chapters").mkdir(parents=True)
+        (akar / "chapters" / "bab-01.md").write_text("# Bab 1\n\nIsi asli.\n", encoding="utf-8")
+        return akar
+
+    def test_membuat_novel_json_tanpa_menyentuh_naskah(self):
+        akar = self._proyek_lama()
+        asli = (akar / "chapters" / "bab-01.md").read_text(encoding="utf-8")
+        kode, keluar, galat = novel.run(["adopsi", str(akar)])
+        self.assertEqual(kode, 0, galat)
+        self.assertIn("novel.json dibuat", keluar)
+        cfg = novel.muat(str(akar))
+        self.assertEqual(cfg["title"], "Buku Lama")
+        self.assertEqual((akar / "chapters" / "bab-01.md").read_text(encoding="utf-8"), asli)
+        self.assertTrue((akar / "publishing.json").is_file())
+        self.assertTrue(cfg["uuid"].startswith("urn:uuid:"))
+        gitignore = (akar / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("output/", gitignore)
+        self.assertIn(".novel-history/", gitignore)
+
+    def test_judul_penulis_uuid_dari_berkas_lama(self):
+        akar = self._proyek_lama()
+        (akar / "outline.md").write_text("# Outline — Cuci Kering 24 Jam\n\nBab.\n",
+                                         encoding="utf-8")
+        (akar / "build.sh").write_text(
+            '#!/usr/bin/env bash\npenulis="Abengisme"\nuuid="urn:uuid:488126c7-cfaa-4a5a-b2bc-e9718dee9d45"\n',
+            encoding="utf-8")
+        kode, _, galat = novel.run(["adopsi", str(akar)])
+        self.assertEqual(kode, 0, galat)
+        cfg = novel.muat(str(akar))
+        self.assertEqual(cfg["title"], "Cuci Kering 24 Jam")
+        self.assertEqual(cfg["author"], "Abengisme")
+        self.assertEqual(cfg["uuid"], "urn:uuid:488126c7-cfaa-4a5a-b2bc-e9718dee9d45")
+
+    def test_argumen_menimpa_deteksi(self):
+        akar = self._proyek_lama()
+        kode, _, galat = novel.run(["adopsi", str(akar), "--title", "Judul Manual",
+                                    "--author", "Penulis Manual", "--date", "2026-01-02"])
+        self.assertEqual(kode, 0, galat)
+        cfg = novel.muat(str(akar))
+        self.assertEqual(cfg["title"], "Judul Manual")
+        self.assertEqual(cfg["author"], "Penulis Manual")
+        self.assertEqual(cfg["date"], "2026-01-02")
+
+    def test_menolak_folder_yang_sudah_punya_novel_json(self):
+        akar = self._proyek_lama()
+        asli = akar / "novel.json"
+        asli.write_text('{"title": "Sudah Ada"}', encoding="utf-8")
+        kode, _, galat = novel.run(["adopsi", str(akar)])
+        self.assertEqual(kode, 1)
+        self.assertIn("sudah ada", galat)
+        self.assertEqual(asli.read_text(encoding="utf-8"), '{"title": "Sudah Ada"}')
+
+    def test_menolak_folder_tanpa_naskah(self):
+        kosong = self.tmp / "kosong"
+        kosong.mkdir()
+        kode, _, galat = novel.run(["adopsi", str(kosong)])
+        self.assertEqual(kode, 1)
+        self.assertIn("Bukan folder proyek", galat)
+        self.assertFalse((kosong / "novel.json").exists())
+
+    def test_gitignore_lama_dipertahankan(self):
+        akar = self._proyek_lama()
+        (akar / ".gitignore").write_text("*.pdf\n", encoding="utf-8")
+        kode, _, galat = novel.run(["adopsi", str(akar)])
+        self.assertEqual(kode, 0, galat)
+        isi = (akar / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("*.pdf", isi)
+        self.assertIn("output/", isi)
+
+
+class KunciTanpaFlockTest(unittest.TestCase):
+    """Filesystem bersama (FUSE/exFAT) menolak flock; kunci harus tetap jalan."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-kunci-"))
+        import fcntl
+        self.fcntl = fcntl
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_fallback_ke_o_excl(self):
+        galat = OSError(errno.ENOSYS, "flock tidak didukung")
+        with mock.patch.object(self.fcntl, "flock", side_effect=galat):
+            with publishing.kunci_proyek(self.tmp, tunggu=1):
+                (self.tmp / "tulis.txt").write_text("x", encoding="utf-8")
+        self.assertTrue((self.tmp / "tulis.txt").is_file())
+        self.assertFalse((self.tmp / ".novel.lock.hold").exists())
+
+    def test_kunci_kedua_menunggu(self):
+        galat = OSError(errno.ENOSYS, "flock tidak didukung")
+        with mock.patch.object(self.fcntl, "flock", side_effect=galat):
+            with publishing.kunci_proyek(self.tmp, tunggu=1):
+                with self.assertRaises(TimeoutError):
+                    with publishing.kunci_proyek(self.tmp, tunggu=0.1):
+                        pass
 
 
 if __name__ == "__main__":
