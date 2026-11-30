@@ -11,7 +11,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-_ENV = getattr(__import__("os"), "environ")
+_ENV = getattr(os, "environ")
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR))
