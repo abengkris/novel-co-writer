@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.20.0 — 2026-12-01
+
+- Metadata PEP 639: `license = "MIT"` + `license-files`, classifier lisensi dihapus, `setuptools>=77`. Menghilangkan seluruh `BuildBackendWarning` saat `pip install`.
+- Wheel kini membawa `templates/**`, `data/*.json`, dan `webui_assets/index.html` ke `share/novel-co-writer/`. Sebelumnya pemasangan non-editable tidak bisa `init` karena template tidak ikut, dan Web UI kehilangan halaman.
+- Tambah `novel --version` dan konstanta `novel.VERSI`.
+- Tes kemasan: versi sama di `pyproject.toml`, `SKILL.md`, dan `novel.VERSI`; lisensi SPDX; data-files wajib; `--version` bisa dicetak.
+- `docs/install.md`: bagian `pip install`, dua entry point, dan cara data-files ditemukan.
+
 ## 2.19.0 — 2026-11-30
 
 - Multi-proyek: `GET /api/projects` dan `POST /api/open` dengan daftar root yang diizinkan (folder induk proyek awal + `--allow`). Path di luar daftar ditolak 403; root hanya bisa ditambah dari baris perintah.

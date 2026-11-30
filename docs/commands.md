@@ -4,6 +4,7 @@ Semua perintah dijalankan dari akar proyek novel, kecuali memakai `--dir`.
 
 ```bash
 python3 novel.py --dir /path/ke/novel <perintah>
+novel --version          # setelah pip install
 ```
 
 ## Kode keluar

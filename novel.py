@@ -35,6 +35,9 @@ import detect
 import writer
 
 AKAR = Path(__file__).resolve().parent
+VERSI = "2.20.0"
+
+
 def _aset(nama):
     kandidat = [
         Path(__file__).resolve().parent / nama,
@@ -1868,6 +1871,7 @@ def main(argv=None):
         ),
     )
     ap.add_argument("--dir", default=".", help="akar proyek novel (default: direktori saat ini)")
+    ap.add_argument("--version", action="version", version=f"novel-co-writer {VERSI}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser(

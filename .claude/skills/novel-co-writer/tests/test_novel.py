@@ -6,6 +6,7 @@ Hanya memakai standard library, jadi jalan tanpa instalasi tambahan.
 """
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -488,6 +489,39 @@ class DokumenGuardTest(unittest.TestCase):
             isi = p.read_text(encoding="utf-8").lower()
             for frasa in self.TERLARANG:
                 self.assertNotIn(frasa, isi, f"{p} memuat frasa terlarang: {frasa!r}")
+
+
+class KemasanTest(unittest.TestCase):
+    """Metadata paket yang dipakai `pip install` dan Skills Hub."""
+
+    def setUp(self):
+        self.toml = (AKAR / "pyproject.toml").read_text(encoding="utf-8")
+
+    def test_versi_sama_di_tiga_tempat(self):
+        m = re.search(r'^version = "([^"]+)"', self.toml, re.M)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), novel.VERSI)
+        skill = (AKAR / "SKILL.md").read_text(encoding="utf-8")
+        s = re.search(r"^  version: (.+)$", skill, re.M)
+        self.assertIsNotNone(s)
+        self.assertEqual(s.group(1).strip(), novel.VERSI)
+
+    def test_lisensi_spdx_bukan_tabel(self):
+        self.assertIn('license = "MIT"', self.toml)
+        self.assertIn('license-files = ["LICENSE"]', self.toml)
+        self.assertNotIn("license = {file", self.toml)
+        self.assertNotIn("License ::", self.toml)
+
+    def test_wheel_membawa_template_data_dan_aset_web(self):
+        for pola in ('"data/*.json"', '"templates/bible/*.md"',
+                     '"templates/chapters/*.md"', '"templates/assets/*"',
+                     '"webui_assets/index.html"'):
+            self.assertIn(pola, self.toml)
+
+    def test_versi_bisa_dicetak_dari_cli(self):
+        kode, keluar, _ = novel.run(["--version"])
+        self.assertEqual(kode, 0)
+        self.assertIn(novel.VERSI, keluar)
 
 
 if __name__ == "__main__":

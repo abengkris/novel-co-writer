@@ -12,6 +12,26 @@ Novel Co-Writer adalah skill berbasis `SKILL.md` plus CLI Python. Agent yang bis
 | xelatex, lualatex, atau tectonic | Tidak | pdf |
 | API key Pangram | Tidak | detect |
 
+## pip install
+
+```bash
+pip install -e .          # pengembangan: modul mengikuti repo
+pip install .             # pemakaian biasa, tanpa folder repo
+novel --version
+novel init ./buku --title "Judul" --author "Nama"
+novel-web --dir ./buku --port 8080
+```
+
+Paket memasang dua perintah: `novel` dan `novel-web`. Karena modulnya top-level
+(bukan package), `templates/`, `data/`, dan `webui_assets/` dikirim sebagai
+data-files ke `share/novel-co-writer/` di prefix Python. Keduanya dicari oleh
+`novel._aset()` dan `webui._folder_aset()`: pertama di samping modul (repo),
+lalu di `sys.prefix/share/novel-co-writer/`.
+
+Kalau `novel init` mengeluh template tidak ditemukan pada pemasangan non-editable,
+berarti data-files tidak ikut terpasang — pasang ulang tanpa `--no-data` dan
+pastikan `pip show -f novel-co-writer` memuat `share/novel-co-writer/templates`.
+
 ## MCP Market
 
 MCP Market mengimpor satu folder skill, bukan seluruh repo. Paket skill ada di:
