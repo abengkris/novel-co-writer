@@ -26,5 +26,7 @@ jobs:
         run: bash tests/detect_smoke.sh
       - name: Planning smoke
         run: bash tests/planning_smoke.sh
+      - name: Unit test
+        run: python tests/test_novel.py
       - name: Install smoke
         run: bash tests/install_smoke.sh

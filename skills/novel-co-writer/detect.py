@@ -15,6 +15,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import publishing
+
 BASE = os.environ.get("PANGRAM_BASE_URL", "https://text.external-api.pangram.com")
 HARGA_PER_UNIT = 0.05
 DISKON_BULK = 0.20
@@ -30,8 +32,8 @@ BAHASA_DIDUKUNG = {
 def muat_cfg(project):
     p = Path(project) / "novel.json"
     if not p.exists():
-        sys.exit("novel.json tidak ditemukan.")
-    cfg = json.loads(p.read_text(encoding="utf-8"))
+        sys.exit(f"novel.json tidak ditemukan di {Path(project).resolve()}.")
+    cfg = publishing.muat_json(p)
     cfg["_akar"] = Path(project).resolve()
     return cfg
 

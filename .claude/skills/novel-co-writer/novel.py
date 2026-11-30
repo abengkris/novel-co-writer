@@ -110,8 +110,7 @@ def muat(project="."):
     p = Path(project) / "novel.json"
     if not p.exists():
         sys.exit("novel.json tidak ditemukan. Jalankan dari akar proyek novel.")
-    cfg = dict(BAWAAN)
-    cfg.update(json.loads(p.read_text(encoding="utf-8")))
+    cfg = publishing.gabung(BAWAAN, publishing.muat_json(p))
     cfg["_akar"] = Path(project).resolve()
     return cfg
 
@@ -126,7 +125,7 @@ def narasi(teks):
 
 
 def dialog(teks):
-    return [x.strip() for x in re.findall(r'"([^"]*)"', teks)]
+    return [x.strip() for x in re.findall(r'"([^"]*)"|“([^”]*)”', teks) for x in x if x]
 
 
 def kalimat(teks):
@@ -228,6 +227,10 @@ def cmd_build(args):
     bab = berkas_bab(cfg)
     if not bab:
         sys.exit("Tidak ada chapters/bab-*.md")
+    if not shutil.which("pandoc"):
+        print("pandoc tidak ditemukan. build butuh pandoc; belum ada berkas output yang ditulis.")
+        print("Pasang pandoc (https://pandoc.org/installing.html) lalu jalankan `novel build` lagi.")
+        return 2
 
     pub = publishing.muat_pub(cfg)
     isi = publishing.susun_isi(cfg, pub)

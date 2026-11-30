@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.12.1 — 2026-11-30
+
+- `novel.json` dengan blok `voice` sebagian tidak lagi berakhir `KeyError`; default digabung rekursif, satu ambang yang diubah tidak menghapus ambang lain.
+- `novel.json` dan `publishing.json` yang rusak dilaporkan dengan nama berkas, baris, dan kolom, bukan traceback JSON.
+- `build` keluar dengan kode 2 dan pesan jelas bila `pandoc` tidak ada, dan tidak menulis berkas output setengah jadi. `pdf` memeriksa `pandoc` sebelum menulis.
+- `dialog()` mengenali kutip lengkung (“…”) selain kutip lurus, sehingga rasio dialog dan metrik review tidak lagi meleset pada naskah berkutip tipografis.
+- `tests/detect_smoke.sh` memakai port bebas dan menunggu mock siap, bukan port 8765 tetap dengan `sleep 1`.
+- Tambah `tests/test_novel.py`: 21 unit test stdlib untuk merge konfigurasi, galat JSON, penjaga build, init, metrik teks, dan perkiraan biaya deteksi.
+
 ## 2.12.0 — 2026-11-29
 
 - Tambah `skills/novel-co-writer/` sebagai paket skill netral untuk MCP Market dan agent lain.

@@ -1,4 +1,5 @@
 import json
+import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
 
@@ -60,4 +61,11 @@ class H(BaseHTTPRequestHandler):
         else:
             self.kirim({"error": "not found"}, 404)
 
-HTTPServer(("127.0.0.1", 8765), H).serve_forever()
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    server = HTTPServer(("127.0.0.1", port), H)
+    print(server.server_address[1], flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

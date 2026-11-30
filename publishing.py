@@ -48,11 +48,41 @@ def tulis(path, teks):
     Path(path).write_text(teks, encoding="utf-8")
 
 
+def gabung(bawaan, timpa):
+    """Gabungkan dua dict secara rekursif, tanpa memutasi keduanya.
+
+    Dict bertingkat (misalnya ``voice`` dan ``trim``) digabung kuncinya satu per
+    satu, sehingga menimpa satu nilai tidak menghapus nilai bawaan lainnya.
+    """
+    hasil = dict(bawaan)
+    for kunci, nilai in timpa.items():
+        if isinstance(nilai, dict) and isinstance(hasil.get(kunci), dict):
+            hasil[kunci] = gabung(hasil[kunci], nilai)
+        else:
+            hasil[kunci] = nilai
+    return hasil
+
+
+def muat_json(path):
+    """Baca berkas JSON dengan pesan galat yang menyebut berkas dan posisinya."""
+    path = Path(path)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        sys.exit(
+            f"{path} bukan JSON yang valid: {e.msg} "
+            f"(baris {e.lineno}, kolom {e.colno}).\n"
+            "Perbaiki tanda kutip, koma, atau kurung kurawal di berkas itu."
+        )
+    except OSError as e:
+        sys.exit(f"Tidak bisa membaca {path}: {e.strerror}.")
+
+
 def muat_cfg(project):
     p = Path(project) / "novel.json"
     if not p.exists():
-        sys.exit("novel.json tidak ditemukan.")
-    cfg = json.loads(p.read_text(encoding="utf-8"))
+        sys.exit(f"novel.json tidak ditemukan di {Path(project).resolve()}.")
+    cfg = muat_json(p)
     cfg["_akar"] = Path(project).resolve()
     return cfg
 
@@ -61,7 +91,7 @@ def muat_pub(cfg):
     p = cfg["_akar"] / cfg.get("publishing", "publishing.json")
     pub = dict(BAWAAN)
     if p.exists():
-        pub.update(json.loads(p.read_text(encoding="utf-8")))
+        pub = gabung(pub, muat_json(p))
     return pub
 
 
@@ -72,7 +102,7 @@ def berkas_bab(cfg):
 
 
 def dialog(teks):
-    return [x.strip() for x in re.findall(r'"([^"]*)"', teks)]
+    return [x.strip() for x in re.findall(r'"([^"]*)"|“([^”]*)”', teks) for x in x if x]
 
 
 def metrik(teks):
@@ -368,6 +398,9 @@ def cmd_validate(args):
 def cmd_pdf(args):
     cfg = muat_cfg(args.dir)
     pub = muat_pub(cfg)
+    if not shutil.which("pandoc"):
+        print("pandoc tidak ditemukan. Pasang pandoc dulu, lalu jalankan ulang.")
+        return 2
     engine = shutil.which("xelatex") or shutil.which("tectonic") or shutil.which("lualatex")
     if not engine:
         print("Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.")

@@ -12,6 +12,8 @@ Fitur opsional untuk mengukur seberapa besar sebuah teks terbaca sebagai tulisan
 
 Bahasa Indonesia **tidak** ada dalam daftar bahasa yang didukung Pangram. Hasil untuk prosa Indonesia harus dibaca dengan hati-hati.
 
+Batas kepercayaan: `detect` mengirim teks bab **utuh** ke Pangram. Jangan deteksi naskah yang tidak boleh keluar dari mesin ini. `PANGRAM_BASE_URL` mengarahkan permintaan ke host lain (dipakai tes dengan mock); API key ikut terkirim ke host itu, jadi jangan arahkan ke host yang tidak dipercaya.
+
 ## Biaya dan batas gratis
 
 Tidak ada tier API gratis umum. API dan MCP memakai kredit berbayar.
