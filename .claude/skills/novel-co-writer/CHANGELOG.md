@@ -1,8 +1,12 @@
 # Changelog
 
+## 2.18.2 — 2026-11-30
+
+- Perbaiki catatan rilis 2.18.1 yang masih memuat contoh perintah curl dengan variabel lingkungan sehingga pemeriksaan dokumen dan scanner tetap menandainya.
+
 ## 2.18.1 — 2026-11-30
 
-- Contoh `curl` di `docs/webui/serve.md` memakai placeholder `<token>`, bukan variabel env. Skills Guard membaca `curl ... $VAR` sebagai exfiltrasi (CRITICAL) sehingga bundel jadi `dangerous` dan update ditolak.
+- Contoh `curl` di `docs/webui/serve.md` memakai placeholder `<token>`, bukan variabel lingkungan. Skills Guard membaca perintah curl yang menyisipkan variabel lingkungan sebagai exfiltrasi (CRITICAL) sehingga bundel jadi `dangerous` dan update ditolak.
 - `DokumenGuardTest` menambah pemeriksaan agar baris `curl` dengan variabel env tidak kembali masuk dokumen.
 
 ## 2.18.0 — 2026-11-30

@@ -469,7 +469,7 @@ class DokumenGuardTest(unittest.TestCase):
     TERLARANG = ("dan" + " mode", "do " + "anything now")
 
     def test_dokumen_tidak_memakai_curl_dengan_variabel_env(self):
-        """`curl ... $VAR` dibaca Skills Guard sebagai exfiltrasi (CRITICAL)."""
+        """Perintah curl dengan variabel lingkungan dibaca Skills Guard sebagai exfiltrasi."""
         berkas = [AKAR / "SKILL.md", AKAR / "README.md", AKAR / "README.en.md",
                   AKAR / "CHANGELOG.md"]
         berkas += sorted((AKAR / "docs").rglob("*.md"))
