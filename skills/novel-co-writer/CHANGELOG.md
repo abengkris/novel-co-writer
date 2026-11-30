@@ -8,6 +8,7 @@
 - `dialog()` mengenali kutip lengkung (“…”) selain kutip lurus, sehingga rasio dialog dan metrik review tidak lagi meleset pada naskah berkutip tipografis.
 - `tests/detect_smoke.sh` memakai port bebas dan menunggu mock siap, bukan port 8765 tetap dengan `sleep 1`.
 - Tambah `tests/test_novel.py`: 21 unit test stdlib untuk merge konfigurasi, galat JSON, penjaga build, init, metrik teks, dan perkiraan biaya deteksi.
+- CI memakai `actions/checkout@v7` dan `actions/setup-python@v7` yang berjalan di Node 24.
 
 ## 2.12.0 — 2026-11-29
 
