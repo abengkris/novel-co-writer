@@ -13,8 +13,10 @@ Semua perintah dijalankan dari akar proyek novel (folder yang berisi novel.json)
 """
 
 import argparse
+import contextlib
 import difflib
 import glob
+import io
 import json
 import os
 import re
@@ -102,8 +104,8 @@ def baca(path):
 
 
 def tulis(path, teks):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(teks, encoding="utf-8")
+    # Satu implementasi tulis atomik untuk CLI dan Web UI (lihat publishing.tulis).
+    publishing.tulis(path, teks)
 
 
 def muat(project="."):
@@ -203,7 +205,9 @@ def cmd_init(args):
     })
     tulis(dest / "novel.json", json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
 
-    tulis(dest / ".gitignore", "output/\ndrafts/\nrewrite/\nrevisions/\n")
+    tulis(dest / ".gitignore",
+          "output/\ndrafts/\nrewrite/\nrevisions/\n"
+          ".novel.lock\n*.novel-tmp\n.novel-history/\n")
     shutil.copy2(AKAR / "novel.py", dest / "novel.py")
     if (AKAR / "publishing.py").exists():
         shutil.copy2(AKAR / "publishing.py", dest / "publishing.py")
@@ -1827,7 +1831,30 @@ def cmd_doctor(args):
 
 # ---------------------------------------------------------------- main
 
-def main():
+# Perintah yang menulis ke folder proyek: dijalankan di bawah kunci_proyek supaya
+# Web UI dan CLI tidak saling menimpa. Perintah baca dan perintah jaringan
+# (detect) sengaja tidak dikunci karena bisa berjalan lama.
+PERINTAH_MENULIS = frozenset({
+    "build", "cards", "check", "cold-read", "context", "kit", "outline",
+    "package", "pacing", "report", "review", "riset", "snapshot",
+})
+
+
+def _jalankan(args):
+    """Jalankan satu perintah yang sudah diparse, dengan lock bila perlu."""
+    akar = Path(getattr(args, "dir", ".")).resolve()
+    nama = getattr(args, "cmd", "")
+    pakai_lock = nama in PERINTAH_MENULIS and (akar / "novel.json").exists()
+    if not pakai_lock:
+        hasil = args.func(args)
+        return hasil if isinstance(hasil, int) else 0
+    tunggu = float(os.environ.get("NOVEL_LOCK_TIMEOUT", "30"))
+    with publishing.kunci_proyek(akar, tunggu=tunggu):
+        hasil = args.func(args)
+    return hasil if isinstance(hasil, int) else 0
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="novel",
         description="Novel Co-Writer: bible, pemeriksa suara dan fakta, kit, dan ekspor.",
@@ -2015,9 +2042,37 @@ def main():
     publishing.register(sub)
     detect.register(sub)
 
-    args = ap.parse_args()
-    hasil = args.func(args)
-    return hasil if isinstance(hasil, int) else 0
+    args = ap.parse_args(argv)
+    return _jalankan(args)
+
+
+def run(argv=None):
+    """Jalankan CLI di dalam proses, tanpa mematikan pemanggil.
+
+    Kembalikan ``(kode, stdout, stderr)``. Web UI memakai ini supaya pesan,
+    kode keluar, dan efek sampingnya identik dengan terminal. ``SystemExit``
+    dari ``sys.exit("...")`` dan argparse ditangkap, bukan dibiarkan mematikan
+    proses server.
+    """
+    argumen = list(sys.argv[1:] if argv is None else argv)
+    keluar, galat = io.StringIO(), io.StringIO()
+    kode = 0
+    with contextlib.redirect_stdout(keluar), contextlib.redirect_stderr(galat):
+        try:
+            kode = main(argumen)
+        except SystemExit as e:
+            pesan = e.code
+            if isinstance(pesan, int) or pesan is None:
+                kode = int(pesan or 0)
+            else:
+                print(pesan, file=sys.stderr)
+                kode = 1
+        except TimeoutError as e:
+            print(f"Gagal: {e}", file=sys.stderr)
+            kode = 1
+        except BrokenPipeError:
+            kode = 2
+    return int(kode or 0), keluar.getvalue(), galat.getvalue()
 
 
 if __name__ == "__main__":

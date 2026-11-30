@@ -10,8 +10,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR))
@@ -309,6 +311,154 @@ class ContextTest(unittest.TestCase):
         hasil = self._jalankan(0)
         self.assertNotEqual(hasil.returncode, 0)
         self.assertIn("Nomor bab", hasil.stdout + hasil.stderr)
+
+
+class RunTest(unittest.TestCase):
+    """run() harus mengembalikan kode dan pesan seperti CLI, tanpa mematikan proses."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-run-"))
+        self.proyek = self.tmp / "buku"
+        subprocess.run(
+            [sys.executable, str(AKAR / "novel.py"), "init", str(self.proyek),
+             "--title", "T", "--author", "A"],
+            check=True, capture_output=True, text=True,
+        )
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_bantuan_kode_nol(self):
+        kode, keluar, galat = novel.run(["--help"])
+        self.assertEqual(kode, 0)
+        self.assertIn("context", keluar)
+        self.assertEqual(galat, "")
+
+    def test_galat_perintah_jadi_kode_satu(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "context", "0"])
+        self.assertEqual(kode, 1)
+        self.assertIn("Nomor bab", galat)
+        self.assertNotIn("Traceback", galat)
+
+    def test_perintah_tidak_dikenal_jadi_kode_dua(self):
+        kode, _, galat = novel.run(["perintah-aneh"])
+        self.assertEqual(kode, 2)
+        self.assertIn("invalid choice", galat)
+
+    def test_json_rusak_tidak_melempar(self):
+        (self.proyek / "novel.json").write_text("{rusak", encoding="utf-8")
+        kode, _, galat = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 1)
+        self.assertIn("bukan JSON yang valid", galat)
+
+
+class TulisAtomikTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-tulis-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _sisa_tmp(self):
+        return [p for p in self.tmp.rglob("*.novel-tmp")]
+
+    def test_isi_ditulis_dan_tidak_ada_tmp(self):
+        p = self.tmp / "bible" / "timeline.md"
+        publishing.tulis(p, "isi baru\n")
+        self.assertEqual(p.read_text(encoding="utf-8"), "isi baru\n")
+        self.assertEqual(self._sisa_tmp(), [])
+
+    def test_novel_tulis_memakai_jalur_atomik(self):
+        p = self.tmp / "chapters" / "bab-01.md"
+        novel.tulis(p, "# Bab 1 — Uji\n")
+        self.assertEqual(p.read_text(encoding="utf-8"), "# Bab 1 — Uji\n")
+        self.assertEqual(self._sisa_tmp(), [])
+
+    def test_gagal_replace_isi_lama_utuh(self):
+        p = self.tmp / "bible" / "canon-glossary.md"
+        publishing.tulis(p, "isi lama\n")
+        with mock.patch.object(publishing.os, "replace", side_effect=OSError("disk penuh")):
+            with self.assertRaises(OSError):
+                publishing.tulis(p, "isi baru\n")
+        self.assertEqual(p.read_text(encoding="utf-8"), "isi lama\n")
+        self.assertEqual(self._sisa_tmp(), [])
+
+
+class KunciProyekTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-lock-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_lock_kedua_timeout(self):
+        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
+            mulai = time.time()
+            with self.assertRaises(TimeoutError):
+                with publishing.kunci_proyek(self.tmp, tunggu=0.2):
+                    pass
+            self.assertGreaterEqual(time.time() - mulai, 0.15)
+
+    def test_lock_lepas_setelah_selesai(self):
+        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
+            pass
+        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
+            pass
+
+    def test_perintah_check_memakai_lock_dan_melepasnya(self):
+        proyek = self.tmp / "buku"
+        subprocess.run(
+            [sys.executable, str(AKAR / "novel.py"), "init", str(proyek),
+             "--title", "T", "--author", "A"],
+            check=True, capture_output=True, text=True,
+        )
+        kode, _, _ = novel.run(["--dir", str(proyek), "check"])
+        self.assertIn(kode, (0, 1))
+        # Kalau lock tidak dilepas, baris ini akan TimeoutError.
+        with publishing.kunci_proyek(proyek, tunggu=0.5):
+            pass
+
+
+class BacaBerkasTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-baca-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_berkas_belum_ada(self):
+        isi, h, mtime = publishing.baca_berkas(self.tmp / "tidak-ada.md")
+        self.assertIsNone(isi)
+        self.assertEqual(h, "")
+        self.assertEqual(mtime, 0.0)
+
+    def test_hash_stabil_dan_berubah(self):
+        p = self.tmp / "bab-01.md"
+        publishing.tulis(p, "satu\n")
+        isi1, h1, _ = publishing.baca_berkas(p)
+        isi2, h2, _ = publishing.baca_berkas(p)
+        self.assertEqual(isi1, "satu\n")
+        self.assertEqual(h1, h2)
+        publishing.tulis(p, "dua\n")
+        _, h3, _ = publishing.baca_berkas(p)
+        self.assertNotEqual(h1, h3)
+
+
+class GitignoreInitTest(unittest.TestCase):
+    def test_gitignore_proyek_memuat_entri_runtime(self):
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-ignore-"))
+        try:
+            proyek = tmp / "buku"
+            subprocess.run(
+                [sys.executable, str(AKAR / "novel.py"), "init", str(proyek),
+                 "--title", "T", "--author", "A"],
+                check=True, capture_output=True, text=True,
+            )
+            isi = (proyek / ".gitignore").read_text(encoding="utf-8")
+            for entri in (".novel.lock", "*.novel-tmp", ".novel-history/"):
+                self.assertIn(entri, isi)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

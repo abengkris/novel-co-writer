@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.14.0 — 2026-11-30
+
+- Tambah `novel.run(argv) -> (kode, stdout, stderr)`: CLI bisa dijalankan di dalam proses (dipakai Web UI) tanpa menyalin logika, dan tanpa `SystemExit` mematikan pemanggil. `main()` menerima `argv` eksplisit.
+- Tulis atomik di `publishing.tulis` (tmp + `fsync` + `os.replace` + retry Windows); `novel.tulis` mendelegasikan ke sana sehingga hanya ada satu implementasi.
+- Tambah `publishing.baca_berkas()` (isi, sha256, mtime) sebagai precondition `If-Match`, dan `publishing.kunci_proyek()` (flock lintas proses, fallback `O_EXCL`) yang dipakai perintah penulis seperti `build`, `check`, `context`, `snapshot`.
+- `init` menambahkan `.novel.lock`, `*.novel-tmp`, `.novel-history/` ke `.gitignore` proyek.
+- Tambah 13 unit test (run, tulis atomik, lock, baca_berkas, gitignore) sehingga total 41.
+- Dokumentasi: `docs/architecture.md` bagian "Lapisan I/O", dan rencana Web UI di `docs/webui/roadmap.md` + `docs/webui/ui-ux.md`.
+
 ## 2.13.0 — 2026-11-30
 
 - Tambah `novel context N`: menyusun satu berkas konteks (`output/konteks/bab-NN.md`) berisi kanon, timeline sampai bab N, voice card, benang plot yang belum tutup, rencana bab, jejak bab sebelumnya, serta nama dan angka yang sudah dipakai. Ini pengganti RAG berbasis berkas supaya fakta tidak diambil dari ingatan model.

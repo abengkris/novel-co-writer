@@ -120,6 +120,28 @@ Placeholder yang diganti saat `init`: `{{TITLE}}`, `{{AUTHOR}}`, `{{LANG}}`, `{{
 
 Jangan menaruh path absolut di template. Gunakan path relatif terhadap akar proyek.
 
+## Lapisan I/O (2.14.0)
+
+Tiga helper di `publishing.py` menjadi kontrak bersama CLI dan Web UI:
+
+- `tulis(path, teks)`: tulis atomik lewat berkas tmp `.<nama>.novel-tmp` di direktori
+  yang sama, `fsync`, lalu `os.replace`. Gagal di tengah tidak memotong naskah lama;
+  `novel.tulis` mendelegasikan ke sini supaya hanya ada satu implementasi.
+- `baca_berkas(path) -> (isi, sha256, mtime)`: precondition `If-Match` untuk editor web.
+- `kunci_proyek(akar, tunggu)`: lock eksklusif lintas proses (`fcntl.flock` di POSIX,
+  berkas `O_EXCL` + deteksi basi di Windows). Perintah yang menulis (`build`, `check`,
+  `context`, `snapshot`, dan sejenisnya) mengambil lock ini; perintah baca dan `detect`
+  tidak, karena bisa berjalan lama.
+
+`novel.run(argv) -> (kode, stdout, stderr)` menjalankan CLI di dalam proses: menangkap
+`SystemExit` dari `sys.exit("...")` maupun argparse, dan mengembalikan keluaran sebagai
+string. Web UI memakai jalur ini supaya pesan, kode keluar, dan efek sampingnya identik
+dengan terminal, tanpa menyalin logika perintah.
+
+Berkas runtime di folder proyek: `.novel.lock` (ada selama proyek pernah dijalankan),
+`*.novel-tmp` (sementara), `.novel-history/` (riwayat berkas Web UI). Ketiganya masuk
+`.gitignore` yang dibuat `init`.
+
 ## Prinsip desain
 
 - Satu fakta, satu tempat.

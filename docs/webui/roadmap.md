@@ -1,0 +1,181 @@
+# Roadmap Web UI
+
+Rencana membangun Web UI untuk Novel Co-Writer tanpa menambah dependensi Python
+dan tanpa meninggalkan prinsip "state = berkas". Dokumen pendamping: `docs/webui/ui-ux.md`.
+
+## Prinsip yang tidak boleh dilanggar
+
+1. Core tetap stdlib-only. Web UI boleh memakai `http.server`, bukan framework.
+2. Satu-satunya state adalah berkas di folder proyek. Tidak ada database, tidak ada session store.
+3. Semua aksi yang mengubah naskah harus bisa dijelaskan dan diulang dari CLI yang sama.
+4. Alat tidak mengubah canon tanpa izin: aksi destruktif membuat snapshot lebih dulu.
+5. Binding default `127.0.0.1`. Ekspos ke jaringan = keputusan sadar + token.
+
+## Keputusan yang sudah dikunci
+
+| # | Keputusan | Alasan | Konsekuensi |
+|---|---|---|---|
+| K1 | AI mode **single-shot** per bab, bukan agent loop | murah, bisa diaudit, tidak ada aksi tak terduga | satu permintaan = satu draf di `drafts/` |
+| K2 | **Dua artefak** distribusi | agent tidak butuh server; guard scan tetap ringan | skill bundle tanpa `webui.py`; app bundle penuh |
+| K3 | Kredensial LLM/Pangram **server-level** (`~/.config/novel-co-writer/env`) | tidak ikut tersalin bersama proyek, tidak pernah ke browser | UI hanya menampilkan status + tombol tes |
+| K4 | Editor = **markdown sumber**, preview via pandoc | sumber kebenaran harus sama dengan yang dibaca CLI | tanpa WYSIWYG, tanpa parser JS |
+| K5 | Tulis hanya ke **allowlist path** | `novel.py`/`data/` ikut di folder proyek setelah init | endpoint tulis tidak bisa merusak runtime |
+| K6 | Eksekusi perintah lewat **`run(argv)`** yang sama dengan CLI | satu sumber logika, pesan dan kode keluar identik | Fase 0 wajib selesai sebelum server ada |
+| K7 | **Single-user**, tanpa akun/role | skala pemakaian nyata satu penulis | multi-tenant eksplisit non-goal |
+
+## Fase 0 — Hardening core (tanpa HTTP)
+
+Tujuan: menyiapkan fondasi supaya eksekusi perintah bisa dipanggil dari mana pun dengan aman.
+
+| # | Pekerjaan | Berkas | Selesai bila |
+|---|---|---|---|
+| 0.1 | `main(argv)` + `run(argv) -> (kode, stdout, stderr)`, menangkap `SystemExit` dan `BrokenPipeError` | `novel.py` | `run(["context","0"])` mengembalikan kode 1 + pesan, tanpa traceback |
+| 0.2 | Satu helper tulis atomik (tmp dotfile + `os.replace` + retry Windows); `novel.tulis` mendelegasikan ke `publishing.tulis` | `novel.py`, `publishing.py` | Tes gagal-tulis: isi lama utuh, tidak ada `.novel-tmp` tertinggal |
+| 0.3 | `kunci_proyek(akar)` lintas-proses: `fcntl.flock` (POSIX), fallback `O_EXCL` + stale timeout (Windows) | `publishing.py` | Dua proses `check` paralel terserialisasi; tes timeout |
+| 0.4 | `baca_berkas(path) -> (isi, sha256, mtime)` untuk precondition `If-Match` | `publishing.py` | Hash berubah saat isi berubah, stabil saat tidak |
+| 0.5 | `.gitignore` proyek: `.novel.lock`, `*.novel-tmp`, `.novel-history/` | `novel.py` (init) | `init` menghasilkan entri baru |
+| 0.6 | Dokumentasi: `docs/architecture.md` bagian "Lapisan I/O" | docs | Arsitektur menyebut run/lock/atomic |
+
+Ukuran: M. Risiko: rendah. Ini pekerjaan yang tidak terlihat di UI tetapi menentukan sisanya.
+
+## Fase 1 — Server + API baca
+
+Tujuan: server yang hanya membaca, di localhost, dengan kontrak API yang final.
+
+| # | Pekerjaan | Berkas | Selesai bila |
+|---|---|---|---|
+| 1.1 | `webui.py` + `ThreadingHTTPServer`, handler routing kecil (tanpa framework) | `webui.py` | `python3 webui.py --port 8080` menyajikan halaman |
+| 1.2 | Entry point terpisah `novel-web` (tidak menambah impor ke `novel.py`); opsional delegasi `novel serve` dengan import lazy | `pyproject.toml`, `webui.py` | `py_compile` tetap cepat; `novel.py --help` tanpa impor HTTP |
+| 1.3 | Endpoint baca: `GET /api/project`, `/api/tree`, `/api/file`, `/api/context?bab=N`, `/api/check` (job) | `webui.py` | Kontrak di tabel bawah terpenuhi |
+| 1.4 | Guard: Host/Origin check, path allowlist baca, `is_relative_to` | `webui.py` | Tes traversal (`../`, symlink) ditolak 400/403 |
+| 1.5 | Aset statis dari `webui_assets/` lewat `_aset()` | `webui_assets/` | Jalan dari repo maupun setelah pip install |
+| 1.6 | Tes handler: server di port 0 + `urllib` di CI | `tests/test_webui.py` | CI lulus tanpa jaringan luar |
+
+Ukuran: M. Risiko: sedang (desain API, bukan teknologinya).
+
+## Fase 2 — Editor dan panel konteks
+
+Tujuan: bisa menulis dan memeriksa dari browser tanpa kehilangan kontrol versi.
+
+| # | Pekerjaan | Berkas | Selesai bila |
+|---|---|---|---|
+| 2.1 | `PUT /api/file` dengan `If-Match` (hash/mtime) → 409 saat konflik; hanya path allowlist tulis | `webui.py` | Dua tab tidak saling menimpa; tes konflik |
+| 2.2 | Editor teks + preview markdown memakai `pandoc -f markdown -t html` di server | `webui.py`, `webui_assets/` | Preview sama dengan hasil `build` |
+| 2.3 | Panel konteks: tombol `context N`, slider `--maks-kata`, hasil bisa disalin | `webui_assets/` | Satu klik menghasilkan paket konteks bab aktif |
+| 2.4 | Panel check: jalankan `check --ringkas`, daftar masalah bisa diklik ke baris | `webui_assets/` | Klik masalah memindahkan kursor editor |
+| 2.5 | Auto-snapshot sebelum aksi destruktif (restore, build) | `webui.py` | `revisions/` bertambah sebelum aksi |
+| 2.6 | Indikator simpan: mengetik → "belum disimpan", debounce 1,5 dtk, Ctrl/Cmd+S langsung | `webui_assets/` | Tidak ada kehilangan data saat tab ditutup (beforeunload) |
+
+Ukuran: L. Risiko: tinggi (editor adalah tempat bug paling mahal).
+
+## Fase 3 — Job pipeline dan publish kit
+
+| # | Pekerjaan | Berkas | Selesai bila |
+|---|---|---|---|
+| 3.1 | Job model: `POST /api/run` → `job_id`, `GET /api/jobs/{id}` (log bertahap), `POST /api/jobs/{id}/cancel` | `webui.py` | `build`, `pdf`, `validate` tidak memblokir UI |
+| 3.2 | Profil serial: `novel serial <bab> --format html\|pdf --profil <nama>` | `publishing.py` | HTML bersih + PDF mini dari alur pandoc yang ada |
+| 3.3 | Panel Publish Kit: HTML siap tempel, penghitung kata, tombol salin rich text + fallback | `webui_assets/` | Berfungsi di localhost dan di http (fallback) |
+| 3.4 | Riwayat job + tombol ulangi | `webui_assets/` | Log bisa disalin untuk laporan bug |
+
+Ukuran: M. Risiko: sedang (cancel/timeout, clipboard di non-secure context).
+
+## Fase 4 — AI writer opsional dan mode VPS
+
+| # | Pekerjaan | Berkas | Selesai bila |
+|---|---|---|---|
+| 4.1 | `writer.py` (pola `detect.py`, `urllib`): satu panggilan per bab, kirim SKILL.md + paket konteks, hasil ke `drafts/bab-NN.md` | `writer.py` | Tidak pernah menulis langsung ke `chapters/`; satu draf per permintaan |
+| 4.2 | Diff draf vs bab, tombol promote setelah `check` bersih | `webui.py`, `webui_assets/` | Promote butuh konfirmasi eksplisit |
+| 4.3 | Token wajib untuk `--host 0.0.0.0`, dibandingkan `hmac.compare_digest`, disimpan di `~/.config/novel-co-writer/env` | `webui.py` | Server menolak jalan tanpa token |
+| 4.4 | Dokumentasi TLS + reverse proxy (Caddy/nginx), plus opsi SSH tunnel | `docs/webui/deploy.md` | Panduan bisa diikuti tanpa mengekspos token di http |
+
+Ukuran: M. Risiko: tinggi (kredensial, biaya API).
+
+## Fase 5 — Pemolesan
+
+- Multi-proyek: `/api/projects`, buka/tutup proyek, lock per proyek.
+- Command palette (Ctrl/Cmd+K) berisi semua subperintah CLI.
+- Tema terang/gelap, tipografi baca, ukuran font, lebar kolom.
+- Aksesibilitas: fokus terlihat, `aria-live` untuk status job, kontras AA.
+- Onboarding: proyek pertama, isi bible, tombol "buat bab 1".
+- Ekspor/impor setelan UI (bukan state proyek).
+
+Ukuran: M. Risiko: rendah.
+
+## Kontrak API (target)
+
+| Metode | Path | Isi | Hasil |
+|---|---|---|---|
+| GET | `/api/project` | — | `{judul, penulis, bahasa, akar, bab: n}` |
+| GET | `/api/tree` | `?proyek=` | pohon `chapters/`, `bible/`, `scenes/`, `output/` |
+| GET | `/api/file` | `?path=` | `{isi, hash, mtime}` |
+| PUT | `/api/file` | `{path, isi, if_match}` | 200 atau 409 + isi terbaru |
+| POST | `/api/run` | `{cmd, args[]}` | `{job_id}` |
+| GET | `/api/jobs/{id}` | — | `{status, log[], kode}` |
+| GET | `/api/context` | `?bab=&maks_kata=` | `{isi, kata}` |
+| POST | `/api/snapshot` | `{label}` | `{nama}` |
+| GET | `/api/serial/{bab}` | `?profil=&format=` | HTML atau berkas PDF |
+
+Aturan: semua respons `application/json` kecuali aset statis dan PDF; semua error memakai bentuk `{error: {kode, pesan}}` dengan pesan bahasa Indonesia yang sama seperti CLI.
+
+## Distribusi dua artefak
+
+| Artefak | Isi | Pemasangan | Untuk |
+|---|---|---|---|
+| Skill bundle | `SKILL.md`, `docs/`, `references/`, `templates/`, `data/`, CLI (`novel.py`, `publishing.py`, `detect.py`), `tests/` | `hermes skills install`, `install.sh`, salin folder | agent (Hermes, Claude Code, OpenCode) |
+| App bundle | seluruh skill bundle **+** `webui.py`, `webui_assets/`, `tests/test_webui.py` | `pip install novel-co-writer`, `install.sh --with-web`, rilis zip | manusia yang memakai browser |
+
+Konsekuensi teknis:
+- `scripts/sync_skill.py` mendapat daftar abaikan untuk `webui.py` dan `webui_assets/` supaya mirror skill tetap ramping (guard scan tetap "safe", jumlah berkas tidak melonjak).
+- `pyproject.toml`: `py-modules` boleh memuat `webui`, tetapi `data-files` aset web hanya untuk app bundle.
+- `webui.py` tidak diimpor oleh `novel.py` (tidak ada biaya startup CLI); entry point sendiri `novel-web`, atau `novel serve` dengan import lazy.
+
+## Yang dibutuhkan (checklist)
+
+Teknis:
+- Python 3.9+ (sama seperti sekarang), pandoc untuk build/preview, epubcheck + Java opsional, tectonic/xelatex opsional.
+- Browser modern. Clipboard API hanya untuk tombol salin rich text, dengan fallback non-secure context.
+
+Perubahan repo:
+- `webui.py`, `webui_assets/`, `tests/test_webui.py`, `docs/webui/*`.
+- `pyproject.toml`: `py-modules` + `data-files` + entry point `novel-web`.
+- `install.sh`: mode `--with-web`; `scripts/sync_skill.py`: abaikan berkas web.
+- CI: `py_compile webui.py` dan `python tests/test_webui.py` (server di port 0, tanpa jaringan luar).
+- `.gitignore` proyek: `.novel.lock`, `*.novel-tmp`, `.novel-history/`.
+
+Kredensial (K3):
+- `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` dan `PANGRAM_API_KEY`, `PANGRAM_BASE_URL` dibaca dari env proses → `~/.config/novel-co-writer/env` (chmod 600) → `.env` proyek, urutan itu.
+- UI hanya menampilkan ada/tidak ada + 4 karakter terakhir; tidak pernah mengirim nilai kunci ke browser setelah disimpan.
+- Tombol "Tes koneksi" memanggil endpoint ringan (`/models`) untuk memastikan base URL dan kunci cocok.
+
+## Definisi selesai Fase 0 (harus lulus sebelum server dibuat)
+
+| Tes | Bukti |
+|---|---|
+| `run(["context","0"])` | kode 1, pesan "Nomor bab", tidak ada traceback |
+| `run(["--help"])` | kode 0, teks bantuan di stdout |
+| `run(["perintah-tidak-ada"])` | kode 2, pesan argparse di stderr |
+| Tulis gagal di tengah | isi lama utuh, tidak ada berkas `.novel-tmp` tertinggal |
+| Dua lock bersamaan | yang kedua gagal dengan `TimeoutError` setelah batas waktu |
+| `baca_berkas` | hash berubah saat isi berubah, sama saat isi sama |
+| `init` | `.gitignore` memuat `.novel.lock`, `*.novel-tmp`, `.novel-history/` |
+| Suite lama | 28 unit test + 4 smoke tetap hijau |
+
+## Yang tidak akan dibuat
+
+- Dashboard grafik, notifikasi, gamifikasi.
+- Editor WYSIWYG atau penyimpanan HTML.
+- Kolaborasi realtime, akun, multi-tenant.
+- Agent loop yang menjalankan perintah sendiri tanpa persetujuan.
+- Sinkronisasi cloud atau database.
+
+## Non-goal (dijaga agar tidak melebar)
+- Tanpa database, tanpa akun/multi-tenant, tanpa kolaborasi realtime, tanpa sinkronisasi cloud, tanpa framework JS.
+
+## Definisi selesai per fase
+
+Fase 0: semua suite lama hijau + 4 tes baru (atomic, lock, run, precondition).
+Fase 1: halaman terbuka, tree dan berkas terbaca, traversal ditolak, tes CI hijau.
+Fase 2: menulis bab dari browser, konflik terdeteksi, check bisa diklik.
+Fase 3: build dan serial jalan sebagai job, publish kit bisa disalin.
+Fase 4: writer hanya menulis draf, VPS menolak tanpa token.
+Fase 5: navigasi tanpa mouse untuk alur per bab.

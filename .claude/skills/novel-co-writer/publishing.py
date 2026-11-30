@@ -6,13 +6,17 @@ dan laporan naskah.
 """
 
 import argparse
+import contextlib
+import hashlib
 import json
+import os
 import re
 import shutil
 import statistics as st
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -44,8 +48,107 @@ def baca(path):
 
 
 def tulis(path, teks):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(teks, encoding="utf-8")
+    """Tulis atomik: tmp di direktori yang sama, lalu ``os.replace``.
+
+    Web UI dan CLI bisa menyimpan kapan saja. Tanpa ini, proses yang terputus di
+    tengah penulisan meninggalkan berkas naskah setengah jadi. Nama tmp memakai
+    awalan titik supaya tidak pernah cocok dengan pola ``bab-*.md``.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.novel-tmp")
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(teks)
+        f.flush()
+        os.fsync(f.fileno())
+    for percobaan in range(3):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            # Windows: berkas tujuan bisa sedang dibuka proses lain.
+            if percobaan == 2:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
+
+
+def baca_berkas(path):
+    """``(isi, sha256, mtime)`` untuk precondition ``If-Match`` di Web UI.
+
+    Berkas yang belum ada mengembalikan ``(None, "", 0.0)`` supaya pemanggil bisa
+    membedakan "belum ada" dari "kosong".
+    """
+    path = Path(path)
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return None, "", 0.0
+    return data.decode("utf-8"), hashlib.sha256(data).hexdigest(), path.stat().st_mtime
+
+
+@contextlib.contextmanager
+def kunci_proyek(akar, tunggu=30.0):
+    """Kunci eksklusif per folder proyek, lintas proses.
+
+    POSIX memakai ``fcntl.flock`` (otomatis lepas saat proses mati). Windows tidak
+    punya ``fcntl``, jadi dipakai berkas kunci ``O_EXCL`` dengan deteksi basi 10
+    menit. Dipakai Web UI dan perintah CLI yang menulis, supaya dua proses tidak
+    saling menimpa.
+    """
+    akar = Path(akar)
+    akar.mkdir(parents=True, exist_ok=True)
+    lock = akar / ".novel.lock"
+    batas = time.time() + max(0.0, float(tunggu))
+
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        fcntl = None
+
+    if fcntl is not None:
+        fh = open(lock, "a+", encoding="utf-8")
+        try:
+            while True:
+                try:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.time() >= batas:
+                        raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
+                    time.sleep(0.05)
+            yield
+        finally:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                fh.close()
+        return
+
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode("utf-8"))
+            os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                basi = time.time() - lock.stat().st_mtime
+            except FileNotFoundError:
+                continue
+            if basi > 600:
+                lock.unlink(missing_ok=True)
+                continue
+            if time.time() >= batas:
+                raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 def gabung(bawaan, timpa):

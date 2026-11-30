@@ -1,0 +1,237 @@
+# Web UI — Arah UI/UX
+
+Prinsip rasa: **meja kerja penulis, bukan dashboard**. Tenang, banyak ruang, teks adalah
+tokoh utama. Alat menampilkan keadaan berkas dengan jujur (tersimpan / belum), dan tidak
+pernah mengejutkan penulis dengan aksi destruktif.
+
+Dokumen pendamping: `docs/webui/roadmap.md`.
+
+## 1. Bentuk layar: tiga kolom
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Warung Tutup Pukul Sepuluh  ▾      [Context] [Check] [Build]      ● tersimpan │  top bar
+├───────────┬──────────────────────────────────────────────┬───────────────────┤
+│ PROYEK    │  Bab 2 — Uang Kembali                        │  KONTEKS    900 ⚙ │
+│           │  ─────────────────────────────────────────── │  ───────────────  │
+│ chapters  │  Hujan berhenti pukul delapan, dan Karim     │  Kanon            │
+│  Bab 1 ✓  │  membuka lagi terpal warungnya. Angin        │  Karim "Pak Karim"│
+│  Bab 2 ●  │  membawa bau tanah.                          │  Rp12.000         │
+│  Bab 3    │                                              │                   │
+│           │  "Bang, masih buka?" tanya Nur.              │  Timeline ≤ Bab 2 │
+│ bible     │                                              │  Sabtu, 20.30     │
+│  canon    │                                              │                   │
+│  timeline │                                              │  Benang terbuka   │
+│  voice    │                                              │  Uang kurang 2rb  │
+│ scenes    │                                              │                   │
+│ output    │                                              │  [Salin konteks]  │
+├───────────┴──────────────────────────────────────────────┴───────────────────┤
+│ 597 kata · 12 paragraf · check: 2 masalah · Bab 1 ✓ bersih      Ctrl+K       │  status bar
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Kolom kiri 240 px: pohon berkas, dikelompokkan sesuai struktur proyek. Bab menampilkan
+  status check (✓ bersih, ● ada masalah, kosong = belum diperiksa).
+- Kolom tengah: editor. Lebar baris dibatasi ~72 karakter, font serif untuk naskah,
+  monospace hanya untuk blok kode.
+- Kolom kanan 320-380 px: panel tab (Konteks / Check / Rencana). Bisa diciutkan.
+- Top bar: nama novel + pemilih proyek, tombol aksi utama, indikator simpan.
+- Status bar: metrik bab aktif, status check, pintasan.
+
+## 2. Layar dan alur
+
+### 2.1 Gerbang proyek
+
+```
+┌──────────────────────────────────────────────┐
+│  Novel Co-Writer                             │
+│                                              │
+│  Buka proyek    /home/abeng/buku   [Buka]    │
+│  Proyek terakhir                             │
+│   • Warung Tutup Pukul Sepuluh               │
+│   • Latihan                                  │
+│                                              │
+│  ── atau ──                                  │
+│  Buat proyek baru                            │
+│   Judul  [____________]                      │
+│   Penulis[____________]                      │
+│   Bahasa [id ▾]                              │
+│                              [Buat proyek]   │
+└──────────────────────────────────────────────┘
+```
+Tanpa proyek terbuka tidak ada elemen lain. Setelah dibuat, pengguna langsung masuk ke
+`bible/index.md` dengan checklist bible di panel kanan: "Isi timeline", "Isi canon",
+"Voice card" — karena urutan kerja CLI memang begitu.
+
+### 2.2 Editor bab
+
+Panel kanan default = **Konteks**. Ada tombol "Susun konteks" yang menjalankan
+`context N` dan slider anggaran kata (600/1200/2000). Hasilnya bisa disalin satu klik
+untuk ditempel ke AI eksternal — ini alur utama sekarang, sebelum writer.py ada.
+
+Tab **Check** menampilkan hasil `check --ringkas`:
+
+```
+┌ Check ──────────────────────────────────┐
+│ 2 masalah                               │
+│  ▸ baris 14  rata-rata 5.0 (target     │
+│              9.0-13.5)                  │
+│  ▸ baris 31  kata dilarang: 'sangat'   │
+│                                         │
+│  tinjau: angka 12.000 tidak ada di     │
+│  bible                                  │
+│                        [Jalankan lagi]  │
+└─────────────────────────────────────────┘
+```
+Klik item memindahkan kursor ke baris itu dan menyorot kata terkait.
+
+### 2.3 Papan rencana
+
+Satu halaman dengan tiga bagian: kartu adegan (`scenes/bab-NN.md`), outline, pacing.
+Kartu adegan tampil sebagai tabel yang bisa diisi langsung (POV, lokasi, konflik, hasil,
+target kata), karena formatnya memang `- POV: ...` per adegan. Tombol "Buat rencana bab"
+memanggil `cards N --plan --adegan 4`.
+
+### 2.4 Publish kit
+
+```
+┌ Publish Kit — Bab 2 ─────────── [KaryaKarsa ▾] ┐
+│ 597 kata · 3 adegan · dialog 22%               │
+│                                                │
+│ [HTML bersih]  [PDF mini A5]                   │
+│ ┌────────────────────────────────────────────┐ │
+│ │ Hujan berhenti pukul delapan...            │ │
+│ │                                            │ │
+│ │ *italic* tetap utuh saat ditempel          │ │
+│ └────────────────────────────────────────────┘ │
+│ [Salin rich text]   [Unduh PDF]                │
+└────────────────────────────────────────────────┘
+```
+Tanpa judul internal `# Bab` dan tanpa penanda kerja. Tombol salin memakai Clipboard API
+bila tersedia (localhost/https); bila tidak, jatuh ke mode "pilih semua lalu Ctrl+C"
+dengan teks yang sudah terpilih otomatis.
+
+### 2.5 Konsol job
+
+Drawer di bawah, muncul saat build/pdf/serial berjalan:
+
+```
+┌ Job #12  build ───────────────────── ✓ selesai 2,1 s ┐
+│ pandoc: isi.md -> buku.docx                            │
+│ pandoc: isi.md -> buku.epub                            │
+│ epubcheck: no errors                                   │
+│ [Salin log]  [Buka output/]                            │
+└────────────────────────────────────────────────────────┘
+```
+Log bertahap (polling/SSE), bisa dibatalkan, dan tetap ada setelah selesai.
+
+### 2.6 Batas tulis dan riwayat berkas
+
+| Path | Hak | Catatan |
+|---|---|---|
+| `chapters/*.md`, `scenes/*.md`, `bible/**/*.md` | tulis | editor penuh |
+| `publishing.json`, `allowlist.txt` | tulis | editor teks dengan validasi JSON |
+| `novel.json` | tulis lewat form | judul, penulis, bahasa, ambang voice; JSON mentah hanya di "advanced" |
+| `drafts/**`, `rewrite-kit/**` | tulis | hasil AI/kit |
+| `output/**`, `revisions/**` | baca | dihasilkan ulang oleh perintah |
+| `novel.py`, `publishing.py`, `detect.py`, `data/**` | baca | runtime; tidak bisa ditimpa dari browser |
+
+Setiap simpan menyimpan versi sebelumnya ke `.novel-history/<path>/<stempel>.md`,
+maksimal 20 versi per berkas. Panel "Riwayat" menampilkan daftar waktu + diff baris,
+dengan tombol "Pulihkan versi ini" (membuat snapshot dulu).
+
+### 2.7 Draf AI (single-shot)
+
+```
+┌ Draf AI — Bab 2 ────────────────────────────────┐
+│ Model: gpt-5-mini · konteks 1.180 kata          │
+│ [Tulis draf]                                    │
+│ ─────────────────────────────────────────────── │
+│ ✓ draf siap: drafts/bab-02.md (1.640 kata)      │
+│   check: 3 masalah · 1 kata dilarang            │
+│ [Lihat diff]  [Promote ke chapters/]  [Hapus]   │
+└─────────────────────────────────────────────────┘
+```
+Promote butuh konfirmasi dan selalu menjalankan `check` dulu; bila masih bermasalah,
+tombol menampilkan "Promote meski ada 3 masalah" sebagai pilihan eksplisit. Draf tidak
+pernah menimpa `chapters/` tanpa langkah ini.
+
+### 2.8 Pengaturan kredensial
+
+```
+┌ Pengaturan ─────────────────────────────────────┐
+│ LLM (OpenAI-compatible)                         │
+│   Base URL  [http://127.0.0.1:11434/v1       ]  │
+│   Model     [qwen2.5:14b                     ]  │
+│   API key   [••••••••abcd]  [Ganti] [Hapus]     │
+│   [Tes koneksi]   ✓ 12 model tersedia           │
+│                                                 │
+│ Pangram                                         │
+│   Base URL  [https://text.external-api...    ]  │
+│   API key   [belum diisi]  [Isi]                │
+│                                                 │
+│ Disimpan di ~/.config/novel-co-writer/env       │
+└─────────────────────────────────────────────────┘
+```
+Nilai kunci tidak pernah dikirim kembali ke browser; field hanya menulis atau menghapus.
+
+## 3. Interaksi dan keadaan
+
+| Keadaan | Perilaku |
+|---|---|
+| Mengetik | indikator "belum disimpan", autosave 1,5 dtk setelah diam, Ctrl/Cmd+S langsung |
+| Konflik 409 | dialog "Berkas berubah di tempat lain" + pilihan Muat ulang / Timpa / Simpan sebagai salinan |
+| Tab ditutup | `beforeunload` bila ada perubahan belum tersimpan |
+| Aksi destruktif | restore snaphot, build, serial → snapshot otomatis + toast "snapshot dibuat" |
+| Job berjalan | tombol aksi berubah jadi "Batalkan", editor tetap bisa dipakai |
+| Error | pesan sama seperti CLI (bahasa Indonesia, menyebut berkas/baris), tidak ada stack trace di UI |
+| Kosong | "Belum ada bab. Buat bab 1" / "Bible belum diisi. Mulai dari timeline." |
+
+Pintasan: `Ctrl/Cmd+K` palette perintah, `Ctrl/Cmd+S` simpan, `Ctrl/Cmd+Enter` jalankan
+check, `Alt+←/→` bab sebelumnya/berikutnya, `Ctrl/Cmd+B` ciutkan panel kiri.
+
+## 4. Bahasa visual
+
+- Palet: kertas hangat (latar `#F7F4EE`, panel `#FFFDF8`), tinta `#22201D`, aksen tunggal
+  hijau tua `#3F5D4B` untuk aksi, merah bata `#8C3B2E` hanya untuk masalah.
+- Mode gelap: latar `#1B1A18`, panel `#232120`, tinta `#E8E2D6`; aksen tetap sama.
+- Tipografi: naskah serif (Iowan/Georgia/Charter), UI sans (Inter/system), kode mono.
+  Ukuran naskah 17-19 px, tinggi baris 1.7.
+- Sudut 8 px, bayangan sangat tipis, tanpa gradien, tanpa animasi lebih dari 120 ms.
+- Status check memakai teks + ikon, bukan warna saja (aksesibilitas).
+
+## 5. Aksesibilitas
+
+- Semua tombol punya label teks atau `aria-label`; fokus terlihat jelas.
+- `aria-live="polite"` untuk status simpan dan status job.
+- Kontras minimal AA; ukuran klik minimal 32 px.
+- Navigasi keyboard penuh untuk alur: buka proyek → pilih bab → konteks → check.
+- `prefers-reduced-motion` dihormati.
+
+## 6. Responsif
+
+- ≥ 1100 px: tiga kolom.
+- 800-1100 px: panel kanan jadi tab di bawah editor.
+- < 800 px: pohon berkas jadi drawer, editor satu kolom, tombol utama di bilah bawah.
+- Ponsel: mode baca + check, tanpa editor penuh (menulis panjang di ponsel bukan target).
+
+## 7. Yang sengaja tidak dibuat
+
+- Dashboard berisi grafik yang tidak dipakai saat menulis.
+- Notifikasi, gamifikasi, atau streak.
+- Modal untuk hal yang bisa inline.
+- Editor WYSIWYG. Markdown terlihat apa adanya; preview terpisah, karena sumber
+  kebenaran harus teks yang sama dengan yang dibaca CLI.
+- Tombol "Tulis bab otomatis" sebelum writer.py menulis ke `drafts/` dengan diff.
+
+## 8. Urutan pembuatan UI
+
+1. Kerangka tiga kolom + pohon berkas + editor read-only (data dari API Fase 1).
+2. Simpan dengan If-Match + indikator simpan + konflik (Fase 2).
+3. Panel konteks dan check (Fase 2).
+4. Papan rencana (Fase 2/3).
+5. Publish kit + job console (Fase 3).
+6. Layar proyek baru, pengaturan, mode gelap, pintasan (Fase 5).
+
+Setiap langkah harus bisa dipakai tanpa langkah berikutnya. UI tidak boleh menunggu
+backend lengkap untuk mulai berguna.

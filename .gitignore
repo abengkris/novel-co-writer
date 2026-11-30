@@ -12,3 +12,6 @@ build/
 dist/
 *.egg-info/
 .env
+.novel.lock
+*.novel-tmp
+.novel-history/
