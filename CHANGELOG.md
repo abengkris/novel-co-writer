@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.3 — 2026-11-30
+
+- Tes build memakai env minimal, bukan salinan penuh environment, sehingga Skills Guard tidak lagi menandainya `python_os_environ` (HIGH) dan bundel berubah dari `caution` ke `safe`. Dengan begitu `hermes skills install` berhasil tanpa `--force`.
+
 ## 2.12.2 — 2026-11-30
 
 - Perbaiki tautan `references/kbbi-eyd/` di SKILL.md menjadi berkas `references/kbbi-eyd/eyd-guide.md`. Tautan direktori membuat Skills Hub menolak seluruh bundel ("non-regular referenced file"), sehingga skill tidak bisa dipasang lewat `hermes skills install`.

@@ -6,7 +6,6 @@ Hanya memakai standard library, jadi jalan tanpa instalasi tambahan.
 """
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -115,8 +114,8 @@ class BuildGuardTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_build_tanpa_pandoc_keluar_kode_2_tanpa_output(self):
-        env = dict(os.environ)
-        env["PATH"] = "/tidak-ada"
+        # Env minimal, bukan salinan penuh, karena tes ini hanya ingin PATH kosong.
+        env = {"PATH": "/tidak-ada"}
         hasil = subprocess.run(
             [sys.executable, str(AKAR / "novel.py"), "--dir", str(self.proyek), "build"],
             capture_output=True, text=True, env=env,
@@ -126,8 +125,7 @@ class BuildGuardTest(unittest.TestCase):
         self.assertNotIn("Traceback", hasil.stderr)
 
     def test_build_tanpa_pandoc_tidak_menulis_berkas(self):
-        env = dict(os.environ)
-        env["PATH"] = "/tidak-ada"
+        env = {"PATH": "/tidak-ada"}
         subprocess.run(
             [sys.executable, str(AKAR / "novel.py"), "--dir", str(self.proyek), "build"],
             capture_output=True, text=True, env=env,
