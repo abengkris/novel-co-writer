@@ -87,12 +87,53 @@
     main{grid-template-columns:200px minmax(0,1fr)}
     aside{display:none}
   }
+
+  html[data-tema="gelap"]{ --kertas:#1b1a18; --panel:#232120; --tinta:#f0eadd; --samar:#cfc8b8;
+           --garis:#4a453d; --aksi:#9dbfa5; --masalah:#e39c8a; --sorot:#322f29; }
+  html[data-tema="terang"]{ --kertas:#f7f4ee; --panel:#fffdf8; --tinta:#22201d; --samar:#4f4a43;
+           --garis:#e2dbcd; --aksi:#3f5d4b; --masalah:#8c3b2e; --sorot:#f3ead6; }
+  body{font-size:calc(15px * var(--skala-ui,1))}
+  textarea#tulis,div#pratinjau{font-size:var(--naskah,18px)}
+  .lewati{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--tinta);
+          padding:8px 12px;z-index:50;border:1px solid var(--garis);border-radius:0 0 8px 0}
+  .lewati:focus{left:0}
+  .palet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;
+         justify-content:center;padding-top:12vh;z-index:40}
+  .palet-kotak{width:min(620px,92vw);background:var(--panel);border:1px solid var(--garis);
+               border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.18);overflow:hidden}
+  #palette-input{width:100%;border:0;border-bottom:1px solid var(--garis);padding:14px 18px;
+                 font:inherit;background:transparent;color:var(--tinta);outline:none}
+  #palette-daftar{list-style:none;margin:0;padding:6px;max-height:50vh;overflow:auto}
+  #palette-daftar li{padding:9px 12px;border-radius:8px;font-size:14px;cursor:pointer;
+                     display:flex;justify-content:space-between;gap:12px}
+  #palette-daftar li[aria-selected="true"]{background:var(--sorot)}
+  #palette-daftar .ket{color:var(--samar);font-size:12px}
+  .judul-proyek{display:inline-flex;align-items:center;gap:8px;background:var(--panel);
+                border:1px solid var(--garis);border-radius:10px;padding:5px 12px;
+                color:var(--tinta);font:inherit;cursor:pointer}
+  .judul-proyek:hover,.judul-proyek:focus-visible{border-color:var(--aksi);outline:none}
+  #judul{font-size:20px;font-weight:600}
+  nav a .kata{color:var(--samar);font-size:12px;font-variant-numeric:tabular-nums}
+  nav a.aktif{border-left:3px solid var(--aksi);padding-left:7px}
+  ::placeholder{color:var(--samar);opacity:1}
+  #palette-daftar li[aria-selected="true"]{outline:1px solid var(--aksi)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
+<a class="lewati" href="#tulis">Lewati ke editor</a>
+<div class="palet" id="palette" hidden role="dialog" aria-modal="true" aria-label="Palet perintah">
+  <div class="palet-kotak">
+    <input id="palette-input" placeholder="Ketik perintah atau nama proyek…" aria-label="Cari perintah" autocomplete="off">
+    <ul id="palette-daftar" role="listbox" aria-label="Daftar perintah"></ul>
+  </div>
+</div>
 <header>
   <div>
-    <h1 id="judul">Memuat…</h1>
+    <button id="btn-proyek" class="judul-proyek" aria-haspopup="dialog" title="Ganti proyek (Ctrl+K)">
+      <span id="judul">Memuat…</span> <span aria-hidden="true">▾</span>
+    </button>
     <div class="meta" id="meta"></div>
   </div>
   <div class="aksi">
@@ -118,7 +159,7 @@
   <section class="editor">
     <div class="baris-alat">
       <span class="path" id="path-berkas">belum ada berkas</span>
-      <span class="kanan"><span id="status-simpan"></span></span>
+      <span class="kanan"><span id="status-simpan" aria-live="polite"></span></span>
     </div>
     <div class="wadah-naskah">
       <textarea id="tulis" spellcheck="true" placeholder="Pilih berkas di kolom kiri untuk mulai menulis." aria-label="Editor naskah"></textarea>
@@ -183,7 +224,7 @@
 
 <footer>
   <span id="status-kata">— kata</span>
-  <span id="status-pesan"></span>
+  <span id="status-pesan" aria-live="polite"></span>
   <span style="margin-left:auto" id="status-jalan"></span>
 </footer>
 
@@ -459,6 +500,8 @@ async function mulai() {
     el("judul").textContent = p.judul || "(tanpa judul)";
     el("meta").textContent = `${p.penulis || "—"} · ${p.bahasa} · ${p.bab} bab · ${p.akar}`;
     await muatPohon();
+    await muatProyek();
+    document.title = (p.judul || "Novel") + " — Novel Co-Writer";
     el("status-jalan").textContent = "";
   } catch (e) {
     el("judul").textContent = "Tidak bisa memuat proyek";
@@ -656,6 +699,120 @@ async function salinKaya() {
   }
 }
 
+/* ---------------------------------------------------------------- tema & palet */
+const KUNCI_TEMA = "ncw-tema", KUNCI_UKURAN = "ncw-ukuran";
+
+function terapkanTema(nama) {
+  if (nama === "auto") document.documentElement.removeAttribute("data-tema");
+  else document.documentElement.dataset.tema = nama;
+  localStorage.setItem(KUNCI_TEMA, nama);
+}
+
+function terapkanUkuran(px) {
+  const n = Math.max(15, Math.min(26, Number(px) || 18));
+  document.documentElement.style.setProperty("--naskah", n + "px");
+  localStorage.setItem(KUNCI_UKURAN, String(n));
+}
+
+function muatTampilan() {
+  terapkanTema(localStorage.getItem(KUNCI_TEMA) || "auto");
+  terapkanUkuran(localStorage.getItem(KUNCI_UKURAN) || 18);
+}
+
+let proyek = [];
+
+async function muatProyek() {
+  try {
+    const d = await api("/api/projects");
+    proyek = d.proyek || [];
+  } catch (e) { proyek = []; }
+}
+
+async function bukaProyek(path) {
+  try {
+    await api("/api/open", {method: "POST", body: JSON.stringify({path})});
+    state.path = null; state.hash = ""; state.bab = null; state.dirty = false;
+    ta.value = "";
+    el("path-berkas").textContent = "belum ada berkas";
+    el("status-kata").textContent = "— kata";
+    await mulai();
+    el("status-pesan").textContent = "proyek dibuka";
+  } catch (e) {
+    el("status-pesan").textContent = "gagal membuka proyek: " + e.message;
+  }
+}
+
+function daftarPerintah() {
+  return [
+    {label: "Susun konteks bab", ket: "context", jalan: susunKonteks, syarat: !!state.bab},
+    {label: "Jalankan check", ket: "check", jalan: jalankanCek},
+    {label: "Build md, docx, epub", ket: "build", jalan: () => jalankanJob("build", [], "build")},
+    {label: "Buat paket serial (HTML)", ket: "serial", jalan: buatPaket},
+    {label: "Snapshot", ket: "snapshot", jalan: buatSnapshot},
+    {label: "Tulis draf AI", ket: "write", jalan: tulisDraf},
+    {label: "Tab: Check", jalan: () => pilihTab("cek")},
+    {label: "Tab: Riwayat", jalan: () => pilihTab("riwayat")},
+    {label: "Tab: Publish", jalan: () => pilihTab("publish")},
+    {label: "Tab: AI", jalan: () => pilihTab("ai")},
+    {label: "Tema: terang", jalan: () => terapkanTema("terang")},
+    {label: "Tema: gelap", jalan: () => terapkanTema("gelap")},
+    {label: "Tema: ikut sistem", jalan: () => terapkanTema("auto")},
+    {label: "Naskah lebih besar", jalan: () => terapkanUkuran((Number(localStorage.getItem(KUNCI_UKURAN)) || 18) + 1)},
+    {label: "Naskah lebih kecil", jalan: () => terapkanUkuran((Number(localStorage.getItem(KUNCI_UKURAN)) || 18) - 1)},
+    ...proyek.map((p) => ({label: "Buka proyek: " + p.judul, ket: p.path,
+                           jalan: () => bukaProyek(p.path)})),
+  ];
+}
+
+let paletItem = [], paletPilih = 0;
+
+function isiPalet(q) {
+  const cari = q.toLowerCase();
+  paletItem = daftarPerintah()
+    .filter((p) => (!p.syarat || p.syarat) && p.label.toLowerCase().includes(cari))
+    .slice(0, 12);
+  paletPilih = 0;
+  const ul = el("palette-daftar");
+  ul.innerHTML = "";
+  if (!paletItem.length) {
+    ul.innerHTML = '<li class="kosong">Tidak ada perintah cocok.</li>';
+    return;
+  }
+  paletItem.forEach((p, i) => {
+    const li = document.createElement("li");
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", i === 0 ? "true" : "false");
+    li.innerHTML = `<span>${p.label}</span><span class="ket">${p.ket || ""}</span>`;
+    li.onclick = () => jalankanPalet(p);
+    ul.appendChild(li);
+  });
+}
+
+function sorotPalet(n) {
+  const li = el("palette-daftar").children;
+  if (!li.length || !paletItem.length) return;
+  paletPilih = (n + paletItem.length) % paletItem.length;
+  [...li].forEach((x, i) => x.setAttribute("aria-selected", i === paletPilih ? "true" : "false"));
+  li[paletPilih].scrollIntoView({block: "nearest"});
+}
+
+function bukaPalet() {
+  el("palette").hidden = false;
+  el("palette-input").value = "";
+  isiPalet("");
+  el("palette-input").focus();
+}
+
+function tutupPalet() {
+  el("palette").hidden = true;
+  el("btn-proyek").focus();
+}
+
+function jalankanPalet(p) {
+  tutupPalet();
+  if (p && p.jalan) p.jalan();
+}
+
 /* ---------------------------------------------------------------- event */
 ta.addEventListener("input", () => {
   state.dirty = true;
@@ -699,7 +856,20 @@ el("btn-hapus-key").onclick = () => simpanPengaturan(true);
 el("btn-tes-llm").onclick = tesKoneksi;
 el("btn-tulis").onclick = tulisDraf;
 el("btn-promote").onclick = promoteDraf;
+el("btn-proyek").onclick = bukaPalet;
+el("palette").addEventListener("click", (ev) => { if (ev.target.id === "palette") tutupPalet(); });
+el("palette-input").addEventListener("input", (ev) => isiPalet(ev.target.value));
+el("palette-input").addEventListener("keydown", (ev) => {
+  if (ev.key === "ArrowDown") { ev.preventDefault(); sorotPalet(paletPilih + 1); }
+  if (ev.key === "ArrowUp") { ev.preventDefault(); sorotPalet(paletPilih - 1); }
+  if (ev.key === "Enter") { ev.preventDefault(); jalankanPalet(paletItem[paletPilih]); }
+  if (ev.key === "Escape") { ev.preventDefault(); tutupPalet(); }
+});
+document.addEventListener("keydown", (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); bukaPalet(); }
+});
 
+muatTampilan();
 mulai();
 </script>
 </body>

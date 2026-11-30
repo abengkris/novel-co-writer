@@ -99,6 +99,36 @@ masalah voice/fakta, job check berakhir kode 1 dan panel job menampilkan temuann
 
 Panduan VPS: `docs/webui/deploy.md`.
 
+## Beberapa proyek
+
+Server melayani satu proyek aktif, tetapi bisa berpindah di antara proyek yang
+berada di folder induk proyek awal (atau folder `--allow`):
+
+```bash
+novel-web --dir ~/novel/buku-1 --allow ~/arsip/novel
+```
+
+- `GET /api/projects` mendaftar proyek (folder berisi `novel.json`) di root yang
+  diizinkan; root itu sendiri ikut didaftar.
+- `POST /api/open {"path": "..."}` mengganti proyek aktif. Path di luar daftar
+  ditolak 403, path kosong 400.
+- Job yang sedang berjalan tetap memakai proyek saat job dikirim; daftar berkas
+  dan editor langsung mengikuti proyek baru.
+
+Root yang diizinkan **tidak** diperluas lewat API, hanya lewat `--allow` saat
+start, supaya server tidak bisa dipakai membaca folder sembarang.
+
+## Palet perintah dan tampilan
+
+- `Ctrl+K` (atau `Cmd+K`) membuka palet: konteks, check, build, serial, snapshot,
+  tulis draf AI, pindah tab, ganti proyek, tema, ukuran naskah. Panah atas/bawah
+  untuk memilih, Enter menjalankan, Esc menutup.
+- Tema: terang, gelap, atau ikut sistem. Ukuran naskah 15-26 px. Keduanya
+  disimpan di `localStorage` peramban, bukan di proyek.
+- Aksesibilitas: tautan "Lewati ke editor", `aria-live` pada status simpan/jalan,
+  `role="dialog"` + `aria-modal` pada palet, fokus kembali ke tombol proyek saat
+  palet ditutup, dan `prefers-reduced-motion` dihormati.
+
 ## Job dan batasan
 
 `POST /api/run` hanya menerima perintah daftar putih (`build`, `check`, `context`,

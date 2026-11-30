@@ -550,5 +550,52 @@ def _mock_llm():
     return srv, f"http://127.0.0.1:{srv.server_address[1]}/v1"
 
 
+class MultiProyekTest(unittest.TestCase):
+    """Fase 5: daftar proyek dan pergantian proyek aktif."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-multi-"))
+        self.root = self.tmp / "novel"
+        self.root.mkdir()
+        for nama, judul in (("a", "Novel A"), ("b", "Novel B")):
+            proyek = self.root / nama
+            assert novel.run(["init", str(proyek), "--title", judul, "--author", "U"])[0] == 0
+        (self.root / "bukan-proyek").mkdir()
+        self.server = ServerUji(self.root / "a")
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_daftar_proyek(self):
+        status, data, _ = self.server.get_json("/api/projects")
+        self.assertEqual(status, 200)
+        judul = sorted(p["judul"] for p in data["proyek"])
+        self.assertEqual(judul, ["Novel A", "Novel B"])
+
+    def test_buka_proyek_lain(self):
+        status, data = self.server.kirim("POST", "/api/open",
+                                         {"path": str(self.root / "b")})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["proyek"]["judul"], "Novel B")
+        _, sekarang, _ = self.server.get_json("/api/project")
+        self.assertEqual(sekarang["judul"], "Novel B")
+
+    def test_tolak_proyek_di_luar_izin(self):
+        luar = self.tmp / "luar"
+        assert novel.run(["init", str(luar), "--title", "Luar", "--author", "U"])[0] == 0
+        status, data = self.server.kirim("POST", "/api/open", {"path": str(luar)})
+        self.assertEqual(status, 403, data)
+
+    def test_tolak_folder_bukan_proyek(self):
+        status, _ = self.server.kirim("POST", "/api/open",
+                                      {"path": str(self.root / "bukan-proyek")})
+        self.assertEqual(status, 403)
+
+    def test_path_kosong(self):
+        status, _ = self.server.kirim("POST", "/api/open", {"path": ""})
+        self.assertEqual(status, 400)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

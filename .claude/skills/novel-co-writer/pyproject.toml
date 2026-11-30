@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "novel-co-writer"
-version = "2.18.4"
+version = "2.19.0"
 description = "Novel writing toolkit: split bible, voice and fact checks, rewrite kits, and export to Markdown, DOCX, EPUB."
 readme = "README.md"
 requires-python = ">=3.9"

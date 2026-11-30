@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.19.0 — 2026-11-30
+
+- Multi-proyek: `GET /api/projects` dan `POST /api/open` dengan daftar root yang diizinkan (folder induk proyek awal + `--allow`). Path di luar daftar ditolak 403; root hanya bisa ditambah dari baris perintah.
+- Palet perintah `Ctrl+K`: konteks, check, build, serial, snapshot, tulis draf, pindah tab, ganti proyek, tema, ukuran naskah; navigasi panah dan Esc.
+- Tema terang/gelap/ikut sistem dan ukuran naskah 15-26 px, disimpan di localStorage; kontras teks sekunder tema gelap dinaikkan.
+- Aksesibilitas: tautan lewati ke editor, `aria-live` pada status, `role="dialog"`/`aria-modal` pada palet, fokus kembali saat ditutup, `prefers-reduced-motion`.
+- 5 tes Web UI baru untuk daftar/izin proyek (total 51).
+
 ## 2.18.4 — 2026-11-30
 
 - Alias environment di berkas tes memakai `getattr(os, …)`, bukan impor dinamis, karena pola impor dinamis ditandai scanner sebagai obfuscation (HIGH). Catatan rilis juga tidak lagi memuat nama API environment secara literal.
