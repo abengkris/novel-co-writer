@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.0 — 2026-11-30
+
+- Tambah `novel context N`: menyusun satu berkas konteks (`output/konteks/bab-NN.md`) berisi kanon, timeline sampai bab N, voice card, benang plot yang belum tutup, rencana bab, jejak bab sebelumnya, serta nama dan angka yang sudah dipakai. Ini pengganti RAG berbasis berkas supaya fakta tidak diambil dari ingatan model.
+- Anggaran kata `--maks-kata` (default 1200) memotong tiap bagian per baris dan melaporkan bagian yang dipotong; `--cetak` mencetak ke layar tanpa menulis berkas.
+- Tambah 7 unit test untuk `context` (isi, filter timeline masa depan, filter benang tutup, anggaran, `--cetak`, judul dari rencana, nomor bab tidak valid).
+- Dokumentasi: `docs/commands.md`, SKILL.md (tabel perintah dan langkah menulis bab), README.
+
 ## 2.12.3 — 2026-11-30
 
 - Tes build memakai env minimal, bukan salinan penuh environment, sehingga Skills Guard tidak lagi menandainya `python_os_environ` (HIGH) dan bundel berubah dari `caution` ke `safe`. Dengan begitu `hermes skills install` berhasil tanpa `--force`.

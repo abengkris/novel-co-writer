@@ -210,6 +210,35 @@ bab-01: 3
 bab-02: 5
 ```
 
+## `context`
+
+```bash
+python3 novel.py context 13
+python3 novel.py context 13 --maks-kata 2000
+python3 novel.py context 13 --cetak
+```
+
+Menyusun satu berkas konteks untuk menulis bab N di `output/konteks/bab-NN.md`. Isinya:
+
+- Kanon: `bible/canon-glossary.md` (ejaan, istilah, angka tetap).
+- Timeline hanya sampai bab N; entri bab yang belum ditulis tidak ikut.
+- Voice Card: kata Dilarang/Dibatasi plus ambang mesin dari `novel.json`.
+- Benang plot yang statusnya belum tutup.
+- Rencana bab dari `scenes/bab-NN.md` bila ada (POV, lokasi, target kata).
+- Jejak bab sebelumnya: judul, jumlah kata, kalimat pembuka dan penutup.
+- Nama dan angka ribuan yang sudah dipakai, ditandai bila belum ada di bible.
+
+Berkas ini pengganti RAG: berikan ke agent sebelum menulis bab, supaya fakta tidak diambil dari ingatan.
+
+| Opsi | Wajib | Default |
+|---|---|---|
+| `bab` | ya | |
+| `--maks-kata` | tidak | `1200` |
+| `--out` | tidak | `output/konteks` |
+| `--cetak` | tidak | tulis berkas |
+
+Bagian yang melebihi anggaran dipotong per baris dan dilaporkan di stdout; naikkan `--maks-kata` bila perlu. Tiap bagian tetap minimal 30 kata, jadi anggaran yang sangat kecil bisa sedikit melewati batas.
+
 ## `riset`
 
 Mengelola ledger riset.

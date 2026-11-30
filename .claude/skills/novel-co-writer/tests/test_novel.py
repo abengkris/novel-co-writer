@@ -206,5 +206,110 @@ class DetectTest(unittest.TestCase):
         self.assertAlmostEqual(harga_bulk, 0.04)
 
 
+class ContextTest(unittest.TestCase):
+    """Paket konteks per bab: apa yang masuk, apa yang dibuang, dan anggarannya."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-context-"))
+        self.proyek = self.tmp / "buku"
+        subprocess.run(
+            [sys.executable, str(AKAR / "novel.py"), "init", str(self.proyek),
+             "--title", "Warung", "--author", "Uji"],
+            check=True, capture_output=True, text=True,
+        )
+        bible = self.proyek / "bible"
+        (bible / "canon-glossary.md").write_text(
+            "# Canon\n\n## Nama Tokoh — Ejaan Tetap\n- Karim — \"Pak Karim\"\n\n"
+            "## Harga dan Angka Tetap\n- Teh: Rp3.000\n- \"warung\" (bukan \"warkop\")\n",
+            encoding="utf-8")
+        (bible / "timeline.md").write_text(
+            "# Timeline\n\n## Sebelum Bab 1\n- Karim membuka warung.\n\n## Per Bab\n"
+            "- Bab 1 — Sabtu malam, hujan.\n- Bab 5 — RAHASIA-BAB5.\n",
+            encoding="utf-8")
+        (bible / "plot-threads.md").write_text(
+            "# Plot\n\n| Benang | Dibuka | Harus ditutup | Status |\n|---|---|---|---|\n"
+            "| Uang kurang | Bab 1 | Bab 2 | terbuka |\n"
+            "| Utang lunas | Bab 1 | Bab 2 | tutup RAHASIA-TUTUP |\n",
+            encoding="utf-8")
+        (bible / "voice-penulis.md").write_text(
+            "# Voice\n\n### Dilarang\nsangat, amat\n\n### Dibatasi\nsekali\n\n### Bebas\napa saja\n",
+            encoding="utf-8")
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Warung Tutup\n\nHujan berhenti pukul delapan. Karim membuka terpal.\n\n"
+            + "\n\n".join("Kalimat pendek tentang warung." for _ in range(20))
+            + "\n\nIa memikirkan uang Rp12.000.\n",
+            encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _jalankan(self, *argumen):
+        return subprocess.run(
+            [sys.executable, str(AKAR / "novel.py"), "--dir", str(self.proyek),
+             "context", *[str(a) for a in argumen]],
+            capture_output=True, text=True,
+        )
+
+    def _berkas(self, bab=2):
+        return (self.proyek / "output" / "konteks" / f"bab-{bab:02d}.md").read_text(encoding="utf-8")
+
+    def test_menulis_paket_konteks_lengkap(self):
+        hasil = self._jalankan(2)
+        self.assertEqual(hasil.returncode, 0, hasil.stdout + hasil.stderr)
+        isi = self._berkas()
+        self.assertIn("## Kanon", isi)
+        self.assertIn("Karim", isi)
+        self.assertIn("Rp3.000", isi)
+        self.assertIn("## Jejak bab sebelumnya", isi)
+        self.assertIn("Bab 1 — Warung Tutup", isi)
+        self.assertIn("Belum ada rencana", isi)
+        self.assertIn("python3 novel.py check", isi)
+
+    def test_timeline_bab_masa_depan_tidak_ikut(self):
+        self._jalankan(2)
+        isi = self._berkas()
+        self.assertNotIn("RAHASIA-BAB5", isi)
+        self.assertIn("Bab 1", isi)
+
+    def test_benang_yang_sudah_tutup_dibuang(self):
+        self._jalankan(2)
+        isi = self._berkas()
+        self.assertIn("Uang kurang", isi)
+        self.assertNotIn("RAHASIA-TUTUP", isi)
+
+    def test_anggaran_kata_dipotong(self):
+        hasil = self._jalankan(2, "--maks-kata", 200)
+        self.assertEqual(hasil.returncode, 0)
+        isi = self._berkas()
+        self.assertLessEqual(len(isi.split()), 420)
+        self.assertIn("dipotong", isi)
+
+    def test_cetak_tidak_menulis_berkas(self):
+        hasil = self._jalankan(2, "--cetak")
+        self.assertEqual(hasil.returncode, 0)
+        self.assertIn("# Konteks Bab 2", hasil.stdout)
+        self.assertIn("## Kanon", hasil.stdout)
+        self.assertFalse((self.proyek / "output" / "konteks").exists())
+
+    def test_judul_dan_target_dari_rencana(self):
+        scenes = self.proyek / "scenes"
+        scenes.mkdir(exist_ok=True)
+        (scenes / "bab-02.md").write_text(
+            "# Rencana Adegan — Bab 2 — Judul Rencana\n\n## Adegan 1\n\n"
+            "- POV: Karim\n- Lokasi dan waktu: Warung, malam\n- Keinginan: pulang\n"
+            "- Konflik: hujan\n- Hasil: tinggal\n- Target kata: 1.200\n",
+            encoding="utf-8")
+        self._jalankan(2)
+        isi = self._berkas()
+        self.assertIn("Judul Rencana", isi)
+        self.assertIn("(1200 kata)", isi)
+        self.assertNotIn("Belum ada rencana", isi)
+
+    def test_nomor_bab_tidak_valid(self):
+        hasil = self._jalankan(0)
+        self.assertNotEqual(hasil.returncode, 0)
+        self.assertIn("Nomor bab", hasil.stdout + hasil.stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

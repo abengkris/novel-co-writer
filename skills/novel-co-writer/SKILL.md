@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.12.3
+  version: 2.13.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -58,6 +58,7 @@ python3 novel.py build
 | `cards [N] [--plan]` | Kartu adegan dan rencana |
 | `outline [N] [--all] [--book]` | Outline bab dan seluruh buku |
 | `pacing` | Pacing blueprint seluruh buku |
+| `context <N> [--maks-kata] [--cetak]` | Paket konteks untuk menulis bab N |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
 | `package` | Buat materi depan dan belakang |
@@ -149,6 +150,14 @@ python3 novel.py riset 13
 Perintah itu membuat brief pertanyaan untuk bab 13. Entri berstatus `perlu cek` akan muncul sebagai catatan di `check` dan di `report`.
 
 ### 3. Tulis bab
+
+Sebelum menulis, susun paket konteks untuk bab itu:
+
+```bash
+python3 novel.py context 13
+```
+
+Berkas `output/konteks/bab-13.md` berisi kanon, timeline sampai bab 13, larangan voice, benang plot yang masih terbuka, rencana bab, dan jejak bab sebelumnya. Baca berkas itu (atau berikan ke agent penulis) sebagai satu-satunya sumber fakta. Ini pengganti RAG: konteks dipilih deterministik dari bible, bukan dari ingatan model.
 
 Satu berkas per bab: `chapters/bab-01.md`, `bab-02.md`, dan seterusnya. Judul wajib `# Bab N — Judul`.
 

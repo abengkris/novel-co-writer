@@ -95,6 +95,7 @@ Hasil ada di `output/`.
 | `cards` | Kartu adegan dan rencana |
 | `outline` | Outline bab dan seluruh buku |
 | `pacing` | Pacing blueprint seluruh buku |
+| `context` | Paket konteks untuk menulis satu bab |
 | `pitch` | Logline, blurb, sinopsis, query |
 | `package` | Materi depan dan belakang |
 | `report` | Laporan naskah |

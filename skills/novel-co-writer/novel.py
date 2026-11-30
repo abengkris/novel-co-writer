@@ -1582,6 +1582,224 @@ def cmd_check(args):
     return 1 if total else 0
 
 
+# ---------------------------------------------------------------- konteks
+
+def _potong_kata(teks, maks):
+    """Potong teks ke jumlah kata pada batas baris; kembalikan (teks, terpotong)."""
+    teks = (teks or "").strip()
+    if maks <= 0 or len(teks.split()) <= maks:
+        return teks, False
+    hasil, kata = [], 0
+    for baris in teks.splitlines():
+        n = len(baris.split())
+        if kata + n > maks:
+            break
+        hasil.append(baris)
+        kata += n
+    if not hasil:
+        return " ".join(teks.split()[:maks]) + " …", True
+    return "\n".join(hasil).rstrip() + "\n\n… dipotong karena anggaran kata.", True
+
+
+def _bagian_teks(teks, nama, berikut):
+    m = re.search(rf"###\s*{nama}\s*\n(.*?)(?=###\s*{berikut}|\Z)", teks, re.S | re.I)
+    return m.group(1).strip() if m else ""
+
+
+def _timeline_sampai(teks, bab):
+    """Baris timeline untuk bab <= bab, plus bagian 'Sebelum Bab 1'."""
+    hasil = []
+    for baris in teks.splitlines():
+        m = re.search(r"\bBab\s+(\d+)\b", baris)
+        if m and int(m.group(1)) > bab:
+            continue
+        hasil.append(baris)
+    return "\n".join(hasil).strip()
+
+
+def _benang_terbuka(teks):
+    hasil = []
+    for baris in teks.splitlines():
+        b = baris.strip()
+        if not b.startswith("|"):
+            continue
+        sel = [x.strip() for x in b.strip("|").split("|")]
+        if len(sel) < 4 or set("".join(sel)) <= set("-: "):
+            continue
+        status = sel[-1].lower()
+        if any(k in status for k in ("tutup", "selesai", "closed", "done")):
+            continue
+        hasil.append(b)
+    return "\n".join(hasil)
+
+
+def _nama_glosarium(teks):
+    nama = []
+    m = re.search(r"^## Nama Tokoh.*?$(.*?)(?=^## |\Z)", teks, re.S | re.M | re.I)
+    if not m:
+        return nama
+    for baris in m.group(1).splitlines():
+        if not baris.strip().startswith("-"):
+            continue
+        isi = baris.strip().lstrip("-").strip()
+        isi = re.split(r"\s+[—–-]\s+|\s+\(", isi)[0].strip()
+        if isi and isi not in nama:
+            nama.append(isi)
+    return nama
+
+
+def _angka_ribuan(teks):
+    return sorted(set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks)))
+
+
+def cmd_context(args):
+    cfg = muat(args.dir)
+    akar = cfg["_akar"]
+    bab = int(args.bab)
+    if bab < 1:
+        sys.exit("Nomor bab harus 1 atau lebih.")
+
+    semua = berkas_bab(cfg)
+    sebelum = [p for p in semua if _nomor_bab(p) < bab]
+    teks_sebelum = "\n\n".join(baca(p) for p in sebelum)
+
+    rencana_p = akar / cfg.get("scenes", "scenes") / f"bab-{bab:02d}.md"
+    bab_p = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
+    judul = ""
+    if rencana_p.exists():
+        judul = _judul_kartu(cfg, bab, baca(rencana_p))
+    elif bab_p.exists():
+        judul = _judul_bab(baca(bab_p), bab_p)
+
+    def berkas_bible(kunci):
+        p = akar / cfg.get(kunci, "")
+        return baca(p) if cfg.get(kunci) and p.exists() else ""
+
+    glos = berkas_bible("glossary")
+    tim = berkas_bible("timeline")
+    threads = baca(akar / "bible" / "plot-threads.md") if (akar / "bible" / "plot-threads.md").exists() else ""
+    vcard = berkas_bible("voice_card")
+    v = cfg["voice"]
+
+    # Bagian bernomor, masing-masing punya jatah kata.
+    bagian = [
+        ("Kanon — ejaan, istilah, dan angka tetap",
+         glos or "_bible/canon-glossary.md belum ada._", 340),
+        ("Timeline sampai bab ini",
+         _timeline_sampai(tim, bab) or "_bible/timeline.md belum ada._", 220),
+        ("Voice Card — larangan dan batasan",
+         "\n".join(x for x in (
+             ("Kata dilarang, jangan dipakai sama sekali:\n"
+              + _bagian_teks(vcard, "Dilarang", "Dibatasi"))
+             if _bagian_teks(vcard, "Dilarang", "Dibatasi") else "",
+             (f"Kata dibatasi, maksimal {v['kata_batas']} per 1.000 kata:\n"
+              + _bagian_teks(vcard, "Dibatasi", "Bebas"))
+             if _bagian_teks(vcard, "Dibatasi", "Bebas") else "",
+             f"Ambang mesin: rata-rata {v['rata_min']}-{v['rata_maks']} kata/kalimat, "
+             f"stdev minimal {v['sd_min']}, kalimat 30+ kata {v['p30_min']}-{v['p30_maks']}%, "
+             f"pembuka unik minimal {v['pembuka_min']}%.",
+         ) if x) or "_bible/voice-penulis.md belum ada._", 200),
+        ("Benang yang masih terbuka",
+         _benang_terbuka(threads) or "_Tidak ada benang terbuka yang tercatat._", 140),
+    ]
+
+    if rencana_p.exists():
+        kartu = _kartu_dari_rencana(baca(rencana_p))
+        baris = []
+        for k in kartu:
+            ket = " | ".join(x for x in (
+                k.get("pov"), k.get("lokasi"), k.get("keinginan"),
+                k.get("konflik"), k.get("hasil")) if x)
+            target = f" ({k['target']} kata)" if k.get("target") else ""
+            baris.append(f"{k['nomor']}. {ket or '[isi]'}{target}")
+        isi_rencana = "\n".join(baris) or "_Rencana ada tetapi kartunya kosong._"
+    else:
+        isi_rencana = (f"_Belum ada rencana untuk bab {bab}._ "
+                       f"Buat dengan `python3 novel.py cards {bab} --plan`.")
+
+    jejak = []
+    for p in sebelum:
+        t = baca(p)
+        jejak.append(
+            f"- Bab {_nomor_bab(p)} — {_judul_bab(t, p)} ({len(t.split())} kata) — "
+            f"buka: “{_kutip(t, awal=True)}” | tutup: “{_kutip(t, awal=False)}”"
+        )
+    isi_jejak = "\n".join(jejak) or f"_Belum ada bab sebelum bab {bab}._"
+
+    nama = _daftar_tokoh(cfg) or _nama_glosarium(glos)
+    nama_ada = [(n, len(re.findall(r"\b" + re.escape(n.split()[0]) + r"\b", teks_sebelum)))
+                for n in nama]
+    nama_ada = [(n, c) for n, c in sorted(nama_ada, key=lambda x: (-x[1], x[0])) if c]
+    angka_sebelum = _angka_ribuan(teks_sebelum)
+    acuan = set(_angka_ribuan(glos + "\n" + tim))
+    angka_baris = [f"- {n}" + ("" if n in acuan else "  (belum ada di bible)") for n in angka_sebelum]
+    isi_pakai = "\n".join(x for x in (
+        ("Nama yang sudah muncul: " + ", ".join(f"{n} ({c}x)" for n, c in nama_ada[:12])) if nama_ada else "",
+        "Angka ribuan yang sudah dipakai:\n" + "\n".join(angka_baris) if angka_baris else "",
+    ) if x) or "_Belum ada nama atau angka yang tercatat di bab sebelumnya._"
+
+    bagian += [
+        (f"Rencana bab {bab}", isi_rencana, 180),
+        ("Jejak bab sebelumnya", isi_jejak, 220),
+        ("Nama dan angka yang sudah dipakai", isi_pakai, 140),
+    ]
+
+    judul_baris = f" — {judul}" if judul else ""
+    kepala = [
+        f"# Konteks Bab {bab}{judul_baris}", "",
+        "Paket konteks untuk menulis bab ini. Semua fakta di bawah diambil dari berkas proyek.",
+        "Tulis hanya dari bahan ini dan bible; jangan mengarang fakta di luar itu.", "",
+        f"- Novel: {cfg['title']} — {cfg['author']}",
+        f"- Bahasa: {cfg['language']}",
+        f"- Judul bab: {judul or 'belum ada'}",
+        f"- Bab ini: {bab}; bab yang sudah ada: {len(semua)}",
+        "- Sumber terakhir diperbarui: "
+        + (f"`{sebelum[-1].relative_to(akar)}`" if sebelum else "belum ada bab"),
+        "",
+    ]
+    ekor = [
+        "## Sebelum mulai", "",
+        f"1. Tulis bab {bab} hanya dengan fakta di atas.",
+        "2. Jangan mengubah ejaan nama, istilah, atau angka dari Kanon.",
+        "3. Setelah selesai: `python3 novel.py check` dan perbaiki sampai bersih.",
+        "4. Kalau menemukan fakta baru, tambahkan ke bible dulu, baru dipakai di bab.",
+        "",
+    ]
+
+    # Anggaran kata dihitung dari sisa setelah kepala dan instruksi, supaya
+    # total berkas tidak jauh melewati --maks-kata.
+    overhead = len("\n".join(kepala + ekor).split())
+    sisa = max(args.maks_kata - overhead, 120)
+    total_jatah = sum(j for _, _, j in bagian)
+    skala = (sisa / total_jatah) if total_jatah > sisa else 1.0
+    dipotong = []
+
+    baris = list(kepala)
+    for judul_bagian, isi, jatah in bagian:
+        isi, kena = _potong_kata(isi, max(30, int(jatah * skala)))
+        if kena:
+            dipotong.append(judul_bagian)
+        baris += [f"## {judul_bagian}", "", isi, ""]
+    baris += ekor
+
+    teks = "\n".join(baris).rstrip() + "\n"
+    jumlah_kata = len(teks.split())
+
+    if args.cetak:
+        print(teks, end="")
+    else:
+        out = akar / args.out / f"bab-{bab:02d}.md"
+        tulis(out, teks)
+        print(f"Konteks bab {bab}: {out} ({jumlah_kata} kata)")
+        if jumlah_kata > args.maks_kata:
+            print(f"Catatan: {jumlah_kata} kata, di atas anggaran {args.maks_kata} "
+                  "karena tiap bagian minimal 30 kata.")
+        if dipotong:
+            print("Dipotong karena anggaran: " + ", ".join(dipotong))
+            print(f"Naikkan dengan --maks-kata (sekarang {args.maks_kata}).")
+    return 0
+
+
 # ---------------------------------------------------------------- doctor
 
 def cmd_doctor(args):
@@ -1771,6 +1989,28 @@ def main():
     )
     p.add_argument("--tension", metavar="BERKAS", help="berkas skor tension (default: bible/tension.md)")
     p.set_defaults(func=cmd_pacing)
+
+    p = sub.add_parser(
+        "context",
+        help="paket konteks untuk menulis satu bab",
+        description=(
+            "Menyusun satu berkas konteks untuk bab N: kanon, timeline sampai N, voice card, "
+            "benang terbuka, rencana bab, dan jejak bab sebelumnya."
+        ),
+        epilog=(
+            "Contoh: novel context 13\n"
+            "        novel context 13 --maks-kata 2000\n"
+            "        novel context 13 --cetak"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help="nomor bab yang akan ditulis")
+    p.add_argument("--maks-kata", type=int, default=1200,
+                   help="anggaran kata paket konteks (default: 1200)")
+    p.add_argument("--out", default="output/konteks",
+                   help="folder keluaran (default: output/konteks)")
+    p.add_argument("--cetak", action="store_true", help="cetak ke layar, tanpa menulis berkas")
+    p.set_defaults(func=cmd_context)
 
     publishing.register(sub)
     detect.register(sub)
