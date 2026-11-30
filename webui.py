@@ -366,6 +366,13 @@ def buat_handler(ctx, token="", host_diizinkan=None):
         def log_message(self, fmt, *args):  # ringkas, tanpa query string
             sys.stderr.write("%s %s\n" % (self.command, self.path.split("?")[0]))
 
+        def handle_one_request(self):
+            """Klien yang memutus koneksi bukan galat; tutup tanpa traceback."""
+            try:
+                super().handle_one_request()
+            except GALAT_KONEKSI:
+                self.close_connection = True
+
         # ------------------------------------------------------------ util HTTP
         def _kirim(self, status, isi, tipe="application/json; charset=utf-8", tambahan=None):
             badan = isi if isinstance(isi, bytes) else isi.encode("utf-8")
@@ -763,6 +770,26 @@ def _daftar_proyek(roots):
     return sorted(hasil, key=lambda x: str(x).lower())
 
 
+GALAT_KONEKSI = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)
+
+
+class ServerWeb(ThreadingHTTPServer):
+    """ThreadingHTTPServer yang tidak berisik saat peramban menutup koneksi.
+
+    Reload, tab ditutup, atau tombol Back membuat klien memutus socket ketika
+    server masih membaca. Itu bukan kesalahan server, jadi tidak perlu
+    traceback; galat lain tetap dilaporkan seperti biasa.
+    """
+
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        galat = sys.exc_info()[1]
+        if isinstance(galat, GALAT_KONEKSI):
+            return
+        super().handle_error(request, client_address)
+
+
 def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None):
     akar = Path(akar).resolve()
     if not akar.is_dir():
@@ -780,9 +807,7 @@ def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None):
     diizinkan = {"127.0.0.1", "localhost", "::1"}
     if host not in diizinkan:
         diizinkan.add(host)
-    server = ThreadingHTTPServer((host, port), buat_handler(ctx, token, diizinkan))
-    server.daemon_threads = True
-    return server
+    return ServerWeb((host, port), buat_handler(ctx, token, diizinkan))
 
 
 def main(argv=None):

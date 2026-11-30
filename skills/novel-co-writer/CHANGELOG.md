@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.21.2 — 2026-12-01
+
+- Server Web UI tidak lagi mencetak traceback `ConnectionResetError: [Errno 104]` saat peramban reload, menekan Back, atau menutup tab di tengah permintaan. `ServerWeb.handle_error` mengabaikan `ConnectionResetError`/`ConnectionAbortedError`/`BrokenPipeError`, dan `handle_one_request` menutup koneksi tanpa melempar. Galat lain tetap dilaporkan.
+- 2 tes baru: reset klien nyata (socket + `SO_LINGER`) tidak menghasilkan "Traceback" dan server tetap melayani; galat non-koneksi tetap dicetak.
+
 ## 2.21.1 — 2026-12-01
 
 - Perbaiki palet perintah yang selalu terbuka dan menutupi ruang kerja. Penyebabnya aturan `.palet{display:flex}` mengalahkan `[hidden]{display:none}` bawaan peramban, sehingga atribut `hidden` tidak berefek. Ditambah `.palet[hidden]{display:none}`.

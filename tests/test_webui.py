@@ -4,11 +4,14 @@
 Jalankan dari akar repo:  python3 tests/test_webui.py
 """
 
+import contextlib
 import http.client
+import io
 import json
 import os
 import shutil
 import socket
+import struct
 import sys
 import tempfile
 import threading
@@ -609,6 +612,42 @@ class PaletTertutupTest(unittest.TestCase):
         html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
         i = html.index('id="palette"')
         self.assertIn("hidden", html[i:i + 90])
+
+
+class KoneksiDilepasTest(unittest.TestCase):
+    """Peramban yang memutus koneksi tidak boleh menghasilkan traceback."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-rst-"))
+        self.proyek = self.tmp / "p"
+        kode = novel.run(["init", str(self.proyek), "--title", "T", "--author", "A"])[0]
+        self.assertEqual(kode, 0)
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_reset_saat_membaca_tidak_mencetak_traceback(self):
+        buf = io.StringIO()
+        s = socket.create_connection(("127.0.0.1", self.server.port), timeout=5)
+        s.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        with contextlib.redirect_stderr(buf):
+            s.close()
+            time.sleep(0.5)
+        self.assertNotIn("Traceback", buf.getvalue())
+        status, _, _ = self.server.get_json("/api/project")[:3]
+        self.assertEqual(status, 200)
+
+    def test_galat_lain_tetap_dilaporkan(self):
+        buf = io.StringIO()
+        try:
+            raise ValueError("contoh")
+        except ValueError:
+            with contextlib.redirect_stderr(buf):
+                self.server.server.handle_error(None, ("127.0.0.1", 1))
+        self.assertIn("ValueError", buf.getvalue())
 
 
 if __name__ == "__main__":
