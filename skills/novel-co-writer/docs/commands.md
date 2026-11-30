@@ -351,3 +351,26 @@ Memakai `xelatex`, `tectonic`, atau `lualatex`, mana yang tersedia. Ukuran halam
 Tanda potong belum ditambahkan. Bleed sudah masuk ukuran halaman.
 
 Kode keluar: 0 berhasil, 1 gagal, 2 mesin PDF tidak ditemukan.
+
+## `serial`
+
+Paket serial satu bab untuk platform (KaryaKarsa dan sejenisnya).
+
+```bash
+python3 novel.py serial 3
+python3 novel.py serial 3 --format pdf
+python3 novel.py serial 3 --profil karyakarsa
+```
+
+Hasil di `output/serial/bab-03.html` (default) atau `bab-03.pdf`.
+
+- HTML: fragmen pandoc dengan `<p>`, `<em>`, `<blockquote>` utuh; judul `# Bab N — ...` dibuang karena platform punya kolom judul sendiri, tetapi tetap dipakai sebagai `<title>`. Pemisah adegan `***` diganti `⁂`. Siap ditempel sebagai rich text.
+- PDF: halaman A5 (`geometry:a5paper`), 11 pt, `openany`. Butuh xelatex/tectonic/lualatex.
+
+Profil dibaca dari `serial/<nama>.json` bila ada, contoh:
+
+```json
+{"dengan_judul": true, "pemisah": "◆"}
+```
+
+Kode keluar: 0 berhasil, 1 pandoc/LaTeX gagal, 2 pandoc atau mesin PDF tidak ada.

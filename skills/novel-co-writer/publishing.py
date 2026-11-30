@@ -356,6 +356,99 @@ def tambah_metadata_epub(path, pub):
     os.replace(tmp, path)
 
 
+# ---------------------------------------------------------------- serial
+
+PROFIL_SERIAL_BAWAAN = {"dengan_judul": False, "pemisah": "⁂"}
+
+
+def _profil_serial(cfg, nama):
+    """Profil platform dari ``serial/<nama>.json`` bila ada."""
+    profil = dict(PROFIL_SERIAL_BAWAAN)
+    if not nama:
+        return profil
+    p = cfg["_akar"] / "serial" / f"{nama}.json"
+    if p.exists():
+        profil = gabung(profil, muat_json(p))
+    return profil
+
+
+def _judul_dari_teks(teks):
+    m = re.search(r"^#\s+Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
+    if m:
+        return m.group(1).strip()
+    m = re.search(r"^#\s+(.+)$", teks, re.M)
+    return m.group(1).strip() if m else "Bab"
+
+
+def _bersihkan_serial(teks, profil):
+    """Buang penanda kerja: judul internal dan pemisah adegan markdown."""
+    if not profil.get("dengan_judul", False):
+        teks = re.sub(r"^#\s+.*\n?", "", teks, count=1, flags=re.M)
+    pemisah = profil.get("pemisah") or "⁂"
+    teks = re.sub(r"^\s*(?:\*\s*){3,}\s*$", f"\n{pemisah}\n", teks, flags=re.M)
+    return teks.strip() + "\n"
+
+
+def cmd_serial(args):
+    cfg = muat_cfg(args.dir)
+    bab = int(args.bab)
+    p = cfg["_akar"] / cfg.get("chapters", "chapters") / f"bab-{bab:02d}.md"
+    if not p.exists():
+        sys.exit(f"Tidak ada {p}")
+    asli = p.read_text(encoding="utf-8")
+    judul = _judul_dari_teks(asli)
+    teks = _bersihkan_serial(asli, _profil_serial(cfg, args.profil))
+    if not shutil.which("pandoc"):
+        print("pandoc tidak ditemukan. serial butuh pandoc untuk HTML dan PDF.")
+        return 2
+
+    out = cfg["_akar"] / "output" / "serial"
+    out.mkdir(parents=True, exist_ok=True)
+
+    if args.format == "pdf":
+        engine = shutil.which("xelatex") or shutil.which("tectonic") or shutil.which("lualatex")
+        if not engine:
+            print("Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.")
+            return 2
+        target = out / f"bab-{bab:02d}.pdf"
+        with tempfile.TemporaryDirectory() as tmp:
+            body = Path(tmp) / "isi.md"
+            body.write_text(teks, encoding="utf-8")
+            cmd = [
+                "pandoc", str(body), "-o", str(target), "--pdf-engine", engine,
+                "-V", "geometry:a5paper", "-V", "fontsize=11pt",
+                "-V", "documentclass=book", "-V", "classoption=openany",
+                "--metadata", f"title={judul}",
+                "--metadata", f"author={cfg.get('author', '')}",
+            ]
+            try:
+                subprocess.run(cmd, check=True)
+            except subprocess.CalledProcessError:
+                print("Gagal membuat PDF mini. Periksa mesin LaTeX dan font.")
+                return 1
+        print(f"PDF mini: {target} ({target.stat().st_size} byte, A5)")
+        return 0
+
+    hasil = subprocess.run(
+        ["pandoc", "-f", "markdown", "-t", "html5", "--wrap=none"],
+        input=teks, capture_output=True, text=True,
+    )
+    if hasil.returncode != 0:
+        print("pandoc gagal: " + (hasil.stderr or "").strip()[:300])
+        return 1
+    html = (
+        "<!doctype html>\n"
+        f"<html lang=\"{cfg.get('language', 'id')}\">\n"
+        f"<head><meta charset=\"utf-8\"><title>{judul}</title></head>\n"
+        "<body>\n" + hasil.stdout + "\n</body>\n</html>\n"
+    )
+    target = out / f"bab-{bab:02d}.html"
+    tulis(target, html)
+    print(f"HTML bersih: {target}")
+    print(f"{len(hasil.stdout.split())} kata, tanpa judul internal, siap tempel.")
+    return 0
+
+
 def cek(cfg):
     pub = muat_pub(cfg)
     akar = cfg["_akar"]
@@ -705,3 +798,20 @@ def register(sub):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_pdf)
+
+    p = sub.add_parser(
+        "serial",
+        help="paket serial per bab untuk platform",
+        description="Menghasilkan HTML bersih (siap tempel) atau PDF mini A5 dari satu bab.",
+        epilog=(
+            "Contoh: novel serial 3\n"
+            "        novel serial 3 --format pdf\n"
+            "        novel serial 3 --profil karyakarsa\n"
+            "Profil dibaca dari serial/<nama>.json bila ada."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help="nomor bab")
+    p.add_argument("--format", choices=("html", "pdf"), default="html", help="html (default) atau pdf")
+    p.add_argument("--profil", default="karyakarsa", help="nama profil di serial/<nama>.json")
+    p.set_defaults(func=cmd_serial)

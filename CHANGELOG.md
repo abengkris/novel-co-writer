@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.17.0 — 2026-11-30
+
+- Perintah baru `novel serial <N> [--format html|pdf] [--profil nama]`: HTML bersih siap tempel (judul internal dibuang, `***` jadi `⁂`, `<em>`/`<blockquote>` utuh) atau PDF mini A5, dengan profil opsional dari `serial/<nama>.json`.
+- Web UI Fase 3: job pipeline. `POST /api/run` menjalankan perintah daftar putih sebagai subprocess `novel.py` dengan log bertahap; `GET /api/jobs/{id}` untuk polling, `POST /api/jobs/{id}/cancel` mengirim SIGTERM. Satu job berat berjalan pada satu waktu.
+- Validasi argumen: hanya perintah dan flag yang dikenal, argumen ≤120 karakter tanpa baris baru; `init` dan `detect` ditolak dari UI.
+- UI: panel job di bawah (log, status, batalkan, tutup), tombol Build, tab Publish berisi pemilih bab, format, profil, pratinjau hasil, dan Salin rich text (Clipboard API + fallback seleksi).
+- Tambah 6 tes: 5 job (build, perintah ditolak, daftar, 404, batal) dan 1 serial.
+- Dokumentasi: `docs/commands.md` bagian `serial`, `docs/webui/serve.md` bagian job, status roadmap.
+
 ## 2.16.0 — 2026-11-30
 
 - Web UI Fase 2: editor markdown dengan autosave 1,5 detik, indikator simpan, `Ctrl/Cmd+S`, dan peringatan `beforeunload`.

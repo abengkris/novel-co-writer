@@ -69,6 +69,14 @@
            border-bottom:1px solid var(--garis);font-size:13px}
   .konflik.tampil{display:flex}
   .konflik strong{color:var(--masalah)}
+  .job{border-top:1px solid var(--garis);background:var(--panel);max-height:38vh;display:flex;flex-direction:column}
+  .job-kepala{display:flex;align-items:center;gap:10px;padding:8px 20px;font-size:13px;border-bottom:1px solid var(--garis)}
+  .job-kepala .kanan{margin-left:auto;display:flex;gap:8px}
+  #job-log{margin:0;padding:10px 20px;overflow:auto;font-family:var(--mono);font-size:12.5px;white-space:pre-wrap}
+  .publish{display:flex;flex-direction:column;gap:10px}
+  .publish label{font-size:13px;color:var(--samar);display:flex;gap:8px;align-items:center}
+  .publish select,.publish input{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--garis);background:var(--kertas);color:var(--tinta)}
+  #serial-pratinjau{border:1px solid var(--garis);border-radius:8px;padding:12px;max-height:38vh;overflow:auto;font-family:var(--serif);line-height:1.6}
   footer{display:flex;gap:16px;padding:9px 20px;border-top:1px solid var(--garis);
          color:var(--samar);font-size:12.5px}
   .dirty{color:var(--masalah)}
@@ -88,6 +96,7 @@
     <div class="meta" id="meta"></div>
   </div>
   <div class="aksi">
+    <button id="btn-build" class="kecil" title="Build md, docx, epub">Build</button>
     <button id="btn-snapshot" class="kecil" title="Snapshot chapters, bible, scenes">Snapshot</button>
     <button id="btn-mode" class="kecil" title="Tukar tulis/pratinjau">Pratinjau</button>
     <button id="btn-simpan" class="utama" disabled>Simpan</button>
@@ -122,14 +131,36 @@
       <button id="tab-konteks" class="aktif" role="tab">Konteks</button>
       <button id="tab-cek" role="tab">Check</button>
       <button id="tab-riwayat" role="tab">Riwayat</button>
+      <button id="tab-publish" role="tab">Publish</button>
     </div>
     <div class="isi-panel" id="isi-panel">
       <pre id="panel" class="kosong">Pilih berkas bab untuk menyusun konteks.</pre>
       <ul class="masalah-lis" id="daftar-cek" hidden></ul>
       <ul class="riwayat-lis" id="daftar-riwayat" hidden></ul>
+      <div class="publish" id="publish" hidden>
+        <label>Bab <select id="serial-bab"></select></label>
+        <label>Format <select id="serial-format"><option value="html">HTML bersih</option><option value="pdf">PDF mini A5</option></select></label>
+        <label>Profil <input id="serial-profil" value="karyakarsa" size="12"></label>
+        <div><button id="btn-serial" class="utama">Buat paket</button></div>
+        <div id="serial-pratinjau" class="kosong" hidden></div>
+        <div><button id="btn-salin" class="kecil" hidden>Salin rich text</button></div>
+        <p class="kosong" id="serial-info" style="font-size:12.5px">HTML bersih tanpa judul internal; PDF A5 butuh mesin LaTeX.</p>
+      </div>
     </div>
   </aside>
 </main>
+
+<div class="job" id="job" hidden>
+  <div class="job-kepala">
+    <strong id="job-judul">Job</strong>
+    <span id="job-status" class="kosong"></span>
+    <span class="kanan">
+      <button class="kecil" id="job-batal">Batalkan</button>
+      <button class="kecil" id="job-tutup">Tutup</button>
+    </span>
+  </div>
+  <pre id="job-log"></pre>
+</div>
 
 <footer>
   <span id="status-kata">— kata</span>
@@ -276,13 +307,15 @@ function modeTulis() {
 function pilihTab(nama, picu = true) {
   const berubah = state.tab !== nama;
   state.tab = nama;
-  for (const t of ["konteks", "cek", "riwayat"]) el("tab-" + t).classList.toggle("aktif", t === nama);
+  for (const t of ["konteks", "cek", "riwayat", "publish"]) el("tab-" + t).classList.toggle("aktif", t === nama);
   el("panel").hidden = nama !== "konteks";
   el("daftar-cek").hidden = nama !== "cek";
   el("daftar-riwayat").hidden = nama !== "riwayat";
+  el("publish").hidden = nama !== "publish";
   if (picu && berubah) {
     if (nama === "cek") jalankanCek();
     if (nama === "riwayat") muatRiwayat();
+    if (nama === "publish") isiPilihanBab(state.pohon || {});
   }
 }
 
@@ -390,7 +423,9 @@ async function buatSnapshot() {
 /* ---------------------------------------------------------------- mulai */
 async function muatPohon() {
   const d = await api("/api/tree");
+  state.pohon = d.pohon;
   renderPohon(d.pohon);
+  if (!el("publish").hidden) isiPilihanBab(d.pohon);
   if (state.path) {
     const a = [...document.querySelectorAll("nav a")].find((x) => x.dataset.path === state.path);
     if (a) a.classList.add("aktif");
@@ -408,6 +443,115 @@ async function mulai() {
     el("judul").textContent = "Tidak bisa memuat proyek";
     el("meta").textContent = e.message;
     el("pohon").innerHTML = `<p class="kosong">${e.message}</p>`;
+  }
+}
+
+/* ---------------------------------------------------------------- job */
+let jobAktif = null, jobTimer = null;
+
+async function jalankanJob(cmd, args, judul) {
+  try {
+    const d = await api("/api/run", {method: "POST", body: JSON.stringify({cmd, args})});
+    jobAktif = d.id;
+    el("job").hidden = false;
+    el("job-judul").textContent = judul || cmd;
+    el("job-status").textContent = "antre…";
+    el("job-log").textContent = "";
+    pantauJob(d.id);
+    return d.id;
+  } catch (e) {
+    el("status-pesan").textContent = "gagal: " + e.message;
+    return null;
+  }
+}
+
+async function pantauJob(id) {
+  clearTimeout(jobTimer);
+  try {
+    const j = await api("/api/jobs/" + id);
+    el("job-log").textContent = j.log.join("\n");
+    el("job-status").textContent = j.status + (j.kode !== null ? " · kode " + j.kode : "");
+    el("job-log").scrollTop = el("job-log").scrollHeight;
+    if (j.status === "antre" || j.status === "jalan") { jobTimer = setTimeout(() => pantauJob(id), 900); return; }
+    el("status-jalan").textContent = `job ${id}: ${j.status}`;
+    muatPohon();
+  } catch (e) { jobTimer = setTimeout(() => pantauJob(id), 1500); }
+}
+
+async function batalkanJob() {
+  if (!jobAktif) return;
+  try { await api("/api/jobs/" + jobAktif + "/cancel", {method: "POST", body: "{}"}); } catch (e) {}
+}
+
+/* ---------------------------------------------------------------- publish */
+function isiPilihanBab(pohon) {
+  const sel = el("serial-bab");
+  const lama = sel.value;
+  sel.innerHTML = "";
+  for (const b of (pohon.chapters || [])) {
+    const m = /bab-(\d+)\.md$/.exec(b.path);
+    if (!m) continue;
+    const o = document.createElement("option");
+    o.value = m[1];
+    o.textContent = `Bab ${m[1]} — ${b.kata} kata`;
+    sel.appendChild(o);
+  }
+  if (lama) sel.value = lama;
+}
+
+const nomorDua = (n) => String(n).padStart(2, "0");
+
+async function buatPaket() {
+  const bab = el("serial-bab").value;
+  const fmt = el("serial-format").value;
+  const profil = el("serial-profil").value.trim() || "karyakarsa";
+  if (!bab) { el("serial-info").textContent = "Belum ada bab."; return; }
+  el("serial-info").textContent = "menyiapkan paket…";
+  el("btn-salin").hidden = true;
+  const id = await jalankanJob("serial", [bab, "--format", fmt, "--profil", profil],
+                               `serial bab ${bab} (${fmt})`);
+  if (!id) return;
+  const tunggu = async () => {
+    const j = await api("/api/jobs/" + id);
+    if (j.status === "antre" || j.status === "jalan") { setTimeout(tunggu, 900); return; }
+    if (j.kode !== 0) { el("serial-info").textContent = "gagal: lihat log job di bawah"; return; }
+    if (fmt === "html") return muatSerial(bab);
+    el("serial-info").textContent =
+      `PDF: output/serial/bab-${nomorDua(bab)}.pdf (unduh dari folder output)`;
+  };
+  tunggu();
+}
+
+async function muatSerial(bab) {
+  const path = `output/serial/bab-${nomorDua(bab)}.html`;
+  try {
+    const d = await api("/api/file?path=" + encodeURIComponent(path));
+    const badan = /<body[^>]*>([\s\S]*)<\/body>/i.exec(d.isi);
+    const kotak = el("serial-pratinjau");
+    kotak.innerHTML = sanitasi(badan ? badan[1] : d.isi);
+    kotak.hidden = false;
+    el("btn-salin").hidden = false;
+    el("serial-info").textContent = `${d.kata} kata · ${path}`;
+  } catch (e) {
+    el("serial-info").textContent = "gagal memuat hasil: " + e.message;
+  }
+}
+
+async function salinKaya() {
+  const kotak = el("serial-pratinjau");
+  const html = kotak.innerHTML, teks = kotak.innerText;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([html], {type: "text/html"}),
+      "text/plain": new Blob([teks], {type: "text/plain"}),
+    })]);
+    el("serial-info").textContent = "tersalin ke clipboard (rich text)";
+  } catch (e) {
+    const r = document.createRange();
+    r.selectNodeContents(kotak);
+    const s = getSelection();
+    s.removeAllRanges(); s.addRange(r);
+    el("serial-info").textContent = "Clipboard API tidak tersedia; teks dipilih, tekan Ctrl+C";
   }
 }
 
@@ -442,6 +586,12 @@ el("btn-salinan").onclick = simpanSalinan;
 el("tab-konteks").onclick = () => { pilihTab("konteks"); if (state.bab) susunKonteks(); };
 el("tab-cek").onclick = () => pilihTab("cek");
 el("tab-riwayat").onclick = () => pilihTab("riwayat");
+el("tab-publish").onclick = () => pilihTab("publish");
+el("btn-build").onclick = () => jalankanJob("build", [], "build md, docx, epub");
+el("btn-serial").onclick = buatPaket;
+el("btn-salin").onclick = salinKaya;
+el("job-batal").onclick = batalkanJob;
+el("job-tutup").onclick = () => { el("job").hidden = true; clearTimeout(jobTimer); };
 
 mulai();
 </script>

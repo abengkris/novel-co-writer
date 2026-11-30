@@ -65,6 +65,22 @@ RIWAYAT = ".novel-history"
 MAKS_RIWAYAT = 20
 MAKS_TULIS = 5 * 1024 * 1024  # 5 MB
 
+# Job: perintah dijalankan sebagai subprocess supaya bisa dibatalkan.
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+JOB_RUN = threading.Lock()   # satu job berat pada satu waktu
+NOMOR_JOB = 0
+MAKS_JOB = 20
+PERINTAH_JOB = {
+    "build", "check", "context", "serial", "snapshot", "package", "report",
+    "review", "cards", "outline", "pacing", "validate", "pdf",
+}
+FLAG_JOB = {
+    "--ringkas", "--cetak", "--maks-kata", "--force", "--ketat", "--format",
+    "--profil", "--label", "--adegan", "--all", "--book", "--judul",
+    "--tension", "--out",
+}
+
 
 class GalatAPI(Exception):
     def __init__(self, status, kode, pesan):
@@ -185,6 +201,82 @@ def _parse_check(teks):
     if m:
         total = int(m.group(1))
     return {"bab": bab, "total": total}
+
+
+def _validasi_argumen(cmd, args):
+    if cmd not in PERINTAH_JOB:
+        raise GalatAPI(400, "perintah_ditolak", f"Perintah tidak bisa dijalankan dari UI: {cmd}")
+    if not isinstance(args, list) or len(args) > 10:
+        raise GalatAPI(400, "argumen_tidak_valid", "Argumen harus list, maksimal 10 item.")
+    bersih = []
+    for a in args:
+        if not isinstance(a, str) or not a or len(a) > 120 or any(c in a for c in "\n\r\x00"):
+            raise GalatAPI(400, "argumen_tidak_valid", f"Argumen tidak valid: {a!r}")
+        if a.startswith("-") and a not in FLAG_JOB:
+            raise GalatAPI(400, "flag_ditolak", f"Flag tidak diizinkan: {a}")
+        bersih.append(a)
+    return bersih
+
+
+def _mulai_job(akar, cmd, args):
+    global NOMOR_JOB
+    with JOBS_LOCK:
+        NOMOR_JOB += 1
+        jid = f"{NOMOR_JOB:04d}"
+        job = {"id": jid, "cmd": cmd, "args": list(args), "status": "antre",
+               "log": [], "kode": None, "mulai": time.time(), "selesai": None,
+               "diminta_batal": False, "pid": None}
+        JOBS[jid] = job
+        for usang in sorted(JOBS)[:-MAKS_JOB]:
+            if JOBS[usang]["status"] not in ("jalan", "antre"):
+                JOBS.pop(usang, None)
+    threading.Thread(target=_jalankan_job, args=(akar, jid), daemon=True).start()
+    return job
+
+
+def _jalankan_job(akar, jid):
+    job = JOBS[jid]
+    with JOB_RUN:  # job berat antre, bukan berjalan bersamaan
+        if job["diminta_batal"]:
+            job["status"] = "dibatalkan"
+            job["selesai"] = time.time()
+            return
+        skrip = BASE / "novel.py"
+        dasar = ([sys.executable, str(skrip)] if skrip.exists()
+                 else [sys.executable, "-m", "novel"])
+        perintah = dasar + ["--dir", str(akar), job["cmd"], *job["args"]]
+        job["status"] = "jalan"
+        proses = None
+        try:
+            proses = subprocess.Popen(
+                perintah, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, bufsize=1, cwd=str(BASE),
+            )
+            job["pid"] = proses.pid
+            for baris in proses.stdout:
+                job["log"].append(baris.rstrip("\n"))
+                if job["diminta_batal"]:
+                    proses.terminate()
+                    break
+            kode = proses.wait(timeout=60)
+            job["kode"] = kode
+            job["status"] = ("dibatalkan" if job["diminta_batal"]
+                             else ("selesai" if kode == 0 else "gagal"))
+        except Exception as e:  # jangan biarkan thread mati diam-diam
+            job["log"].append(f"Gagal menjalankan perintah: {e}")
+            job["status"] = "gagal"
+            job["kode"] = job["kode"] if job["kode"] is not None else 1
+        finally:
+            job["selesai"] = time.time()
+            job["pid"] = None
+
+
+def _ringkas_job(job, penuh=False):
+    data = {"id": job["id"], "cmd": job["cmd"], "args": job["args"],
+            "status": job["status"], "kode": job["kode"],
+            "mulai": job["mulai"], "selesai": job["selesai"]}
+    data["log"] = job["log"][-600:] if penuh else job["log"][-20:]
+    return data
 
 
 def _pratinjau(teks):
@@ -408,6 +500,19 @@ def buat_handler(akar, token="", host_diizinkan=None):
                 return self._json(200, {"path": p.relative_to(akar).as_posix(),
                                         "versi": _daftar_riwayat(akar, p)})
 
+            if jalur == "/api/jobs":
+                with JOBS_LOCK:
+                    daftar = [_ringkas_job(j, penuh=False) for j in JOBS.values()]
+                daftar.sort(key=lambda x: x["id"], reverse=True)
+                return self._json(200, {"jobs": daftar[:10]})
+
+            if jalur.startswith("/api/jobs/"):
+                jid = jalur.rsplit("/", 1)[-1]
+                job = JOBS.get(jid)
+                if not job:
+                    raise GalatAPI(404, "job_tidak_ada", f"Job tidak ditemukan: {jid}")
+                return self._json(200, _ringkas_job(job, penuh=True))
+
             raise GalatAPI(404, "tidak_ada", f"Endpoint tidak dikenal: {jalur}")
 
         # ------------------------------------------------------------ tulis
@@ -445,6 +550,30 @@ def buat_handler(akar, token="", host_diizinkan=None):
                 self._cek_token()
                 self._cek_asal()
                 jalur = urlparse(self.path).path
+                if jalur == "/api/run":
+                    data = self._badan()
+                    cmd = str(data.get("cmd") or "")
+                    if not cmd:
+                        raise GalatAPI(400, "perintah_kosong", "Field cmd wajib diisi.")
+                    args = _validasi_argumen(cmd, data.get("args") or [])
+                    job = _mulai_job(akar, cmd, args)
+                    return self._json(202, {"id": job["id"], "status": job["status"]})
+
+                if jalur.startswith("/api/jobs/") and jalur.endswith("/cancel"):
+                    jid = jalur.split("/")[3]
+                    job = JOBS.get(jid)
+                    if not job:
+                        raise GalatAPI(404, "job_tidak_ada", f"Job tidak ditemukan: {jid}")
+                    job["diminta_batal"] = True
+                    pid = job.get("pid")
+                    if pid:
+                        try:
+                            os.kill(pid, 15)
+                        except OSError:
+                            pass
+                    return self._json(200, {"id": jid, "status": job["status"],
+                                            "diminta_batal": True})
+
                 if jalur == "/api/snapshot":
                     label = str(self._badan().get("label") or "").strip()
                     if label and not re.fullmatch(r"[A-Za-z0-9 _-]{1,40}", label):

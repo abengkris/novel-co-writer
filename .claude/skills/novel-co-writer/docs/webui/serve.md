@@ -60,6 +60,10 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/api/history?path=&versi=` | isi satu versi |
 | POST | `/api/history/restore` | `{path, versi, if_match}`; snapshot dulu |
 | POST | `/api/snapshot` | `{label}` |
+| POST | `/api/run` | `{cmd, args[]}` → 202 `{id}` |
+| GET | `/api/jobs` | 10 job terakhir |
+| GET | `/api/jobs/{id}` | status + log bertahap |
+| POST | `/api/jobs/{id}/cancel` | hentikan job yang berjalan |
 
 Contoh:
 
@@ -74,6 +78,18 @@ Semua respons `application/json` kecuali halaman dan aset. Galat berbentuk:
 ```json
 {"error": {"kode": "path_di_luar_proyek", "pesan": "Path berada di luar folder proyek."}}
 ```
+
+## Job dan batasan
+
+`POST /api/run` hanya menerima perintah daftar putih (`build`, `check`, `context`,
+`serial`, `snapshot`, `package`, `report`, `review`, `cards`, `outline`, `pacing`,
+`validate`, `pdf`) dengan argumen 120 karakter ke bawah, tanpa baris baru, dan hanya
+flag yang dikenal. `init` dan `detect` sengaja ditolak: `init` menulis struktur baru,
+`detect` memakai kredit API pihak ketiga.
+
+Job dijalankan sebagai subprocess `novel.py` sehingga bisa dibatalkan (SIGTERM) dan
+tidak menyentuh `sys.stdout` server. Satu job berat berjalan pada satu waktu; sisanya
+mengantre. Log disimpan di memori (maks 20 job) dan hilang saat server berhenti.
 
 ## Editor dan batas tulis
 

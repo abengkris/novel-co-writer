@@ -114,6 +114,7 @@ Hasil ada di `output/`.
 | `report` | Laporan naskah |
 | `validate` | Validasi EPUB |
 | `pdf` | PDF cetak |
+| `serial` | Paket serial per bab (HTML bersih atau PDF A5) |
 
 ## Dokumentasi
 

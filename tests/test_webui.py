@@ -11,6 +11,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -336,6 +337,94 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(status, 200, d2)
         self.assertEqual(self._baca(rel)["isi"], awal["isi"])
         self.assertIn("snapshot", d2)
+
+
+class JobTest(unittest.TestCase):
+    """Fase 3: job pipeline (run, polling, cancel, validasi argumen)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-job-"))
+        cls.proyek = cls.tmp / "buku"
+        assert novel.run(["init", str(cls.proyek), "--title", "J", "--author", "A"])[0] == 0
+        (cls.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Uji\n\nHujan turun. Karim membuka warung.\n", encoding="utf-8")
+        cls.server = ServerUji(cls.proyek)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def _tunggu(self, jid, batas=90):
+        akhir = time.time() + batas
+        while time.time() < akhir:
+            status, data = self.server.kirim("GET", "/api/jobs/" + jid)
+            self.assertEqual(status, 200, data)
+            if data["status"] not in ("antre", "jalan"):
+                return data
+            time.sleep(0.4)
+        self.fail(f"job {jid} tidak selesai dalam {batas} detik")
+
+    def test_build_sebagai_job(self):
+        status, mulai = self.server.kirim("POST", "/api/run", {"cmd": "build", "args": []})
+        self.assertEqual(status, 202, mulai)
+        selesai = self._tunggu(mulai["id"])
+        self.assertEqual(selesai["kode"], 0, selesai)
+        self.assertEqual(selesai["status"], "selesai")
+        gabung = "\n".join(selesai["log"])
+        self.assertIn("epub", gabung.lower())
+        self.assertTrue((self.proyek / "output" / "buku.epub").exists())
+
+    def test_perintah_berbahaya_ditolak(self):
+        for isi in ({"cmd": "init", "args": []},
+                    {"cmd": "detect", "args": ["--all"]},
+                    {"cmd": "build", "args": ["--shell"]},
+                    {"cmd": "build", "args": ["x\ny"]},
+                    {"cmd": "", "args": []}):
+            status, data = self.server.kirim("POST", "/api/run", isi)
+            self.assertEqual(status, 400, f"{isi} seharusnya ditolak: {data}")
+
+    def test_daftar_job(self):
+        status, data = self.server.kirim("GET", "/api/jobs")
+        self.assertEqual(status, 200)
+        self.assertIn("jobs", data)
+        self.assertIsInstance(data["jobs"], list)
+
+    def test_job_tidak_ada(self):
+        status, _ = self.server.kirim("GET", "/api/jobs/9999")
+        self.assertEqual(status, 404)
+
+    def test_batal_job(self):
+        status, mulai = self.server.kirim("POST", "/api/run", {"cmd": "build", "args": []})
+        self.assertEqual(status, 202)
+        status, _ = self.server.kirim("POST", f"/api/jobs/{mulai['id']}/cancel", {})
+        self.assertEqual(status, 200)
+        selesai = self._tunggu(mulai["id"], batas=90)
+        self.assertIn(selesai["status"], ("dibatalkan", "selesai", "gagal"))
+
+
+class SerialTest(unittest.TestCase):
+    """Perintah `serial` menghasilkan HTML bersih tanpa penanda kerja."""
+
+    def test_html_bersih(self):
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-serial-"))
+        try:
+            proyek = tmp / "buku"
+            assert novel.run(["init", str(proyek), "--title", "S", "--author", "A"])[0] == 0
+            (proyek / "chapters" / "bab-01.md").write_text(
+                "# Bab 1 — Warung Tutup\n\nHujan berhenti. Karim membuka terpal.\n\n***\n\n"
+                "Nur datang membawa tas.\n", encoding="utf-8")
+            kode, keluar, galat = novel.run(["--dir", str(proyek), "serial", "1"])
+            self.assertEqual(kode, 0, keluar + galat)
+            html = (proyek / "output" / "serial" / "bab-01.html").read_text(encoding="utf-8")
+            self.assertIn("<p>", html)
+            self.assertNotIn("<h1", html)          # judul internal dibuang
+            self.assertIn("Warung Tutup", html)     # tetap ada di <title>
+            self.assertNotIn("***", html)           # pemisah adegan diganti
+            self.assertIn("⁂", html)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":
