@@ -17,7 +17,7 @@ dan tanpa meninggalkan prinsip "state = berkas". Dokumen pendamping: `docs/webui
 |---|---|---|
 | 0 — Hardening core | selesai | 2.14.0 |
 | 1 — Server + API baca | selesai | 2.15.0 |
-| 2 — Editor + panel konteks | belum | |
+| 2 — Editor + panel konteks | selesai | 2.16.0 |
 | 3 — Job pipeline + publish kit | belum | |
 | 4 — AI writer + mode VPS | belum | |
 | 5 — Pemolesan | belum | |

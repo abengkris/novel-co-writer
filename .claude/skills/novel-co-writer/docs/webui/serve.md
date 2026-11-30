@@ -1,8 +1,8 @@
-# Menjalankan Web UI (Fase 1)
+# Menjalankan Web UI
 
-Fase 1 adalah server **baca-saja**: melihat struktur proyek, membaca berkas,
-menyusun paket konteks, dan menjalankan `check`. Menulis dari browser baru ada
-di Fase 2.
+Fase 1 (baca) dan Fase 2 (tulis) sudah tersedia: melihat struktur proyek, membaca dan
+mengedit berkas, preview markdown, menyusun paket konteks, menjalankan `check`,
+membuat snapshot, serta riwayat berkas dengan tombol pulihkan.
 
 ## Jalankan
 
@@ -51,9 +51,15 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/` | halaman UI |
 | GET | `/api/project` | judul, penulis, bahasa, jumlah bab, akar |
 | GET | `/api/tree` | daftar berkas per kelompok + jumlah kata |
-| GET | `/api/file?path=` | isi berkas (allowlist baca) |
+| GET | `/api/file?path=` | isi berkas + sha256 + mtime (allowlist baca) |
+| PUT | `/api/file` | `{path, isi, if_match}` → 200 atau 409 |
+| GET | `/api/preview?path=` | HTML dari pandoc (atau mode teks bila pandoc tidak ada) |
+| GET | `/api/check` | keluaran check + `rinci.bab[].masalah[]` |
 | GET | `/api/context?bab=&maks_kata=` | keluaran `novel context N --cetak` |
-| GET | `/api/check` | keluaran `novel check --ringkas`, termasuk kode keluar |
+| GET | `/api/history?path=` | daftar versi riwayat |
+| GET | `/api/history?path=&versi=` | isi satu versi |
+| POST | `/api/history/restore` | `{path, versi, if_match}`; snapshot dulu |
+| POST | `/api/snapshot` | `{label}` |
 
 Contoh:
 
@@ -68,6 +74,22 @@ Semua respons `application/json` kecuali halaman dan aset. Galat berbentuk:
 ```json
 {"error": {"kode": "path_di_luar_proyek", "pesan": "Path berada di luar folder proyek."}}
 ```
+
+## Editor dan batas tulis
+
+Menulis hanya diizinkan ke `chapters/`, `scenes/`, `bible/`, `drafts/`,
+`rewrite-kit/`, plus berkas akar `publishing.json` dan `allowlist.txt`.
+Runtime (`novel.py`, `publishing.py`, `detect.py`, `webui.py`, `data/`,
+`templates/`, `novel.json`) tidak bisa ditimpa dari browser.
+
+Setiap `PUT` wajib menyertakan `if_match` berisi sha256 versi yang sedang dibuka.
+Bila berkas berubah di tempat lain, server membalas 409 beserta isi terbaru, dan UI
+menawarkan Muat ulang / Timpa / Simpan salinan. Sebelum menimpa, isi lama disalin ke
+`.novel-history/<path>/<stempel>.md` (maksimal 20 versi per berkas).
+
+Pratinjau memakai `pandoc -f markdown -t html` di server, lalu hasilnya dibersihkan
+di browser (elemen `script`, `iframe`, `object`, `style`, dan atribut `on*` dibuang)
+sebelum dimasukkan ke DOM. Tidak ada library markdown di sisi klien.
 
 ## Allowlist baca
 
@@ -84,7 +106,7 @@ Percobaan traversal (`../`) dibalas 400.
 - Satu proyek per proses server. Multi-proyek menyusul di Fase 5.
 - Eksekusi perintah diserialisasi di dalam proses karena `sys.stdout` global;
   operasi panjang belum punya model job (Fase 3).
-- Tidak ada editor, autosave, atau `PUT` (Fase 2).
+- Belum ada form `novel.json`; berkas itu sengaja tidak bisa ditulis dari editor.
 - Tidak ada AI (Fase 4).
 
 ## Tes

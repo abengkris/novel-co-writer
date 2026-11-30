@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.16.0 — 2026-11-30
+
+- Web UI Fase 2: editor markdown dengan autosave 1,5 detik, indikator simpan, `Ctrl/Cmd+S`, dan peringatan `beforeunload`.
+- `PUT /api/file` memakai `If-Match` (sha256): perubahan di tempat lain dibalas 409 beserta isi terbaru, dan UI menawarkan Muat ulang / Timpa / Simpan salinan ke `drafts/`.
+- Allowlist tulis: hanya `chapters/`, `scenes/`, `bible/`, `drafts/`, `rewrite-kit/`, `publishing.json`, `allowlist.txt`. Runtime dan `novel.json` tidak bisa ditimpa.
+- Riwayat berkas: setiap penimpaan menyimpan versi lama ke `.novel-history/<path>/` (maks 20), dengan endpoint daftar, baca, dan pulihkan (snapshot otomatis lebih dulu).
+- Pratinjau markdown memakai `pandoc` di server, lalu disanitasi di browser (tanpa iframe, tanpa library JS).
+- `GET /api/check` kini menyertakan `rinci.bab[].masalah[]` sehingga panel check bisa menampilkan per bab dan melompat ke perkiraan baris.
+- `POST /api/snapshot` untuk snapshot manual dari UI.
+- `GET /api/file` menyertakan `hash` dan `mtime`.
+- Tambah 10 tes editor (total 32 tes Web UI): tulis baru, hash berubah, konflik 409, runtime ditolak, traversal, origin, pratinjau, check rinci, snapshot, pulihkan versi.
+- Dokumentasi: `docs/webui/serve.md` (endpoint dan batas tulis), status fase di roadmap.
+
 ## 2.15.0 — 2026-11-30
 
 - Tambah `webui.py` + `webui_assets/index.html`: server Web UI baca-saja berbasis `http.server`, dijalankan sebagai `python3 webui.py --dir <proyek>` atau `novel-web`.

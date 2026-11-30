@@ -52,6 +52,29 @@ class ServerUji:
             return e.code, e.read().decode("utf-8"), e.headers.get("Content-Type", "")
 
 
+    def get_json(self, jalur):
+        status, badan, _ = self.get(jalur)
+        try:
+            return status, json.loads(badan), ""
+        except json.JSONDecodeError:
+            return status, {}, ""
+
+    def kirim(self, metode, jalur, obj=None, token=None, asal=None):
+        data = json.dumps(obj).encode("utf-8") if obj is not None else None
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{jalur}", data=data, method=metode)
+        req.add_header("Content-Type", "application/json")
+        pakai = token if token is not None else self.token
+        if pakai:
+            req.add_header("Authorization", f"Bearer {pakai}")
+        if asal:
+            req.add_header("Origin", asal)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return r.status, json.loads(r.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+
+
 class WebUITest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -208,6 +231,111 @@ class KonfigurasiTest(unittest.TestCase):
                 webui.buat_server(tmp, "127.0.0.1", 0)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class EditorTest(unittest.TestCase):
+    """Fase 2: tulis dengan If-Match, riwayat, pratinjau, snapshot."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-edit-"))
+        cls.proyek = cls.tmp / "buku"
+        assert novel.run(["init", str(cls.proyek), "--title", "Warung", "--author", "Uji"])[0] == 0
+        cls.server = ServerUji(cls.proyek)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def _baca(self, rel):
+        status, data, _ = self.server.get_json("/api/file?path=" + rel)
+        self.assertEqual(status, 200, data)
+        return data
+
+    def test_tulis_berkas_baru(self):
+        status, data = self.server.kirim("PUT", "/api/file", {
+            "path": "scenes/bab-02.md", "isi": "# Rencana\n\n- POV: Karim\n", "if_match": ""})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["path"], "scenes/bab-02.md")
+        self.assertTrue(data["hash"])
+        self.assertEqual(self._baca("scenes/bab-02.md")["isi"], "# Rencana\n\n- POV: Karim\n")
+
+    def test_tulis_menghasilkan_hash_baru_dan_riwayat(self):
+        rel = "chapters/bab-01.md"
+        awal = self._baca(rel)
+        status, data = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": awal["isi"] + "\nParagraf tambahan.\n", "if_match": awal["hash"]})
+        self.assertEqual(status, 200, data)
+        self.assertNotEqual(data["hash"], awal["hash"])
+        status, hist, _ = self.server.get_json("/api/history?path=" + rel)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(hist["versi"]), 1)
+        versi = hist["versi"][0]["versi"]
+        status, isi, _ = self.server.get_json(f"/api/history?path={rel}&versi={versi}")
+        self.assertEqual(status, 200)
+        self.assertEqual(isi["isi"], awal["isi"])
+
+    def test_konflik_if_match(self):
+        rel = "chapters/bab-01.md"
+        sekarang = self._baca(rel)
+        status, data = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": "isi dari tab lain\n", "if_match": "hash-basi"})
+        self.assertEqual(status, 409)
+        self.assertEqual(data["sekarang"]["hash"], sekarang["hash"])
+        self.assertIn("isi", data["sekarang"])
+
+    def test_tulis_runtime_ditolak(self):
+        for rel in ("novel.py", "data/kbbi-wordlist.json", "templates/bible/index.md"):
+            status, data = self.server.kirim("PUT", "/api/file", {
+                "path": rel, "isi": "x", "if_match": ""})
+            self.assertIn(status, (400, 403), f"{rel} seharusnya ditolak, dapat {status}")
+
+    def test_tulis_traversal_ditolak(self):
+        status, _ = self.server.kirim("PUT", "/api/file", {
+            "path": "../keluar.md", "isi": "x", "if_match": ""})
+        self.assertEqual(status, 400)
+
+    def test_origin_lain_ditolak(self):
+        status, _ = self.server.kirim("PUT", "/api/file", {
+            "path": "chapters/bab-01.md", "isi": "x", "if_match": ""},
+            asal="http://penyerang.example")
+        self.assertEqual(status, 403)
+
+    def test_pratinjau_html(self):
+        status, data, _ = self.server.get_json("/api/preview?path=chapters/bab-01.md")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["mode"], "html")
+        self.assertIn("<h1", data["html"])
+
+    def test_check_memberi_rinci_per_bab(self):
+        status, data, _ = self.server.get_json("/api/check")
+        self.assertEqual(status, 200)
+        self.assertIn("rinci", data)
+        self.assertIsInstance(data["rinci"]["bab"], list)
+        if data["rinci"]["bab"]:
+            self.assertIn("berkas", data["rinci"]["bab"][0])
+
+    def test_snapshot_dibuat(self):
+        status, data = self.server.kirim("POST", "/api/snapshot", {"label": "uji"})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["kode"], 0)
+        self.assertTrue((self.proyek / "revisions").exists())
+
+    def test_pulihkan_versi(self):
+        rel = "bible/timeline.md"
+        awal = self._baca(rel)
+        isi_baru = awal["isi"] + "\n- Baris tambahan.\n"
+        status, d1 = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": isi_baru, "if_match": awal["hash"]})
+        self.assertEqual(status, 200, d1)
+        _, hist, _ = self.server.get_json("/api/history?path=" + rel)
+        versi = hist["versi"][0]["versi"]
+        status, d2 = self.server.kirim("POST", "/api/history/restore", {
+            "path": rel, "versi": versi, "if_match": d1["hash"]})
+        self.assertEqual(status, 200, d2)
+        self.assertEqual(self._baca(rel)["isi"], awal["isi"])
+        self.assertIn("snapshot", d2)
 
 
 if __name__ == "__main__":

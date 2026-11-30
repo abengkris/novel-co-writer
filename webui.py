@@ -17,13 +17,18 @@ import argparse
 import hmac
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import novel
+import publishing
 
 BASE = Path(__file__).resolve().parent
 
@@ -51,6 +56,14 @@ KELOMPOK = (
 DIIZINKAN_BACA = {"chapters", "bible", "scenes", "drafts", "rewrite-kit", "output", "revisions"}
 BERKAS_AKAR = {"novel.json", "publishing.json", "allowlist.txt"}
 DITOLAK_DI_NAMA = {"__pycache__", ".git", ".novel-history"}
+
+# Tulis dibatasi: runtime (novel.py, data/, templates/) tidak boleh disentuh
+# dari browser. novel.json ditulis lewat form di fase berikutnya, bukan editor.
+DIIZINKAN_TULIS = {"chapters", "scenes", "bible", "drafts", "rewrite-kit"}
+BERKAS_TULIS_AKAR = {"publishing.json", "allowlist.txt"}
+RIWAYAT = ".novel-history"
+MAKS_RIWAYAT = 20
+MAKS_TULIS = 5 * 1024 * 1024  # 5 MB
 
 
 class GalatAPI(Exception):
@@ -88,6 +101,103 @@ def _cek_baca(akar, rel):
     elif bagian[0] not in DIIZINKAN_BACA:
         raise GalatAPI(403, "tidak_diizinkan", f"Folder tidak diizinkan: {bagian[0]}/")
     return p
+
+
+def _path_tulis(akar, rel):
+    """Resolve path yang boleh ditulis; berkas boleh belum ada."""
+    if not rel or "\x00" in rel:
+        raise GalatAPI(400, "path_kosong", "Parameter path wajib diisi.")
+    rel = unquote(rel).lstrip("/")
+    bagian = Path(rel).parts
+    if any(b in DITOLAK_DI_NAMA or b.startswith(".") for b in bagian):
+        raise GalatAPI(400, "path_terlarang", "Path tersembunyi tidak bisa ditulis.")
+    calon = (akar / rel).resolve()
+    if calon != akar and not calon.is_relative_to(akar):
+        raise GalatAPI(400, "path_di_luar_proyek", "Path berada di luar folder proyek.")
+    return calon, bagian
+
+
+def _cek_tulis(akar, rel):
+    p, bagian = _path_tulis(akar, rel)
+    if len(bagian) == 1:
+        if bagian[0] not in BERKAS_TULIS_AKAR:
+            raise GalatAPI(403, "tidak_diizinkan",
+                           f"Berkas akar ini tidak bisa ditulis dari browser: {rel}")
+    elif bagian[0] not in DIIZINKAN_TULIS:
+        raise GalatAPI(403, "tidak_diizinkan", f"Folder tidak bisa ditulis: {bagian[0]}/")
+    if p.exists() and p.is_dir():
+        raise GalatAPI(400, "bukan_berkas", f"Bukan berkas: {rel}")
+    return p
+
+
+def _folder_riwayat(akar, p):
+    rel = p.relative_to(akar)
+    return akar / RIWAYAT / rel.parent / p.stem
+
+
+def _simpan_riwayat(akar, p, isi):
+    """Simpan versi sebelumnya, batasi MAKS_RIWAYAT per berkas."""
+    folder = _folder_riwayat(akar, p)
+    folder.mkdir(parents=True, exist_ok=True)
+    cap = time.strftime("%Y%m%d-%H%M%S")
+    nama = f"{cap}-{int(time.time() * 1000) % 1000:03d}.md"
+    (folder / nama).write_text(isi, encoding="utf-8")
+    versi = sorted(folder.glob("*.md"))
+    for lama in versi[:-MAKS_RIWAYAT]:
+        lama.unlink(missing_ok=True)
+    return nama
+
+
+def _daftar_riwayat(akar, p):
+    folder = _folder_riwayat(akar, p)
+    if not folder.exists():
+        return []
+    hasil = []
+    for f in sorted(folder.glob("*.md"), reverse=True):
+        try:
+            isi = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        hasil.append({"versi": f.name, "waktu": f.stat().st_mtime,
+                      "kata": len(isi.split())})
+    return hasil
+
+
+def _parse_check(teks):
+    """Ubah keluaran ``check`` menjadi daftar bab + masalah (baris bila ada)."""
+    bab, total = [], None
+    for baris in teks.splitlines():
+        m = re.match(r"^==\s+(\S+\.md)\s+\|\s*(.+)$", baris)
+        if m:
+            bab.append({"berkas": m.group(1), "status": m.group(2).strip(), "masalah": []})
+            continue
+        if bab and baris.startswith("  - "):
+            pesan = baris[4:].strip()
+            hit = re.search(r"baris\s+(\d+)", pesan)
+            bab[-1]["masalah"].append({"pesan": pesan,
+                                       "baris": int(hit.group(1)) if hit else None,
+                                       "tinjau": False})
+            continue
+        if bab and baris.startswith("  tinjau: "):
+            bab[-1]["masalah"].append({"pesan": baris.strip()[len("tinjau: "):],
+                                       "baris": None, "tinjau": True})
+    m = re.search(r"^(\d+) masalah\.$", teks, re.M)
+    if m:
+        total = int(m.group(1))
+    return {"bab": bab, "total": total}
+
+
+def _pratinjau(teks):
+    """Markdown ke HTML memakai pandoc; tanpa pandoc kembalikan mode teks."""
+    if not shutil.which("pandoc"):
+        return {"mode": "teks", "html": ""}
+    hasil = subprocess.run(
+        ["pandoc", "-f", "markdown", "-t", "html", "--wrap=none"],
+        input=teks, capture_output=True, text=True,
+    )
+    if hasil.returncode != 0:
+        raise GalatAPI(500, "pandoc_gagal", (hasil.stderr or "pandoc gagal")[:300])
+    return {"mode": "html", "html": hasil.stdout}
 
 
 def _proyek(akar):
@@ -180,6 +290,28 @@ def buat_handler(akar, token="", host_diizinkan=None):
             if not hmac.compare_digest(dikirim, token):
                 raise GalatAPI(401, "token_salah", "Butuh header Authorization: Bearer <token>.")
 
+        def _cek_asal(self):
+            """Tolak permintaan tulis dari origin lain (CSRF / tab jahat)."""
+            asal = self.headers.get("Origin")
+            if not asal:
+                return
+            nama = (urlparse(asal).hostname or "").lower()
+            if nama not in host_diizinkan:
+                raise GalatAPI(403, "asal_ditolak", f"Origin tidak diizinkan: {nama}")
+
+        def _badan(self):
+            try:
+                panjang = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise GalatAPI(400, "panjang_tidak_valid", "Content-Length tidak valid.")
+            if panjang > MAKS_TULIS:
+                raise GalatAPI(413, "terlalu_besar", "Badan permintaan melebihi 5 MB.")
+            mentah = self.rfile.read(panjang) if panjang else b"{}"
+            try:
+                return json.loads(mentah.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                raise GalatAPI(400, "json_rusak", "Badan permintaan bukan JSON valid.")
+
         # ------------------------------------------------------------ routing
         def do_GET(self):
             try:
@@ -229,10 +361,12 @@ def buat_handler(akar, token="", host_diizinkan=None):
                 p = _cek_baca(akar, rel)
                 if p.stat().st_size > BATAS_BACA:
                     raise GalatAPI(413, "terlalu_besar", "Berkas melebihi 2 MB.")
-                isi = p.read_text(encoding="utf-8")
+                isi, hash_, mtime = publishing.baca_berkas(p)
                 self._json(200, {
                     "path": p.relative_to(akar).as_posix(),
                     "isi": isi,
+                    "hash": hash_,
+                    "mtime": mtime,
                     "kata": len(isi.split()),
                     "baris": isi.count("\n") + (1 if isi else 0),
                 })
@@ -247,9 +381,108 @@ def buat_handler(akar, token="", host_diizinkan=None):
                 return self._json(200, _jalankan(akar, ["context", bab, "--cetak", "--maks-kata", maks]))
 
             if jalur == "/api/check":
-                return self._json(200, _jalankan(akar, ["check", "--ringkas"]))
+                hasil = _jalankan(akar, ["check", "--ringkas"])
+                hasil["rinci"] = _parse_check(hasil["keluaran"])
+                return self._json(200, hasil)
+
+            if jalur == "/api/preview":
+                p = _cek_baca(akar, self._satu(q, "path"))
+                if p.stat().st_size > BATAS_BACA:
+                    raise GalatAPI(413, "terlalu_besar", "Berkas melebihi 2 MB.")
+                data = _pratinjau(p.read_text(encoding="utf-8"))
+                data["path"] = p.relative_to(akar).as_posix()
+                return self._json(200, data)
+
+            if jalur == "/api/history":
+                p = _cek_tulis(akar, self._satu(q, "path"))
+                versi = self._satu(q, "versi")
+                if versi:
+                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", versi):
+                        raise GalatAPI(400, "versi_tidak_valid", "Nama versi tidak valid.")
+                    folder = _folder_riwayat(akar, p).resolve()
+                    sumber = (folder / versi).resolve()
+                    if not sumber.is_relative_to(folder) or not sumber.is_file():
+                        raise GalatAPI(404, "versi_tidak_ada", "Versi riwayat tidak ditemukan.")
+                    return self._json(200, {"versi": versi,
+                                            "isi": sumber.read_text(encoding="utf-8")})
+                return self._json(200, {"path": p.relative_to(akar).as_posix(),
+                                        "versi": _daftar_riwayat(akar, p)})
 
             raise GalatAPI(404, "tidak_ada", f"Endpoint tidak dikenal: {jalur}")
+
+        # ------------------------------------------------------------ tulis
+        def do_PUT(self):
+            try:
+                self._cek_host()
+                self._cek_token()
+                self._cek_asal()
+                data = self._badan()
+                rel = str(data.get("path") or "")
+                isi = data.get("isi")
+                if not isinstance(isi, str):
+                    raise GalatAPI(400, "isi_tidak_valid", "Field isi wajib berupa string.")
+                p = _cek_tulis(akar, rel)
+                lama, hash_lama, _ = publishing.baca_berkas(p)
+                if str(data.get("if_match") or "") != hash_lama:
+                    return self._json(409, {
+                        "error": {"kode": "konflik", "pesan": "Berkas berubah di tempat lain."},
+                        "sekarang": {"isi": lama or "", "hash": hash_lama},
+                    })
+                if lama is not None and lama != isi:
+                    _simpan_riwayat(akar, p, lama)
+                publishing.tulis(p, isi)
+                _, hash_baru, mtime = publishing.baca_berkas(p)
+                self._json(200, {"path": p.relative_to(akar).as_posix(), "hash": hash_baru,
+                                 "mtime": mtime, "kata": len(isi.split())})
+            except GalatAPI as e:
+                self._galat(e)
+            except Exception as e:
+                self._json(500, {"error": {"kode": "internal", "pesan": str(e)}})
+
+        def do_POST(self):
+            try:
+                self._cek_host()
+                self._cek_token()
+                self._cek_asal()
+                jalur = urlparse(self.path).path
+                if jalur == "/api/snapshot":
+                    label = str(self._badan().get("label") or "").strip()
+                    if label and not re.fullmatch(r"[A-Za-z0-9 _-]{1,40}", label):
+                        raise GalatAPI(400, "label_tidak_valid",
+                                       "Label hanya huruf, angka, spasi, - dan _ (maks 40).")
+                    arg = ["snapshot"] + (["--label", label] if label else [])
+                    return self._json(200, _jalankan(akar, arg))
+                if jalur == "/api/history/restore":
+                    data = self._badan()
+                    p = _cek_tulis(akar, str(data.get("path") or ""))
+                    versi = str(data.get("versi") or "")
+                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", versi):
+                        raise GalatAPI(400, "versi_tidak_valid", "Nama versi tidak valid.")
+                    folder = _folder_riwayat(akar, p).resolve()
+                    sumber = (folder / versi).resolve()
+                    if not sumber.is_relative_to(folder) or not sumber.is_file():
+                        raise GalatAPI(404, "versi_tidak_ada", "Versi riwayat tidak ditemukan.")
+                    lama, hash_lama, _ = publishing.baca_berkas(p)
+                    if str(data.get("if_match") or "") != hash_lama:
+                        return self._json(409, {
+                            "error": {"kode": "konflik", "pesan": "Berkas berubah di tempat lain."},
+                            "sekarang": {"isi": lama or "", "hash": hash_lama},
+                        })
+                    snap = _jalankan(akar, ["snapshot", "--label", "sebelum-restore"])
+                    isi = sumber.read_text(encoding="utf-8")
+                    if lama is not None and lama != isi:
+                        _simpan_riwayat(akar, p, lama)
+                    publishing.tulis(p, isi)
+                    _, hash_baru, mtime = publishing.baca_berkas(p)
+                    return self._json(200, {"path": p.relative_to(akar).as_posix(),
+                                            "hash": hash_baru, "mtime": mtime,
+                                            "kata": len(isi.split()),
+                                            "snapshot": snap["keluaran"]})
+                raise GalatAPI(404, "tidak_ada", f"Endpoint tidak dikenal: {jalur}")
+            except GalatAPI as e:
+                self._galat(e)
+            except Exception as e:
+                self._json(500, {"error": {"kode": "internal", "pesan": str(e)}})
 
     return Handler
 
