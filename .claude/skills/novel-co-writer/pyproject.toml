@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "novel-co-writer"
-version = "2.14.2"
+version = "2.15.0"
 description = "Novel writing toolkit: split bible, voice and fact checks, rewrite kits, and export to Markdown, DOCX, EPUB."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -19,9 +19,11 @@ classifiers = [
 
 [project.scripts]
 novel = "novel:main"
+novel-web = "webui:main"
 
 [tool.setuptools]
-py-modules = ["novel", "publishing", "detect"]
+py-modules = ["novel", "publishing", "detect", "webui"]
 
 [tool.setuptools.data-files]
 "share/novel-co-writer" = ["README.md", "LICENSE", "SKILL.md"]
+"share/novel-co-writer/webui_assets" = ["webui_assets/index.html"]

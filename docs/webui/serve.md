@@ -1,0 +1,97 @@
+# Menjalankan Web UI (Fase 1)
+
+Fase 1 adalah server **baca-saja**: melihat struktur proyek, membaca berkas,
+menyusun paket konteks, dan menjalankan `check`. Menulis dari browser baru ada
+di Fase 2.
+
+## Jalankan
+
+```bash
+# dari clone repo
+python3 webui.py --dir ./buku --port 8080
+
+# setelah pip install -e .
+novel-web --dir ./buku --port 8080
+
+# port acak (dipilih OS), berguna untuk tes
+python3 webui.py --dir ./buku --port 0
+```
+
+Buka `http://127.0.0.1:8080/`. Tanpa `--dir`, server memakai direktori saat ini
+dan menolak jalan kalau `novel.json` tidak ada.
+
+## Ekspos ke jaringan (sadar risiko)
+
+Default hanya `127.0.0.1`. Untuk VPS:
+
+```bash
+NOVEL_WEB_TOKEN=$(openssl rand -hex 24) \
+  python3 webui.py --dir ./buku --host 0.0.0.0 --port 8080
+```
+
+Aturan yang ditegakkan server:
+
+- Host non-localhost tanpa token → server menolak start (kode 2).
+- Token < 16 karakter → ditolak.
+- Semua `/api/*` butuh `Authorization: Bearer <token>`; halaman statis tetap terbuka.
+- Header `Host` divalidasi (anti DNS-rebinding); host aneh dibalas 421.
+- Token sebaiknya disimpan di `~/.config/novel-co-writer/env` dengan `chmod 600`,
+  bukan di `.env` proyek.
+- Tanpa TLS, token dikirim dalam teks jelas. Taruh di belakang reverse proxy
+  (Caddy/nginx) atau akses lewat SSH tunnel:
+
+```bash
+ssh -L 8080:127.0.0.1:8080 user@vps
+```
+
+## Endpoint
+
+| Metode | Path | Keterangan |
+|---|---|---|
+| GET | `/` | halaman UI |
+| GET | `/api/project` | judul, penulis, bahasa, jumlah bab, akar |
+| GET | `/api/tree` | daftar berkas per kelompok + jumlah kata |
+| GET | `/api/file?path=` | isi berkas (allowlist baca) |
+| GET | `/api/context?bab=&maks_kata=` | keluaran `novel context N --cetak` |
+| GET | `/api/check` | keluaran `novel check --ringkas`, termasuk kode keluar |
+
+Contoh:
+
+```bash
+curl -s localhost:8080/api/project | head
+curl -s "localhost:8080/api/context?bab=2&maks_kata=800"
+curl -s -H "Authorization: Bearer $NOVEL_WEB_TOKEN" localhost:8080/api/check
+```
+
+Semua respons `application/json` kecuali halaman dan aset. Galat berbentuk:
+
+```json
+{"error": {"kode": "path_di_luar_proyek", "pesan": "Path berada di luar folder proyek."}}
+```
+
+## Allowlist baca
+
+Boleh dibaca lewat API: isi `chapters/`, `bible/`, `scenes/`, `drafts/`,
+`rewrite-kit/`, `output/`, `revisions/`, serta tiga berkas akar
+`novel.json`, `publishing.json`, `allowlist.txt`.
+
+Tidak boleh: `novel.py`, `publishing.py`, `detect.py`, `webui.py`, `data/`,
+`templates/`, dan semua path tersembunyi (`.git`, `.novel-history`).
+Percobaan traversal (`../`) dibalas 400.
+
+## Batasan yang disengaja
+
+- Satu proyek per proses server. Multi-proyek menyusul di Fase 5.
+- Eksekusi perintah diserialisasi di dalam proses karena `sys.stdout` global;
+  operasi panjang belum punya model job (Fase 3).
+- Tidak ada editor, autosave, atau `PUT` (Fase 2).
+- Tidak ada AI (Fase 4).
+
+## Tes
+
+```bash
+python3 tests/test_webui.py
+```
+
+Tes menjalankan server di port acak, membuat proyek sementara, lalu memeriksa
+halaman, API baca, token, traversal, host aneh, dan perintah `check`/`context`.

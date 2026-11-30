@@ -11,6 +11,19 @@ dan tanpa meninggalkan prinsip "state = berkas". Dokumen pendamping: `docs/webui
 4. Alat tidak mengubah canon tanpa izin: aksi destruktif membuat snapshot lebih dulu.
 5. Binding default `127.0.0.1`. Ekspos ke jaringan = keputusan sadar + token.
 
+## Status
+
+| Fase | Status | Versi |
+|---|---|---|
+| 0 — Hardening core | selesai | 2.14.0 |
+| 1 — Server + API baca | selesai | 2.15.0 |
+| 2 — Editor + panel konteks | belum | |
+| 3 — Job pipeline + publish kit | belum | |
+| 4 — AI writer + mode VPS | belum | |
+| 5 — Pemolesan | belum | |
+
+Panduan menjalankan server Fase 1: `docs/webui/serve.md`.
+
 ## Keputusan yang sudah dikunci
 
 | # | Keputusan | Alasan | Konsekuensi |

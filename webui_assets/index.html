@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Novel Co-Writer</title>
+<style>
+  :root{
+    --kertas:#f7f4ee; --panel:#fffdf8; --tinta:#22201d; --samar:#4f4a43;
+    --garis:#e2dbcd; --aksi:#3f5d4b; --masalah:#8c3b2e;
+    --serif: Iowan Old Style, Charter, Georgia, serif;
+    --sans: Inter, -apple-system, Segoe UI, Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --kertas:#1b1a18; --panel:#232120; --tinta:#e8e2d6; --samar:#b9b2a4;
+           --garis:#3a3631; --aksi:#8fae97; --masalah:#d98b7a; }
+  }
+  *{box-sizing:border-box}
+  html{height:100%}
+  body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;
+       background:var(--kertas);color:var(--tinta);font-family:var(--sans);font-size:15px}
+  header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--garis)}
+  header h1{font-size:15px;font-weight:600;margin:0}
+  header .meta{color:var(--samar);font-size:13px}
+  header .aksi{margin-left:auto;display:flex;gap:8px}
+  button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--garis);
+         background:var(--panel);color:var(--tinta);cursor:pointer}
+  button:hover{border-color:var(--aksi)}
+  button.utama{background:var(--aksi);color:var(--panel);border-color:var(--aksi)}
+  button:disabled{opacity:.5;cursor:default}
+  main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 320px;overflow:hidden}
+  nav{border-right:1px solid var(--garis);padding:12px;overflow:auto;min-height:0}
+  nav h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--samar);margin:14px 0 6px}
+  nav a{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:6px;
+        color:var(--tinta);text-decoration:none;font-size:13.5px}
+  nav a:hover,nav a.aktif{background:var(--panel)}
+  nav .kata{color:var(--samar);font-variant-numeric:tabular-nums}
+  section.editor{padding:20px 28px 48px;overflow:auto;min-height:0}
+  section.editor h2{font-family:var(--serif);font-size:22px;margin:0 0 14px}
+  pre.naskah{font-family:var(--serif);font-size:18px;line-height:1.7;white-space:pre-wrap;
+             margin:0;max-width:68ch;overflow-wrap:break-word}
+  aside{border-left:1px solid var(--garis);padding:12px;overflow:auto;background:var(--panel);min-height:0}
+  aside h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--samar);margin:4px 0 8px}
+  aside pre{font-family:var(--mono);font-size:13px;white-space:pre-wrap;line-height:1.55}
+  footer{display:flex;gap:16px;padding:10px 20px;border-top:1px solid var(--garis);
+         background:var(--kertas);color:var(--samar);font-size:12.5px}
+  .masalah{color:var(--masalah)}
+  .kosong{color:var(--samar);font-style:italic}
+  @media (max-width:1080px){ main{grid-template-columns:200px minmax(0,1fr) 260px} }
+  @media (max-width:880px){
+    body{height:auto;overflow:auto}
+    main{grid-template-columns:200px minmax(0,1fr)}
+    aside{display:none}
+  }
+  @media (max-width:760px){ main{grid-template-columns:1fr} nav{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="judul">Memuat…</h1>
+    <div class="meta" id="meta"></div>
+  </div>
+  <div class="aksi">
+    <button id="btn-cek">Cek naskah</button>
+    <button id="btn-konteks" class="utama">Konteks bab</button>
+  </div>
+</header>
+
+<main>
+  <nav id="pohon" aria-label="Berkas proyek"><p class="kosong">Memuat…</p></nav>
+  <section class="editor">
+    <h2 id="nama-berkas">Pilih berkas</h2>
+    <pre class="naskah" id="isi">Buka salah satu berkas di kolom kiri.</pre>
+  </section>
+  <aside>
+    <h2 id="judul-panel">Panel</h2>
+    <pre id="panel" class="kosong">Konteks atau hasil cek akan muncul di sini.</pre>
+  </aside>
+</main>
+
+<footer>
+  <span id="status-kata">— kata</span>
+  <span id="status-pesan"></span>
+</footer>
+
+<script>
+const el = (id) => document.getElementById(id);
+const LABEL = {chapters: "Bab", bible: "Bible", scenes: "Rencana", output: "Keluaran", akar: "Akar"};
+let babAktif = null;
+let namaAktif = null;
+
+async function api(jalur) {
+  const r = await fetch(jalur, {headers: {"Accept": "application/json"}});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data?.error?.pesan || `HTTP ${r.status}`);
+  return data;
+}
+
+function babDari(path) {
+  const m = /bab-(\d+)\.md$/.exec(path || "");
+  return m ? Number(m[1]) : null;
+}
+
+function renderPohon(pohon) {
+  const wadah = el("pohon");
+  wadah.innerHTML = "";
+  for (const [kelompok, berkas] of Object.entries(pohon)) {
+    if (!berkas.length) continue;
+    const h = document.createElement("h2");
+    h.textContent = LABEL[kelompok] || kelompok;
+    wadah.appendChild(h);
+    for (const b of berkas) {
+      const a = document.createElement("a");
+      a.href = "#";
+      a.dataset.path = b.path;
+      a.innerHTML = `<span>${b.nama}</span><span class="kata">${b.kata || ""}</span>`;
+      a.onclick = (ev) => { ev.preventDefault(); bukaBerkas(b.path, a); };
+      wadah.appendChild(a);
+    }
+  }
+  if (!wadah.children.length) wadah.innerHTML = '<p class="kosong">Belum ada berkas.</p>';
+}
+
+async function bukaBerkas(path, tautan) {
+  document.querySelectorAll("nav a").forEach((x) => x.classList.remove("aktif"));
+  if (tautan) tautan.classList.add("aktif");
+  const data = await api("/api/file?path=" + encodeURIComponent(path));
+  namaAktif = data.path;
+  babAktif = babDari(data.path);
+  el("nama-berkas").textContent = data.path;
+  el("isi").textContent = data.isi;
+  el("status-kata").textContent = `${data.kata} kata · ${data.baris} baris`;
+  el("judul-panel").textContent = babAktif ? `Konteks Bab ${babAktif}` : "Panel";
+  el("panel").textContent = babAktif
+    ? "Klik “Konteks bab” untuk menyusun paket konteks bab ini."
+    : "Berkas ini bukan bab; konteks bab tidak tersedia.";
+  el("btn-konteks").disabled = !babAktif;
+}
+
+async function jalankanCek() {
+  el("judul-panel").textContent = "Hasil cek";
+  el("panel").textContent = "Menjalankan check…";
+  try {
+    const data = await api("/api/check");
+    el("panel").textContent = data.keluaran || "(tidak ada keluaran)";
+    el("status-pesan").textContent = data.kode === 0 ? "check: bersih" : "check: ada masalah";
+    el("status-pesan").className = data.kode === 0 ? "" : "masalah";
+  } catch (e) {
+    el("panel").textContent = "Gagal: " + e.message;
+  }
+}
+
+async function susunKonteks() {
+  if (!babAktif) return;
+  el("judul-panel").textContent = `Konteks Bab ${babAktif}`;
+  el("panel").textContent = "Menyusun…";
+  try {
+    const data = await api(`/api/context?bab=${babAktif}&maks_kata=1200`);
+    el("panel").textContent = data.keluaran || "(kosong)";
+  } catch (e) {
+    el("panel").textContent = "Gagal: " + e.message;
+  }
+}
+
+async function mulai() {
+  try {
+    const p = await api("/api/project");
+    el("judul").textContent = p.judul || "(tanpa judul)";
+    el("meta").textContent = `${p.penulis || "—"} · ${p.bahasa} · ${p.bab} bab · ${p.akar}`;
+    renderPohon((await api("/api/tree")).pohon);
+    el("btn-konteks").disabled = true;
+  } catch (e) {
+    el("judul").textContent = "Tidak bisa memuat proyek";
+    el("meta").textContent = e.message;
+    el("pohon").innerHTML = `<p class="kosong">${e.message}</p>`;
+  }
+}
+
+el("btn-cek").onclick = jalankanCek;
+el("btn-konteks").onclick = susunKonteks;
+mulai();
+</script>
+</body>
+</html>

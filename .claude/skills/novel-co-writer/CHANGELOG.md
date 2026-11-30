@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.15.0 — 2026-11-30
+
+- Tambah `webui.py` + `webui_assets/index.html`: server Web UI baca-saja berbasis `http.server`, dijalankan sebagai `python3 webui.py --dir <proyek>` atau `novel-web`.
+- Endpoint Fase 1: `/api/project`, `/api/tree`, `/api/file`, `/api/context`, `/api/check`, semuanya memakai `novel.run()` sehingga keluaran identik dengan CLI.
+- Keamanan: bind default `127.0.0.1`, Host header divalidasi (anti DNS-rebinding), token Bearer wajib untuk host non-localhost, allowlist baca (runtime `data/` dan skrip tidak bisa dibaca lewat API), traversal dibalas 400, eksekusi perintah diserialisasi.
+- Tambah `tests/test_webui.py` (22 tes: halaman, API, traversal, host aneh, token, konfigurasi) dan langkah CI baru.
+- `scripts/sync_skill.py` melewatkan `webui.py` dan `tests/test_webui.py` agar paket skill tetap ramping (keputusan K2).
+- Dokumentasi: `docs/webui/serve.md`, status fase di `docs/webui/roadmap.md`, bagian Web UI di README.
+
 ## 2.14.2 — 2026-11-30
 
 - `DokumenGuardTest` menyusun pola terlarang dari potongan string, supaya berkas tes itu sendiri tidak memicu temuan CRITICAL saat Skills Guard memindai bundel.

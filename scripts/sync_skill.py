@@ -46,6 +46,9 @@ FOLDER = [
 
 ABAIKAN = {"__pycache__", ".DS_Store", "output", "revisions", "drafts", "rewrite"}
 ABAIKAN_AKHIRAN = (".pyc", ".pyo")
+# Hanya untuk app bundle: Web UI tidak ikut paket skill (keputusan K2 di
+# docs/webui/roadmap.md) supaya bundel tetap ramping dan lolos guard.
+LEWATI = {"tests/test_webui.py", "webui.py"}
 
 
 def _hash(path):
@@ -69,6 +72,8 @@ def _sumber():
             if x.is_dir():
                 continue
             rel = x.relative_to(AKAR)
+            if rel.as_posix() in LEWATI:
+                continue
             if any(part in ABAIKAN for part in rel.parts):
                 continue
             if x.name.endswith(ABAIKAN_AKHIRAN):
@@ -85,6 +90,8 @@ def _tujuan(folder):
         if x.is_dir():
             continue
         rel = x.relative_to(folder)
+        if rel.as_posix() in LEWATI:
+            continue
         if any(part in ABAIKAN for part in rel.parts):
             continue
         if x.name.endswith(ABAIKAN_AKHIRAN):
