@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.12.2 — 2026-11-30
+
+- Perbaiki tautan `references/kbbi-eyd/` di SKILL.md menjadi berkas `references/kbbi-eyd/eyd-guide.md`. Tautan direktori membuat Skills Hub menolak seluruh bundel ("non-regular referenced file"), sehingga skill tidak bisa dipasang lewat `hermes skills install`.
+- Dokumentasikan pemasangan lewat Skills Hub: `hermes skills install abengkris/novel-co-writer/skills/novel-co-writer` di README, README.en, dan docs/install.md, termasuk alasan tidak memakai URL `SKILL.md` mentah.
+
 ## 2.12.1 — 2026-11-30
 
 - `novel.json` dengan blok `voice` sebagian tidak lagi berakhir `KeyError`; default digabung rekursif, satu ambang yang diubah tidak menghapus ambang lain.

@@ -45,6 +45,14 @@ Folder skill berisi `SKILL.md` di akarnya. Jangan menunjuk ke akar repo untuk im
 
 `SKILL.md` adalah format Agent Skills, bukan format khusus Claude. Isi paketnya sama untuk semua agent.
 
+### Pasang lewat Skills Hub Hermes
+
+```bash
+hermes skills install abengkris/novel-co-writer/skills/novel-co-writer
+```
+
+Pakai identifier GitHub tiga bagian itu, bukan URL `SKILL.md` mentah. Pemasangan lewat URL langsung hanya mengambil `SKILL.md` beserta `references/`, `templates/`, `scripts/`, dan `assets/` yang ditautkan, sedangkan paket ini butuh `novel.py`, `data/`, dan `docs/` di akar folder skill. Identifier GitHub mengunduh seluruh isi folder skill, jadi CLI-nya ikut terpasang.
+
 ## Pasang lewat pip
 
 ```bash

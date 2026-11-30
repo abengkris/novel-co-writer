@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.12.1
+  version: 2.12.2
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -316,7 +316,7 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 
 ## Bahasa
 
-- `id`: `check` sudah menjalankan EYD dasar dan daftar KBBI dari `data/kbbi-wordlist.json`. Panduan lengkap ada di `references/kbbi-eyd/`. Skill `kbbi-eyd-editor` tetap opsional untuk proofreading mendalam.
+- `id`: `check` sudah menjalankan EYD dasar dan daftar KBBI dari `data/kbbi-wordlist.json`. Panduan lengkap ada di `references/kbbi-eyd/eyd-guide.md`. Skill `kbbi-eyd-editor` tetap opsional untuk proofreading mendalam.
 - `en`: ikuti gaya fiksi Inggris standar.
 - Jangan mencampur bahasa dalam satu novel.
 

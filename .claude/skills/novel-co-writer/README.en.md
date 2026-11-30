@@ -34,6 +34,14 @@ The same package is mirrored at `.claude/skills/novel-co-writer/` for Claude Cod
 | Hermes | `./install.sh ~/.hermes/skills/creative` |
 | Other agents | copy `skills/novel-co-writer/` into your skills directory |
 
+Fastest path on Hermes is the Skills Hub:
+
+```bash
+hermes skills install abengkris/novel-co-writer/skills/novel-co-writer
+```
+
+Use that three-part GitHub identifier, not a raw `SKILL.md` URL: the URL path only fetches `SKILL.md` plus linked `references/`, `templates/`, `scripts/`, and `assets/` files, while this package also needs `novel.py`, `data/`, and `docs/` beside `SKILL.md`. The GitHub identifier downloads the whole skill directory.
+
 Or clone directly into a skills directory:
 
 ```bash

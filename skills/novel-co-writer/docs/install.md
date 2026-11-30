@@ -116,6 +116,16 @@ Claude.ai tidak menjalankan perintah shell di komputermu. Artinya skill ini berg
 
 ## Hermes
 
+Cara tercepat, lewat Skills Hub:
+
+```bash
+hermes skills install abengkris/novel-co-writer/skills/novel-co-writer
+```
+
+Identifier tiga bagian (`pemilik/repo/folder-skill`) mengunduh seluruh isi folder skill, termasuk `novel.py`, `data/`, `templates/`, dan `docs/`. Jangan pakai URL `SKILL.md` mentah: jalur URL hanya mengunduh `SKILL.md` plus berkas pendukung yang ditautkan di dalamnya, sehingga CLI `novel.py` tidak ikut dan skill jadi tidak bisa dipakai.
+
+Atau clone manual:
+
 ```bash
 mkdir -p ~/.hermes/skills
 git clone https://github.com/abengkris/novel-co-writer.git \
