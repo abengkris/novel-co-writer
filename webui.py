@@ -51,8 +51,21 @@ KELOMPOK = (
     ("chapters", "*.md"),
     ("bible", "**/*.md"),
     ("scenes", "*.md"),
-    ("output", "**/*.md"),
+    ("output", "**/*"),
 )
+
+# Semua berkas output/ tampil di sidebar; hanya teks yang bisa dibuka di editor.
+TEKS_UNDUH = {
+    ".pdf": "application/pdf",
+    ".epub": "application/epub+zip",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".html": "text/html; charset=utf-8",
+    ".json": "application/json",
+    ".md": "text/markdown; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+}
+JENIS_TEKS = {".md", ".txt", ".json", ".html", ".css", ".csv", ".svg"}
 
 DIIZINKAN_BACA = {"chapters", "bible", "scenes", "drafts", "rewrite-kit", "output", "revisions"}
 BERKAS_AKAR = {"novel.json", "publishing.json", "allowlist.txt"}
@@ -120,7 +133,7 @@ def _cek_baca(akar, rel):
     return p
 
 
-BERKAS_UNDUH = {".pdf"}
+BERKAS_UNDUH = set(TEKS_UNDUH)
 BATAS_UNDUH = 60 * 1024 * 1024  # 60 MB
 
 
@@ -132,7 +145,7 @@ def _cek_unduh(akar, rel):
         raise GalatAPI(403, "tidak_diizinkan", "Hanya berkas di output/ yang bisa diunduh.")
     if p.suffix.lower() not in BERKAS_UNDUH:
         raise GalatAPI(415, "tipe_tidak_didukung",
-                       "Hanya PDF yang bisa diunduh lewat API ini.")
+                       f"Tipe {p.suffix or '(tanpa ekstensi)'} tidak bisa diunduh lewat API ini.")
     if not p.is_file():
         raise GalatAPI(404, "tidak_ada", f"Berkas tidak ada: {rel}")
     if p.stat().st_size > BATAS_UNDUH:
@@ -367,10 +380,18 @@ def _pohon(akar):
         berkas = []
         if folder.exists():
             for p in sorted(folder.glob(pola)):
-                if p.is_file():
-                    berkas.append({"path": p.relative_to(akar).as_posix(),
-                                   "nama": p.name,
-                                   "kata": len(p.read_text(encoding="utf-8").split())})
+                if not p.is_file():
+                    continue
+                jenis = p.suffix.lower()
+                kata = 0
+                if jenis in JENIS_TEKS and p.stat().st_size <= BATAS_BACA:
+                    try:
+                        kata = len(p.read_text(encoding="utf-8").split())
+                    except (OSError, UnicodeDecodeError):
+                        kata = 0
+                berkas.append({"path": p.relative_to(akar).as_posix(),
+                               "nama": p.name, "jenis": jenis.lstrip("."),
+                               "teks": jenis in JENIS_TEKS, "kata": kata})
         hasil[nama] = berkas
     for nama in ("publishing.json", "allowlist.txt", "novel.json"):
         if (akar / nama).exists():
@@ -512,12 +533,16 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                 p = _cek_unduh(self.akar, self._satu(q, "path"))
                 lampiran = self._satu(q, "unduh") == "1"
                 disposisi = "attachment" if lampiran else "inline"
-                return self._kirim(200, p.read_bytes(), "application/pdf", {
+                tipe = TEKS_UNDUH.get(p.suffix.lower(), "application/octet-stream")
+                return self._kirim(200, p.read_bytes(), tipe, {
                     "Content-Disposition": f'{disposisi}; filename="{p.name}"'})
 
             if jalur == "/api/file":
                 rel = self._satu(q, "path")
                 p = _cek_baca(self.akar, rel)
+                if p.suffix.lower() not in JENIS_TEKS:
+                    raise GalatAPI(415, "biner",
+                                   f"{p.name} adalah berkas biner; pakai tombol Buka/Unduh.")
                 if p.stat().st_size > BATAS_BACA:
                     raise GalatAPI(413, "terlalu_besar", "Berkas melebihi 2 MB.")
                 isi, hash_, mtime = publishing.baca_berkas(p)

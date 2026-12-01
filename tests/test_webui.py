@@ -890,9 +890,9 @@ class UnduhPdfTest(unittest.TestCase):
         status, _, _ = self._ambil("/api/unduh?path=output/../novel.json")
         self.assertIn(status, (400, 403))
 
-    def test_tolak_selain_pdf(self):
-        (self.proyek / "output" / "catatan.txt").write_text("x", encoding="utf-8")
-        status, _, _ = self._ambil("/api/unduh?path=output/catatan.txt")
+    def test_tolak_tipe_tidak_didukung(self):
+        (self.proyek / "output" / "gambar.png").write_bytes(b"\x89PNG\r\n")
+        status, _, _ = self._ambil("/api/unduh?path=output/gambar.png")
         self.assertEqual(status, 415)
 
     def test_berkas_tidak_ada(self):
@@ -902,7 +902,73 @@ class UnduhPdfTest(unittest.TestCase):
     def test_ui_punya_tombol_buka_dan_unduh(self):
         html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
         for tanda in ('id="btn-pdf-lihat"', 'id="btn-pdf-unduh"', 'id="serial-aksi"',
-                      "bukaBerkasPdf", "unduhBerkasPdf", "/api/unduh"):
+                      "bukaBerkasUnduh", "unduhBerkasUnduh", "/api/unduh"):
+            self.assertIn(tanda, html)
+
+
+class KeluaranTest(unittest.TestCase):
+    """Semua berkas output/ muncul di sidebar dengan jenis yang benar."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-keluaran-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "K", "--author", "A"])[0] == 0
+        out = self.proyek / "output"
+        (out / "serial").mkdir(parents=True, exist_ok=True)
+        (out / "buku.md").write_text("# Buku\n\nIsi.\n", encoding="utf-8")
+        (out / "serial" / "bab-01.html").write_text("<p>halo</p>", encoding="utf-8")
+        (out / "serial" / "bab-01.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+        (out / "buku.docx").write_bytes(b"PK\x03\x04docx")
+        (out / "buku.epub").write_bytes(b"PK\x03\x04epub")
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _ambil(self, jalur):
+        url = f"http://127.0.0.1:{self.server.port}{jalur}"
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+
+    def test_semua_jenis_muncul_di_keluaran(self):
+        status, data, _ = self.server.get_json("/api/tree")
+        self.assertEqual(status, 200)
+        nama = {b["path"]: b for b in data["pohon"]["output"]}
+        for path in ("output/buku.md", "output/buku.docx", "output/buku.epub",
+                     "output/serial/bab-01.pdf", "output/serial/bab-01.html"):
+            self.assertIn(path, nama)
+        self.assertTrue(nama["output/buku.md"]["teks"])
+        self.assertFalse(nama["output/buku.docx"]["teks"])
+        self.assertEqual(nama["output/buku.docx"]["jenis"], "docx")
+        self.assertGreater(nama["output/buku.md"]["kata"], 0)
+        self.assertEqual(nama["output/buku.epub"]["kata"], 0)
+
+    def test_berkas_biner_tidak_dibuka_sebagai_teks(self):
+        status, badan, _ = self._ambil("/api/file?path=output/buku.docx")
+        self.assertEqual(status, 415)
+        self.assertIn("biner", badan.decode("utf-8"))
+
+    def test_html_dan_json_tetap_teks(self):
+        status, data, _ = self.server.get_json("/api/file?path=output/serial/bab-01.html")
+        self.assertEqual(status, 200)
+        self.assertIn("halo", data["isi"])
+
+    def test_unduh_docx_dan_epub(self):
+        for path, tipe in (("output/buku.docx", "wordprocessingml.document"),
+                           ("output/buku.epub", "application/epub+zip")):
+            status, badan, kepala = self._ambil(f"/api/unduh?path={path}&unduh=1")
+            self.assertEqual(status, 200, path)
+            self.assertIn(tipe, kepala["Content-Type"])
+            self.assertIn("attachment", kepala["Content-Disposition"])
+            self.assertTrue(badan.startswith(b"PK"))
+
+    def test_ui_punya_panel_biner(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ('id="biner"', "bukaBiner", 'id="btn-biner-unduh"'):
             self.assertIn(tanda, html)
 
 

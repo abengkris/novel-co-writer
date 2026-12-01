@@ -54,7 +54,7 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/api/file?path=` | isi berkas + sha256 + mtime (allowlist baca) |
 | PUT | `/api/file` | `{path, isi, if_match}` → 200 atau 409 |
 | GET | `/api/preview?path=` | HTML dari pandoc (atau mode teks bila pandoc tidak ada) |
-| GET | `/api/unduh?path=&unduh=1` | kirim berkas `output/*.pdf` (inline atau attachment) |
+| GET | `/api/unduh?path=&unduh=1` | kirim berkas `output/` (pdf, epub, docx, html, json, md, txt, css) |
 | GET | `/api/check` | keluaran check + `rinci.bab[].masalah[]` |
 | GET | `/api/context?bab=&maks_kata=` | keluaran `novel context N --cetak` |
 | GET | `/api/history?path=` | daftar versi riwayat |
@@ -102,6 +102,19 @@ Draf tidak pernah menimpa `chapters/` tanpa langkah promote. Bila `check` menemu
 masalah voice/fakta, job check berakhir kode 1 dan panel job menampilkan temuannya.
 
 Panduan VPS: `docs/webui/deploy.md`.
+
+## Keluaran
+
+Grup **Keluaran** menampilkan semua berkas di `output/`, bukan hanya markdown:
+`buku.md`, `buku.docx`, `buku.epub`, `serial/bab-01.pdf`, `serial/bab-01.html`,
+`laporan.md`, `konteks/*.md`, dan `deteksi/*.json`.
+
+- Berkas teks (`.md`, `.txt`, `.json`, `.html`, `.css`, `.csv`, `.svg`) dibuka di
+  editor seperti berkas lain, tetapi tidak bisa disimpan dari editor karena
+  `output/` hanya-baca.
+- Berkas biner (`.pdf`, `.epub`, `.docx`) membuka panel ringkas dengan tombol
+  **Buka** dan **Unduh**, memakai `GET /api/unduh`.
+- Tipe lain (mis. `.png`) tidak dilayani: `415 tipe_tidak_didukung`.
 
 ## Beberapa proyek
 

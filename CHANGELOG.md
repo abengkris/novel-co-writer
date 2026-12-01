@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.27.0 — 2026-12-01
+
+- Sidebar **Keluaran** kini menampilkan semua berkas `output/`, bukan hanya `**/*.md`: docx, epub, pdf, html, json, dan txt ikut terdaftar dengan label jenis.
+- Berkas teks di `output/` (md, txt, json, html, css, csv, svg) tetap bisa dibuka di editor; berkas biner membuka panel **Buka** / **Unduh** dan tidak lagi dicoba dibaca sebagai UTF-8.
+- `GET /api/unduh` melayani beberapa tipe sekaligus (pdf, epub, docx, html, json, md, txt, css) dengan `Content-Type` yang benar; tipe lain ditolak 415.
+- `/api/file` menolak berkas biner dengan 415 dan pesan yang menunjuk tombol Buka/Unduh.
+- 5 tes baru: semua jenis di Keluaran, biner tidak dibuka sebagai teks, html tetap teks, unduh docx/epub, dan panel biner di UI.
+
 ## 2.26.0 — 2026-12-01
 
 - Tambah `GET /api/unduh?path=…[&unduh=1]` untuk mengirim berkas PDF di `output/` (inline untuk dilihat, attachment untuk diunduh). Path di luar `output/`, tipe selain PDF, traversal, dan berkas >60 MB ditolak (403/415/400/413).

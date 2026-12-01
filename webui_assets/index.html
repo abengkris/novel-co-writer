@@ -103,6 +103,8 @@
   #pdf-perintah button{grid-column:2;min-height:38px;padding:6px 12px}
   #pdf-bantuan #btn-pdf-cek{margin:2px 0 8px;min-height:38px}
   .serial-aksi{display:flex;gap:8px;flex-wrap:wrap}
+  .biner{padding:24px 28px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+  .biner .kosong{font-size:13px;margin:0;overflow-wrap:anywhere}
   .serial-aksi button{min-height:38px}
   #serial-pratinjau{border:1px solid var(--garis);border-radius:8px;padding:12px;max-height:38vh;overflow:auto;font-family:var(--serif);line-height:1.6}
   footer{display:flex;gap:16px;padding:9px 20px;border-top:1px solid var(--garis);
@@ -252,9 +254,16 @@
       <span class="path" id="path-berkas">belum ada berkas</span>
       <span class="kanan"><span id="status-simpan" aria-live="polite"></span></span>
     </div>
-    <div class="wadah-naskah">
+    <div class="wadah-naskah" id="wadah-naskah">
       <textarea id="tulis" spellcheck="true" placeholder="Pilih berkas di kolom kiri untuk mulai menulis." aria-label="Editor naskah"></textarea>
       <div id="pratinjau" hidden></div>
+    </div>
+    <div class="biner" id="biner" hidden>
+      <p class="kosong" id="biner-info"></p>
+      <div class="serial-aksi">
+        <button class="kecil" id="btn-biner-lihat" type="button">Buka</button>
+        <button class="kecil" id="btn-biner-unduh" type="button">Unduh</button>
+      </div>
     </div>
   </section>
 
@@ -367,8 +376,13 @@ function renderPohon(pohon) {
     for (const b of berkas) {
       const a = document.createElement("a");
       a.href = "#"; a.dataset.path = b.path;
-      a.innerHTML = `<span>${b.nama}</span><span class="kata">${b.kata || ""}</span>`;
-      a.onclick = (ev) => { ev.preventDefault(); bukaBerkas(b.path, a); };
+      const kanan = b.teks ? (b.kata || "") : String(b.jenis || "").toUpperCase();
+      a.innerHTML = `<span>${b.nama}</span><span class="kata">${kanan}</span>`;
+      a.onclick = (ev) => {
+        ev.preventDefault();
+        if (b.teks) bukaBerkas(b.path, a);
+        else bukaBiner(b.path, a, b.jenis);
+      };
       wadah.appendChild(a);
     }
   }
@@ -380,6 +394,8 @@ async function bukaBerkas(path, tautan) {
   const data = await api("/api/file?path=" + encodeURIComponent(path));
   document.querySelectorAll("nav a").forEach((x) => x.classList.remove("aktif"));
   if (tautan) tautan.classList.add("aktif");
+  el("wadah-naskah").hidden = false;
+  el("biner").hidden = true;
   state.path = data.path; state.hash = data.hash; state.dirty = false;
   state.bab = babDari(data.path);
   ta.value = data.isi;
@@ -821,15 +837,15 @@ async function buatPaket() {
     const path = `output/serial/bab-${nomorDua(bab)}.pdf`;
     el("serial-info").textContent = `PDF siap: ${path}`;
     el("serial-aksi").hidden = false;
-    el("btn-pdf-lihat").onclick = () => bukaBerkasPdf(path).catch(
+    el("btn-pdf-lihat").onclick = () => bukaBerkasUnduh(path).catch(
       (e) => { el("serial-info").textContent = "gagal membuka PDF: " + e.message; });
-    el("btn-pdf-unduh").onclick = () => unduhBerkasPdf(path).catch(
+    el("btn-pdf-unduh").onclick = () => unduhBerkasUnduh(path).catch(
       (e) => { el("serial-info").textContent = "gagal mengunduh PDF: " + e.message; });
   };
   tunggu();
 }
 
-async function ambilBerkasPdf(path) {
+async function ambilBerkasUnduh(path) {
   const r = await fetch("/api/unduh?path=" + encodeURIComponent(path));
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
@@ -838,15 +854,15 @@ async function ambilBerkasPdf(path) {
   return r.blob();
 }
 
-async function bukaBerkasPdf(path) {
-  const blob = await ambilBerkasPdf(path);
+async function bukaBerkasUnduh(path) {
+  const blob = await ambilBerkasUnduh(path);
   const url = URL.createObjectURL(blob);
   window.open(url, "_blank", "noopener");
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-async function unduhBerkasPdf(path) {
-  const blob = await ambilBerkasPdf(path);
+async function unduhBerkasUnduh(path) {
+  const blob = await ambilBerkasUnduh(path);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = path.split("/").pop();
@@ -854,6 +870,23 @@ async function unduhBerkasPdf(path) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function bukaBiner(path, tautan, jenis) {
+  if (state.dirty && !confirm("Ada perubahan belum disimpan. Tinggalkan berkas ini?")) return;
+  document.querySelectorAll("nav a").forEach((x) => x.classList.remove("aktif"));
+  if (tautan) tautan.classList.add("aktif");
+  state.path = path; state.hash = ""; state.dirty = false; state.bab = null;
+  el("wadah-naskah").hidden = true;
+  el("biner").hidden = false;
+  el("path-berkas").textContent = path;
+  el("status-kata").textContent = "";
+  el("biner-info").textContent =
+    `${path} — berkas ${jenis || "biner"} tidak bisa diedit di peramban.`;
+  el("btn-biner-lihat").onclick = () => bukaBerkasUnduh(path).catch(
+    (e) => { el("biner-info").textContent = "gagal membuka: " + e.message; });
+  el("btn-biner-unduh").onclick = () => unduhBerkasUnduh(path).catch(
+    (e) => { el("biner-info").textContent = "gagal mengunduh: " + e.message; });
 }
 
 async function muatSerial(bab) {
