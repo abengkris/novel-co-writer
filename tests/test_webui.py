@@ -798,5 +798,52 @@ class PerbaikanReviewWebTest(unittest.TestCase):
         self.assertEqual(job["status"], "dibatalkan")
 
 
+class MesinPdfWebTest(unittest.TestCase):
+    """Endpoint status mesin PDF hanya memberi saran teks, tanpa eksekusi."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-pdf-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "P", "--author", "A"])[0] == 0
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_status_dan_saran_perintah(self):
+        status, data, _ = self.server.get_json("/api/pdf/engine")
+        self.assertEqual(status, 200)
+        self.assertIsInstance(data["ada"], bool)
+        self.assertGreaterEqual(len(data["perintah"]), 3)
+        for p in data["perintah"]:
+            self.assertTrue(p["teks"])
+            self.assertIn("label", p)
+            self.assertIn("cocok", p)
+        apt = [p for p in data["perintah"] if "apt-get" in p["teks"]]
+        self.assertTrue(apt, "saran apt wajib ada")
+        # apt memakai tanda hubung; "texlive-fontsrecommended" hanya untuk pkg.
+        self.assertIn("texlive-fonts-recommended", apt[0]["teks"])
+        self.assertNotIn("texlive-fontsrecommended", apt[0]["teks"])
+
+    def test_tanpa_mesin_tetap_200(self):
+        with mock.patch.object(webui.publishing, "mesin_pdf", return_value=""):
+            status, data, _ = self.server.get_json("/api/pdf/engine")
+        self.assertEqual(status, 200)
+        self.assertFalse(data["ada"])
+        self.assertEqual(data["mesin"], "")
+
+    def test_tidak_ada_endpoint_pemasangan(self):
+        # Tidak boleh ada jalur yang menjalankan apt/pkg dari server.
+        for jalur in ("/api/pdf/install", "/api/install", "/api/pdf/pasang"):
+            status, _, _ = self.server.get(jalur)
+            self.assertEqual(status, 404, jalur)
+
+    def test_ui_punya_bantuan_mesin_pdf(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ('id="pdf-bantuan"', 'id="btn-pdf-cek"', "cekMesinPdf", "/api/pdf/engine"):
+            self.assertIn(tanda, html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

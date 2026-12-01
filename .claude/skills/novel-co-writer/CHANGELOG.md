@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.25.0 — 2026-12-01
+
+- Tab Publish mendeteksi mesin PDF lewat `GET /api/pdf/engine` dan menampilkan bantuan saat belum ada: status, tombol **Periksa ulang**, serta perintah pemasangan per lingkungan dengan tombol **Salin**. Pemilihan PDF tidak lagi menjalankan job yang pasti gagal; server hanya memberi teks, tidak pernah mengeksekusi `apt`/`pkg`.
+- `publishing.mesin_pdf()` menjadi satu-satunya deteksi mesin (`xelatex`, `lualatex`, `tectonic`), dipakai `serial --format pdf`, `pdf`, dan `doctor`.
+- Perbaiki nama paket apt yang disarankan: **`texlive-fonts-recommended`** (bertanda hubung). Sebelumnya tertulis `texlive-fontsrecommended` — nama repo Termux — sehingga `apt install` menjawab "Unable to locate package".
+- Saran menyesuaikan lingkungan: Termux memakai `pkg`, Linux/proot memakai `apt-get` tanpa `sudo` bila root, macOS memakai brew, plus opsi biner `tectonic`.
+- `docs/troubleshooting.md`: bagian "Mesin PDF tidak ditemukan" dengan tabel perintah per lingkungan.
+- 7 tes baru: deteksi mesin (3), endpoint status, tidak ada endpoint pemasangan, bantuan UI, dan nama paket apt.
+
 ## 2.24.1 — 2026-12-01
 
 - Perbaiki kunci JSON `/api/tree`: `"self.akar"` menjadi `"akar"`, konsisten dengan endpoint lain.

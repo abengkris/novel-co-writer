@@ -24,6 +24,28 @@ Kalau foldernya memang berisi naskah lama tetapi belum punya `novel.json`:
 novel adopsi /path/ke/novel --author "Nama"
 ```
 
+## `Mesin PDF tidak ditemukan`
+
+`serial --format pdf` dan `pdf` membutuhkan satu mesin LaTeX: `xelatex`,
+`lualatex`, atau `tectonic`. Cek dengan `which xelatex tectonic`.
+
+Nama paket berbeda antar manajer paket — ini penyebab kesalahan paling sering:
+
+| Lingkungan | Perintah |
+|---|---|
+| Ubuntu/Debian/proot | `apt-get install texlive-xetex texlive-fonts-recommended` |
+| Termux (pkg) | `pkg install texlive-xetex texlive-fonts-recommended` (nama bisa beda; cek `pkg search texlive`) |
+| macOS | `brew install --cask mactex-no-gui` |
+| Tanpa TeX Live | unduh `tectonic` dari rilis GitHub, taruh di `PATH` |
+
+Catatan: di apt namanya **`texlive-fonts-recommended`** (bertanda hubung).
+`texlive-fontsrecommended` hanya ada di repo Termux, sehingga apt akan menjawab
+`Unable to locate package`. Di proot yang sudah root, jalankan tanpa `sudo`.
+
+Setelah memasang, klik **Periksa ulang** di tab Publish; Web UI membaca ulang
+`PATH` dan menampilkan mesin yang terdeteksi. Server tidak pernah menjalankan
+`apt`/`pkg` sendiri.
+
 ## Tes koneksi AI: `HTTP 403` atau `HTTP 401`
 
 Panel AI menampilkan status, isi balasan penyedia, dan saran. Arti umumnya:

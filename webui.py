@@ -553,6 +553,11 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                     "pangram": {"key_set": bool(pangram)},
                 })
 
+            if jalur == "/api/pdf/engine":
+                mesin = publishing.mesin_pdf()
+                return self._json(200, {"ada": bool(mesin), "mesin": mesin,
+                                        "perintah": _perintah_mesin_pdf()})
+
             if jalur == "/api/projects":
                 return self._json(200, {
                     "akar": str(self.akar),
@@ -755,6 +760,38 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                 self._json(500, {"error": {"kode": "internal", "pesan": str(e)}})
 
     return Handler
+
+
+def _perintah_mesin_pdf():
+    """Saran pemasangan mesin PDF; hanya teks, tidak pernah dijalankan server.
+
+    Nama paket berbeda antara apt (Ubuntu/Debian) dan pkg (Termux): apt memakai
+    ``texlive-fonts-recommended`` bertanda hubung. Perintah apt diverifikasi
+    terhadap image proot Ubuntu yang dipakai proyek ini.
+    """
+    termux = os.environ.get("PREFIX", "").startswith("/data/data/com.termux")
+    linux = sys.platform.startswith("linux")
+    saran = [
+        {"label": "Ubuntu/Debian (termasuk proot)",
+         "teks": "apt-get install texlive-xetex texlive-fonts-recommended",
+         "catatan": "±300 MB; tanpa sudo bila sudah root",
+         "cocok": linux and not termux},
+        {"label": "macOS",
+         "teks": "brew install --cask mactex-no-gui",
+         "catatan": "±4 GB",
+         "cocok": sys.platform == "darwin"},
+        {"label": "Tectonic (satu biner)",
+         "teks": "https://github.com/tectonic-typesetting/tectonic/releases",
+         "catatan": "unduh rilis sesuai OS, taruh tectonic di PATH",
+         "cocok": termux},
+    ]
+    if termux:
+        saran.insert(0, {
+            "label": "Termux (Android)",
+            "teks": "pkg install texlive-xetex texlive-fonts-recommended",
+            "catatan": "bila nama paket tidak ada, cek dengan pkg search texlive",
+            "cocok": True})
+    return saran
 
 
 def _info_proyek(p):

@@ -701,5 +701,23 @@ class PerbaikanReviewTest(unittest.TestCase):
         self.assertIn('<html lang="id">', hasil)
 
 
+class MesinPdfTest(unittest.TestCase):
+    """Deteksi mesin PDF dipakai CLI dan endpoint Web UI."""
+
+    def test_tanpa_mesin(self):
+        with mock.patch.object(publishing.shutil, "which", return_value=None):
+            self.assertEqual(publishing.mesin_pdf(), "")
+
+    def test_memilih_mesin_pertama_yang_ada(self):
+        def which(nama):
+            return "/usr/bin/" + nama if nama == "lualatex" else None
+        with mock.patch.object(publishing.shutil, "which", side_effect=which):
+            self.assertEqual(publishing.mesin_pdf(), "lualatex")
+
+    def test_urutan_prioritas(self):
+        with mock.patch.object(publishing.shutil, "which", side_effect=lambda n: "/x/" + n):
+            self.assertEqual(publishing.mesin_pdf(), "xelatex")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

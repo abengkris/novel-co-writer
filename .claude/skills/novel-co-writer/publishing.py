@@ -195,6 +195,17 @@ def muat_json(path):
         sys.exit(f"Tidak bisa membaca {path}: {e.strerror}.")
 
 
+MESIN_PDF = ("xelatex", "lualatex", "tectonic")
+
+
+def mesin_pdf():
+    """Nama mesin PDF pertama yang tersedia di PATH, atau string kosong."""
+    for alat in MESIN_PDF:
+        if shutil.which(alat):
+            return alat
+    return ""
+
+
 BAWAAN_PROYEK = {
     "title": "Judul Novel",
     "author": "Penulis",
@@ -452,7 +463,7 @@ def cmd_serial(args):
     out.mkdir(parents=True, exist_ok=True)
 
     if args.format == "pdf":
-        engine = shutil.which("xelatex") or shutil.which("tectonic") or shutil.which("lualatex")
+        engine = mesin_pdf()
         if not engine:
             print("Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.")
             return 2
@@ -512,8 +523,8 @@ def cek(cfg):
         print("WARN sampul belum ada")
     jenis, _ = cari_epubcheck()
     print(f"{'ok  ' if jenis else 'WARN'} epubcheck")
-    mesin = [alat for alat in ("xelatex", "lualatex", "tectonic") if shutil.which(alat)]
-    print(f"{'ok  ' if mesin else 'WARN'} pdf: {', '.join(mesin) if mesin else 'tidak ada'}")
+    mesin = mesin_pdf()
+    print(f"{'ok  ' if mesin else 'WARN'} pdf: {mesin or 'tidak ada'}")
 
 
 # ---------------------------------------------------------------- perintah
@@ -643,7 +654,7 @@ def cmd_pdf(args):
     if not shutil.which("pandoc"):
         print("pandoc tidak ditemukan. Pasang pandoc dulu, lalu jalankan ulang.")
         return 2
-    engine = shutil.which("xelatex") or shutil.which("tectonic") or shutil.which("lualatex")
+    engine = mesin_pdf()
     if not engine:
         print("Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.")
         return 2

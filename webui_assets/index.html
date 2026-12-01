@@ -93,6 +93,15 @@
   .publish{display:flex;flex-direction:column;gap:10px}
   .publish label{font-size:13px;color:var(--samar);display:flex;gap:8px;align-items:center}
   .publish select,.publish input{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--garis);background:var(--kertas);color:var(--tinta)}
+  .pdf-bantuan{border:1px solid var(--garis);border-radius:10px;padding:10px;background:var(--kertas)}
+  #pdf-status{margin:0 0 6px;font-size:12.5px}
+  #pdf-perintah{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+  #pdf-perintah li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+  #pdf-perintah .nama{grid-column:1/-1;font-size:12px;color:var(--samar);min-width:0;overflow-wrap:anywhere}
+  #pdf-perintah code{grid-column:1;min-width:0;font-family:var(--mono);font-size:12px;
+                     background:var(--sorot);padding:7px 9px;border-radius:6px;overflow-wrap:anywhere}
+  #pdf-perintah button{grid-column:2;min-height:38px;padding:6px 12px}
+  #pdf-bantuan #btn-pdf-cek{margin:2px 0 8px;min-height:38px}
   #serial-pratinjau{border:1px solid var(--garis);border-radius:8px;padding:12px;max-height:38vh;overflow:auto;font-family:var(--serif);line-height:1.6}
   footer{display:flex;gap:16px;padding:9px 20px;border-top:1px solid var(--garis);
          color:var(--samar);font-size:12.5px}
@@ -263,6 +272,11 @@
         <label>Bab <select id="serial-bab"></select></label>
         <label>Format <select id="serial-format"><option value="html">HTML bersih</option><option value="pdf">PDF mini A5</option></select></label>
         <label>Profil <input id="serial-profil" value="karyakarsa" size="12"></label>
+        <div class="pdf-bantuan" id="pdf-bantuan" hidden>
+          <p class="kosong" id="pdf-status"></p>
+          <div><button class="kecil" id="btn-pdf-cek" type="button">Periksa ulang</button></div>
+          <ul id="pdf-perintah"></ul>
+        </div>
         <div><button id="btn-serial" class="utama">Buat paket</button></div>
         <div id="serial-pratinjau" class="kosong" hidden></div>
         <div><button id="btn-salin" class="kecil" hidden>Salin rich text</button></div>
@@ -457,7 +471,7 @@ function pilihTab(nama, picu = true) {
   if (picu && berubah) {
     if (nama === "cek") jalankanCek();
     if (nama === "riwayat") muatRiwayat();
-    if (nama === "publish") isiPilihanBab(state.pohon || {});
+    if (nama === "publish") { isiPilihanBab(state.pohon || {}); cekMesinPdf(); }
     if (nama === "ai") { isiPilihanBab(state.pohon || {}); muatPengaturan(); }
   }
 }
@@ -728,11 +742,65 @@ function isiPilihanBab(pohon) {
 
 const nomorDua = (n) => String(n).padStart(2, "0");
 
+async function cekMesinPdf() {
+  const kotak = el("pdf-bantuan");
+  if (el("serial-format").value !== "pdf") { kotak.hidden = true; return; }
+  kotak.hidden = false;
+  el("pdf-status").textContent = "Memeriksa mesin PDF…";
+  try {
+    const d = await api("/api/pdf/engine");
+    el("pdf-status").textContent = d.ada
+      ? `Mesin PDF siap: ${d.mesin}.`
+      : "Mesin PDF belum ada. Pasang salah satu di bawah, lalu Periksa ulang.";
+    const ul = el("pdf-perintah");
+    ul.innerHTML = "";
+    if (d.ada) return;
+    for (const p of d.perintah) {
+      const li = document.createElement("li");
+      const nama = document.createElement("span");
+      nama.className = "nama";
+      nama.textContent = p.label + (p.cocok ? " · cocok untuk mesin ini" : "") +
+                         (p.catatan ? " — " + p.catatan : "");
+      const salin = document.createElement("button");
+      salin.className = "kecil";
+      salin.type = "button";
+      salin.textContent = "Salin";
+      salin.onclick = () => salinTeks(p.teks, salin);
+      const kode = document.createElement("code");
+      kode.textContent = p.teks;
+      li.append(nama, kode, salin);
+      ul.appendChild(li);
+    }
+  } catch (e) {
+    el("pdf-status").textContent = "Gagal memeriksa mesin PDF: " + e.message;
+  }
+}
+
+async function salinTeks(teks, tombol) {
+  try {
+    await navigator.clipboard.writeText(teks);
+    const lama = tombol.textContent;
+    tombol.textContent = "Tersalin";
+    setTimeout(() => { tombol.textContent = lama; }, 1500);
+  } catch (e) {
+    el("pdf-status").textContent = "Salin manual: " + teks;
+  }
+}
+
 async function buatPaket() {
   const bab = el("serial-bab").value;
   const fmt = el("serial-format").value;
   const profil = el("serial-profil").value.trim() || "karyakarsa";
   if (!bab) { el("serial-info").textContent = "Belum ada bab."; return; }
+  if (fmt === "pdf") {
+    const mesin = await api("/api/pdf/engine");
+    if (!mesin.ada) {
+      el("serial-info").textContent =
+        "PDF butuh mesin LaTeX. Pilih salah satu perintah di bawah, lalu Periksa ulang.";
+      await cekMesinPdf();
+      return;
+    }
+  }
   el("serial-info").textContent = "menyiapkan paket…";
   el("btn-salin").hidden = true;
   const id = await jalankanJob("serial", [bab, "--format", fmt, "--profil", profil],
@@ -940,6 +1008,8 @@ el("tab-riwayat").onclick = () => pilihTab("riwayat");
 el("tab-publish").onclick = () => pilihTab("publish");
 el("btn-build").onclick = () => jalankanJob("build", [], "build md, docx, epub");
 el("btn-serial").onclick = buatPaket;
+el("btn-pdf-cek").onclick = cekMesinPdf;
+el("serial-format").addEventListener("change", cekMesinPdf);
 el("btn-salin").onclick = salinKaya;
 el("job-batal").onclick = batalkanJob;
 el("job-tutup").onclick = () => { el("job").hidden = true; clearTimeout(jobTimer); };
