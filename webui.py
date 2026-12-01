@@ -120,6 +120,26 @@ def _cek_baca(akar, rel):
     return p
 
 
+BERKAS_UNDUH = {".pdf"}
+BATAS_UNDUH = 60 * 1024 * 1024  # 60 MB
+
+
+def _cek_unduh(akar, rel):
+    """Hanya berkas di output/ dengan tipe yang diizinkan boleh diunduh."""
+    p = _path_aman(akar, rel)
+    bagian = p.relative_to(akar).parts
+    if len(bagian) < 2 or bagian[0] != "output":
+        raise GalatAPI(403, "tidak_diizinkan", "Hanya berkas di output/ yang bisa diunduh.")
+    if p.suffix.lower() not in BERKAS_UNDUH:
+        raise GalatAPI(415, "tipe_tidak_didukung",
+                       "Hanya PDF yang bisa diunduh lewat API ini.")
+    if not p.is_file():
+        raise GalatAPI(404, "tidak_ada", f"Berkas tidak ada: {rel}")
+    if p.stat().st_size > BATAS_UNDUH:
+        raise GalatAPI(413, "terlalu_besar", "Berkas melebihi 60 MB.")
+    return p
+
+
 def _path_tulis(akar, rel):
     """Resolve path yang boleh ditulis; berkas boleh belum ada."""
     if not rel or "\x00" in rel:
@@ -487,6 +507,13 @@ def buat_handler(ctx, token="", host_diizinkan=None):
 
             if jalur == "/api/tree":
                 return self._json(200, {"akar": str(self.akar), "pohon": _pohon(self.akar)})
+
+            if jalur == "/api/unduh":
+                p = _cek_unduh(self.akar, self._satu(q, "path"))
+                lampiran = self._satu(q, "unduh") == "1"
+                disposisi = "attachment" if lampiran else "inline"
+                return self._kirim(200, p.read_bytes(), "application/pdf", {
+                    "Content-Disposition": f'{disposisi}; filename="{p.name}"'})
 
             if jalur == "/api/file":
                 rel = self._satu(q, "path")

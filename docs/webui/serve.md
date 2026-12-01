@@ -54,6 +54,7 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/api/file?path=` | isi berkas + sha256 + mtime (allowlist baca) |
 | PUT | `/api/file` | `{path, isi, if_match}` → 200 atau 409 |
 | GET | `/api/preview?path=` | HTML dari pandoc (atau mode teks bila pandoc tidak ada) |
+| GET | `/api/unduh?path=&unduh=1` | kirim berkas `output/*.pdf` (inline atau attachment) |
 | GET | `/api/check` | keluaran check + `rinci.bab[].masalah[]` |
 | GET | `/api/context?bab=&maks_kata=` | keluaran `novel context N --cetak` |
 | GET | `/api/history?path=` | daftar versi riwayat |
@@ -91,7 +92,10 @@ Tab AI memakai `novel write`, satu panggilan per bab:
    `~/.config/novel-co-writer/env` (mode 600) dan tidak pernah dikirim balik ke browser.
 2. Pilih bab (di tab Publish), atur target kata, klik **Tulis draf bab**.
 3. Server menjalankan job `write`; draf masuk `drafts/bab-NN.md`.
-4. **Promote ke chapters/** menyalin draf ke `chapters/`, membuat snapshot
+4. Untuk format PDF, panel menampilkan **Buka PDF** dan **Unduh PDF**. Keduanya
+   mengambil berkas lewat `GET /api/unduh` (blob, jadi tetap bisa dipakai bila
+   nanti ada token), bukan membuka path berkas langsung.
+5. **Promote ke chapters/** menyalin draf ke `chapters/`, membuat snapshot
    `sebelum-promote`, menyimpan versi lama ke riwayat, lalu menjalankan `check`.
 
 Draf tidak pernah menimpa `chapters/` tanpa langkah promote. Bila `check` menemukan

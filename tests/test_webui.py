@@ -845,5 +845,66 @@ class MesinPdfWebTest(unittest.TestCase):
             self.assertIn(tanda, html)
 
 
+class UnduhPdfTest(unittest.TestCase):
+    """Berkas PDF di output/ bisa dilihat dan diunduh lewat UI."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-unduh-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "U", "--author", "A"])[0] == 0
+        self.pdf = self.proyek / "output" / "serial" / "bab-01.pdf"
+        self.pdf.parent.mkdir(parents=True, exist_ok=True)
+        self.pdf.write_bytes(b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _ambil(self, jalur):
+        url = f"http://127.0.0.1:{self.server.port}{jalur}"
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+
+    def test_pdf_ditampilkan_inline(self):
+        status, badan, kepala = self._ambil("/api/unduh?path=output/serial/bab-01.pdf")
+        self.assertEqual(status, 200)
+        self.assertTrue(badan.startswith(b"%PDF"))
+        self.assertEqual(kepala["Content-Type"], "application/pdf")
+        self.assertIn("inline", kepala["Content-Disposition"])
+
+    def test_pdf_bisa_diunduh(self):
+        status, badan, kepala = self._ambil("/api/unduh?path=output/serial/bab-01.pdf&unduh=1")
+        self.assertEqual(status, 200)
+        self.assertIn("attachment", kepala["Content-Disposition"])
+        self.assertIn("bab-01.pdf", kepala["Content-Disposition"])
+
+    def test_tolak_berkas_di_luar_output(self):
+        status, _, _ = self._ambil("/api/unduh?path=novel.json")
+        self.assertEqual(status, 403)
+
+    def test_tolak_traversal(self):
+        status, _, _ = self._ambil("/api/unduh?path=output/../novel.json")
+        self.assertIn(status, (400, 403))
+
+    def test_tolak_selain_pdf(self):
+        (self.proyek / "output" / "catatan.txt").write_text("x", encoding="utf-8")
+        status, _, _ = self._ambil("/api/unduh?path=output/catatan.txt")
+        self.assertEqual(status, 415)
+
+    def test_berkas_tidak_ada(self):
+        status, _, _ = self._ambil("/api/unduh?path=output/serial/bab-99.pdf")
+        self.assertEqual(status, 404)
+
+    def test_ui_punya_tombol_buka_dan_unduh(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ('id="btn-pdf-lihat"', 'id="btn-pdf-unduh"', 'id="serial-aksi"',
+                      "bukaBerkasPdf", "unduhBerkasPdf", "/api/unduh"):
+            self.assertIn(tanda, html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

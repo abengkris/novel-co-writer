@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.26.0 — 2026-12-01
+
+- Tambah `GET /api/unduh?path=…[&unduh=1]` untuk mengirim berkas PDF di `output/` (inline untuk dilihat, attachment untuk diunduh). Path di luar `output/`, tipe selain PDF, traversal, dan berkas >60 MB ditolak (403/415/400/413).
+- Tab Publish menampilkan tombol **Buka PDF** dan **Unduh PDF** setelah paket PDF berhasil dibuat. Berkas diambil sebagai blob lewat `fetch`, jadi tidak bergantung pada path filesystem di sisi peramban.
+- `docs/webui/serve.md`: endpoint baru dan alur PDF di tab Publish.
+- 8 tes baru: inline, attachment, di luar output, traversal, tipe selain PDF, berkas tidak ada, dan penjaga UI.
+
 ## 2.25.0 — 2026-12-01
 
 - Tab Publish mendeteksi mesin PDF lewat `GET /api/pdf/engine` dan menampilkan bantuan saat belum ada: status, tombol **Periksa ulang**, serta perintah pemasangan per lingkungan dengan tombol **Salin**. Pemilihan PDF tidak lagi menjalankan job yang pasti gagal; server hanya memberi teks, tidak pernah mengeksekusi `apt`/`pkg`.

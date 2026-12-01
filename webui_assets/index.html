@@ -102,6 +102,8 @@
                      background:var(--sorot);padding:7px 9px;border-radius:6px;overflow-wrap:anywhere}
   #pdf-perintah button{grid-column:2;min-height:38px;padding:6px 12px}
   #pdf-bantuan #btn-pdf-cek{margin:2px 0 8px;min-height:38px}
+  .serial-aksi{display:flex;gap:8px;flex-wrap:wrap}
+  .serial-aksi button{min-height:38px}
   #serial-pratinjau{border:1px solid var(--garis);border-radius:8px;padding:12px;max-height:38vh;overflow:auto;font-family:var(--serif);line-height:1.6}
   footer{display:flex;gap:16px;padding:9px 20px;border-top:1px solid var(--garis);
          color:var(--samar);font-size:12.5px}
@@ -280,6 +282,10 @@
         <div><button id="btn-serial" class="utama">Buat paket</button></div>
         <div id="serial-pratinjau" class="kosong" hidden></div>
         <div><button id="btn-salin" class="kecil" hidden>Salin rich text</button></div>
+        <div class="serial-aksi" id="serial-aksi" hidden>
+          <button class="kecil" id="btn-pdf-lihat" type="button">Buka PDF</button>
+          <button class="kecil" id="btn-pdf-unduh" type="button">Unduh PDF</button>
+        </div>
         <p class="kosong" id="serial-info" style="font-size:12.5px">HTML bersih tanpa judul internal; PDF A5 butuh mesin LaTeX.</p>
       </div>
 
@@ -803,6 +809,7 @@ async function buatPaket() {
   }
   el("serial-info").textContent = "menyiapkan paket…";
   el("btn-salin").hidden = true;
+  el("serial-aksi").hidden = true;
   const id = await jalankanJob("serial", [bab, "--format", fmt, "--profil", profil],
                                `serial bab ${bab} (${fmt})`);
   if (!id) return;
@@ -811,10 +818,42 @@ async function buatPaket() {
     if (j.status === "antre" || j.status === "jalan") { setTimeout(tunggu, 900); return; }
     if (j.kode !== 0) { el("serial-info").textContent = "gagal: lihat log job di bawah"; return; }
     if (fmt === "html") return muatSerial(bab);
-    el("serial-info").textContent =
-      `PDF: output/serial/bab-${nomorDua(bab)}.pdf (unduh dari folder output)`;
+    const path = `output/serial/bab-${nomorDua(bab)}.pdf`;
+    el("serial-info").textContent = `PDF siap: ${path}`;
+    el("serial-aksi").hidden = false;
+    el("btn-pdf-lihat").onclick = () => bukaBerkasPdf(path).catch(
+      (e) => { el("serial-info").textContent = "gagal membuka PDF: " + e.message; });
+    el("btn-pdf-unduh").onclick = () => unduhBerkasPdf(path).catch(
+      (e) => { el("serial-info").textContent = "gagal mengunduh PDF: " + e.message; });
   };
   tunggu();
+}
+
+async function ambilBerkasPdf(path) {
+  const r = await fetch("/api/unduh?path=" + encodeURIComponent(path));
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    throw new Error((d.error && d.error.pesan) || `HTTP ${r.status}`);
+  }
+  return r.blob();
+}
+
+async function bukaBerkasPdf(path) {
+  const blob = await ambilBerkasPdf(path);
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function unduhBerkasPdf(path) {
+  const blob = await ambilBerkasPdf(path);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = path.split("/").pop();
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 async function muatSerial(bab) {
