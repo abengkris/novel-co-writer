@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.28.1 — 2026-12-01
+
+- CI: langkah "Pasang alat" kini wajib hanya untuk pandoc. epubcheck/JRE dipasang best-effort dengan satu percobaan ulang; bila mirror Ubuntu mengembalikan 503/Connection failed, langkah tidak menggagalkan seluruh job dan `validate` di smoke dilewati (tes itu memang sudah memeriksa ketersediaan epubcheck).
+
 ## 2.28.0 — 2026-12-01
 
 - `check` kini menyebut lokasi untuk temuan yang bisa ditunjuk: `— baris N: <kutipan baris>`. Berlaku untuk tag dialog kapital, 'saya' di narasi, em dash, tanda kurung, kata dilarang/dibatasi, ejaan EYD, dan KBBI. Temuan statistik tetap tanpa baris.

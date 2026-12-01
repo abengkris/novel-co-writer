@@ -14,8 +14,15 @@ jobs:
           python-version: "3.12"
       - name: Pasang alat
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pandoc epubcheck default-jre-headless
+          # pandoc wajib; epubcheck/JRE opsional (validate dilewati bila tidak ada).
+          sudo apt-get update || sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc
+          if ! sudo apt-get install -y --no-install-recommends epubcheck default-jre-headless; then
+            echo "::warning::epubcheck/JRE gagal dipasang (mirror bermasalah); validate akan dilewati."
+            sudo apt-get update || true
+            sudo apt-get install -y --no-install-recommends epubcheck default-jre-headless || true
+          fi
+          command -v pandoc
       - name: Cek sintaks
         run: python -m py_compile novel.py publishing.py detect.py webui.py writer.py
       - name: Cek mirror skill
