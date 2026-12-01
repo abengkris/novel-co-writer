@@ -1036,6 +1036,12 @@ class PohonBertingkatTest(unittest.TestCase):
         rel = [b["rel"] for b in data["pohon"]["bible"]]
         self.assertTrue(any("/" in r for r in rel), rel)
 
+    def test_layar_berkas_ponsel_punya_tinggi_tetap(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("aturTinggiBerkas", html)
+        self.assertIn('body[data-layar="berkas"]{overflow:hidden', html.replace(" ", ""))
+        self.assertIn("window.addEventListener(\"resize\", aturTinggiBerkas)", html)
+
     def test_ui_memakai_tree_dan_saring(self):
         html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
         for tanda in ('className = "grup"', 'className = "folder"', "dataset.kunci",

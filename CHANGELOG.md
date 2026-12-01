@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.29.1 — 2026-12-01
+
+- Layar **Naskah** di ponsel kini setinggi viewport dikurangi header dan bar bawah: header, judul proyek, dan kotak **Saring berkas…** tinggal di tempat, hanya daftar berkas yang bergulir. Sebelumnya seluruh halaman ikut bergulir sehingga kotak saring hilang saat daftar panjang.
+- Tinggi dihitung ulang saat ukuran layar berubah dan saat berpindah layar; tidak ada angka header yang dipatok di CSS.
+- 1 tes penjaga baru untuk perilaku ini.
+
 ## 2.29.0 — 2026-12-01
 
 - Sidebar berkas jadi dua tingkat: accordion per grup (Bab, Bible, Keluaran, Akar) dan tree untuk subfolder (`bible/characters/`, `bible/world/`, `output/serial/`), lengkap dengan caret, jumlah berkas, dan garis indentasi.

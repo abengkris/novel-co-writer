@@ -176,6 +176,9 @@
                          padding:14px 0;font-size:13.5px;min-height:48px}
     .layar-ponsel button[aria-selected="true"]{color:var(--tinta);box-shadow:inset 0 2px 0 var(--aksi)}
     body[data-layar="berkas"] section.editor,body[data-layar="berkas"] aside{display:none}
+    body[data-layar="berkas"]{overflow:hidden;padding-bottom:0}
+    body[data-layar="berkas"] #pohon{overflow:auto}
+    body[data-layar="berkas"] #saring{flex:0 0 auto}
     body[data-layar="tulis"] main > nav,body[data-layar="tulis"] aside{display:none}
     body[data-layar="panel"] main > nav,body[data-layar="panel"] section.editor{display:none}
     header .identitas{flex:1 1 0}
@@ -1092,9 +1095,24 @@ function terapkanUkuran(px) {
 
 const LAYAR_PONSEL = ["berkas", "tulis", "panel"];
 
+function aturTinggiBerkas() {
+  const wadah = document.querySelector(".pohon-wadah");
+  if (!wadah) return;
+  if (window.innerWidth > 880 || document.body.dataset.layar !== "berkas") {
+    wadah.style.height = "";
+    return;
+  }
+  const kepala = document.querySelector("header");
+  const bar = document.getElementById("layar-ponsel");
+  const tinggiHeader = kepala ? kepala.getBoundingClientRect().height : 0;
+  const tinggiBar = bar ? bar.getBoundingClientRect().height : 0;
+  wadah.style.height = Math.max(220, Math.round(window.innerHeight - tinggiHeader - tinggiBar)) + "px";
+}
+
 function setLayar(nama) {
   if (!LAYAR_PONSEL.includes(nama)) return;
   document.body.dataset.layar = nama;
+  aturTinggiBerkas();
   document.querySelectorAll("#layar-ponsel button").forEach((b) => {
     b.setAttribute("aria-selected", b.dataset.layar === nama ? "true" : "false");
   });
@@ -1255,6 +1273,7 @@ document.querySelectorAll("#layar-ponsel button").forEach((b) => {
   b.onclick = () => setLayar(b.dataset.layar);
 });
 setLayar("berkas");
+window.addEventListener("resize", aturTinggiBerkas);
 el("palette").addEventListener("click", (ev) => { if (ev.target.id === "palette") tutupPalet(); });
 el("palette-input").addEventListener("input", (ev) => isiPalet(ev.target.value));
 el("palette-input").addEventListener("keydown", (ev) => {
