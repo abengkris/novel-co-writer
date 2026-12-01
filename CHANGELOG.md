@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.24.1 — 2026-12-01
+
+- Perbaiki kunci JSON `/api/tree`: `"self.akar"` menjadi `"akar"`, konsisten dengan endpoint lain.
+- Job Web UI menutup `proses.stdout` di blok `finally` dan menghentikan proses yang masih hidup, menghilangkan `ResourceWarning: unclosed file` saat job dibatalkan.
+- `publishing.muat_cfg()` dan `detect.muat_cfg()` kini memakai `publishing.BAWAAN_PROYEK`, sumber yang sama dengan `novel.BAWAAN`. Sebelumnya `novel.json` minimal membuat perintah `report`/`package`/`serial` gagal `KeyError: 'output'`. `detect.muat_cfg` mendelegasikan ke `publishing`.
+- `publishing.metrik()` membuang kutip lengkung seperti `novel.narasi()`, sehingga hitungan kalimat `report` sama dengan `check` dan `review`.
+- `novel compare` tidak lagi `ZeroDivisionError` saat berkas lama kosong; mencetak `kata 0 -> N (berkas lama kosong)`.
+- `novel serial` meng-escape judul dan kode bahasa sebelum masuk HTML.
+- `PERINTAH_MENULIS`: `check` dikeluarkan (hanya membaca), `pdf`/`pitch`/`serial` ditambahkan (menulis ke `output/`). `write` tetap di luar karena memanggil `context` yang sudah mengunci — mengunci `write` menyebabkan deadlock.
+- Galat HTTP LLM menutup respons agar tidak memicu `ResourceWarning`.
+- 9 tes baru: default config, report dengan `novel.json` minimal, metrik kutip lengkung, compare kosong, escape serial, kunci perintah, kunci JSON pohon, dan penutupan pipe job.
+
 ## 2.24.0 — 2026-12-01
 
 - Rancang ulang header ponsel: dua baris. Baris pertama monogram **N**, judul proyek serif (elipsis bila panjang), meta `penulis · N bab`, dan tombol **Simpan**. Baris kedua **Pratinjau**, **Periksa**, dan menu **⋯**.

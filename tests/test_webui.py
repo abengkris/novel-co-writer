@@ -722,5 +722,81 @@ class HeaderTest(unittest.TestCase):
         self.assertIn('el("btn-proyek").title = "Ganti proyek · " + p.akar', self.html)
 
 
+class PerbaikanReviewWebTest(unittest.TestCase):
+    """Kunci JSON pohon dan penutupan pipe job."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-reviewweb-"))
+        self.proyek = self.tmp / "buku"
+        kode = novel.run(["init", str(self.proyek), "--title", "R", "--author", "A"])[0]
+        self.assertEqual(kode, 0)
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_tree_punya_kunci_akar(self):
+        status, data, _ = self.server.get_json("/api/tree")
+        self.assertEqual(status, 200)
+        self.assertIn("akar", data)
+        self.assertNotIn("self.akar", data)
+        self.assertIn("pohon", data)
+
+    def test_pipe_job_ditutup_saat_dibatalkan(self):
+        job = {"id": "uji", "cmd": "check", "args": [], "status": "antre",
+               "log": [], "kode": None, "mulai": time.time(), "selesai": None,
+               "diminta_batal": False, "pid": None}
+
+        class Aliran:
+            def __init__(self, job):
+                self.job = job
+                self.closed = False
+                self.n = 0
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                self.n += 1
+                if self.n == 1:
+                    self.job["diminta_batal"] = True
+                    return "mulai\n"
+                raise StopIteration
+
+            def close(self):
+                self.closed = True
+
+        class Palsu:
+            pid = 4242
+
+            def __init__(self, job):
+                self.stdout = Aliran(job)
+                self.kode = None
+                self.dihentikan = False
+
+            def poll(self):
+                return self.kode
+
+            def terminate(self):
+                self.dihentikan = True
+                self.kode = -15
+
+            def wait(self, timeout=None):
+                self.kode = self.kode if self.kode is not None else 0
+                return self.kode
+
+        palsu = Palsu(job)
+        webui.JOBS["uji"] = job
+        try:
+            with mock.patch.object(webui.subprocess, "Popen", return_value=palsu):
+                webui._jalankan_job(self.proyek, "uji")
+        finally:
+            webui.JOBS.pop("uji", None)
+        self.assertTrue(palsu.stdout.closed)
+        self.assertTrue(palsu.dihentikan)
+        self.assertEqual(job["status"], "dibatalkan")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

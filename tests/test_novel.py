@@ -635,5 +635,71 @@ class KunciTanpaFlockTest(unittest.TestCase):
                         pass
 
 
+class PerbaikanReviewTest(unittest.TestCase):
+    """Temuan review 2.24.0: default config, metrik, compare, serial, lock."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-review-"))
+        self.proyek = self.tmp / "buku"
+        self.proyek.mkdir()
+        (self.proyek / "chapters").mkdir()
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1\n\nHujan berhenti. Karim membuka terpal.\n", encoding="utf-8")
+        (self.proyek / "novel.json").write_text(
+            json.dumps({"title": "Minimal", "author": "Uji"}), encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_muat_cfg_memberi_nilai_bawaan(self):
+        cfg = publishing.muat_cfg(self.proyek)
+        self.assertEqual(cfg["output"], "output")
+        self.assertEqual(cfg["chapters"], "chapters")
+        self.assertEqual(cfg["title"], "Minimal")
+        self.assertEqual(cfg["voice"]["sd_min"], novel.BAWAAN["voice"]["sd_min"])
+        self.assertEqual(detect.muat_cfg(self.proyek)["output"], "output")
+
+    def test_report_jalan_dengan_novel_json_minimal(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "report"])
+        self.assertEqual(kode, 0, galat)
+        self.assertIn("Laporan Naskah", keluar)
+        self.assertIn("bab-01", keluar)
+
+    def test_metrik_membuang_kutip_lengkung(self):
+        lurus = 'Hujan berhenti. "Pulang," kata Karim. Ia menutup terpal.'
+        lengkung = 'Hujan berhenti. “Pulang,” kata Karim. Ia menutup terpal.'
+        self.assertEqual(publishing.metrik(lurus)["kalimat"],
+                         publishing.metrik(lengkung)["kalimat"])
+
+    def test_compare_berkas_lama_kosong(self):
+        lama = self.tmp / "lama.md"
+        baru = self.tmp / "baru.md"
+        lama.write_text("", encoding="utf-8")
+        baru.write_text("Hujan berhenti. Karim membuka terpal.", encoding="utf-8")
+        kode, keluar, galat = novel.run(["compare", str(lama), str(baru)])
+        self.assertEqual(kode, 0, galat)
+        self.assertIn("berkas lama kosong", keluar)
+
+    def test_perintah_menulis_tidak_memuat_check(self):
+        # write memanggil context yang sudah mengunci; mengunci write = deadlock.
+        self.assertNotIn("check", novel.PERINTAH_MENULIS)
+        self.assertNotIn("write", novel.PERINTAH_MENULIS)
+        for nama in ("pdf", "pitch", "serial"):
+            self.assertIn(nama, novel.PERINTAH_MENULIS)
+
+    @unittest.skipUnless(shutil.which("pandoc"), "butuh pandoc")
+    def test_serial_meng_escape_judul(self):
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — A <b> & \"C\"\n\nHujan berhenti. Karim membuka terpal.\n",
+            encoding="utf-8")
+        kode, _, galat = novel.run(["--dir", str(self.proyek), "serial", "1",
+                                    "--format", "html"])
+        self.assertEqual(kode, 0, galat)
+        hasil = (self.proyek / "output" / "serial" / "bab-01.html").read_text(encoding="utf-8")
+        self.assertIn("&lt;b&gt;", hasil)
+        self.assertIn("&amp;", hasil)
+        self.assertIn('<html lang="id">', hasil)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

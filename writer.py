@@ -119,6 +119,11 @@ def _pesan_http(e, url, saran=True):
         potongan = e.read().decode("utf-8", errors="replace").strip()[:300]
     except (OSError, ValueError):
         potongan = ""
+    finally:
+        try:
+            e.close()
+        except OSError:
+            pass
     pesan = f"HTTP {e.code} {e.reason} dari {url}"
     if potongan:
         pesan += f" — {potongan}"

@@ -9,6 +9,7 @@ import argparse
 import contextlib
 import errno
 import hashlib
+import html
 import json
 import os
 import re
@@ -194,11 +195,43 @@ def muat_json(path):
         sys.exit(f"Tidak bisa membaca {path}: {e.strerror}.")
 
 
+BAWAAN_PROYEK = {
+    "title": "Judul Novel",
+    "author": "Penulis",
+    "language": "id",
+    "date": "2026-01-01",
+    "uuid": "",
+    "blurb": "bible/blurb.md",
+    "voice_card": "bible/voice-penulis.md",
+    "glossary": "bible/canon-glossary.md",
+    "timeline": "bible/timeline.md",
+    "chapters": "chapters",
+    "scenes": "scenes",
+    "output": "output",
+    "basename": "buku",
+    "pangram_model": "pangram-4",
+    "css": "assets/epub.css",
+    "allowlist": "allowlist.txt",
+    "publishing": "publishing.json",
+    "toc_depth": 1,
+    "voice": {
+        "rata_min": 8.5,
+        "rata_maks": 13.5,
+        "sd_min": 5.0,
+        "p30_min": 0.5,
+        "p30_maks": 8.0,
+        "pembuka_min": 35.0,
+        "kata_batas": 1.0,
+    },
+}
+
+
 def muat_cfg(project):
+    """Muat novel.json dengan nilai bawaan, sama seperti novel.muat()."""
     p = Path(project) / "novel.json"
     if not p.exists():
         sys.exit(f"novel.json tidak ditemukan di {Path(project).resolve()}.")
-    cfg = muat_json(p)
+    cfg = gabung(BAWAAN_PROYEK, muat_json(p))
     cfg["_akar"] = Path(project).resolve()
     return cfg
 
@@ -222,7 +255,7 @@ def dialog(teks):
 
 
 def metrik(teks):
-    t = re.sub(r'"[^"]*"', "", teks)
+    t = re.sub(r'"[^"]*"|“[^”]*”', "", teks)
     S = [s for s in re.split(r"(?<=[.!?])\s+", t) if len(s.split()) > 1]
     W = [len(s.split()) for s in S]
     return {
@@ -449,14 +482,14 @@ def cmd_serial(args):
     if hasil.returncode != 0:
         print("pandoc gagal: " + (hasil.stderr or "").strip()[:300])
         return 1
-    html = (
+    dokumen = (
         "<!doctype html>\n"
-        f"<html lang=\"{cfg.get('language', 'id')}\">\n"
-        f"<head><meta charset=\"utf-8\"><title>{judul}</title></head>\n"
+        f"<html lang=\"{html.escape(str(cfg.get('language', 'id')), quote=True)}\">\n"
+        f"<head><meta charset=\"utf-8\"><title>{html.escape(judul)}</title></head>\n"
         "<body>\n" + hasil.stdout + "\n</body>\n</html>\n"
     )
     target = out / f"bab-{bab:02d}.html"
-    tulis(target, html)
+    tulis(target, dokumen)
     print(f"HTML bersih: {target}")
     print(f"{len(hasil.stdout.split())} kata, tanpa judul internal, siap tempel.")
     return 0

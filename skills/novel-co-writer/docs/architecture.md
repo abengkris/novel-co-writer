@@ -120,6 +120,14 @@ Placeholder yang diganti saat `init`: `{{TITLE}}`, `{{AUTHOR}}`, `{{LANG}}`, `{{
 
 Jangan menaruh path absolut di template. Gunakan path relatif terhadap akar proyek.
 
+## Konfigurasi proyek
+
+`novel.json` dibaca lewat satu sumber nilai bawaan, `publishing.BAWAAN_PROYEK`.
+`novel.BAWAAN` adalah alias ke sana, dan `publishing.muat_cfg()` /
+`detect.muat_cfg()` memakai loader yang sama. Dengan begitu proyek dengan
+`novel.json` minimal tetap bisa menjalankan `report`, `package`, atau `serial`,
+dan kunci seperti `output`/`chapters` tidak pernah hilang.
+
 ## Lapisan I/O (2.14.0)
 
 Tiga helper di `publishing.py` menjadi kontrak bersama CLI dan Web UI:

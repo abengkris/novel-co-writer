@@ -268,6 +268,15 @@ def _jalankan_job(akar, jid):
             job["status"] = "gagal"
             job["kode"] = job["kode"] if job["kode"] is not None else 1
         finally:
+            if proses is not None:
+                try:
+                    if proses.poll() is None:
+                        proses.terminate()
+                        proses.wait(timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                if proses.stdout is not None:
+                    proses.stdout.close()
             job["selesai"] = time.time()
             job["pid"] = None
 
@@ -477,7 +486,7 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                 return self._json(200, _proyek(self.akar))
 
             if jalur == "/api/tree":
-                return self._json(200, {"self.akar": str(self.akar), "pohon": _pohon(self.akar)})
+                return self._json(200, {"akar": str(self.akar), "pohon": _pohon(self.akar)})
 
             if jalur == "/api/file":
                 rel = self._satu(q, "path")

@@ -30,12 +30,8 @@ BAHASA_DIDUKUNG = {
 
 
 def muat_cfg(project):
-    p = Path(project) / "novel.json"
-    if not p.exists():
-        sys.exit(f"novel.json tidak ditemukan di {Path(project).resolve()}.")
-    cfg = publishing.muat_json(p)
-    cfg["_akar"] = Path(project).resolve()
-    return cfg
+    """Delegasi ke publishing agar nilai bawaan proyek selalu sama."""
+    return publishing.muat_cfg(project)
 
 
 _KEY_FILE = None

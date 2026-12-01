@@ -35,7 +35,7 @@ import detect
 import writer
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.24.0"
+VERSI = "2.24.1"
 
 
 def _aset(nama):
@@ -52,35 +52,7 @@ def _aset(nama):
 TEMPLATE = _aset("templates")
 DATA = _aset("data") / "kbbi-wordlist.json"
 
-BAWAAN = {
-    "title": "Judul Novel",
-    "author": "Penulis",
-    "language": "id",
-    "date": "2026-01-01",
-    "uuid": "",
-    "blurb": "bible/blurb.md",
-    "voice_card": "bible/voice-penulis.md",
-    "glossary": "bible/canon-glossary.md",
-    "timeline": "bible/timeline.md",
-    "chapters": "chapters",
-    "scenes": "scenes",
-    "output": "output",
-    "basename": "buku",
-    "pangram_model": "pangram-4",
-    "css": "assets/epub.css",
-    "allowlist": "allowlist.txt",
-    "publishing": "publishing.json",
-    "toc_depth": 1,
-    "voice": {
-        "rata_min": 8.5,
-        "rata_maks": 13.5,
-        "sd_min": 5.0,
-        "p30_min": 0.5,
-        "p30_maks": 8.0,
-        "pembuka_min": 35.0,
-        "kata_batas": 1.0,
-    },
-}
+BAWAAN = publishing.BAWAAN_PROYEK  # satu sumber dengan publishing/detect
 
 DI_LEKAT = [
     "diatas", "didepan", "dirumah", "disini", "disana", "kesini", "kesana",
@@ -546,7 +518,10 @@ def cmd_fakta(cfg, path):
 def cmd_compare(args):
     lama, baru = baca(args.lama), baca(args.baru)
     ml, mb = metrik(lama), metrik(baru)
-    print(f"kata {ml['kata']} -> {mb['kata']} ({mb['kata']/ml['kata']:.2f}x)")
+    if ml["kata"]:
+        print(f"kata {ml['kata']} -> {mb['kata']} ({mb['kata']/ml['kata']:.2f}x)")
+    else:
+        print(f"kata 0 -> {mb['kata']} (berkas lama kosong)")
     if ml.get("kalimat") and mb.get("kalimat"):
         print(f"rata2 {ml['rata']:.1f} -> {mb['rata']:.1f} | sd {ml['sd']:.1f} -> {mb['sd']:.1f}")
 
@@ -569,7 +544,7 @@ def cmd_compare(args):
         print(f"  ubah: {x} -> {y}")
 
     gagal = bool(hilang or tambah or ubah)
-    rasio = mb["kata"] / ml["kata"]
+    rasio = mb["kata"] / ml["kata"] if ml["kata"] else float("inf")
     if rasio < 0.9 or rasio > 1.1:
         gagal = True
     print("STATUS:", "gagal" if (args.ketat and gagal) else "ok")
@@ -1912,8 +1887,11 @@ def cmd_doctor(args):
 # Web UI dan CLI tidak saling menimpa. Perintah baca dan perintah jaringan
 # (detect) sengaja tidak dikunci karena bisa berjalan lama.
 PERINTAH_MENULIS = frozenset({
-    "build", "cards", "check", "cold-read", "context", "kit", "outline",
-    "package", "pacing", "report", "review", "riset", "snapshot",
+    # menulis ke output/ atau snapshot. "check" hanya membaca, dan "write"
+    # memanggil context (yang sudah mengunci) sehingga tidak boleh mengunci lagi.
+    "build", "cards", "cold-read", "context", "kit", "outline", "package",
+    "pacing", "pdf", "pitch", "report", "review", "riset", "serial",
+    "snapshot",
 })
 
 
