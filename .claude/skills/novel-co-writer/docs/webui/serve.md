@@ -139,11 +139,21 @@ Pada layar ≤700 px tata letak berubah jadi tiga layar dengan bar bawah tetap:
 | Tulis | editor saja, tanpa panel samping |
 | Panel | Konteks/Check/Riwayat/Publish/AI |
 
-Memilih berkas otomatis berpindah ke layar Tulis. Header membungkus: judul proyek
-dan meta di baris pertama (path panjang dipotong elipsis), tombol aksi di baris
-berikutnya dengan tinggi sentuh 40 px; bar bawah 48 px. Editor memakai lebar penuh,
-dan body diberi padding bawah setinggi bar plus `env(safe-area-inset-bottom)` supaya
-footer tidak tertutup.
+Memilih berkas otomatis berpindah ke layar Tulis. Bar bawah memakai label
+Naskah / Tulis / Alat dan tinggi sentuh 48 px.
+
+Header ponsel dibuat dua baris dan hanya memuat aksi yang sering dipakai:
+
+| Baris | Isi |
+|---|---|
+| 1 | monogram **N**, judul proyek (serif, elipsis bila panjang), meta `penulis · N bab`, tombol **Simpan** |
+| 2 | **Pratinjau**, **Periksa**, dan menu **⋯** |
+
+Menu ⋯ berisi **Ekspor naskah** (md/docx/epub), **Cadangkan versi**, dan **Palet
+perintah**. Path proyek dipindah ke tooltip tombol judul, bukan ditampilkan. Tombol
+tidak melebar (lebar mengikuti label, tinggi 40 px) supaya deretan tetap ringkas.
+Editor memakai lebar penuh, dan body diberi padding bawah setinggi bar plus
+`env(safe-area-inset-bottom)` supaya footer tidak tertutup.
 
 ## Job dan batasan
 

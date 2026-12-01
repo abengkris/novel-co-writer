@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.24.0 — 2026-12-01
+
+- Rancang ulang header ponsel: dua baris. Baris pertama monogram **N**, judul proyek serif (elipsis bila panjang), meta `penulis · N bab`, dan tombol **Simpan**. Baris kedua **Pratinjau**, **Periksa**, dan menu **⋯**.
+- Menu ⋯ memuat aksi teknis yang jarang dipakai: **Ekspor naskah**, **Cadangkan versi**, **Palet perintah**. Sebelumnya lima tombol berderet dan menyisakan satu tombol sendirian di baris kedua.
+- Tombol tidak lagi melebar: lebar mengikuti label, tinggi sentuh 40 px, bentuk pil; Simpan tetap pil penuh saat aktif.
+- Path proyek dipindah ke tooltip tombol judul; meta kini `penulis · N bab`. Label bar bawah: **Naskah / Tulis / Alat**.
+- Perbaiki isi menu yang tetap tampil saat `<details>` tertutup (`.lain-isi{display:flex}` mengalahkan aturan bawaan).
+- 5 tes penjaga header (monogram, menu, aturan tertutup, tombol tidak melebar, meta tanpa path).
+
 ## 2.23.0 — 2026-12-01
 
 - Klien LLM mengirim `User-Agent: novel-co-writer/...` dan `Accept: application/json`. Banyak WAF penyedia menolak `Python-urllib` dengan 403.

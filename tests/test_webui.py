@@ -695,5 +695,32 @@ class TataLetakPonselTest(unittest.TestCase):
         self.assertIn("env(safe-area-inset-bottom", self.html)
 
 
+class HeaderTest(unittest.TestCase):
+    """Header ringkas: monogram, menu ⋯, tombol tidak melebar."""
+
+    def setUp(self):
+        self.html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        self.padat = "".join(self.html.split())
+
+    def test_monogram_dan_identitas(self):
+        self.assertIn('class="merek"', self.html)
+        self.assertIn('class="identitas"', self.html)
+
+    def test_menu_lain_berisi_aksi_teknis(self):
+        self.assertIn('id="menu-lain"', self.html)
+        for teks in ("Ekspor naskah", "Cadangkan versi", "Palet perintah"):
+            self.assertIn(teks, self.html)
+
+    def test_menu_tertutup_tidak_menampilkan_isi(self):
+        # .lain-isi{display:flex} mengalahkan aturan bawaan <details> tertutup.
+        self.assertIn("details.lain:not([open])>.lain-isi{display:none}", self.padat)
+
+    def test_tombol_ponsel_tidak_melebar(self):
+        self.assertIn("flex:00auto;min-height:40px", self.padat)
+
+    def test_meta_tanpa_path_panjang(self):
+        self.assertIn('el("btn-proyek").title = "Ganti proyek · " + p.akar', self.html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

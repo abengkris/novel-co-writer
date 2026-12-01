@@ -20,10 +20,26 @@
   html{height:100%}
   body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;
        background:var(--kertas);color:var(--tinta);font-family:var(--sans);font-size:15px}
-  header{display:flex;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--garis)}
+  header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--garis)}
+  .merek{width:30px;height:30px;flex:0 0 auto;border-radius:9px;background:var(--aksi);
+         color:var(--panel);display:grid;place-items:center;font-family:var(--serif);
+         font-size:17px;font-weight:700;letter-spacing:.02em;user-select:none}
+  .identitas{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+  .simpan-kepala{display:flex;align-items:center}
+  .lain{position:relative}
+  .lain summary{list-style:none;cursor:pointer;border:1px solid var(--garis);border-radius:999px;
+                padding:4px 11px;font-size:14px;color:var(--tinta);background:var(--panel);line-height:1.4}
+  .lain summary:hover{border-color:var(--aksi)}
+  .lain summary::-webkit-details-marker{display:none}
+  .lain-isi{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:196px;
+            background:var(--panel);border:1px solid var(--garis);border-radius:12px;
+            box-shadow:0 10px 28px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:2px}
+  .lain-isi button{border:0;background:transparent;border-radius:8px;text-align:left;
+                   padding:9px 10px;font-size:13px}
+  .lain-isi button:hover{background:var(--sorot)}
+  details.lain:not([open]) > .lain-isi{display:none}
   header h1{font-size:15px;font-weight:600;margin:0}
   header .meta{color:var(--samar);font-size:13px}
-  header > div{min-width:0}
   header .aksi{margin-left:auto;display:flex;gap:8px;align-items:center}
   button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--garis);
          background:var(--panel);color:var(--tinta);cursor:pointer}
@@ -87,12 +103,25 @@
   .layar-ponsel{display:none}
   @media (max-width:880px){
     body{height:auto;overflow:auto;padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px))}
-    header{position:sticky;top:0;z-index:6;background:var(--kertas);padding:6px 12px;gap:6px}
-    .judul-proyek #judul{font-size:17px}
-    .judul-proyek{max-width:calc(100vw - 24px);padding:4px 10px}
-    header .meta{font-size:12px}
-    header .aksi{margin-left:0;width:100%;flex-wrap:wrap;gap:6px}
-    header .aksi button{flex:1 1 auto;min-height:40px;padding:8px 10px}
+    header{position:sticky;top:0;z-index:6;background:var(--kertas);padding:8px 10px;
+           display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+           grid-template-areas:"merek identitas simpan" "aksi aksi aksi";
+           align-items:center;column-gap:8px;row-gap:6px}
+    .merek{grid-area:merek;width:26px;height:26px;border-radius:8px;font-size:14px}
+    .identitas{grid-area:identitas;flex:none}
+    .simpan-kepala{grid-area:simpan}
+    header .aksi{grid-area:aksi;margin-left:0;width:100%;flex-wrap:wrap;gap:5px}
+    .judul-proyek{max-width:100%;min-width:0;overflow:hidden}
+    .judul-proyek #judul{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:100%;vertical-align:bottom}
+    header .meta{font-size:11px}
+    header .aksi button{flex:0 0 auto;min-height:40px;padding:7px 13px;font-size:13px;
+                        border-radius:999px;background:transparent}
+    header .aksi button.kecil{padding:7px 12px;font-size:12.5px}
+    .lain summary{min-height:40px;display:inline-flex;align-items:center;padding:0 13px;font-size:16px}
+    .lain .lain-isi button{min-height:44px;padding:10px 12px;font-size:13.5px;border-radius:8px;
+                           background:transparent;border:0}
+    .simpan-kepala button{min-height:40px;padding:7px 16px;font-size:13px;border-radius:999px}
+    .simpan-kepala button:disabled{background:transparent;color:var(--samar);border-color:var(--garis)}
     .konflik{padding:8px 12px;flex-wrap:wrap}
     main{display:flex;flex-direction:column;overflow:visible}
     nav{max-height:none;border-right:0;padding:8px 12px}
@@ -112,7 +141,7 @@
     body[data-layar="berkas"] section.editor,body[data-layar="berkas"] aside{display:none}
     body[data-layar="tulis"] main > nav,body[data-layar="tulis"] aside{display:none}
     body[data-layar="panel"] main > nav,body[data-layar="panel"] section.editor{display:none}
-    header > div{flex:1 1 100%}
+    header .identitas{flex:1 1 0}
     header .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
     .tab button{padding:10px 4px;font-size:12.5px}
     .job-kepala{padding:8px 12px;flex-wrap:wrap}
@@ -145,11 +174,10 @@
                      display:flex;justify-content:space-between;gap:12px}
   #palette-daftar li[aria-selected="true"]{background:var(--sorot)}
   #palette-daftar .ket{color:var(--samar);font-size:12px}
-  .judul-proyek{display:inline-flex;align-items:center;gap:8px;background:var(--panel);
-                border:1px solid var(--garis);border-radius:10px;padding:5px 12px;
-                color:var(--tinta);font:inherit;cursor:pointer}
+  .judul-proyek{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;
+                padding:2px 0;color:var(--tinta);font:inherit;cursor:pointer}
   .judul-proyek:hover,.judul-proyek:focus-visible{border-color:var(--aksi);outline:none}
-  #judul{font-size:20px;font-weight:600}
+  #judul{font-size:19px;font-weight:600;font-family:var(--serif);letter-spacing:-.01em}
   nav a .kata{color:var(--samar);font-size:12px;font-variant-numeric:tabular-nums}
   nav a.aktif{border-left:3px solid var(--aksi);padding-left:7px}
   ::placeholder{color:var(--samar);opacity:1}
@@ -161,9 +189,9 @@
 <body>
 <a class="lewati" href="#tulis">Lewati ke editor</a>
 <nav class="layar-ponsel" id="layar-ponsel" aria-label="Tampilan ponsel">
-  <button data-layar="berkas" aria-selected="true">Berkas</button>
+  <button data-layar="berkas" aria-selected="true">Naskah</button>
   <button data-layar="tulis" aria-selected="false">Tulis</button>
-  <button data-layar="panel" aria-selected="false">Panel</button>
+  <button data-layar="panel" aria-selected="false">Alat</button>
 </nav>
 
 <div class="palet" id="palette" hidden role="dialog" aria-modal="true" aria-label="Palet perintah">
@@ -173,18 +201,27 @@
   </div>
 </div>
 <header>
-  <div>
+  <span class="merek" aria-hidden="true">N</span>
+  <div class="identitas">
     <button id="btn-proyek" class="judul-proyek" aria-haspopup="dialog" title="Ganti proyek (Ctrl+K)">
       <span id="judul">Memuat…</span> <span aria-hidden="true">▾</span>
     </button>
     <div class="meta" id="meta"></div>
   </div>
   <div class="aksi">
-    <button id="btn-build" class="kecil" title="Build md, docx, epub">Build</button>
-    <button id="btn-snapshot" class="kecil" title="Snapshot chapters, bible, scenes">Snapshot</button>
     <button id="btn-mode" class="kecil" title="Tukar tulis/pratinjau">Pratinjau</button>
+    <button id="btn-cek" class="kecil" title="Periksa naskah (Ctrl+Enter)">Periksa</button>
+    <details class="lain" id="menu-lain">
+      <summary title="Aksi lain" aria-label="Aksi lain">⋯</summary>
+      <div class="lain-isi">
+        <button id="btn-build" type="button">Ekspor naskah</button>
+        <button id="btn-snapshot" type="button">Cadangkan versi</button>
+        <button id="btn-palet" type="button">Palet perintah · Ctrl+K</button>
+      </div>
+    </details>
+  </div>
+  <div class="simpan-kepala">
     <button id="btn-simpan" class="utama" disabled>Simpan</button>
-    <button id="btn-cek">Cek naskah</button>
   </div>
 </header>
 
@@ -542,7 +579,8 @@ async function mulai() {
   try {
     const p = await api("/api/project");
     el("judul").textContent = p.judul || "(tanpa judul)";
-    el("meta").textContent = `${p.penulis || "—"} · ${p.bahasa} · ${p.bab} bab · ${p.akar}`;
+    el("meta").textContent = `${p.penulis || "—"} · ${p.bab} bab`;
+    el("btn-proyek").title = "Ganti proyek · " + p.akar;
     await muatPohon();
     await muatProyek();
     document.title = (p.judul || "Novel") + " — Novel Co-Writer";
@@ -912,6 +950,11 @@ el("btn-tes-llm").onclick = tesKoneksi;
 el("btn-tulis").onclick = tulisDraf;
 el("btn-promote").onclick = promoteDraf;
 el("btn-proyek").onclick = bukaPalet;
+el("btn-palet").onclick = () => { el("menu-lain").open = false; bukaPalet(); };
+document.addEventListener("click", (ev) => {
+  const menu = el("menu-lain");
+  if (menu.open && !menu.contains(ev.target)) menu.open = false;
+});
 document.querySelectorAll("#layar-ponsel button").forEach((b) => {
   b.onclick = () => setLayar(b.dataset.layar);
 });
