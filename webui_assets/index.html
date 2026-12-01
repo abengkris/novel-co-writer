@@ -848,21 +848,30 @@ async function muatDraf(bab) {
     el("ai-info").textContent = `${d.kata} kata · ${p}`;
     el("btn-promote").hidden = false;
     state.drafBab = bab;
+    state.drafHash = d.hash || "";
   } catch (e) { el("ai-info").textContent = "draf belum ada: " + e.message; }
 }
 
 async function promoteDraf() {
   if (!state.drafBab) return;
-  if (!confirm("Promote draf ke chapters/? Snapshot dibuat lebih dulu.")) return;
+  if (!confirm("Promote draf ke chapters/? Pemeriksaan check dan snapshot dijalankan lebih dulu.")) return;
   try {
     const p = `chapters/bab-${nomorDua(state.drafBab)}.md`;
     let hash = "";
     try { hash = (await api("/api/file?path=" + encodeURIComponent(p))).hash; } catch (e) {}
-    const d = await api("/api/promote", {method: "POST", body: JSON.stringify({bab: state.drafBab, if_match: hash})});
-    el("ai-info").textContent = `dipromosikan: ${d.path} (${d.kata} kata)`;
+    const d = await api("/api/promote", {method: "POST", body: JSON.stringify({
+      bab: state.drafBab, if_match: hash, if_match_draf: state.drafHash || ""
+    })});
+    const tinjau = (d.validasi && d.validasi.tinjau) ? d.validasi.tinjau : [];
+    const infoTinjau = tinjau.length ? ` · tinjau: ${tinjau.join("; ")}` : "";
+    el("ai-info").textContent = `dipromosikan: ${d.path} (${d.kata} kata)${infoTinjau}`;
     muatPohon();
     jalankanJob("check", [], "check setelah promote");
-  } catch (e) { el("ai-info").textContent = "gagal promote: " + e.message; }
+  } catch (e) {
+    const masalah = (e.data && e.data.validasi && e.data.validasi.masalah) ? e.data.validasi.masalah : [];
+    const rincian = masalah.length ? " — " + masalah.join("; ") : "";
+    el("ai-info").textContent = "gagal promote: " + e.message + rincian;
+  }
 }
 
 /* ---------------------------------------------------------------- job */

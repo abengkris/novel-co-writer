@@ -1739,6 +1739,52 @@ def cmd_pacing(args):
     return 0
 
 
+def periksa_berkas(cfg, path, nomor_bab=None):
+    """Periksa satu berkas naskah terhadap aturan voice, fakta, dan KBBI.
+
+    Kembalikan dict ``{"ok", "masalah", "tinjau", "dialog_pendek", "kata", "hash", "isi"}``.
+    Melempar ``RuntimeError`` bila berkas tidak ada, gagal dibaca, bukan UTF-8, atau kosong.
+    """
+    path = Path(path)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError as e:
+        raise RuntimeError(f"Berkas tidak ditemukan: {path}") from e
+    except OSError as e:
+        raise RuntimeError(f"Gagal membaca berkas {path}: {e}") from e
+    try:
+        teks = raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise RuntimeError(f"Berkas {path.name} bukan teks UTF-8 yang valid: {e}") from e
+    if not teks.strip():
+        raise RuntimeError(f"Berkas {path.name} kosong.")
+
+    g1, c1 = cmd_voice(cfg, path)
+    g2, t2 = cmd_fakta(cfg, path)
+    g3, c3 = cmd_kbbi(cfg, path)
+    gagal = g1 + g2 + g3
+
+    if nomor_bab is not None:
+        judul = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
+        if judul and int(judul.group(1)) != int(nomor_bab):
+            pesan_nomor = "nomor judul tidak cocok dengan nama berkas"
+            if pesan_nomor not in gagal:
+                gagal.append(pesan_nomor)
+
+    dialog_pendek = "dialog pendek" in c1
+    c1 = [x for x in c1 if x != "dialog pendek"]
+    tinjau = c1 + t2 + c3
+    return {
+        "ok": len(gagal) == 0,
+        "masalah": gagal,
+        "tinjau": tinjau,
+        "dialog_pendek": dialog_pendek,
+        "kata": len(teks.split()),
+        "hash": hashlib.sha256(raw).hexdigest(),
+        "isi": teks,
+    }
+
+
 def cmd_check(args):
     cfg = muat(args.dir)
     if not DATA.exists():
@@ -1746,21 +1792,18 @@ def cmd_check(args):
     total = 0
     dialog_pendek = 0
     for p in berkas_bab(cfg):
-        g1, c1 = cmd_voice(cfg, p, args.ringkas)
-        g2, t2 = cmd_fakta(cfg, p)
-        g3, c3 = cmd_kbbi(cfg, p)
-        gagal = g1 + g2 + g3
+        hasil = periksa_berkas(cfg, p)
+        gagal = hasil["masalah"]
         total += len(gagal)
-        if "dialog pendek" in c1:
+        if hasil["dialog_pendek"]:
             dialog_pendek += 1
-        c1 = [x for x in c1 if x != "dialog pendek"]
         if args.ringkas and not gagal:
             continue
         print(f"== {p.name} | {'OK' if not gagal else str(len(gagal)) + ' masalah'}")
         for g in gagal:
             print(f"  - {g}")
         if not args.ringkas:
-            for t in c1 + t2 + c3:
+            for t in hasil["tinjau"]:
                 print(f"  tinjau: {t}")
     if not args.ringkas and dialog_pendek:
         print(f"== Catatan\n  - dialog pendek di {dialog_pendek} bab (bukan kegagalan)")
@@ -1774,6 +1817,56 @@ def cmd_check(args):
 
     print(f"\n{total} masalah.")
     return 1 if total else 0
+
+
+def cmd_promote(args):
+    cfg = muat(args.dir)
+    akar = cfg["_akar"]
+    bab = int(args.bab)
+    if not (1 <= bab <= 999):
+        sys.exit("Nomor bab harus 1-999.")
+    draf = akar / "drafts" / f"bab-{bab:02d}.md"
+    if not draf.exists():
+        sys.exit(f"Belum ada draf: {draf}")
+
+    try:
+        hasil = periksa_berkas(cfg, draf, nomor_bab=bab)
+    except RuntimeError as e:
+        sys.exit(f"Gagal memvalidasi draf: {e}")
+
+    print(f"== {draf.name} | {'OK' if hasil['ok'] else str(len(hasil['masalah'])) + ' masalah'}")
+    for g in hasil["masalah"]:
+        print(f"  - {g}")
+    for t in hasil["tinjau"]:
+        print(f"  tinjau: {t}")
+    if hasil["dialog_pendek"]:
+        print("  tinjau: dialog pendek (bukan kegagalan)")
+
+    if not hasil["ok"] and not getattr(args, "force", False):
+        sys.exit(
+            f"Promote dibatalkan: ditemukan {len(hasil['masalah'])} masalah pada {draf.name}. "
+            "Perbaiki draf lebih dulu atau pakai --force."
+        )
+
+    _, hash_kini, _ = publishing.baca_berkas(draf)
+    if hash_kini != hasil["hash"]:
+        sys.exit("Promote dibatalkan: berkas draf berubah saat sedang divalidasi.")
+
+    try:
+        cadangan = buat_snapshot(akar, "sebelum-promote")
+        verifikasi_snapshot(akar, cadangan)
+    except Exception as e:
+        sys.exit(f"Gagal membuat snapshot sebelum promote: {e}")
+
+    _, hash_akhir, _ = publishing.baca_berkas(draf)
+    if hash_akhir != hasil["hash"]:
+        sys.exit("Promote dibatalkan: berkas draf berubah setelah validasi.")
+
+    target = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
+    tulis(target, hasil["isi"])
+    print(f"Dipromosikan ke {target.relative_to(akar)} ({hasil['kata']} kata). "
+          f"Snapshot: {cadangan.name}")
+    return 0
 
 
 # ---------------------------------------------------------------- konteks
@@ -2028,7 +2121,7 @@ PERINTAH_MENULIS = frozenset({
     # menulis ke output/ atau snapshot. "check" hanya membaca, dan "write"
     # memanggil context (yang sudah mengunci) sehingga tidak boleh mengunci lagi.
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
-    "pacing", "pdf", "pitch", "report", "review", "riset", "serial",
+    "pacing", "pdf", "pitch", "promote", "report", "review", "riset", "serial",
     "snapshot",
 })
 
@@ -2248,6 +2341,21 @@ def main(argv=None):
                    help="folder keluaran (default: output/konteks)")
     p.add_argument("--cetak", action="store_true", help="cetak ke layar, tanpa menulis berkas")
     p.set_defaults(func=cmd_context)
+
+    p = sub.add_parser(
+        "promote",
+        help="validasi dan promosikan draf ke chapters/",
+        description=(
+            "Memeriksa konsistensi voice, fakta, dan KBBI pada drafts/bab-NN.md, "
+            "membuat snapshot terverifikasi, lalu mempromosikannya ke chapters/bab-NN.md."
+        ),
+        epilog="Contoh: novel promote 13   |   novel promote 13 --force",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help="nomor bab yang akan dipromosikan")
+    p.add_argument("--force", action="store_true",
+                   help="tetap promosikan meski ada temuan check (tidak disarankan)")
+    p.set_defaults(func=cmd_promote)
 
     publishing.register(sub)
     detect.register(sub)

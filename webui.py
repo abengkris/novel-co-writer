@@ -88,6 +88,7 @@ MAKS_JOB = 20
 PERINTAH_JOB = {
     "build", "check", "context", "serial", "snapshot", "package", "report",
     "review", "cards", "outline", "pacing", "validate", "pdf", "write",
+    "promote",
 }
 FLAG_JOB = {
     "--ringkas", "--cetak", "--maks-kata", "--force", "--ketat", "--format",
@@ -798,11 +799,12 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                     bab = str(data.get("bab") or "").strip()
                     if not bab.isdigit() or not (1 <= int(bab) <= 999):
                         raise GalatAPI(400, "bab_tidak_valid", "Nomor bab harus 1-999.")
-                    draf = self.akar / "drafts" / f"bab-{int(bab):02d}.md"
+                    nomor_bab = int(bab)
+                    draf = self.akar / "drafts" / f"bab-{nomor_bab:02d}.md"
                     if not draf.exists():
                         raise GalatAPI(404, "draf_tidak_ada",
-                                       f"Belum ada draf: drafts/bab-{int(bab):02d}.md")
-                    target = self.akar / "chapters" / f"bab-{int(bab):02d}.md"
+                                       f"Belum ada draf: drafts/bab-{nomor_bab:02d}.md")
+                    target = self.akar / "chapters" / f"bab-{nomor_bab:02d}.md"
                     lama, hash_lama, _ = publishing.baca_berkas(target)
                     if str(data.get("if_match") or "") != hash_lama:
                         return self._json(409, {
@@ -810,16 +812,74 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                                       "pesan": "Berkas bab berubah di tempat lain."},
                             "sekarang": {"isi": lama or "", "hash": hash_lama},
                         })
-                    isi = draf.read_text(encoding="utf-8")
+
+                    if_match_draf = str(data.get("if_match_draf") or "").strip()
+                    paksa = bool(data.get("paksa"))
+                    try:
+                        cfg = novel.muat(str(self.akar))
+                        cek = novel.periksa_berkas(cfg, draf, nomor_bab=nomor_bab)
+                    except (RuntimeError, SystemExit) as e:
+                        raise GalatAPI(422, "draf_tidak_terbaca", str(e)) from e
+
+                    if if_match_draf and if_match_draf != cek["hash"]:
+                        return self._json(409, {
+                            "error": {"kode": "draf_berubah",
+                                      "pesan": "Berkas draf berubah setelah dimuat; muat ulang sebelum promote."},
+                            "sekarang": {"isi": cek["isi"], "hash": cek["hash"]},
+                        })
+
+                    tinjau = list(cek["tinjau"])
+                    if cek["dialog_pendek"]:
+                        tinjau.append("dialog pendek (bukan kegagalan)")
+                    ringkasan_validasi = {
+                        "ok": cek["ok"],
+                        "masalah": cek["masalah"],
+                        "tinjau": tinjau,
+                    }
+
+                    if not cek["ok"] and not paksa:
+                        contoh = "; ".join(cek["masalah"][:3])
+                        return self._json(422, {
+                            "error": {
+                                "kode": "validasi_gagal",
+                                "pesan": (f"Draf memiliki {len(cek['masalah'])} masalah check "
+                                          f"({contoh}). Perbaiki draf sebelum promote."),
+                            },
+                            "validasi": ringkasan_validasi,
+                        })
+
+                    _, hash_draf_kini, _ = publishing.baca_berkas(draf)
+                    if hash_draf_kini != cek["hash"]:
+                        return self._json(409, {
+                            "error": {"kode": "draf_berubah",
+                                      "pesan": "Berkas draf berubah saat validasi; promote dibatalkan."},
+                        })
+
+                    isi = cek["isi"]
                     snap = _wajib_snapshot(self.akar, "sebelum-promote")
+
+                    _, hash_draf_akhir, _ = publishing.baca_berkas(draf)
+                    if hash_draf_akhir != cek["hash"]:
+                        return self._json(409, {
+                            "error": {"kode": "draf_berubah",
+                                      "pesan": "Berkas draf berubah setelah validasi; promote dibatalkan."},
+                        })
+                    _, hash_target_akhir, _ = publishing.baca_berkas(target)
+                    if hash_target_akhir != hash_lama:
+                        return self._json(409, {
+                            "error": {"kode": "konflik",
+                                      "pesan": "Berkas bab berubah di tempat lain saat promote."},
+                        })
+
                     if lama is not None and lama != isi:
                         _simpan_riwayat(self.akar, target, lama)
                     publishing.tulis(target, isi)
                     _, hash_baru, mtime = publishing.baca_berkas(target)
                     return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
                                             "hash": hash_baru, "mtime": mtime,
-                                            "kata": len(isi.split()),
-                                            "snapshot": snap["keluaran"]})
+                                            "kata": cek["kata"],
+                                            "snapshot": snap["keluaran"],
+                                            "validasi": ringkasan_validasi})
 
                 if jalur == "/api/snapshot":
                     label = str(self._badan().get("label") or "").strip()

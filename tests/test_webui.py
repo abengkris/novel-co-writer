@@ -524,7 +524,20 @@ class SettingsPromoteTest(unittest.TestCase):
         self.assertGreater(len(data["pesan"]), 200)
 
     def test_promote_draf_ke_chapters(self):
-        isi_draf = "# Bab 1 — Awal\n\nDraf dari AI yang lebih panjang.\n"
+        isi_draf = (
+            "# Bab 1 — Awal\n\n"
+            "Hujan berhenti pukul delapan. Karim membuka lagi terpal warungnya dengan tangan yang masih gemetar karena udara dingin di gang sempit itu. "
+            "Lampu neon di depan kedai berkedip dua kali, lalu menyala penuh dan memantulkan cahaya kuning ke genangan kecil di jalan. "
+            "Meja plastik masih basah. Ia mengelapnya dengan kain kering.\n\n"
+            "Karim menyalakan kompor. Air mulai mendidih pelan di panci kecil. "
+            "Ia menata cangkir bersih di rak kayu sambil mendengarkan suara motor yang lewat jauh di jalan raya, lalu memeriksa persediaan gula di toples kaca. "
+            "Di luar, angin membawa bau tanah basah.\n\n"
+            "Seorang laki-laki tua datang dan duduk dekat pintu. "
+            "Ia meletakkan topi di meja, lalu memesan kopi panas dengan suara pelan yang hampir tenggelam oleh bunyi hujan rintik-rintik di atap seng. "
+            "Karim menyajikan kopi itu dengan tenang. Mereka tidak banyak bicara.\n\n"
+            "Ketika jam menunjukkan pukul sepuluh, Karim mematikan kompor dan menutup warungnya. "
+            "Ia pulang dengan langkah pelan di bawah langit yang mulai jernih.\n"
+        )
         status, d = self.server.kirim("PUT", "/api/file", {
             "path": "drafts/bab-01.md", "isi": isi_draf, "if_match": ""})
         self.assertEqual(status, 200, d)
@@ -532,6 +545,7 @@ class SettingsPromoteTest(unittest.TestCase):
         status, data = self.server.kirim("POST", "/api/promote", {
             "bab": 1, "if_match": bab["hash"]})
         self.assertEqual(status, 200, data)
+        self.assertTrue(data["validasi"]["ok"])
         _, baru, _ = self.server.get_json("/api/file?path=chapters/bab-01.md")
         self.assertEqual(baru["isi"], isi_draf)
         self.assertTrue((self.proyek / "revisions").exists())
@@ -1082,7 +1096,20 @@ class SnapshotWebIntegrityTest(unittest.TestCase):
         awal = self._baca("chapters/bab-01.md")
         self.server.kirim("PUT", "/api/file", {
             "path": "drafts/bab-01.md",
-            "isi": "# Bab 1 — Draf Baru\n\nIsi draf yang belum boleh masuk.\n",
+            "isi": (
+                "# Bab 1 — Draf Baru\n\n"
+                "Hujan berhenti pukul delapan. Karim membuka lagi terpal warungnya dengan tangan yang masih gemetar karena udara dingin di gang sempit itu. "
+                "Lampu neon di depan kedai berkedip dua kali, lalu menyala penuh dan memantulkan cahaya kuning ke genangan kecil di jalan. "
+                "Meja plastik masih basah. Ia mengelapnya dengan kain kering.\n\n"
+                "Karim menyalakan kompor. Air mulai mendidih pelan di panci kecil. "
+                "Ia menata cangkir bersih di rak kayu sambil mendengarkan suara motor yang lewat jauh di jalan raya, lalu memeriksa persediaan gula di toples kaca. "
+                "Di luar, angin membawa bau tanah basah.\n\n"
+                "Seorang laki-laki tua datang dan duduk dekat pintu. "
+                "Ia meletakkan topi di meja, lalu memesan kopi panas dengan suara pelan yang hampir tenggelam oleh bunyi hujan rintik-rintik di atap seng. "
+                "Karim menyajikan kopi itu dengan tenang. Mereka tidak banyak bicara.\n\n"
+                "Ketika jam menunjukkan pukul sepuluh, Karim mematikan kompor dan menutup warungnya. "
+                "Ia pulang dengan langkah pelan di bawah langit yang mulai jernih.\n"
+            ),
             "if_match": "",
         })
         with mock.patch.object(webui.novel, "buat_snapshot", side_effect=OSError("izin ditolak")):
@@ -1099,7 +1126,20 @@ class SnapshotWebIntegrityTest(unittest.TestCase):
         awal = self._baca("chapters/bab-01.md")
         self.server.kirim("PUT", "/api/file", {
             "path": "drafts/bab-01.md",
-            "isi": "# Bab 1 — Draf Baru\n\nIsi draf.\n",
+            "isi": (
+                "# Bab 1 — Draf Baru\n\n"
+                "Hujan berhenti pukul delapan. Karim membuka lagi terpal warungnya dengan tangan yang masih gemetar karena udara dingin di gang sempit itu. "
+                "Lampu neon di depan kedai berkedip dua kali, lalu menyala penuh dan memantulkan cahaya kuning ke genangan kecil di jalan. "
+                "Meja plastik masih basah. Ia mengelapnya dengan kain kering.\n\n"
+                "Karim menyalakan kompor. Air mulai mendidih pelan di panci kecil. "
+                "Ia menata cangkir bersih di rak kayu sambil mendengarkan suara motor yang lewat jauh di jalan raya, lalu memeriksa persediaan gula di toples kaca. "
+                "Di luar, angin membawa bau tanah basah.\n\n"
+                "Seorang laki-laki tua datang dan duduk dekat pintu. "
+                "Ia meletakkan topi di meja, lalu memesan kopi panas dengan suara pelan yang hampir tenggelam oleh bunyi hujan rintik-rintik di atap seng. "
+                "Karim menyajikan kopi itu dengan tenang. Mereka tidak banyak bicara.\n\n"
+                "Ketika jam menunjukkan pukul sepuluh, Karim mematikan kompor dan menutup warungnya. "
+                "Ia pulang dengan langkah pelan di bawah langit yang mulai jernih.\n"
+            ),
             "if_match": "",
         })
         with mock.patch.object(webui.novel, "verifikasi_snapshot",
@@ -1175,6 +1215,153 @@ class SnapshotWebIntegrityTest(unittest.TestCase):
         self.assertEqual(data["error"]["kode"], "snapshot_tidak_valid")
         sekarang = self._baca(rel)
         self.assertEqual(sekarang["isi"], isi_v2)
+
+
+TEKS_WEB_BERSIH = (
+    "# Bab 1 — Warung Tutup Pukul Sepuluh\n\n"
+    "Hujan berhenti pukul delapan. Karim membuka lagi terpal warungnya dengan tangan yang masih gemetar karena udara dingin di gang sempit itu. "
+    "Lampu neon di depan kedai berkedip dua kali, lalu menyala penuh dan memantulkan cahaya kuning ke genangan kecil di jalan. "
+    "Meja plastik masih basah. Ia mengelapnya dengan kain kering.\n\n"
+    "Karim menyalakan kompor. Air mulai mendidih pelan di panci kecil. "
+    "Ia menata cangkir bersih di rak kayu sambil mendengarkan suara motor yang lewat jauh di jalan raya, lalu memeriksa persediaan gula di toples kaca. "
+    "Di luar, angin membawa bau tanah basah.\n\n"
+    "Seorang laki-laki tua datang dan duduk dekat pintu. "
+    "Ia meletakkan topi di meja, lalu memesan kopi panas dengan suara pelan yang hampir tenggelam oleh bunyi hujan rintik-rintik di atap seng. "
+    "Karim menyajikan kopi itu dengan tenang. Mereka tidak banyak bicara.\n\n"
+    "Ketika jam menunjukkan pukul sepuluh, Karim mematikan kompor dan menutup warungnya. "
+    "Ia pulang dengan langkah pelan di bawah langit yang mulai jernih.\n"
+)
+
+
+class PromoteValidationWebTest(unittest.TestCase):
+    """Validasi check sebelum promote melalui Web UI (/api/promote)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-promweb-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "PW", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Asli\n\nKalimat asli bab satu yang tidak boleh tertimpa.\n",
+            encoding="utf-8",
+        )
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _baca(self, rel):
+        status, data, _ = self.server.get_json("/api/file?path=" + rel)
+        self.assertEqual(status, 200, data)
+        return data
+
+    def test_promote_konten_tanpa_masalah_berhasil(self):
+        awal = self._baca("chapters/bab-01.md")
+        _, d_draf = self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": TEKS_WEB_BERSIH, "if_match": "",
+        })
+        status, data = self.server.kirim("POST", "/api/promote", {
+            "bab": 1, "if_match": awal["hash"], "if_match_draf": d_draf["hash"],
+        })
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data["validasi"]["ok"])
+        self.assertEqual(data["validasi"]["masalah"], [])
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], TEKS_WEB_BERSIH)
+
+    def test_promote_diblokir_bila_ada_error_kontinuitas(self):
+        awal = self._baca("chapters/bab-01.md")
+        self.server.kirim("PUT", "/api/file", {
+            "path": "bible/canon-glossary.md",
+            "isi": '# Glosarium\n\n- Karim — bukan "Kareem"\n',
+            "if_match": self._baca("bible/canon-glossary.md")["hash"],
+        })
+        isi_konflik = TEKS_WEB_BERSIH.replace("Karim membuka", "Kareem membuka", 1)
+        self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": isi_konflik, "if_match": "",
+        })
+        status, data = self.server.kirim("POST", "/api/promote", {
+            "bab": 1, "if_match": awal["hash"],
+        })
+        self.assertEqual(status, 422, data)
+        self.assertEqual(data["error"]["kode"], "validasi_gagal")
+        self.assertFalse(data["validasi"]["ok"])
+        self.assertTrue(any("kareem" in m for m in data["validasi"]["masalah"]))
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], awal["isi"])
+        self.assertFalse((self.proyek / "revisions").exists())
+
+    def test_promote_dengan_warning_berhasil_dan_mengembalikan_tinjau(self):
+        awal = self._baca("chapters/bab-01.md")
+        isi_warning = TEKS_WEB_BERSIH.replace(
+            "Di luar, angin membawa bau tanah basah.",
+            "Di luar, angin membawa bau tanah basah, dan ia menghitung uang 25.000 rupiah di laci.",
+        )
+        self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": isi_warning, "if_match": "",
+        })
+        status, data = self.server.kirim("POST", "/api/promote", {
+            "bab": 1, "if_match": awal["hash"],
+        })
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data["validasi"]["ok"])
+        self.assertIn("angka 25.000 tidak ada di bible", data["validasi"]["tinjau"])
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], isi_warning)
+
+    def test_promote_ditolak_bila_draf_gagal_dibaca(self):
+        awal = self._baca("chapters/bab-01.md")
+        draf = self.proyek / "drafts" / "bab-01.md"
+        draf.parent.mkdir(parents=True, exist_ok=True)
+        draf.write_bytes(b"\xff\xfe\x00\x00rusak")
+        status, data = self.server.kirim("POST", "/api/promote", {
+            "bab": 1, "if_match": awal["hash"],
+        })
+        self.assertEqual(status, 422, data)
+        self.assertEqual(data["error"]["kode"], "draf_tidak_terbaca")
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], awal["isi"])
+
+    def test_promote_ditolak_bila_draf_berubah_setelah_validasi_if_match_draf(self):
+        awal = self._baca("chapters/bab-01.md")
+        _, d_draf = self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": TEKS_WEB_BERSIH, "if_match": "",
+        })
+        # Draf diubah di disk setelah pengguna memuat/memvalidasinya di UI
+        (self.proyek / "drafts" / "bab-01.md").write_text(
+            TEKS_WEB_BERSIH + "\nKalimat tambahan tanpa sepengetahuan pengguna.\n",
+            encoding="utf-8",
+        )
+        status, data = self.server.kirim("POST", "/api/promote", {
+            "bab": 1, "if_match": awal["hash"], "if_match_draf": d_draf["hash"],
+        })
+        self.assertEqual(status, 409, data)
+        self.assertEqual(data["error"]["kode"], "draf_berubah")
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], awal["isi"])
+
+    def test_promote_ditolak_bila_draf_berubah_di_tengah_proses(self):
+        awal = self._baca("chapters/bab-01.md")
+        self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": TEKS_WEB_BERSIH, "if_match": "",
+        })
+        asli_snap = webui._wajib_snapshot
+
+        def snap_lalu_ubah(akar, label=None):
+            hasil = asli_snap(akar, label)
+            (Path(akar) / "drafts" / "bab-01.md").write_text(
+                "# Bab 1 — Diubah\n\nBerubah diam-diam.\n", encoding="utf-8"
+            )
+            return hasil
+
+        with mock.patch.object(webui, "_wajib_snapshot", side_effect=snap_lalu_ubah):
+            status, data = self.server.kirim("POST", "/api/promote", {
+                "bab": 1, "if_match": awal["hash"],
+            })
+        self.assertEqual(status, 409, data)
+        self.assertEqual(data["error"]["kode"], "draf_berubah")
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], awal["isi"])
 
 
 if __name__ == "__main__":

@@ -853,5 +853,98 @@ class SnapshotIntegrityTest(unittest.TestCase):
         self.assertEqual(bab.read_text(encoding="utf-8"), isi_asli)
 
 
+TEKS_BAB_BERSIH = (
+    "# Bab 1 — Warung Tutup Pukul Sepuluh\n\n"
+    "Hujan berhenti pukul delapan. Karim membuka lagi terpal warungnya dengan tangan yang masih gemetar karena udara dingin di gang sempit itu. "
+    "Lampu neon di depan kedai berkedip dua kali, lalu menyala penuh dan memantulkan cahaya kuning ke genangan kecil di jalan. "
+    "Meja plastik masih basah. Ia mengelapnya dengan kain kering.\n\n"
+    "Karim menyalakan kompor. Air mulai mendidih pelan di panci kecil. "
+    "Ia menata cangkir bersih di rak kayu sambil mendengarkan suara motor yang lewat jauh di jalan raya, lalu memeriksa persediaan gula di toples kaca. "
+    "Di luar, angin membawa bau tanah basah.\n\n"
+    "Seorang laki-laki tua datang dan duduk dekat pintu. "
+    "Ia meletakkan topi di meja, lalu memesan kopi panas dengan suara pelan yang hampir tenggelam oleh bunyi hujan rintik-rintik di atap seng. "
+    "Karim menyajikan kopi itu dengan tenang. Mereka tidak banyak bicara.\n\n"
+    "Ketika jam menunjukkan pukul sepuluh, Karim mematikan kompor dan menutup warungnya. "
+    "Ia pulang dengan langkah pelan di bawah langit yang mulai jernih.\n"
+)
+
+
+class PromoteValidationCLITest(unittest.TestCase):
+    """Validasi check sebelum promote melalui CLI."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-promcli-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "Prom", "--author", "Uji"])[0] == 0
+        self.bab = self.proyek / "chapters" / "bab-01.md"
+        self.isi_asli = self.bab.read_text(encoding="utf-8")
+        self.draf = self.proyek / "drafts" / "bab-01.md"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_promote_konten_bersih_berhasil(self):
+        self.draf.write_text(TEKS_BAB_BERSIH, encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("== bab-01.md | OK", keluar)
+        self.assertIn("Dipromosikan ke chapters/bab-01.md", keluar)
+        self.assertEqual(self.bab.read_text(encoding="utf-8"), TEKS_BAB_BERSIH)
+
+    def test_promote_ditolak_bila_error_kontinuitas_glosarium(self):
+        (self.proyek / "bible" / "canon-glossary.md").write_text(
+            '# Glosarium\n\n- Karim — bukan "Kareem"\n', encoding="utf-8"
+        )
+        isi_salah = TEKS_BAB_BERSIH.replace("Karim membuka", "Kareem membuka", 1)
+        self.draf.write_text(isi_salah, encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertNotEqual(kode, 0)
+        gabungan = keluar + galat
+        self.assertIn("'kareem' di narasi", gabungan)
+        self.assertIn("Promote dibatalkan", gabungan)
+        self.assertEqual(self.bab.read_text(encoding="utf-8"), self.isi_asli)
+
+    def test_promote_ditolak_bila_error_struktur_judul(self):
+        isi_salah = TEKS_BAB_BERSIH.replace("# Bab 1 —", "# Bab 2 —", 1)
+        self.draf.write_text(isi_salah, encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("nomor judul tidak cocok", keluar + galat)
+        self.assertEqual(self.bab.read_text(encoding="utf-8"), self.isi_asli)
+
+    def test_promote_dengan_warning_tetap_berhasil_dan_menampilkan_tinjau(self):
+        isi_warning = TEKS_BAB_BERSIH.replace(
+            "Di luar, angin membawa bau tanah basah.",
+            "Di luar, angin membawa bau tanah basah, dan ia menghitung uang 25.000 rupiah di laci.",
+        )
+        self.draf.write_text(isi_warning, encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("tinjau: angka 25.000 tidak ada di bible", keluar)
+        self.assertEqual(self.bab.read_text(encoding="utf-8"), isi_warning)
+
+    def test_promote_ditolak_bila_berkas_draf_gagal_dibaca_atau_rusak(self):
+        self.draf.write_bytes(b"\xff\xfe\x00\x00bukan-utf8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("bukan teks UTF-8 yang valid", keluar + galat)
+        self.assertEqual(self.bab.read_text(encoding="utf-8"), self.isi_asli)
+
+    def test_promote_dibatalkan_bila_konten_berubah_setelah_validasi(self):
+        self.draf.write_text(TEKS_BAB_BERSIH, encoding="utf-8")
+        asli_periksa = novel.periksa_berkas
+
+        def periksa_lalu_ubah(cfg, path, nomor_bab=None):
+            hasil = asli_periksa(cfg, path, nomor_bab=nomor_bab)
+            Path(path).write_text(TEKS_BAB_BERSIH + "\nTambahan gelap.\n", encoding="utf-8")
+            return hasil
+
+        with mock.patch.object(novel, "periksa_berkas", side_effect=periksa_lalu_ubah):
+            kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("berubah saat sedang divalidasi", keluar + galat)
+        self.assertEqual(self.bab.read_text(encoding="utf-8"), self.isi_asli)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
