@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.22.1 — 2026-12-01
+
+- Perbaiki panel samping yang bertumpuk: `.publish{display:flex}` mengalahkan `[hidden]{display:none}` bawaan peramban, sehingga tab Publish dan AI tampil bersamaan (juga panel Job saat kosong). Ditambah aturan global `[hidden]{display:none!important}`.
+- Satukan breakpoint tata letak ponsel/tablet ke 880 px. Sebelumnya 701-880 px (tablet, ponsel lanskap) tidak punya bar tiga layar dan panel kanannya disembunyikan, jadi semua isi tampil bertumpuk dalam satu kolom tanpa jalan masuk ke Panel.
+- Tes penjaga baru untuk aturan `hidden` global.
+
 ## 2.22.0 — 2026-12-01
 
 - Tata letak ponsel (≤700 px): tiga layar (Berkas / Tulis / Panel) dengan bar bawah tetap, menggantikan grid dua kolom yang menyisakan editor 190 px dan menyembunyikan panel kanan.

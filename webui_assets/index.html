@@ -83,21 +83,15 @@
   .dirty{color:var(--masalah)}
   .kosong{color:var(--samar);font-style:italic}
   @media (max-width:1080px){ main{grid-template-columns:200px minmax(0,1fr) 280px} }
-  @media (max-width:880px){
-    body{height:auto;overflow:auto}
-    header{flex-wrap:wrap;gap:10px;padding:10px 14px}
-    header .aksi{margin-left:0;width:100%;flex-wrap:wrap;gap:6px}
-    header .aksi button{flex:1 1 auto;min-height:40px;padding:8px 10px}
-    main{grid-template-columns:200px minmax(0,1fr)}
-    aside{display:none}
-  }
   .layar-ponsel{display:none}
-  @media (max-width:700px){
-    body{padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px))}
+  @media (max-width:880px){
+    body{height:auto;overflow:auto;padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px))}
     header{position:sticky;top:0;z-index:6;background:var(--kertas);padding:6px 12px;gap:6px}
     .judul-proyek #judul{font-size:17px}
     .judul-proyek{max-width:calc(100vw - 24px);padding:4px 10px}
     header .meta{font-size:12px}
+    header .aksi{margin-left:0;width:100%;flex-wrap:wrap;gap:6px}
+    header .aksi button{flex:1 1 auto;min-height:40px;padding:8px 10px}
     .konflik{padding:8px 12px;flex-wrap:wrap}
     main{display:flex;flex-direction:column;overflow:visible}
     nav{max-height:none;border-right:0;padding:8px 12px}
@@ -139,6 +133,7 @@
   .lewati:focus{left:0}
   .palet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;
          justify-content:center;padding-top:12vh;z-index:40}
+  [hidden]{display:none!important}
   .palet[hidden]{display:none}
   .palet-kotak{width:min(620px,92vw);background:var(--panel);border:1px solid var(--garis);
                border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.18);overflow:hidden}
@@ -333,7 +328,7 @@ async function bukaBerkas(path, tautan) {
   el("path-berkas").textContent = data.path;
   el("status-kata").textContent = `${data.kata} kata · ${data.baris} baris`;
   statusSimpan("tersimpan", false);
-  if (window.matchMedia("(max-width: 700px)").matches) setLayar("tulis");
+  if (window.matchMedia("(max-width: 880px)").matches) setLayar("tulis");
   if (state.mode === "pratinjau") muatPratinjau();
 }
 

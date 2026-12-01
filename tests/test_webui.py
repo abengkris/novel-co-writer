@@ -658,7 +658,7 @@ class TataLetakPonselTest(unittest.TestCase):
 
     def test_ada_bar_layar_ponsel(self):
         self.assertIn('id="layar-ponsel"', self.html)
-        self.assertIn("@media (max-width:700px)", self.html)
+        self.assertIn("@media (max-width:880px)", self.html)
         self.assertIn('data-layar="berkas"', self.html)
 
     def test_tiga_layar_didefinisikan(self):
@@ -669,6 +669,12 @@ class TataLetakPonselTest(unittest.TestCase):
         self.assertIn('body[data-layar="tulis"] main > nav', self.html)
         self.assertIn('body[data-layar="panel"] main > nav', self.html)
         self.assertNotIn('body[data-layar="tulis"] nav,', self.html)
+
+    def test_hidden_global_mengalahkan_display(self):
+        # `.publish{display:flex}` mengalahkan [hidden] bawaan: panel Publish dan
+        # AI tampil bersamaan. Aturan global ini menutup semua kasus serupa.
+        padat = "".join(self.html.split())
+        self.assertIn("[hidden]{display:none!important}", padat)
 
     def test_bar_bawah_punya_safe_area(self):
         self.assertIn("env(safe-area-inset-bottom", self.html)
