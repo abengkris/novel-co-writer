@@ -103,6 +103,13 @@ masalah voice/fakta, job check berakhir kode 1 dan panel job menampilkan temuann
 
 Panduan VPS: `docs/webui/deploy.md`.
 
+## Tab Check
+
+`GET /api/check` menjalankan `check --ringkas` lalu memecah keluarannya. Temuan
+yang menyebut `baris N` ditampilkan dengan kutipan barisnya; klik temuan itu
+untuk membuka bab yang bersangkutan dan menyorot barisnya (di ponsel otomatis
+pindah ke layar Tulis). Temuan statistik tetap tidak bisa diklik.
+
 ## Keluaran
 
 Grup **Keluaran** menampilkan semua berkas di `output/`, bukan hanya markdown:

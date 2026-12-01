@@ -78,6 +78,8 @@
   .masalah-lis{list-style:none;margin:0;padding:0}
   .masalah-lis li{padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px;line-height:1.45}
   .masalah-lis li:hover{background:var(--sorot)}
+  .masalah-lis .ket{display:block;color:var(--samar);font-size:12px;margin-top:2px;
+                    overflow-wrap:anywhere}
   .masalah-lis .no{color:var(--samar);font-family:var(--mono);font-size:12px;margin-right:6px}
   .masalah-lis li.tinjau{color:var(--samar)}
   .riwayat-lis{list-style:none;margin:0;padding:0;font-size:13px}
@@ -530,9 +532,17 @@ async function jalankanCek() {
       for (const m of b.masalah) {
         const li = document.createElement("li");
         if (m.tinjau) li.className = "tinjau";
-        li.innerHTML = (m.baris ? `<span class="no">~${m.baris}</span>` : `<span class="no">•</span>`)
-                     + m.pesan.replace(/</g, "&lt;");
-        if (m.baris) li.onclick = () => lompatBaris(m.baris);
+        const cocok = /^(.*?) — baris (\d+):\s*(.*)$/.exec(m.pesan);
+        const inti = cocok ? cocok[1] : m.pesan;
+        const detail = cocok ? `baris ${cocok[2]} · ${cocok[3]}` : "";
+        li.innerHTML = `<span class="no">${m.baris ? "~" + m.baris : "•"}</span>`
+                     + inti.replace(/</g, "&lt;")
+                     + (detail ? `<span class="ket">${detail.replace(/</g, "&lt;")}</span>` : "");
+        if (m.baris) {
+          li.style.cursor = "pointer";
+          li.title = "Klik untuk lompat ke baris " + m.baris;
+          li.onclick = () => lompatKe(b.berkas, m.baris);
+        }
         ul.appendChild(li);
       }
     }
@@ -543,6 +553,17 @@ async function jalankanCek() {
   }
 }
 
+async function lompatKe(berkas, n) {
+  const path = "chapters/" + berkas;
+  if (state.path !== path) {
+    const tautan = document.querySelector(`nav a[data-path="${path}"]`);
+    await bukaBerkas(path, tautan);
+    if (state.path !== path) return;  // dibatalkan karena ada perubahan belum disimpan
+  }
+  if (window.matchMedia("(max-width: 880px)").matches) setLayar("tulis");
+  lompatBaris(n);
+}
+
 function lompatBaris(n) {
   const baris = ta.value.split("\n");
   const idx = Math.min(Math.max(n - 1, 0), baris.length - 1);
@@ -551,7 +572,7 @@ function lompatBaris(n) {
   ta.focus();
   ta.setSelectionRange(pos, pos + baris[idx].length);
   ta.scrollTop = Math.max(0, (idx - 6) * 26);
-  el("status-pesan").textContent = `baris ~${n} (perkiraan dari pemeriksa narasi)`;
+  el("status-pesan").textContent = `baris ${n}` + (state.path ? ` · ${state.path}` : "");
 }
 
 async function muatRiwayat() {

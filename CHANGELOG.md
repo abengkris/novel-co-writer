@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.28.0 — 2026-12-01
+
+- `check` kini menyebut lokasi untuk temuan yang bisa ditunjuk: `— baris N: <kutipan baris>`. Berlaku untuk tag dialog kapital, 'saya' di narasi, em dash, tanda kurung, kata dilarang/dibatasi, ejaan EYD, dan KBBI. Temuan statistik tetap tanpa baris.
+- Tab Check menampilkan pesan dan rincian baris secara terpisah, dan temuan yang punya baris bisa diklik untuk melompat ke baris itu di editor.
+- Klik temuan dari bab lain membuka bab tersebut lebih dulu, lalu menyorot baris; di ponsel otomatis pindah ke layar Tulis.
+- Status setelah melompat menyebut nomor baris dan berkasnya, bukan lagi "perkiraan".
+- 6 tes baru: lokasi tag kapital, ejaan, KBBI, temuan tanpa baris, `/api/check` menyertakan baris, dan penjaga UI lompat lintas berkas.
+
 ## 2.27.0 — 2026-12-01
 
 - Sidebar **Keluaran** kini menampilkan semua berkas `output/`, bukan hanya `**/*.md`: docx, epub, pdf, html, json, dan txt ikut terdaftar dengan label jenis.

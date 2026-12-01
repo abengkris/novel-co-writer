@@ -972,5 +972,38 @@ class KeluaranTest(unittest.TestCase):
             self.assertIn(tanda, html)
 
 
+class RincianCekTest(unittest.TestCase):
+    """/api/check meneruskan nomor baris dan UI bisa melompat ke sana."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-rinci-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "R", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Uji\n\nHujan berhenti pukul delapan. Karim membuka terpal.\n\n"
+            '"Pulang," Kata Sari sambil menutup pintu kayu.\n',
+            encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_api_menyertakan_baris(self):
+        status, data, _ = self.server.get_json("/api/check")
+        self.assertEqual(status, 200)
+        masalah = data["rinci"]["bab"][0]["masalah"]
+        kapital = [m for m in masalah if "kapital" in m["pesan"]]
+        self.assertTrue(kapital, masalah)
+        self.assertEqual(kapital[0]["baris"], 5)
+        self.assertIn("baris 5", kapital[0]["pesan"])
+        self.assertIn("Kata Sari", kapital[0]["pesan"])
+
+    def test_ui_bisa_lompat_lintas_berkas(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ("lompatKe", "Klik untuk lompat ke baris", 'class="ket"'):
+            self.assertIn(tanda, html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

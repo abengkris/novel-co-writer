@@ -719,5 +719,50 @@ class MesinPdfTest(unittest.TestCase):
             self.assertEqual(publishing.mesin_pdf(), "xelatex")
 
 
+class LokasiTemuanTest(unittest.TestCase):
+    """Temuan check menyebut baris dan kutipannya, bukan hanya nama aturan."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-lokasi-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "L", "--author", "A"])[0] == 0
+        self.bab = self.proyek / "chapters" / "bab-01.md"
+        self.bab.write_text(
+            "# Bab 1 — Uji\n\n"
+            "Hujan berhenti pukul delapan. Karim membuka terpal warungnya.\n\n"
+            '"Pulang," Kata Sari sambil menutup pintu. Ia melangkah ke luar.\n\n'
+            "Mereka berjalan di jalan yang basah. Lampu neon berkedip dua kali.\n",
+            encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_tag_kapital_menyebut_baris_dan_kutipan(self):
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 1)
+        self.assertIn("tag dialog kapital setelah kutip — baris 5:", keluar)
+        self.assertIn("Kata Sari", keluar)
+
+    def test_ejaan_menyebut_baris(self):
+        self.bab.write_text(
+            "# Bab 1 — Uji\n\nIa duduk diatas kursi kayu yang sudah tua.\n\n"
+            "Hujan turun pelan di luar jendela kayu itu.\n",
+            encoding="utf-8")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertIn("ejaan belum EYD: 'diatas' x1 — baris 3:", keluar)
+
+    def test_kbbi_menyebut_baris(self):
+        self.bab.write_text(
+            "# Bab 1 — Uji\n\nIa membeli obat di apotik dekat pasar lama.\n\n"
+            "Hujan turun pelan di luar jendela kayu itu.\n",
+            encoding="utf-8")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertRegex(keluar, r"KBBI: 'apotik' -> '[^']+' \(narasi baris 3")
+
+    def test_temuan_tanpa_baris_tetap_ada(self):
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertIn("rata-rata", keluar)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

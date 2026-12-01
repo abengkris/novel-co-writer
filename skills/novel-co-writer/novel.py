@@ -35,7 +35,7 @@ import detect
 import writer
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.27.0"
+VERSI = "2.28.0"
 
 
 def _aset(nama):
@@ -397,7 +397,10 @@ def cmd_kbbi(cfg, path):
             continue
         for m in re.finditer(r"\b" + re.escape(salah) + r"\b", nar, re.I):
             baris = nar.count("\n", 0, m.start()) + 1
-            gagal.append(f"KBBI: '{salah}' -> '{benar}' (narasi baris {baris})")
+            kutip = teks.splitlines()[baris - 1].strip() if baris <= len(teks.splitlines()) else ""
+            gagal.append(f"KBBI: '{salah}' -> '{benar}'"
+                         + (f" (narasi baris {baris}: {kutip[:72]})" if kutip
+                            else f" (narasi baris {baris})"))
         for d in dia:
             if re.search(r"\b" + re.escape(salah) + r"\b", d, re.I):
                 catatan.append(f"KBBI di dialog: '{salah}' -> '{benar}'")
@@ -430,22 +433,28 @@ def cmd_voice(cfg, path, ringkas=False):
     keragaman = 100 * len(set(pembuka)) / len(pembuka) if pembuka else 0
 
     for k in dilarang:
+        m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
         if n:
-            gagal.append(f"kata dilarang: '{k}' x{n}")
+            gagal.append(f"kata dilarang: '{k}' x{n}" + _lokasi(teks, m, nar))
     for k in dibatasi:
+        m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
         if total and n / total * 1000 > v["kata_batas"]:
-            gagal.append(f"kata dibatasi: '{k}' x{n}")
+            gagal.append(f"kata dibatasi: '{k}' x{n}" + _lokasi(teks, m, nar))
 
-    if re.search(r"\bsaya\b", nar, re.I):
-        gagal.append("'saya' di narasi")
-    if "—" in nar:
-        gagal.append("em dash di narasi")
-    if "(" in nar or ")" in nar:
-        gagal.append("tanda kurung di narasi")
-    if TAG_KAPITAL.search(teks):
-        gagal.append("tag dialog kapital setelah kutip")
+    m = re.search(r"\bsaya\b", nar, re.I)
+    if m:
+        gagal.append("'saya' di narasi" + _lokasi(teks, m, nar))
+    m = re.search(r"—", nar)
+    if m:
+        gagal.append("em dash di narasi" + _lokasi(teks, m, nar))
+    m = re.search(r"[()]", nar)
+    if m:
+        gagal.append("tanda kurung di narasi" + _lokasi(teks, m, nar))
+    m = TAG_KAPITAL.search(teks)
+    if m:
+        gagal.append("tag dialog kapital setelah kutip" + _lokasi(teks, m))
 
     kbbi_keys = set()
     if DATA.exists():
@@ -454,9 +463,10 @@ def cmd_voice(cfg, path, ringkas=False):
         except ValueError:
             pass
     for k in DI_LEKAT + [x for x in EYD_LEKAT if x not in kbbi_keys]:
+        m = re.search(r"\b" + re.escape(k) + r"\b", teks, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", teks, re.I))
         if n:
-            gagal.append(f"ejaan belum EYD: '{k}' x{n}")
+            gagal.append(f"ejaan belum EYD: '{k}' x{n}" + _lokasi(teks, m))
 
     if not (v["rata_min"] <= rata <= v["rata_maks"]):
         gagal.append(f"rata-rata {rata:.1f} (target {v['rata_min']}-{v['rata_maks']})")
@@ -473,6 +483,20 @@ def cmd_voice(cfg, path, ringkas=False):
         catatan.append("dialog pendek")
 
     return gagal, catatan
+
+
+def _lokasi(teks, m, sumber=None):
+    """Keterangan lokasi untuk temuan: ' — baris N: kutipan baris itu'."""
+    if not m:
+        return ""
+    dasar = sumber if sumber is not None else teks
+    nomor = dasar.count("\n", 0, m.start()) + 1
+    baris_asli = teks.splitlines()
+    kutip = baris_asli[nomor - 1].strip() if nomor <= len(baris_asli) else ""
+    if len(kutip) > 72:
+        s = max(0, m.start() - dasar.rfind("\n", 0, m.start()) - 20)
+        kutip = kutip[s:s + 72].strip()
+    return f" — baris {nomor}: {kutip}" if kutip else f" — baris {nomor}"
 
 
 def pisah_teks(teks):

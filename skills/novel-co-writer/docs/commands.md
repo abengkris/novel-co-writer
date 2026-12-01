@@ -64,6 +64,17 @@ python3 novel.py check --ringkas
 
 `--ringkas` hanya menampilkan bab yang bermasalah.
 
+Temuan yang bisa ditunjuk menyebut baris dan kutipannya, misalnya:
+
+```text
+== bab-01.md | 1 masalah
+  - tag dialog kapital setelah kutip — baris 5: "Pulang," Kata Sari sambil menutup pintu.
+```
+
+Temuan statistik (rata-rata, stdev, keragaman pembuka) tidak punya baris tunggal,
+jadi hanya berisi angka. Di Web UI, temuan yang punya baris bisa diklik untuk
+melompat ke baris itu — termasuk membuka bab lain lebih dulu.
+
 Yang diperiksa:
 
 - Kata dari daftar `Dilarang` di Voice Card.
