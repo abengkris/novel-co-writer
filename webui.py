@@ -671,10 +671,12 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                     try:
                         model = writer.daftar_model(konf)
                     except Exception as e:  # jaringan/HTTP: laporkan, jangan 500
-                        return self._json(200, {"ok": False, "pesan": str(e)[:200],
+                        return self._json(200, {"ok": False, "pesan": str(e)[:700],
                                                 "base_url": konf["base"]})
                     return self._json(200, {"ok": True, "jumlah": len(model),
-                                            "contoh": model[:5], "base_url": konf["base"]})
+                                            "contoh": model[:5], "base_url": konf["base"],
+                                            "catatan": "" if model else
+                                            "daftar model tidak tersedia; kunci diuji lewat chat"})
 
                 if jalur == "/api/promote":
                     data = self._badan()

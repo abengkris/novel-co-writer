@@ -20,6 +20,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 _ENV = getattr(os, "environ")
 
@@ -507,6 +508,20 @@ class SettingsPromoteTest(unittest.TestCase):
             self.assertEqual(data["jumlah"], 2)
         finally:
             _ENV.pop("LLM_BASE_URL", None)
+
+    def test_tes_koneksi_meneruskan_pesan_galat(self):
+        self.server.kirim("POST", "/api/settings/llm", {
+            "base_url": "https://contoh.invalid/v1", "model": "m",
+            "api_key": "kunci-uji-1234"})
+        pesan = ("HTTP 403 Forbidden dari https://contoh.invalid/v1/models — "
+                 + "x" * 260 + " | ditolak penyedia")
+        with mock.patch.object(webui.writer, "daftar_model",
+                               side_effect=RuntimeError(pesan)):
+            status, data = self.server.kirim("POST", "/api/settings/test", {})
+        self.assertEqual(status, 200)
+        self.assertFalse(data["ok"])
+        self.assertIn("HTTP 403", data["pesan"])
+        self.assertGreater(len(data["pesan"]), 200)
 
     def test_promote_draf_ke_chapters(self):
         isi_draf = "# Bab 1 — Awal\n\nDraf dari AI yang lebih panjang.\n"

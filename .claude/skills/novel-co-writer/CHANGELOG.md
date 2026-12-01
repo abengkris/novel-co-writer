@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.23.0 — 2026-12-01
+
+- Klien LLM mengirim `User-Agent: novel-co-writer/...` dan `Accept: application/json`. Banyak WAF penyedia menolak `Python-urllib` dengan 403.
+- Galat HTTP kini menyebut status, URL, isi balasan penyedia (300 karakter), dan saran per kode (401 kunci salah, 403 izin/WAF/endpoint, 404 base URL, 429 kuota). Sebelumnya hanya "HTTP Error 403: Forbidden".
+- Bila `/models` ditolak (400/403/404/405) atau tidak tersedia, koneksi diuji dengan satu permintaan chat `max_tokens: 1`. Hasilnya "OK · kunci diterima" bila berhasil, atau galat gabungan yang menyebut kedua endpoint.
+- Web UI meneruskan pesan galat utuh (700 karakter) dan menampilkan catatan saat daftar model kosong.
+- 5 tes baru: 403 pada `/models` tapi chat berhasil, 403 di keduanya, 401, header User-Agent, dan penerusan pesan galat lewat `/api/settings/test`.
+
 ## 2.22.1 — 2026-12-01
 
 - Perbaiki panel samping yang bertumpuk: `.publish{display:flex}` mengalahkan `[hidden]{display:none}` bawaan peramban, sehingga tab Publish dan AI tampil bersamaan (juga panel Job saat kosong). Ditambah aturan global `[hidden]{display:none!important}`.

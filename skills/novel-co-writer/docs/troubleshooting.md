@@ -24,6 +24,22 @@ Kalau foldernya memang berisi naskah lama tetapi belum punya `novel.json`:
 novel adopsi /path/ke/novel --author "Nama"
 ```
 
+## Tes koneksi AI: `HTTP 403` atau `HTTP 401`
+
+Panel AI menampilkan status, isi balasan penyedia, dan saran. Arti umumnya:
+
+| Balasan | Arti |
+|---|---|
+| 401 | Kunci salah atau kadaluarsa. Isi ulang API key. |
+| 403 | Kunci tidak punya izin untuk model itu, base URL di balik WAF yang memblokir klien non-browser, atau endpoint salah. |
+| 404 | Base URL biasanya harus berakhir `/v1`. |
+| 429 | Kuota atau rate limit; tunggu lalu coba lagi. |
+
+Sejak 2.23.0 klien mengirim `User-Agent: novel-co-writer/...` (banyak WAF menolak
+`Python-urllib`), dan bila `/models` ditolak atau tidak tersedia, koneksi diuji
+dengan satu permintaan chat kecil. Status "OK · kunci diterima" berarti kunci dan
+base URL benar meski penyedia tidak punya daftar model.
+
 ## `flock tidak didukung` / `Errno 38` di `/sdcard`
 
 Penyimpanan bersama Android menolak `fcntl.flock`. Sejak 2.21.0 kunci proyek

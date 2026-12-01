@@ -91,18 +91,66 @@ def _wajib_key(konf):
 
 # ---------------------------------------------------------------- HTTP
 
+UA = "novel-co-writer (+https://github.com/abengkris/novel-co-writer)"
+
+SARAN_HTTP = {
+    400: "permintaan ditolak; periksa nama model",
+    401: "kunci tidak diterima; periksa API key",
+    403: ("ditolak penyedia. Kemungkinan kunci tidak punya izin untuk model itu, "
+          "base URL di balik WAF yang memblokir klien non-browser, atau endpoint salah"),
+    404: "tidak ditemukan; base URL biasanya berakhir /v1",
+    429: "kuota atau rate limit; tunggu lalu coba lagi",
+}
+
+
+def _permintaan(url, konf, data=None):
+    req = urllib.request.Request(url, data=data, method="POST" if data is not None else None)
+    req.add_header("Authorization", f"Bearer {konf['key']}")
+    req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", UA)
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    return req
+
+
+def _pesan_http(e, url, saran=True):
+    """Pesan galat HTTP: status, isi balasan, dan langkah periksa."""
+    try:
+        potongan = e.read().decode("utf-8", errors="replace").strip()[:300]
+    except (OSError, ValueError):
+        potongan = ""
+    pesan = f"HTTP {e.code} {e.reason} dari {url}"
+    if potongan:
+        pesan += f" — {potongan}"
+    petunjuk = SARAN_HTTP.get(e.code) if saran else None
+    return pesan + (f" | {petunjuk}" if petunjuk else "")
+
+
+def _uji_chat(konf):
+    """Panggilan chat minimal untuk memastikan kunci dan base URL benar."""
+    url = konf["base"] + "/chat/completions"
+    badan = json.dumps({"model": konf["model"], "max_tokens": 1,
+                        "messages": [{"role": "user", "content": "ping"}]}).encode("utf-8")
+    try:
+        with urllib.request.urlopen(_permintaan(url, konf, badan), timeout=30) as r:
+            r.read(2048)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_pesan_http(e, url, saran=False)) from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"Tidak bisa menghubungi {url}: {e.reason}") from e
+    return True
+
+
 def panggil(chat, konf, timeout=None):
     """POST /chat/completions dan kembalikan isi pesan asisten."""
+    url = konf["base"] + "/chat/completions"
     badan = json.dumps(chat).encode("utf-8")
-    req = urllib.request.Request(konf["base"] + "/chat/completions", data=badan, method="POST")
-    req.add_header("Content-Type", "application/json")
-    req.add_header("Authorization", f"Bearer {konf['key']}")
     try:
-        with urllib.request.urlopen(req, timeout=timeout or konf["timeout"]) as r:
+        with urllib.request.urlopen(_permintaan(url, konf, badan),
+                                    timeout=timeout or konf["timeout"]) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        pesan = e.read().decode("utf-8", errors="replace")[:400]
-        sys.exit(f"LLM menolak permintaan (HTTP {e.code}). {pesan}")
+        sys.exit(f"LLM menolak permintaan. {_pesan_http(e, url)}")
     except urllib.error.URLError as e:
         sys.exit(f"Tidak bisa menghubungi LLM di {konf['base']}: {e.reason}")
     try:
@@ -112,10 +160,27 @@ def panggil(chat, konf, timeout=None):
 
 
 def daftar_model(konf):
-    req = urllib.request.Request(konf["base"] + "/models")
-    req.add_header("Authorization", f"Bearer {konf['key']}")
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = json.loads(r.read().decode("utf-8"))
+    """Daftar model dari /models; bila endpoint itu ditolak, uji lewat chat.
+
+    Sebagian penyedia OpenAI-compatible tidak menyediakan /models atau menolaknya
+    untuk klien non-browser. Dalam kasus itu kunci tetap diuji dengan satu
+    permintaan chat kecil, dan daftar kosong dikembalikan bila berhasil.
+    """
+    url = konf["base"] + "/models"
+    try:
+        with urllib.request.urlopen(_permintaan(url, konf), timeout=30) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        pesan_models = _pesan_http(e, url)
+        if e.code not in (400, 403, 404, 405):
+            raise RuntimeError(pesan_models) from e
+        try:
+            _uji_chat(konf)
+        except RuntimeError as e2:
+            raise RuntimeError(f"{pesan_models} | uji chat juga gagal: {e2}") from e
+        return []
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"Tidak bisa menghubungi {url}: {e.reason}") from e
     return [m.get("id", "") for m in data.get("data", []) if m.get("id")]
 
 

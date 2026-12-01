@@ -82,6 +82,7 @@
          color:var(--samar);font-size:12.5px}
   .dirty{color:var(--masalah)}
   .kosong{color:var(--samar);font-style:italic}
+  #llm-status,#ai-info,#serial-info,#panel,.job-kepala{overflow-wrap:anywhere}
   @media (max-width:1080px){ main{grid-template-columns:200px minmax(0,1fr) 280px} }
   .layar-ponsel{display:none}
   @media (max-width:880px){
@@ -585,7 +586,8 @@ async function tesKoneksi() {
   try {
     const d = await api("/api/settings/test", {method: "POST", body: "{}"});
     el("llm-status").textContent = d.ok
-      ? `OK · ${d.jumlah} model · ${d.base_url}`
+      ? (d.jumlah ? `OK · ${d.jumlah} model · ${d.base_url}`
+                  : `OK · kunci diterima · ${d.base_url} (${d.catatan})`)
       : `Gagal: ${d.pesan}`;
   } catch (e) { el("llm-status").textContent = "Gagal: " + e.message; }
 }
