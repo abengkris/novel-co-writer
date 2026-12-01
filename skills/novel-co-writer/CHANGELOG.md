@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.29.0 — 2026-12-01
+
+- Sidebar berkas jadi dua tingkat: accordion per grup (Bab, Bible, Keluaran, Akar) dan tree untuk subfolder (`bible/characters/`, `bible/world/`, `output/serial/`), lengkap dengan caret, jumlah berkas, dan garis indentasi.
+- Keadaan buka/tutup disimpan di `localStorage` (`ncw-pohon`); berkas aktif membuka leluhurnya otomatis; default: Bab/Bible terbuka, Keluaran terbuka bila ≤12 berkas, Akar tertutup.
+- Kotak **Saring berkas…** menyaring lintas grup, membuka grup yang cocok, dan tidak mengotori keadaan tersimpan.
+- `GET /api/tree` kini mengirim `rel` untuk setiap berkas sehingga UI bisa menyusun subfolder.
+- 3 tes baru: `rel` untuk subfolder/akar, subfolder bible, dan penjaga UI tree + saring.
+
 ## 2.28.1 — 2026-12-01
 
 - CI: langkah "Pasang alat" kini wajib hanya untuk pandoc. epubcheck/JRE dipasang best-effort dengan satu percobaan ulang; bila mirror Ubuntu mengembalikan 503/Connection failed, langkah tidak menggagalkan seluruh job dan `validate` di smoke dilewati (tes itu memang sudah memeriksa ketersediaan epubcheck).

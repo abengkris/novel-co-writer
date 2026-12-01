@@ -389,13 +389,16 @@ def _pohon(akar):
                         kata = len(p.read_text(encoding="utf-8").split())
                     except (OSError, UnicodeDecodeError):
                         kata = 0
+                rel = p.relative_to(folder).as_posix()
                 berkas.append({"path": p.relative_to(akar).as_posix(),
-                               "nama": p.name, "jenis": jenis.lstrip("."),
+                               "nama": p.name, "rel": rel, "jenis": jenis.lstrip("."),
                                "teks": jenis in JENIS_TEKS, "kata": kata})
         hasil[nama] = berkas
     for nama in ("publishing.json", "allowlist.txt", "novel.json"):
         if (akar / nama).exists():
-            hasil.setdefault("akar", []).append({"path": nama, "nama": nama, "kata": 0})
+            hasil.setdefault("akar", []).append({"path": nama, "nama": nama, "rel": nama,
+                                                 "jenis": "json" if nama.endswith(".json") else "txt",
+                                                 "teks": True, "kata": 0})
     return hasil
 
 

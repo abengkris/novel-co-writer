@@ -110,6 +110,23 @@ yang menyebut `baris N` ditampilkan dengan kutipan barisnya; klik temuan itu
 untuk membuka bab yang bersangkutan dan menyorot barisnya (di ponsel otomatis
 pindah ke layar Tulis). Temuan statistik tetap tidak bisa diklik.
 
+## Sidebar berkas
+
+Sidebar memakai accordion per grup dan tree untuk subfolder:
+
+- **Bab** datar dan terbuka secara bawaan; **Bible** terbuka dengan subfolder
+  (`characters/`, `world/`, `riset/`) tertutup; **Keluaran** terbuka bila ≤12 berkas;
+  **Akar** tertutup.
+- Subfolder memakai caret dan garis indentasi; kedalaman mengikuti direktori
+  sebenarnya (`output/serial/`, `bible/characters/`).
+- Keadaan buka/tutup disimpan di `localStorage` (`ncw-pohon`), dan berkas yang
+  sedang dibuka otomatis membuka grup/folder leluhurnya.
+- Kotak **Saring berkas…** menyaring lintas grup; saat saringan aktif semua grup
+  yang cocok dibuka tanpa mengubah keadaan tersimpan.
+
+`GET /api/tree` mengirim `rel` (path di dalam grup, mis. `serial/bab-01.pdf`)
+selain `path`, `nama`, `jenis`, `teks`, dan `kata`.
+
 ## Keluaran
 
 Grup **Keluaran** menampilkan semua berkas di `output/`, bukan hanya markdown:

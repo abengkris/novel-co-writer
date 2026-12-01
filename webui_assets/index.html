@@ -48,7 +48,28 @@
   button:disabled{opacity:.45;cursor:default}
   button.kecil{padding:3px 8px;font-size:13px}
   main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 330px;overflow:hidden}
-  nav{border-right:1px solid var(--garis);padding:12px;overflow:auto;min-height:0}
+  .pohon-wadah{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--garis)}
+  .saring{margin:10px 12px 2px;padding:6px 11px;border:1px solid var(--garis);border-radius:999px;
+          background:var(--panel);color:var(--tinta);font:inherit;font-size:13px;min-height:34px}
+  .saring:focus{border-color:var(--aksi);outline:none}
+  nav{padding:8px 12px 12px;overflow:auto;min-height:0;flex:1}
+  #pohon details{margin:0}
+  #pohon summary{display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;
+                 padding:6px;border-radius:6px}
+  #pohon summary::-webkit-details-marker{display:none}
+  #pohon summary:hover{background:var(--panel)}
+  #pohon details.grup>summary{font-size:12px;text-transform:uppercase;letter-spacing:.08em;
+                              color:var(--samar);font-weight:600}
+  #pohon details.folder>summary{font-size:13.5px;color:var(--tinta)}
+  #pohon summary .caret{display:inline-block;transition:transform .15s;color:var(--samar);font-size:11px}
+  #pohon details[open]>summary .caret{transform:rotate(90deg)}
+  #pohon summary .jml{margin-left:auto;font-variant-numeric:tabular-nums;font-size:11.5px;
+                      color:var(--samar)}
+  #pohon .isi-grup{padding-left:12px}
+  #pohon details.grup>.isi-grup{padding-left:8px}
+  #pohon details.folder>.isi-grup{margin-left:9px;padding-left:12px;
+                                   border-left:1px solid var(--garis)}
+  #pohon a .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   nav h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--samar);margin:14px 0 6px}
   nav a{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:6px;
         color:var(--tinta);text-decoration:none;font-size:13.5px}
@@ -139,7 +160,8 @@
     .simpan-kepala button:disabled{background:transparent;color:var(--samar);border-color:var(--garis)}
     .konflik{padding:8px 12px;flex-wrap:wrap}
     main{display:flex;flex-direction:column;overflow:visible}
-    nav{max-height:none;border-right:0;padding:8px 12px}
+    .pohon-wadah{border-right:0}
+    nav{max-height:none;padding:6px 12px}
     nav a{padding:10px 8px;font-size:15px}
     nav .kata{font-size:13px}
     section.editor{min-height:62vh}
@@ -249,7 +271,11 @@
 </div>
 
 <main>
-  <nav id="pohon" aria-label="Berkas proyek"><p class="kosong">Memuat…</p></nav>
+  <div class="pohon-wadah">
+    <input id="saring" class="saring" type="search" placeholder="Saring berkas…"
+           aria-label="Saring berkas" autocomplete="off">
+    <nav id="pohon" aria-label="Berkas proyek"><p class="kosong">Memuat…</p></nav>
+  </div>
 
   <section class="editor">
     <div class="baris-alat">
@@ -367,28 +393,134 @@ function statusSimpan(teks, dirty) {
 }
 
 /* ---------------------------------------------------------------- pohon */
+const KUNCI_POHON = "ncw-pohon";
+
+function muatBuka() {
+  try { return JSON.parse(localStorage.getItem(KUNCI_POHON) || "{}"); } catch (e) { return {}; }
+}
+
+function simpanBuka(buka) {
+  try { localStorage.setItem(KUNCI_POHON, JSON.stringify(buka)); } catch (e) { /* mode privat */ }
+}
+
+function itemBerkas(b, label) {
+  const a = document.createElement("a");
+  a.href = "#"; a.dataset.path = b.path;
+  const kanan = b.teks ? (b.kata || "") : String(b.jenis || "").toUpperCase();
+  a.innerHTML = `<span class="nm">${label}</span><span class="kata">${kanan}</span>`;
+  a.title = b.path;
+  a.onclick = (ev) => {
+    ev.preventDefault();
+    if (b.teks) bukaBerkas(b.path, a);
+    else bukaBiner(b.path, a, b.jenis);
+  };
+  return a;
+}
+
+function isiGrup(wadah, berkas, awalan, buka) {
+  const akarBerkas = [], folder = new Map();
+  for (const b of berkas) {
+    const rel = b.rel || b.nama || b.path;
+    const i = rel.indexOf("/");
+    if (i === -1) {
+      akarBerkas.push({ ...b, label: rel });
+    } else {
+      const nama = rel.slice(0, i);
+      if (!folder.has(nama)) folder.set(nama, []);
+      folder.get(nama).push({ ...b, rel: rel.slice(i + 1) });
+    }
+  }
+  for (const b of akarBerkas) wadah.appendChild(itemBerkas(b, b.label));
+  for (const [nama, isi] of folder) {
+    const kunci = awalan ? `${awalan}/${nama}` : nama;
+    const d = document.createElement("details");
+    d.className = "folder";
+    d.dataset.kunci = kunci;
+    d.open = !!buka[kunci];
+    const s = document.createElement("summary");
+    s.innerHTML = `<span class="caret" aria-hidden="true">▸</span><span>${nama}</span>`
+                + `<span class="jml">${isi.length}</span>`;
+    d.appendChild(s);
+    const sub = document.createElement("div");
+    sub.className = "isi-grup";
+    isiGrup(sub, isi, kunci, buka);
+    d.appendChild(sub);
+    d.addEventListener("toggle", () => {
+      if (sedangSaring) return;
+      buka[kunci] = d.open; simpanBuka(buka);
+    });
+    wadah.appendChild(d);
+  }
+}
+
 function renderPohon(pohon) {
   const wadah = el("pohon");
   wadah.innerHTML = "";
+  const buka = muatBuka();
   for (const [kelompok, berkas] of Object.entries(pohon)) {
     if (!berkas.length) continue;
-    const h = document.createElement("h2");
-    h.textContent = LABEL[kelompok] || kelompok;
-    wadah.appendChild(h);
-    for (const b of berkas) {
-      const a = document.createElement("a");
-      a.href = "#"; a.dataset.path = b.path;
-      const kanan = b.teks ? (b.kata || "") : String(b.jenis || "").toUpperCase();
-      a.innerHTML = `<span>${b.nama}</span><span class="kata">${kanan}</span>`;
-      a.onclick = (ev) => {
-        ev.preventDefault();
-        if (b.teks) bukaBerkas(b.path, a);
-        else bukaBiner(b.path, a, b.jenis);
-      };
-      wadah.appendChild(a);
-    }
+    const g = document.createElement("details");
+    g.className = "grup";
+    g.dataset.kunci = kelompok;
+    g.open = kelompok in buka
+      ? !!buka[kelompok]
+      : (kelompok === "chapters" || kelompok === "bible"
+         || (kelompok === "output" && berkas.length <= 12));
+    const s = document.createElement("summary");
+    s.innerHTML = `<span class="caret" aria-hidden="true">▸</span>`
+                + `<span>${LABEL[kelompok] || kelompok}</span>`
+                + `<span class="jml">${berkas.length}</span>`;
+    g.appendChild(s);
+    const isi = document.createElement("div");
+    isi.className = "isi-grup";
+    isiGrup(isi, berkas, kelompok, buka);
+    g.appendChild(isi);
+    g.addEventListener("toggle", () => {
+      if (sedangSaring) return;
+      buka[kelompok] = g.open; simpanBuka(buka);
+    });
+    wadah.appendChild(g);
   }
   if (!wadah.children.length) wadah.innerHTML = '<p class="kosong">Belum ada berkas.</p>';
+  tandaiAktif();
+  terapkanSaring();
+}
+
+function tandaiAktif() {
+  document.querySelectorAll("#pohon a").forEach((a) => {
+    a.classList.toggle("aktif", a.dataset.path === state.path);
+  });
+  const aktif = [...document.querySelectorAll("#pohon a")]
+    .find((a) => a.dataset.path === state.path);
+  if (!aktif) return;
+  for (let p = aktif.parentElement; p && p.id !== "pohon"; p = p.parentElement) {
+    if (p.tagName === "DETAILS") p.open = true;
+  }
+}
+
+let sedangSaring = false;
+
+function terapkanSaring() {
+  const q = (el("saring").value || "").trim().toLowerCase();
+  sedangSaring = !!q;
+  const semua = [...document.querySelectorAll("#pohon details")];
+  document.querySelectorAll("#pohon a").forEach((a) => {
+    a.hidden = !!q && !a.dataset.path.toLowerCase().includes(q);
+  });
+  if (!q) {
+    const buka = muatBuka();
+    semua.forEach((d) => {
+      d.hidden = false;
+      if (d.dataset.kunci in buka) d.open = !!buka[d.dataset.kunci];
+      else if (d.classList.contains("folder")) d.open = false;
+    });
+    return;
+  }
+  semua.forEach((d) => {
+    const ada = [...d.querySelectorAll("a")].some((a) => !a.hidden);
+    d.hidden = !ada;
+    if (ada) d.open = true;
+  });
 }
 
 async function bukaBerkas(path, tautan) {
@@ -1112,6 +1244,7 @@ el("btn-hapus-key").onclick = () => simpanPengaturan(true);
 el("btn-tes-llm").onclick = tesKoneksi;
 el("btn-tulis").onclick = tulisDraf;
 el("btn-promote").onclick = promoteDraf;
+el("saring").addEventListener("input", terapkanSaring);
 el("btn-proyek").onclick = bukaPalet;
 el("btn-palet").onclick = () => { el("menu-lain").open = false; bukaPalet(); };
 document.addEventListener("click", (ev) => {

@@ -1005,5 +1005,43 @@ class RincianCekTest(unittest.TestCase):
             self.assertIn(tanda, html)
 
 
+class PohonBertingkatTest(unittest.TestCase):
+    """Sidebar: grup accordion, subfolder, dan saringan."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-pohon-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "P", "--author", "A"])[0] == 0
+        (self.proyek / "output" / "serial").mkdir(parents=True, exist_ok=True)
+        (self.proyek / "output" / "serial" / "bab-01.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_rel_subfolder_dikirim(self):
+        _, data, _ = self.server.get_json("/api/tree")
+        pohon = data["pohon"]
+        serial = [b for b in pohon["output"] if b["path"].endswith("bab-01.pdf")][0]
+        self.assertEqual(serial["rel"], "serial/bab-01.pdf")
+        bab = pohon["chapters"][0]
+        self.assertEqual(bab["rel"], bab["nama"])
+        akar = {b["nama"]: b for b in pohon["akar"]}
+        self.assertIn("novel.json", akar)
+        self.assertEqual(akar["novel.json"]["rel"], "novel.json")
+
+    def test_bible_punya_subfolder(self):
+        _, data, _ = self.server.get_json("/api/tree")
+        rel = [b["rel"] for b in data["pohon"]["bible"]]
+        self.assertTrue(any("/" in r for r in rel), rel)
+
+    def test_ui_memakai_tree_dan_saring(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ('className = "grup"', 'className = "folder"', "dataset.kunci",
+                      "ncw-pohon", 'id="saring"', "terapkanSaring", "tandaiAktif"):
+            self.assertIn(tanda, html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
