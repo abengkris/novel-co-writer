@@ -186,12 +186,20 @@ def _folder_riwayat(akar, p):
 
 
 def _simpan_riwayat(akar, p, isi):
-    """Simpan versi sebelumnya, batasi MAKS_RIWAYAT per berkas."""
+    """Simpan versi sebelumnya secara atomik, batasi MAKS_RIWAYAT per berkas."""
     folder = _folder_riwayat(akar, p)
     folder.mkdir(parents=True, exist_ok=True)
     cap = time.strftime("%Y%m%d-%H%M%S")
     nama = f"{cap}-{int(time.time() * 1000) % 1000:03d}.md"
-    (folder / nama).write_text(isi, encoding="utf-8")
+    tujuan = folder / nama
+    urutan = 2
+    while tujuan.exists():
+        nama = f"{cap}-{int(time.time() * 1000) % 1000:03d}-{urutan}.md"
+        tujuan = folder / nama
+        urutan += 1
+    publishing.tulis(tujuan, isi)
+    if not tujuan.is_file() or tujuan.read_text(encoding="utf-8") != isi:
+        raise RuntimeError(f"Gagal memverifikasi riwayat berkas: {tujuan}")
     versi = sorted(folder.glob("*.md"))
     for lama in versi[:-MAKS_RIWAYAT]:
         lama.unlink(missing_ok=True)
@@ -407,6 +415,44 @@ def _jalankan(akar, argumen):
     with EKSEKUSI:
         kode, keluar, galat = novel.run(["--dir", str(akar), *argumen])
     return {"kode": kode, "keluaran": (keluar + galat).strip()}
+
+
+def _path_snapshot_dari_keluaran(akar, keluaran):
+    """Ambil path direktori snapshot dari keluaran ``novel snapshot``."""
+    akar = Path(akar).resolve()
+    revisions = (akar / "revisions").resolve()
+    for baris in reversed(keluaran.splitlines()):
+        m = re.match(r"^Snapshot:\s*(.+)$", baris.strip())
+        if not m:
+            continue
+        calon = Path(m.group(1).strip())
+        if not calon.is_absolute():
+            calon = akar / calon
+        calon = calon.resolve()
+        if calon.is_relative_to(revisions):
+            return calon
+    return None
+
+
+def _wajib_snapshot(akar, label=None):
+    """Jalankan snapshot dan verifikasi keutuhannya; gagal = batalkan operasi."""
+    arg = ["snapshot"] + (["--label", label] if label else [])
+    snap = _jalankan(akar, arg)
+    if snap.get("kode") != 0:
+        detail = snap.get("keluaran") or "perintah snapshot gagal"
+        raise GalatAPI(500, "snapshot_gagal",
+                       f"Snapshot gagal dibuat; operasi dibatalkan: {detail}")
+    keluaran = snap.get("keluaran") or ""
+    dest = _path_snapshot_dari_keluaran(akar, keluaran)
+    if dest is None or not dest.is_dir():
+        raise GalatAPI(500, "snapshot_tidak_valid",
+                       "Snapshot tidak menghasilkan folder cadangan yang valid; operasi dibatalkan.")
+    try:
+        novel.verifikasi_snapshot(akar, dest)
+    except Exception as e:
+        raise GalatAPI(500, "snapshot_tidak_valid",
+                       f"Verifikasi snapshot gagal; operasi dibatalkan: {e}") from e
+    return snap
 
 
 def buat_handler(ctx, token="", host_diizinkan=None):
@@ -765,7 +811,7 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                             "sekarang": {"isi": lama or "", "hash": hash_lama},
                         })
                     isi = draf.read_text(encoding="utf-8")
-                    snap = _jalankan(self.akar, ["snapshot", "--label", "sebelum-promote"])
+                    snap = _wajib_snapshot(self.akar, "sebelum-promote")
                     if lama is not None and lama != isi:
                         _simpan_riwayat(self.akar, target, lama)
                     publishing.tulis(target, isi)
@@ -780,8 +826,7 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                     if label and not re.fullmatch(r"[A-Za-z0-9 _-]{1,40}", label):
                         raise GalatAPI(400, "label_tidak_valid",
                                        "Label hanya huruf, angka, spasi, - dan _ (maks 40).")
-                    arg = ["snapshot"] + (["--label", label] if label else [])
-                    return self._json(200, _jalankan(self.akar, arg))
+                    return self._json(200, _wajib_snapshot(self.akar, label or None))
                 if jalur == "/api/history/restore":
                     data = self._badan()
                     p = _cek_tulis(self.akar, str(data.get("path") or ""))
@@ -798,8 +843,8 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                             "error": {"kode": "konflik", "pesan": "Berkas berubah di tempat lain."},
                             "sekarang": {"isi": lama or "", "hash": hash_lama},
                         })
-                    snap = _jalankan(self.akar, ["snapshot", "--label", "sebelum-restore"])
                     isi = sumber.read_text(encoding="utf-8")
+                    snap = _wajib_snapshot(self.akar, "sebelum-restore")
                     if lama is not None and lama != isi:
                         _simpan_riwayat(self.akar, p, lama)
                     publishing.tulis(p, isi)

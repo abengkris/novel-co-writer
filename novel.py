@@ -16,6 +16,7 @@ import argparse
 import contextlib
 import difflib
 import glob
+import hashlib
 import io
 import json
 import os
@@ -725,6 +726,10 @@ def cmd_riset(args):
     return 0
 
 
+SNAPSHOT_FOLDER = ("chapters", "bible", "scenes")
+SNAPSHOT_BERKAS = ("novel.json", "publishing.json")
+
+
 def _label_snapshot(label=None):
     stamp = time.strftime("%Y%m%d-%H%M%S")
     if not label:
@@ -733,17 +738,113 @@ def _label_snapshot(label=None):
     return f"{stamp}-{bersih}" if bersih else stamp
 
 
+def _berkas_snapshot(dasar):
+    """Kumpulkan semua berkas yang dicakup snapshot beserta hash SHA-256."""
+    dasar = Path(dasar)
+    daftar = {}
+    for sub in SNAPSHOT_FOLDER:
+        folder = dasar / sub
+        if not folder.exists():
+            continue
+        if not folder.is_dir():
+            raise RuntimeError(f"Bukan folder valid di snapshot: {sub}")
+        for p in sorted(folder.rglob("*")):
+            if p.is_dir():
+                continue
+            if p.name.endswith(".novel-tmp"):
+                raise RuntimeError(f"Berkas sementara belum selesai: {p.relative_to(dasar)}")
+            rel = p.relative_to(dasar).as_posix()
+            data = p.read_bytes()
+            daftar[rel] = (len(data), hashlib.sha256(data).hexdigest())
+    for nama in SNAPSHOT_BERKAS:
+        p = dasar / nama
+        if p.exists():
+            if not p.is_file():
+                raise RuntimeError(f"Bukan berkas valid: {nama}")
+            data = p.read_bytes()
+            daftar[nama] = (len(data), hashlib.sha256(data).hexdigest())
+    return daftar
+
+
+def verifikasi_snapshot(akar, dest):
+    """Pastikan snapshot di ``dest`` lengkap, tidak parsial, dan identik dengan ``akar``."""
+    akar = Path(akar)
+    dest = Path(dest)
+    if not dest.is_dir():
+        raise RuntimeError(f"Folder snapshot tidak ditemukan: {dest}")
+    sumber = _berkas_snapshot(akar)
+    if not sumber:
+        raise RuntimeError("Tidak ada berkas proyek untuk dicadangkan.")
+    salinan = _berkas_snapshot(dest)
+    hilang = sorted(set(sumber) - set(salinan))
+    if hilang:
+        raise RuntimeError(f"Snapshot tidak lengkap; berkas hilang: {', '.join(hilang[:5])}")
+    berlebih = sorted(set(salinan) - set(sumber))
+    if berlebih:
+        raise RuntimeError(f"Snapshot memuat berkas tak terduga: {', '.join(berlebih[:5])}")
+    for rel, (ukuran_src, hash_src) in sumber.items():
+        ukuran_dst, hash_dst = salinan[rel]
+        if ukuran_src != ukuran_dst or hash_src != hash_dst:
+            raise RuntimeError(f"Snapshot rusak atau tidak cocok pada berkas: {rel}")
+    return True
+
+
+def _validasi_sumber_restore(src):
+    """Pastikan snapshot yang akan dipulihkan utuh dan bisa dibaca sebelum menimpa."""
+    src = Path(src)
+    if not src.is_dir():
+        raise RuntimeError(f"Snapshot tidak ditemukan: {src}")
+    ada_isi = any((src / sub).is_dir() for sub in SNAPSHOT_FOLDER) or any(
+        (src / nama).is_file() for nama in SNAPSHOT_BERKAS
+    )
+    if not ada_isi:
+        raise RuntimeError(f"Snapshot kosong atau rusak: {src}")
+    berkas = _berkas_snapshot(src)
+    if not berkas:
+        raise RuntimeError(f"Snapshot tidak berisi berkas yang dapat dipulihkan: {src}")
+    for nama in SNAPSHOT_BERKAS:
+        p = src / nama
+        if p.exists():
+            try:
+                json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as e:
+                raise RuntimeError(f"Berkas {nama} di snapshot rusak: {e}") from e
+    return True
+
+
 def buat_snapshot(akar, label=None):
-    dest = akar / "revisions" / _label_snapshot(label)
-    dest.mkdir(parents=True)
-    for sub in ("chapters", "bible", "scenes"):
-        src = akar / sub
-        if src.exists():
-            shutil.copytree(src, dest / sub)
-    for nama in ("novel.json", "publishing.json"):
-        src = akar / nama
-        if src.exists():
-            shutil.copy2(src, dest / nama)
+    akar = Path(akar)
+    revisions = akar / "revisions"
+    revisions.mkdir(parents=True, exist_ok=True)
+    dasar = _label_snapshot(label)
+    dest = revisions / dasar
+    urutan = 2
+    while dest.exists():
+        dest = revisions / f"{dasar}-{urutan}"
+        urutan += 1
+
+    tmp = revisions / f".tmp-{dest.name}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    try:
+        tmp.mkdir(parents=True, exist_ok=False)
+        for sub in SNAPSHOT_FOLDER:
+            src = akar / sub
+            if src.exists():
+                shutil.copytree(src, tmp / sub)
+        for nama in SNAPSHOT_BERKAS:
+            src = akar / nama
+            if src.exists():
+                shutil.copy2(src, tmp / nama)
+        verifikasi_snapshot(akar, tmp)
+        os.replace(tmp, dest)
+        verifikasi_snapshot(akar, dest)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if dest.exists():
+            try:
+                verifikasi_snapshot(akar, dest)
+            except Exception:
+                shutil.rmtree(dest, ignore_errors=True)
+        raise
     return dest
 
 
@@ -756,7 +857,8 @@ def cmd_snapshot(args):
         if not folder.exists():
             print("Belum ada snapshot.")
             return 0
-        for p in sorted((x for x in folder.iterdir() if x.is_dir()), reverse=True):
+        for p in sorted((x for x in folder.iterdir()
+                         if x.is_dir() and not x.name.startswith(".")), reverse=True):
             bab = len(list((p / "chapters").glob("bab-*.md"))) if (p / "chapters").exists() else 0
             print(f"{p.name}  ({bab} bab)")
         return 0
@@ -767,17 +869,29 @@ def cmd_snapshot(args):
             sys.exit(f"Snapshot tidak ditemukan: {src}")
         if not args.force:
             sys.exit("Restore menimpa chapters/ dan bible/. Pakai --force bila yakin.")
-        cadangan = buat_snapshot(akar, "sebelum-restore")
-        for sub in ("chapters", "bible", "scenes"):
+        try:
+            _validasi_sumber_restore(src)
+        except Exception as e:
+            sys.exit(f"Gagal memverifikasi snapshot sumber: {e}")
+        try:
+            cadangan = buat_snapshot(akar, "sebelum-restore")
+            verifikasi_snapshot(akar, cadangan)
+        except Exception as e:
+            sys.exit(f"Gagal membuat snapshot cadangan sebelum restore: {e}")
+        for sub in SNAPSHOT_FOLDER:
             if (src / sub).exists():
                 shutil.copytree(src / sub, akar / sub, dirs_exist_ok=True)
-        for nama in ("novel.json", "publishing.json"):
+        for nama in SNAPSHOT_BERKAS:
             if (src / nama).exists():
                 shutil.copy2(src / nama, akar / nama)
         print(f"Dipulihkan dari {src.name}. Cadangan sebelumnya: {cadangan.name}")
         return 0
 
-    dest = buat_snapshot(akar, args.label)
+    try:
+        dest = buat_snapshot(akar, args.label)
+        verifikasi_snapshot(akar, dest)
+    except Exception as e:
+        sys.exit(f"Gagal membuat snapshot: {e}")
     print(f"Snapshot: {dest}")
     return 0
 
@@ -2169,6 +2283,9 @@ def run(argv=None):
             kode = 1
         except BrokenPipeError:
             kode = 2
+        except (OSError, shutil.Error, RuntimeError) as e:
+            print(f"Gagal: {e}", file=sys.stderr)
+            kode = 1
     return int(kode or 0), keluar.getvalue(), galat.getvalue()
 
 

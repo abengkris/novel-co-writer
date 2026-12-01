@@ -1049,5 +1049,133 @@ class PohonBertingkatTest(unittest.TestCase):
             self.assertIn(tanda, html)
 
 
+class SnapshotWebIntegrityTest(unittest.TestCase):
+    """Fail-closed pada /api/snapshot, /api/promote, dan /api/history/restore."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-websnap-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "WS", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Asli\n\nKalimat asli bab satu yang tidak boleh tertimpa.\n",
+            encoding="utf-8",
+        )
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _baca(self, rel):
+        status, data, _ = self.server.get_json("/api/file?path=" + rel)
+        self.assertEqual(status, 200, data)
+        return data
+
+    def test_endpoint_snapshot_gagal_mengembalikan_500(self):
+        with mock.patch.object(webui.novel, "buat_snapshot", side_effect=OSError("disk penuh")):
+            status, data = self.server.kirim("POST", "/api/snapshot", {"label": "gagal"})
+        self.assertEqual(status, 500, data)
+        self.assertEqual(data["error"]["kode"], "snapshot_gagal")
+        self.assertIn("disk penuh", data["error"]["pesan"])
+
+    def test_promote_dibatalkan_bila_snapshot_gagal(self):
+        awal = self._baca("chapters/bab-01.md")
+        self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md",
+            "isi": "# Bab 1 — Draf Baru\n\nIsi draf yang belum boleh masuk.\n",
+            "if_match": "",
+        })
+        with mock.patch.object(webui.novel, "buat_snapshot", side_effect=OSError("izin ditolak")):
+            status, data = self.server.kirim("POST", "/api/promote", {
+                "bab": 1, "if_match": awal["hash"],
+            })
+        self.assertEqual(status, 500, data)
+        self.assertEqual(data["error"]["kode"], "snapshot_gagal")
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], awal["isi"])
+        self.assertEqual(sekarang["hash"], awal["hash"])
+
+    def test_promote_dibatalkan_bila_verifikasi_snapshot_gagal(self):
+        awal = self._baca("chapters/bab-01.md")
+        self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md",
+            "isi": "# Bab 1 — Draf Baru\n\nIsi draf.\n",
+            "if_match": "",
+        })
+        with mock.patch.object(webui.novel, "verifikasi_snapshot",
+                               side_effect=RuntimeError("Snapshot tidak lengkap; berkas hilang: chapters/bab-01.md")):
+            status, data = self.server.kirim("POST", "/api/promote", {
+                "bab": 1, "if_match": awal["hash"],
+            })
+        self.assertEqual(status, 500, data)
+        self.assertIn(data["error"]["kode"], ("snapshot_gagal", "snapshot_tidak_valid"))
+        sekarang = self._baca("chapters/bab-01.md")
+        self.assertEqual(sekarang["isi"], awal["isi"])
+        self.assertEqual(sekarang["hash"], awal["hash"])
+
+    def test_history_restore_dibatalkan_bila_snapshot_gagal(self):
+        rel = "bible/timeline.md"
+        v1 = self._baca(rel)
+        isi_v2 = v1["isi"] + "\n- Peristiwa kedua yang penting.\n"
+        status, d_put = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": isi_v2, "if_match": v1["hash"],
+        })
+        self.assertEqual(status, 200, d_put)
+        _, hist, _ = self.server.get_json("/api/history?path=" + rel)
+        versi = hist["versi"][0]["versi"]
+
+        with mock.patch.object(webui.novel, "buat_snapshot", side_effect=OSError("gagal tulis disk")):
+            status, data = self.server.kirim("POST", "/api/history/restore", {
+                "path": rel, "versi": versi, "if_match": d_put["hash"],
+            })
+        self.assertEqual(status, 500, data)
+        self.assertEqual(data["error"]["kode"], "snapshot_gagal")
+        sekarang = self._baca(rel)
+        self.assertEqual(sekarang["isi"], isi_v2)
+        self.assertEqual(sekarang["hash"], d_put["hash"])
+
+    def test_history_restore_dibatalkan_bila_verifikasi_snapshot_gagal(self):
+        rel = "bible/timeline.md"
+        v1 = self._baca(rel)
+        isi_v2 = v1["isi"] + "\n- Peristiwa ketiga.\n"
+        status, d_put = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": isi_v2, "if_match": v1["hash"],
+        })
+        self.assertEqual(status, 200, d_put)
+        _, hist, _ = self.server.get_json("/api/history?path=" + rel)
+        versi = hist["versi"][0]["versi"]
+
+        with mock.patch.object(webui.novel, "verifikasi_snapshot",
+                               side_effect=RuntimeError("Snapshot rusak atau tidak cocok")):
+            status, data = self.server.kirim("POST", "/api/history/restore", {
+                "path": rel, "versi": versi, "if_match": d_put["hash"],
+            })
+        self.assertEqual(status, 500, data)
+        self.assertIn(data["error"]["kode"], ("snapshot_gagal", "snapshot_tidak_valid"))
+        sekarang = self._baca(rel)
+        self.assertEqual(sekarang["isi"], isi_v2)
+        self.assertEqual(sekarang["hash"], d_put["hash"])
+
+    def test_history_restore_dibatalkan_bila_keluaran_snapshot_tanpa_path_valid(self):
+        rel = "bible/timeline.md"
+        v1 = self._baca(rel)
+        isi_v2 = v1["isi"] + "\n- Peristiwa keempat.\n"
+        status, d_put = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": isi_v2, "if_match": v1["hash"],
+        })
+        self.assertEqual(status, 200, d_put)
+        _, hist, _ = self.server.get_json("/api/history?path=" + rel)
+        versi = hist["versi"][0]["versi"]
+
+        with mock.patch.object(webui, "_jalankan", return_value={"kode": 0, "keluaran": "Snapshot: /tidak/ada"}):
+            status, data = self.server.kirim("POST", "/api/history/restore", {
+                "path": rel, "versi": versi, "if_match": d_put["hash"],
+            })
+        self.assertEqual(status, 500, data)
+        self.assertEqual(data["error"]["kode"], "snapshot_tidak_valid")
+        sekarang = self._baca(rel)
+        self.assertEqual(sekarang["isi"], isi_v2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

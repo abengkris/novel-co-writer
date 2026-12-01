@@ -764,5 +764,94 @@ class LokasiTemuanTest(unittest.TestCase):
         self.assertIn("rata-rata", keluar)
 
 
+class SnapshotIntegrityTest(unittest.TestCase):
+    """Audit snapshot: atomik, verifikasi byte-for-byte, fail-closed saat gagal."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-snap-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "Snap", "--author", "Uji"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nHujan turun di warung.\n", encoding="utf-8")
+        (self.proyek / "scenes" / "bab-01.md").write_text(
+            "# Rencana\n\n- Adegan 1\n", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_snapshot_berhasil_dan_terverifikasi(self):
+        dest = novel.buat_snapshot(self.proyek, "awal")
+        self.assertTrue(dest.is_dir())
+        self.assertTrue(novel.verifikasi_snapshot(self.proyek, dest))
+        self.assertEqual(
+            (dest / "chapters" / "bab-01.md").read_text(encoding="utf-8"),
+            "# Bab 1 — Awal\n\nHujan turun di warung.\n",
+        )
+        self.assertEqual(
+            (dest / "scenes" / "bab-01.md").read_text(encoding="utf-8"),
+            "# Rencana\n\n- Adegan 1\n",
+        )
+
+    def test_snapshot_gagal_membersihkan_direktori_parsial(self):
+        with mock.patch.object(novel.shutil, "copy2", side_effect=OSError("disk penuh")):
+            with self.assertRaises(OSError):
+                novel.buat_snapshot(self.proyek, "gagal")
+        rev = self.proyek / "revisions"
+        sisa = list(rev.iterdir()) if rev.exists() else []
+        self.assertEqual(sisa, [], f"direktori snapshot parsial tidak dibersihkan: {sisa}")
+
+    def test_snapshot_tidak_lengkap_gagal_verifikasi(self):
+        dest = novel.buat_snapshot(self.proyek, "uji")
+        (dest / "chapters" / "bab-01.md").unlink()
+        with self.assertRaises(RuntimeError) as ctx:
+            novel.verifikasi_snapshot(self.proyek, dest)
+        self.assertIn("tidak lengkap", str(ctx.exception))
+
+    def test_snapshot_berkas_rusak_gagal_verifikasi(self):
+        dest = novel.buat_snapshot(self.proyek, "rusak")
+        (dest / "chapters" / "bab-01.md").write_text("terpotong", encoding="utf-8")
+        with self.assertRaises(RuntimeError) as ctx:
+            novel.verifikasi_snapshot(self.proyek, dest)
+        self.assertIn("rusak atau tidak cocok", str(ctx.exception))
+
+    def test_snapshot_detik_sama_tidak_bentrok(self):
+        with mock.patch.object(novel.time, "strftime", return_value="20261202-120000"):
+            d1 = novel.buat_snapshot(self.proyek, "sama")
+            d2 = novel.buat_snapshot(self.proyek, "sama")
+        self.assertNotEqual(d1, d2)
+        self.assertTrue(novel.verifikasi_snapshot(self.proyek, d1))
+        self.assertTrue(novel.verifikasi_snapshot(self.proyek, d2))
+
+    def test_cli_restore_dibatalkan_bila_snapshot_cadangan_gagal(self):
+        snap_awal = novel.buat_snapshot(self.proyek, "versi-1")
+        bab = self.proyek / "chapters" / "bab-01.md"
+        isi_baru = "# Bab 1 — Revisi Baru\n\nTeks yang tidak boleh hilang tanpa backup.\n"
+        bab.write_text(isi_baru, encoding="utf-8")
+
+        with mock.patch.object(novel, "buat_snapshot", side_effect=OSError("gagal buat cadangan")):
+            kode, keluar, galat = novel.run([
+                "--dir", str(self.proyek), "snapshot",
+                "--restore", snap_awal.name, "--force",
+            ])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("Gagal membuat snapshot cadangan", keluar + galat)
+        self.assertEqual(bab.read_text(encoding="utf-8"), isi_baru)
+
+    def test_cli_restore_dibatalkan_bila_snapshot_sumber_rusak(self):
+        snap_rusak = self.proyek / "revisions" / "20261202-000000-rusak"
+        (snap_rusak / "chapters").mkdir(parents=True)
+        (snap_rusak / "novel.json").write_text("{json-rusak", encoding="utf-8")
+        bab = self.proyek / "chapters" / "bab-01.md"
+        isi_asli = bab.read_text(encoding="utf-8")
+
+        kode, keluar, galat = novel.run([
+            "--dir", str(self.proyek), "snapshot",
+            "--restore", snap_rusak.name, "--force",
+        ])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("Gagal memverifikasi snapshot sumber", keluar + galat)
+        self.assertEqual(bab.read_text(encoding="utf-8"), isi_asli)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
