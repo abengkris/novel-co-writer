@@ -650,5 +650,29 @@ class KoneksiDilepasTest(unittest.TestCase):
         self.assertIn("ValueError", buf.getvalue())
 
 
+class TataLetakPonselTest(unittest.TestCase):
+    """Tata letak ponsel: tiga layar, bar bawah, tanpa overflow."""
+
+    def setUp(self):
+        self.html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+
+    def test_ada_bar_layar_ponsel(self):
+        self.assertIn('id="layar-ponsel"', self.html)
+        self.assertIn("@media (max-width:700px)", self.html)
+        self.assertIn('data-layar="berkas"', self.html)
+
+    def test_tiga_layar_didefinisikan(self):
+        self.assertIn('const LAYAR_PONSEL = ["berkas", "tulis", "panel"]', self.html)
+
+    def test_selektor_layar_hanya_menyembunyikan_nav_utama(self):
+        # Bug 2.22.0: "nav" polos ikut menyembunyikan bar bawah <nav id=layar-ponsel>.
+        self.assertIn('body[data-layar="tulis"] main > nav', self.html)
+        self.assertIn('body[data-layar="panel"] main > nav', self.html)
+        self.assertNotIn('body[data-layar="tulis"] nav,', self.html)
+
+    def test_bar_bawah_punya_safe_area(self):
+        self.assertIn("env(safe-area-inset-bottom", self.html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -129,6 +129,22 @@ start, supaya server tidak bisa dipakai membaca folder sembarang.
   `role="dialog"` + `aria-modal` pada palet, fokus kembali ke tombol proyek saat
   palet ditutup, dan `prefers-reduced-motion` dihormati.
 
+## Di ponsel
+
+Pada layar ≤700 px tata letak berubah jadi tiga layar dengan bar bawah tetap:
+
+| Layar | Isi |
+|---|---|
+| Berkas | daftar bab/bible/keluaran penuh lebar |
+| Tulis | editor saja, tanpa panel samping |
+| Panel | Konteks/Check/Riwayat/Publish/AI |
+
+Memilih berkas otomatis berpindah ke layar Tulis. Header membungkus: judul proyek
+dan meta di baris pertama (path panjang dipotong elipsis), tombol aksi di baris
+berikutnya dengan tinggi sentuh 40 px; bar bawah 48 px. Editor memakai lebar penuh,
+dan body diberi padding bawah setinggi bar plus `env(safe-area-inset-bottom)` supaya
+footer tidak tertutup.
+
 ## Job dan batasan
 
 `POST /api/run` hanya menerima perintah daftar putih (`build`, `check`, `context`,

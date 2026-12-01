@@ -23,6 +23,7 @@
   header{display:flex;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--garis)}
   header h1{font-size:15px;font-weight:600;margin:0}
   header .meta{color:var(--samar);font-size:13px}
+  header > div{min-width:0}
   header .aksi{margin-left:auto;display:flex;gap:8px;align-items:center}
   button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--garis);
          background:var(--panel);color:var(--tinta);cursor:pointer}
@@ -84,8 +85,47 @@
   @media (max-width:1080px){ main{grid-template-columns:200px minmax(0,1fr) 280px} }
   @media (max-width:880px){
     body{height:auto;overflow:auto}
+    header{flex-wrap:wrap;gap:10px;padding:10px 14px}
+    header .aksi{margin-left:0;width:100%;flex-wrap:wrap;gap:6px}
+    header .aksi button{flex:1 1 auto;min-height:40px;padding:8px 10px}
     main{grid-template-columns:200px minmax(0,1fr)}
     aside{display:none}
+  }
+  .layar-ponsel{display:none}
+  @media (max-width:700px){
+    body{padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px))}
+    header{position:sticky;top:0;z-index:6;background:var(--kertas);padding:6px 12px;gap:6px}
+    .judul-proyek #judul{font-size:17px}
+    .judul-proyek{max-width:calc(100vw - 24px);padding:4px 10px}
+    header .meta{font-size:12px}
+    .konflik{padding:8px 12px;flex-wrap:wrap}
+    main{display:flex;flex-direction:column;overflow:visible}
+    nav{max-height:none;border-right:0;padding:8px 12px}
+    nav a{padding:10px 8px;font-size:15px}
+    nav .kata{font-size:13px}
+    section.editor{min-height:62vh}
+    .baris-alat{padding:8px 14px;flex-wrap:wrap;gap:6px}
+    textarea#tulis,div#pratinjau{padding:14px 16px 32px;max-width:100%}
+    aside{display:flex;border-left:0;min-height:calc(100vh - 120px)}
+    aside .isi-panel{max-height:none}
+    .layar-ponsel{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:7;
+                  padding-bottom:env(safe-area-inset-bottom, 0px);
+                  background:var(--panel);border-top:1px solid var(--garis)}
+    .layar-ponsel button{flex:1;border:0;border-radius:0;background:transparent;color:var(--samar);
+                         padding:14px 0;font-size:13.5px;min-height:48px}
+    .layar-ponsel button[aria-selected="true"]{color:var(--tinta);box-shadow:inset 0 2px 0 var(--aksi)}
+    body[data-layar="berkas"] section.editor,body[data-layar="berkas"] aside{display:none}
+    body[data-layar="tulis"] main > nav,body[data-layar="tulis"] aside{display:none}
+    body[data-layar="panel"] main > nav,body[data-layar="panel"] section.editor{display:none}
+    header > div{flex:1 1 100%}
+    header .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+    .tab button{padding:10px 4px;font-size:12.5px}
+    .job-kepala{padding:8px 12px;flex-wrap:wrap}
+    .job-kepala button{min-height:40px}
+    #job-log{padding:8px 12px}
+    .palet{padding-top:6vh}
+    .palet-kotak{width:calc(100% - 16px);border-radius:10px}
+    #palette-input{padding:12px 14px}
   }
 
   html[data-tema="gelap"]{ --kertas:#1b1a18; --panel:#232120; --tinta:#f0eadd; --samar:#cfc8b8;
@@ -124,6 +164,12 @@
 </head>
 <body>
 <a class="lewati" href="#tulis">Lewati ke editor</a>
+<nav class="layar-ponsel" id="layar-ponsel" aria-label="Tampilan ponsel">
+  <button data-layar="berkas" aria-selected="true">Berkas</button>
+  <button data-layar="tulis" aria-selected="false">Tulis</button>
+  <button data-layar="panel" aria-selected="false">Panel</button>
+</nav>
+
 <div class="palet" id="palette" hidden role="dialog" aria-modal="true" aria-label="Palet perintah">
   <div class="palet-kotak">
     <input id="palette-input" placeholder="Ketik perintah atau nama proyek…" aria-label="Cari perintah" autocomplete="off">
@@ -287,6 +333,7 @@ async function bukaBerkas(path, tautan) {
   el("path-berkas").textContent = data.path;
   el("status-kata").textContent = `${data.kata} kata · ${data.baris} baris`;
   statusSimpan("tersimpan", false);
+  if (window.matchMedia("(max-width: 700px)").matches) setLayar("tulis");
   if (state.mode === "pratinjau") muatPratinjau();
 }
 
@@ -715,6 +762,16 @@ function terapkanUkuran(px) {
   localStorage.setItem(KUNCI_UKURAN, String(n));
 }
 
+const LAYAR_PONSEL = ["berkas", "tulis", "panel"];
+
+function setLayar(nama) {
+  if (!LAYAR_PONSEL.includes(nama)) return;
+  document.body.dataset.layar = nama;
+  document.querySelectorAll("#layar-ponsel button").forEach((b) => {
+    b.setAttribute("aria-selected", b.dataset.layar === nama ? "true" : "false");
+  });
+}
+
 function muatTampilan() {
   terapkanTema(localStorage.getItem(KUNCI_TEMA) || "auto");
   terapkanUkuran(localStorage.getItem(KUNCI_UKURAN) || 18);
@@ -858,6 +915,10 @@ el("btn-tes-llm").onclick = tesKoneksi;
 el("btn-tulis").onclick = tulisDraf;
 el("btn-promote").onclick = promoteDraf;
 el("btn-proyek").onclick = bukaPalet;
+document.querySelectorAll("#layar-ponsel button").forEach((b) => {
+  b.onclick = () => setLayar(b.dataset.layar);
+});
+setLayar("berkas");
 el("palette").addEventListener("click", (ev) => { if (ev.target.id === "palette") tutupPalet(); });
 el("palette-input").addEventListener("input", (ev) => isiPalet(ev.target.value));
 el("palette-input").addEventListener("keydown", (ev) => {

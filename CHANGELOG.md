@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.22.0 — 2026-12-01
+
+- Tata letak ponsel (≤700 px): tiga layar (Berkas / Tulis / Panel) dengan bar bawah tetap, menggantikan grid dua kolom yang menyisakan editor 190 px dan menyembunyikan panel kanan.
+- Header membungkus: judul + meta di baris sendiri (path panjang elipsis), tombol aksi di baris berikutnya dengan tinggi sentuh 40 px; bar bawah 48 px.
+- Editor memakai lebar penuh; daftar berkas jadi satu layar penuh dengan baris 15 px agar mudah disentuh.
+- Body diberi padding bawah setinggi bar plus `env(safe-area-inset-bottom)`, sehingga footer dan log job tidak lagi tertutup bar.
+- Perbaiki selektor `body[data-layar="tulis"] nav` yang ikut menyembunyikan `<nav id="layar-ponsel">`; kini `main > nav`.
+- 4 tes penjaga aset UI: bar bawah ada, tiga layar terdefinisi, selektor hanya mengenai nav utama, safe-area dipakai.
+
 ## 2.21.2 — 2026-12-01
 
 - Server Web UI tidak lagi mencetak traceback `ConnectionResetError: [Errno 104]` saat peramban reload, menekan Back, atau menutup tab di tengah permintaan. `ServerWeb.handle_error` mengabaikan `ConnectionResetError`/`ConnectionAbortedError`/`BrokenPipeError`, dan `handle_one_request` menutup koneksi tanpa melempar. Galat lain tetap dilaporkan.
