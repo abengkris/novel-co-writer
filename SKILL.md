@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.29.2
+  version: 2.30.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -66,7 +66,7 @@ python3 novel.py build
 | `validate` | Validasi EPUB dengan epubcheck |
 | `pdf` | PDF cetak dengan trim dan margin |
 | `serial <N> [--format html\|pdf]` | Paket serial per bab untuk platform |
-| `write <N> [--target] [--model]` | Draf bab lewat LLM ke `drafts/` (opsional) |
+| `write <N> [--target] [--maks-token] [--model]` | Draf bab lewat LLM ke `drafts/` (opsional) |
 
 Semua perintah dijalankan dari akar proyek (folder berisi `novel.json`). Gunakan `--dir` untuk menunjuk proyek lain.
 

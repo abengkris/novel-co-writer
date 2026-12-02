@@ -94,6 +94,7 @@ FLAG_JOB = {
     "--ringkas", "--cetak", "--maks-kata", "--force", "--ketat", "--format",
     "--profil", "--label", "--adegan", "--all", "--book", "--judul",
     "--tension", "--out", "--model", "--target", "--dry-run", "--dengan-skill",
+    "--maks-token", "--coba",
 }
 
 

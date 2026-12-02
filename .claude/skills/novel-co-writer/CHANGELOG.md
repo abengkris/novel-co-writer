@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.30.0 — 2026-12-02
+
+- `write` tidak lagi gagal dengan `AttributeError: 'NoneType' object has no attribute 'strip'` saat penyedia mengirim `message.content: null`. Ini bentuk balasan model penalaran (`deepseek-v4.1-flash` dan sejenisnya) yang menghabiskan seluruh `max_tokens` untuk `reasoning_content` lalu berhenti dengan `finish_reason: length`. Kini pesan galat menyebut `finish_reason`, ukuran penalaran, jumlah token penalaran, dan langkah yang bisa diambil; draf tidak ditulis.
+- Opsi baru `--maks-token` mengatur anggaran `max_tokens` secara eksplisit (bawaan masih otomatis ~2,2x `--target`). `--dry-run` kini ikut mencetak anggaran itu.
+- Opsi baru `--coba` (bawaan 3) mengulang permintaan bila balasan datang tanpa naskah; model penalaran kadang memakai seluruh anggaran untuk berpikir, jadi satu percobaan bisa kosong walau berikutnya berhasil. Pesan ulang menyebut nomor percobaan.
+- `_bersihkan` menolak naskah kosong dengan pesan jelas, bukan menulis berkas kosong.
+- Saran untuk HTTP 502/503/504 ikut ditampilkan, termasuk anjuran menurunkan `--target`/`--maks-token` saat gerbang penyedia memutus jawaban panjang.
+- `--maks-token` dan `--coba` masuk daftar flag job Web UI.
+- 6 tes baru: `content: null` jadi galat jelas, `content` kosong, anggaran `--maks-token`, anggaran bawaan, `--dry-run` menyebut anggaran, dan percobaan ulang yang berhasil.
+
 ## 2.29.2 — 2026-12-02
 
 - Perbaiki tata letak ponsel: kotak **Saring berkas…** dan pohon **Bab/Bible/Keluaran/Akar** tidak lagi muncul di layar **Tulis** dan **Alat**. Selektor lama `main > nav` tidak cocok apa pun karena pohon berada di dalam `.pohon-wadah`, bukan `<nav>` langsung di bawah `<main>`; kini seluruh panel kiri (`.pohon-wadah`) disembunyikan. Bar bawah tetap tampil.

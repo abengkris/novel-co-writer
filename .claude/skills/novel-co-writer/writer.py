@@ -100,6 +100,11 @@ SARAN_HTTP = {
           "base URL di balik WAF yang memblokir klien non-browser, atau endpoint salah"),
     404: "tidak ditemukan; base URL biasanya berakhir /v1",
     429: "kuota atau rate limit; tunggu lalu coba lagi",
+    502: ("gerbang penyedia gagal meneruskan permintaan, biasanya karena jawaban "
+          "terlalu panjang. Coba lagi, lalu turunkan --target / --maks-token"),
+    503: "layanan penyedia sedang tidak tersedia; coba lagi nanti",
+    504: ("penyedia kehabisan waktu menunggu jawaban. Turunkan --target / "
+          "--maks-token, atau pakai model yang lebih cepat"),
 }
 
 
@@ -146,6 +151,60 @@ def _uji_chat(konf):
     return True
 
 
+def _angka(n):
+    """Format jumlah token secara ringkas: 3300 -> '3300', 12000 -> '12000'."""
+    return f"{n:,}".replace(",", ".") if isinstance(n, int) else str(n or "")
+
+
+def _pesan_tanpa_isi(data, pesan, konf):
+    """Galat yang bisa ditindaklanjuti saat penyedia mengirim `content` kosong.
+
+    Model penalaran (mis. deepseek-v4.1-flash) menghabiskan seluruh anggaran
+    `max_tokens` untuk `reasoning_content`; jawaban datang dengan
+    `finish_reason: "length"` dan `content: null`. Tanpa penanganan ini,
+    None mengalir ke `_bersihkan()` dan pengguna hanya melihat AttributeError.
+    """
+    try:
+        pilihan = data["choices"][0]
+        alasan = pilihan.get("finish_reason") or "tidak disebutkan"
+    except (KeyError, IndexError, TypeError):
+        alasan = "tidak disebutkan"
+    pakai = data.get("usage") or {}
+    detail = pakai.get("completion_tokens_details") or {}
+    pikir = detail.get("reasoning_tokens", pakai.get("reasoning_tokens"))
+    penalaran = pesan.get("reasoning_content") if isinstance(pesan, dict) else None
+
+    baris = [f"LLM tidak mengembalikan naskah (finish_reason: {alasan})."]
+    if penalaran:
+        baris.append(
+            f"Model {konf['model']} menaruh jawabannya di penalaran: "
+            f"reasoning_content {len(penalaran)} karakter"
+            + (f", {_angka(pikir)} token penalaran dari "
+               f"{_angka(pakai.get('completion_tokens'))} token yang dipakai."
+               if pikir else ".")
+        )
+        baris.append(
+            "Isi content null karena anggaran token habis saat model berpikir."
+            if alasan == "length"
+            else "Isi content null walau model sudah berhenti."
+        )
+        baris.append(
+            "Langkah: naikkan anggaran (--maks-token, mis. 8000), turunkan --target, "
+            "atau pakai model tanpa penalaran lewat --model. Beberapa penyedia "
+            "menolak anggaran besar dengan galat 502."
+        )
+    else:
+        baris.append(
+            "Balasan kosong. Coba lagi; bila tetap kosong, ganti model dengan --model "
+            "atau naikkan --maks-token."
+        )
+    return "\n".join(baris)
+
+
+class TanpaNaskah(Exception):
+    """Penyedia membalas tanpa isi naskah: `content` null atau kosong."""
+
+
 def panggil(chat, konf, timeout=None):
     """POST /chat/completions dan kembalikan isi pesan asisten."""
     url = konf["base"] + "/chat/completions"
@@ -159,9 +218,13 @@ def panggil(chat, konf, timeout=None):
     except urllib.error.URLError as e:
         sys.exit(f"Tidak bisa menghubungi LLM di {konf['base']}: {e.reason}")
     try:
-        return data["choices"][0]["message"]["content"]
+        pesan = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
         sys.exit("Balasan LLM tidak berisi choices[0].message.content.")
+    isi = pesan.get("content") if isinstance(pesan, dict) else None
+    if isinstance(isi, str) and isi.strip():
+        return isi
+    raise TanpaNaskah(_pesan_tanpa_isi(data, pesan, konf))
 
 
 def daftar_model(konf):
@@ -210,6 +273,8 @@ def _instruksi(bab, maks_kata):
 
 
 def _bersihkan(jawaban, bab, judul):
+    if not isinstance(jawaban, str) or not jawaban.strip():
+        sys.exit("LLM mengembalikan naskah kosong; draf tidak ditulis.")
     teks = jawaban.strip()
     teks = re.sub(r"^```(?:markdown|md)?\s*", "", teks)
     teks = re.sub(r"\s*```$", "", teks).strip()
@@ -257,19 +322,30 @@ def cmd_write(args):
     pesan.append({"role": "user", "content": konteks + "\n\n" + _instruksi(bab, args.target)})
 
     perkiraan = sum(len(m["content"].split()) for m in pesan) * 1.4
+    maks_token = args.maks_token if args.maks_token else max(600, int(args.target * 2.2))
     if args.dry_run:
         print(f"Model   : {konf['model']}")
         print(f"Base URL: {konf['base']}")
         print(f"Prompt  : {len(konteks.split())} kata konteks, ~{int(perkiraan)} token")
+        print(f"Jawaban : max_tokens {maks_token}, target {args.target} kata")
         print("Mode kering: tidak ada panggilan API.")
         return 0
 
     print(f"Meminta draf Bab {bab} dari {konf['model']} …")
-    jawaban = panggil(
-        {"model": konf["model"], "messages": pesan, "temperature": 0.7,
-         "max_tokens": max(600, int(args.target * 2.2))},
-        konf,
-    )
+    percobaan = max(1, args.coba)
+    jawaban = ""
+    for i in range(1, percobaan + 1):
+        try:
+            jawaban = panggil(
+                {"model": konf["model"], "messages": pesan, "temperature": 0.7,
+                 "max_tokens": maks_token},
+                konf,
+            )
+            break
+        except TanpaNaskah as e:
+            if i == percobaan:
+                sys.exit(str(e))
+            print(f"Balasan tanpa naskah (percobaan {i}/{percobaan}); mencoba lagi …")
     teks = _bersihkan(jawaban, bab, judul)
     out = akar / "drafts" / f"bab-{bab:02d}.md"
     publishing.tulis(out, teks)
@@ -290,7 +366,8 @@ def register(sub):
             "Butuh LLM_API_KEY. Konfigurasi: env, ~/.config/novel-co-writer/env, .env proyek.\n"
             "Contoh: novel write 13\n"
             "        novel write 13 --dry-run\n"
-            "        novel write 13 --model gpt-4.1-mini --maks-kata 900"
+            "        novel write 13 --model gpt-4.1-mini --maks-kata 900\n"
+            "        novel write 13 --maks-token 8000   # model penalaran\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -298,6 +375,13 @@ def register(sub):
     p.add_argument("--maks-kata", type=int, default=MAKS_KATA_BAWAAN,
                    help=f"anggaran konteks (default: {MAKS_KATA_BAWAAN})")
     p.add_argument("--target", type=int, default=1500, help="target kata bab (default: 1500)")
+    p.add_argument("--maks-token", type=int, default=0, dest="maks_token",
+                   help=("anggaran max_tokens (default: otomatis ~2,2x target). "
+                         "Naikkan untuk model penalaran yang menghabiskan token "
+                         "sebelum menulis naskah"))
+    p.add_argument("--coba", type=int, default=3,
+                   help=("jumlah percobaan bila balasan kosong; model penalaran "
+                         "kadang memakai seluruh anggaran untuk berpikir (default: 3)"))
     p.add_argument("--model", default="", help="override model dari konfigurasi")
     p.add_argument("--dengan-skill", action="store_true",
                    help="sertakan SKILL.md sebagai system prompt tambahan")

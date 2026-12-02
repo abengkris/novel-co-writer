@@ -52,8 +52,65 @@ class MockLLM(BaseHTTPRequestHandler):
             "content": f"{penanda}\n\nHujan berhenti. Karim membuka terpal."}}]})
 
 
-def mulai_mock():
-    srv = HTTPServer(("127.0.0.1", 0), MockLLM)
+class MockPenalaran(MockLLM):
+    """Model penalaran: seluruh max_tokens habis untuk reasoning, content null.
+
+    Ini bentuk balasan deepseek-v4.1-flash lewat sebagian proxy: `finish_reason`
+    `length`, `message.content` null, dan seluruh naskah tertahan di
+    `reasoning_content`.
+    """
+
+    maks_terakhir = None
+    jumlah_panggilan = 0
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        data = json.loads(self.rfile.read(n) or b"{}")
+        MockPenalaran.jumlah_panggilan += 1
+        MockPenalaran.maks_terakhir = data.get("max_tokens")
+        maks = data.get("max_tokens") or 0
+        self._kirim({"choices": [{
+            "finish_reason": "length",
+            "message": {"role": "assistant", "content": None,
+                        "reasoning_content": "Hujan, warung, Karim. " * 40},
+        }],
+            "usage": {"completion_tokens": maks,
+                      "completion_tokens_details": {"reasoning_tokens": maks}}})
+
+
+class MockPenalaranSekali(MockLLM):
+    """Percobaan pertama kosong, percobaan kedua berisi naskah."""
+
+    jumlah_panggilan = 0
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(n)
+        MockPenalaranSekali.jumlah_panggilan += 1
+        if MockPenalaranSekali.jumlah_panggilan == 1:
+            self._kirim({"choices": [{
+                "finish_reason": "length",
+                "message": {"role": "assistant", "content": None,
+                            "reasoning_content": "berpikir " * 30},
+            }], "usage": {"completion_tokens": 600,
+                          "completion_tokens_details": {"reasoning_tokens": 600}}})
+        else:
+            self._kirim({"choices": [{"finish_reason": "stop", "message": {
+                "role": "assistant", "content": "Hujan berhenti. Karim membuka terpal."}}]})
+
+
+class MockKosong(MockLLM):
+    """content berupa string kosong, tanpa reasoning."""
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(n)
+        self._kirim({"choices": [{"finish_reason": "stop",
+                                  "message": {"role": "assistant", "content": "   "}}]})
+
+
+def mulai_mock(handler=MockLLM):
+    srv = HTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_address[1]}/v1"
 
@@ -129,6 +186,117 @@ class WriterTest(unittest.TestCase):
             self._tulis_env(base)
             model = writer.daftar_model(writer.konfigurasi(str(self.proyek)))
             self.assertEqual(model, ["model-a", "model-b"])
+        finally:
+            srv.shutdown(); srv.server_close()
+
+
+class PenalaranTest(unittest.TestCase):
+    """`content: null` dari model penalaran harus jadi galat jelas, bukan AttributeError."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-penalaran-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "W", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nHujan berhenti pukul delapan.\n", encoding="utf-8")
+        self.cfg = self.tmp / "cfg"
+        self._env = {k: _ENV.get(k) for k in
+                     ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "NOVEL_CONFIG_DIR")}
+        _ENV["NOVEL_CONFIG_DIR"] = str(self.cfg)
+        for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"):
+            _ENV.pop(k, None)
+        self.cfg.mkdir(parents=True, exist_ok=True)
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                _ENV.pop(k, None)
+            else:
+                _ENV[k] = v
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _env_untuk(self, base):
+        (self.cfg / "env").write_text(
+            f"LLM_API_KEY=dummy-key-123\nLLM_BASE_URL={base}\nLLM_MODEL=model-a\n",
+            encoding="utf-8")
+
+    def test_content_null_jadi_galat_jelas_bukan_attributeerror(self):
+        srv, base = mulai_mock(MockPenalaran)
+        try:
+            self._env_untuk(base)
+            kode, keluar, galat = novel.run(["--dir", str(self.proyek), "write", "1"])
+            self.assertEqual(kode, 1, keluar)
+            self.assertNotIn("Traceback", galat)
+            self.assertNotIn("NoneType", galat)
+            self.assertIn("finish_reason: length", galat)
+            self.assertIn("penalaran", galat)
+            self.assertIn("--maks-token", galat)
+            self.assertFalse((self.proyek / "drafts" / "bab-01.md").exists())
+        finally:
+            srv.shutdown(); srv.server_close()
+
+    def test_balasan_kosong_dicoba_lagi_lalu_berhasil(self):
+        srv, base = mulai_mock(MockPenalaranSekali)
+        try:
+            self._env_untuk(base)
+            kode, keluar, galat = novel.run(["--dir", str(self.proyek), "write", "1"])
+            self.assertEqual(kode, 0, keluar + galat)
+            self.assertEqual(MockPenalaranSekali.jumlah_panggilan, 2)
+            self.assertIn("percobaan 1/3", keluar)
+            self.assertTrue((self.proyek / "drafts" / "bab-01.md").exists())
+        finally:
+            srv.shutdown(); srv.server_close()
+
+    def test_coba_satu_tidak_mengulang(self):
+        srv, base = mulai_mock(MockPenalaran)
+        try:
+            self._env_untuk(base)
+            MockPenalaran.jumlah_panggilan = 0
+            kode, _, _ = novel.run(["--dir", str(self.proyek), "write", "1", "--coba", "1"])
+            self.assertEqual(kode, 1)
+            self.assertEqual(MockPenalaran.jumlah_panggilan, 1)
+        finally:
+            srv.shutdown(); srv.server_close()
+
+    def test_content_kosong_jadi_galat_jelas(self):
+        srv, base = mulai_mock(MockKosong)
+        try:
+            self._env_untuk(base)
+            kode, _, galat = novel.run(["--dir", str(self.proyek), "write", "1"])
+            self.assertEqual(kode, 1)
+            self.assertNotIn("Traceback", galat)
+            self.assertIn("tidak mengembalikan naskah", galat)
+            self.assertFalse((self.proyek / "drafts" / "bab-01.md").exists())
+        finally:
+            srv.shutdown(); srv.server_close()
+
+    def test_maks_token_mengganti_anggaran_bawaan(self):
+        srv, base = mulai_mock(MockPenalaran)
+        try:
+            self._env_untuk(base)
+            novel.run(["--dir", str(self.proyek), "write", "1", "--maks-token", "8000"])
+            self.assertEqual(MockPenalaran.maks_terakhir, 8000)
+        finally:
+            srv.shutdown(); srv.server_close()
+
+    def test_anggaran_bawaan_masih_dua_koma_dua_kali_target(self):
+        srv, base = mulai_mock(MockPenalaran)
+        try:
+            self._env_untuk(base)
+            novel.run(["--dir", str(self.proyek), "write", "1", "--target", "1000"])
+            self.assertEqual(MockPenalaran.maks_terakhir, 2200)
+        finally:
+            srv.shutdown(); srv.server_close()
+
+    def test_dry_run_menyebut_anggaran_token(self):
+        srv, base = mulai_mock(MockPenalaran)
+        try:
+            self._env_untuk(base)
+            kode, keluar, galat = novel.run(
+                ["--dir", str(self.proyek), "write", "1", "--dry-run",
+                 "--maks-token", "9000"])
+            self.assertEqual(kode, 0, keluar + galat)
+            self.assertIn("max_tokens 9000", keluar)
         finally:
             srv.shutdown(); srv.server_close()
 

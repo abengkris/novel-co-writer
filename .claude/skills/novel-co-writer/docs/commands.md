@@ -414,10 +414,19 @@ Draf satu bab lewat LLM OpenAI-compatible. Opsional; tanpa API key, perintah lai
 python3 novel.py write 13
 python3 novel.py write 13 --target 1500 --model gpt-4.1-mini
 python3 novel.py write 13 --dry-run
+python3 novel.py write 13 --maks-token 8000 --coba 4
 ```
 
 Alur: menyusun paket konteks (`context N`), mengirim satu permintaan ke LLM, lalu
 menulis hasil ke `drafts/bab-13.md`. **Tidak pernah** menulis ke `chapters/`.
+
+Model penalaran (`reasoning_content`, mis. `deepseek-*-flash`) memakai sebagian
+`max_tokens` untuk berpikir sebelum menulis. Bila seluruh anggaran habis saat
+berpikir, penyedia membalas `finish_reason: length` dengan `content: null`.
+Perintah ini tidak lagi gagal dengan `AttributeError`: ia mengulang sampai
+`--coba` kali, lalu berhenti dengan pesan yang menyebut token penalaran dan
+opsi yang bisa dinaikkan. Sebagian proxy menolak `max_tokens` besar dengan
+galat 502; bila itu terjadi, turunkan `--target` atau pakai model tanpa penalaran.
 
 Konfigurasi dibaca berurutan dari: variabel lingkungan (`LLM_API_KEY`,
 `LLM_BASE_URL`, `LLM_MODEL`), `~/.config/novel-co-writer/env`, lalu `.env` proyek.
@@ -428,6 +437,8 @@ Web UI punya panel pengaturan untuk mengisi file konfigurasi server itu.
 | `bab` | wajib | nomor bab |
 | `--maks-kata` | 1200 | anggaran kata paket konteks |
 | `--target` | 1500 | target kata bab |
+| `--maks-token` | otomatis (~2,2x target) | anggaran `max_tokens`; naikkan untuk model penalaran |
+| `--coba` | 3 | percobaan ulang bila balasan kosong |
 | `--model` | dari konfigurasi | override model |
 | `--dengan-skill` | mati | sertakan SKILL.md di system prompt |
 | `--dry-run` | mati | hitung prompt, tanpa memanggil API |
