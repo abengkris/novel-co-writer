@@ -693,10 +693,14 @@ class TataLetakPonselTest(unittest.TestCase):
     def test_tiga_layar_didefinisikan(self):
         self.assertIn('const LAYAR_PONSEL = ["berkas", "tulis", "panel"]', self.html)
 
-    def test_selektor_layar_hanya_menyembunyikan_nav_utama(self):
-        # Bug 2.22.0: "nav" polos ikut menyembunyikan bar bawah <nav id=layar-ponsel>.
-        self.assertIn('body[data-layar="tulis"] main > nav', self.html)
-        self.assertIn('body[data-layar="panel"] main > nav', self.html)
+    def test_selektor_layar_menyembunyikan_pohon_bukan_bar_bawah(self):
+        # Panel kiri (kotak Saring + pohon Bab/Bible/Keluaran/Akar) adalah
+        # .pohon-wadah, bukan <nav> langsung di bawah <main>. Selektor lama
+        # `main > nav` tidak cocok apa pun, sehingga panel kiri tetap tampil di
+        # layar Tulis/Alat. Bar bawah <nav id=layar-ponsel> harus tetap tampil.
+        self.assertIn('body[data-layar="tulis"] .pohon-wadah', self.html)
+        self.assertIn('body[data-layar="panel"] .pohon-wadah', self.html)
+        self.assertNotIn('body[data-layar="tulis"] main > nav', self.html)
         self.assertNotIn('body[data-layar="tulis"] nav,', self.html)
 
     def test_hidden_global_mengalahkan_display(self):

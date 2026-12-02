@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.29.2 — 2026-12-02
+
+- Perbaiki tata letak ponsel: kotak **Saring berkas…** dan pohon **Bab/Bible/Keluaran/Akar** tidak lagi muncul di layar **Tulis** dan **Alat**. Selektor lama `main > nav` tidak cocok apa pun karena pohon berada di dalam `.pohon-wadah`, bukan `<nav>` langsung di bawah `<main>`; kini seluruh panel kiri (`.pohon-wadah`) disembunyikan. Bar bawah tetap tampil.
+- 1 tes penjaga diperbarui: memastikan panel kiri hilang di layar Tulis/Alat dan bar bawah tetap ada.
+
 ## 2.29.1 — 2026-12-01
 
 - Layar **Naskah** di ponsel kini setinggi viewport dikurangi header dan bar bawah: header, judul proyek, dan kotak **Saring berkas…** tinggal di tempat, hanya daftar berkas yang bergulir. Sebelumnya seluruh halaman ikut bergulir sehingga kotak saring hilang saat daftar panjang.
