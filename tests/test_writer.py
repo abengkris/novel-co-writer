@@ -383,5 +383,239 @@ class KoneksiTest(unittest.TestCase):
         self.assertTrue((MockLLM.terakhir_ua or "").startswith("novel-co-writer"))
 
 
+class PrioritasKonfigurasiTest(unittest.TestCase):
+    """Tugas 3: prioritas env > pengguna > proyek > default, tanpa cwd .env."""
+
+    KUNCI = ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_TIMEOUT", "NOVEL_CONFIG_DIR")
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-prio-"))
+        self.user = self.tmp / "cfg"
+        self.proj = self.tmp / "proj"
+        self.cwd = self.tmp / "cwd"
+        for d in (self.user, self.proj, self.cwd):
+            d.mkdir(parents=True, exist_ok=True)
+        self._lama = {k: _ENV.get(k) for k in self.KUNCI}
+        for k in self.KUNCI:
+            _ENV.pop(k, None)
+        _ENV["NOVEL_CONFIG_DIR"] = str(self.user)
+        self._cwd_lama = os.getcwd()
+        os.chdir(self.cwd)
+
+    def tearDown(self):
+        os.chdir(self._cwd_lama)
+        for k, v in self._lama.items():
+            if v is None:
+                _ENV.pop(k, None)
+            else:
+                _ENV[k] = v
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _tulis(self, path, isi):
+        Path(path).write_text(isi, encoding="utf-8")
+
+    def _konf(self, akar=None, **kw):
+        return writer.konfigurasi(str(akar) if akar else None, **kw)
+
+    # A. Single source -----------------------------------------------------
+    def test_a_hanya_env(self):
+        _ENV["LLM_API_KEY"] = "ENV_K"
+        _ENV["LLM_BASE_URL"] = "https://env/v1"
+        _ENV["LLM_MODEL"] = "env-m"
+        k = self._konf()
+        self.assertEqual((k["key"], k["base"], k["model"]), ("ENV_K", "https://env/v1", "env-m"))
+
+    def test_a_hanya_pengguna(self):
+        self._tulis(self.user / "env",
+                    "LLM_API_KEY=USER_K\nLLM_BASE_URL=https://user/v1\nLLM_MODEL=user-m\n")
+        k = self._konf()
+        self.assertEqual((k["key"], k["base"], k["model"]), ("USER_K", "https://user/v1", "user-m"))
+
+    def test_a_hanya_proyek(self):
+        self._tulis(self.proj / ".env",
+                    "LLM_API_KEY=PROJ_K\nLLM_BASE_URL=https://proj/v1\nLLM_MODEL=proj-m\n")
+        k = self._konf(self.proj)
+        self.assertEqual((k["key"], k["base"], k["model"]), ("PROJ_K", "https://proj/v1", "proj-m"))
+
+    def test_a_tanpa_konfigurasi_pakai_default(self):
+        k = self._konf()
+        self.assertEqual(k["key"], "")
+        self.assertEqual(k["base"], writer.BASE_BAWAAN)
+        self.assertEqual(k["model"], writer.MODEL_BAWAAN)
+        self.assertEqual(k["timeout"], writer.TIMEOUT_BAWAAN)
+
+    # B. Priority conflict -------------------------------------------------
+    def test_b_tiga_sumber_env_menang(self):
+        self._tulis(self.user / "env",
+                    "LLM_API_KEY=USER_K\nLLM_BASE_URL=https://user/v1\nLLM_MODEL=user-m\n")
+        self._tulis(self.proj / ".env",
+                    "LLM_API_KEY=PROJ_K\nLLM_BASE_URL=https://proj/v1\nLLM_MODEL=proj-m\n")
+        _ENV["LLM_API_KEY"] = "ENV_K"
+        _ENV["LLM_BASE_URL"] = "https://env/v1"
+        _ENV["LLM_MODEL"] = "env-m"
+        k = self._konf(self.proj)
+        self.assertEqual((k["key"], k["base"], k["model"]), ("ENV_K", "https://env/v1", "env-m"))
+
+    def test_b_pengguna_menang_atas_proyek_tanpa_env(self):
+        self._tulis(self.user / "env",
+                    "LLM_API_KEY=USER_K\nLLM_BASE_URL=https://user/v1\nLLM_MODEL=user-m\n")
+        self._tulis(self.proj / ".env",
+                    "LLM_API_KEY=PROJ_K\nLLM_BASE_URL=https://proj/v1\nLLM_MODEL=proj-m\n")
+        k = self._konf(self.proj)
+        self.assertEqual((k["key"], k["base"], k["model"]), ("USER_K", "https://user/v1", "user-m"))
+
+    def test_b_env_kosong_tidak_menimpa_pengguna(self):
+        # env var diset tapi kosong -> dianggap tak disetel, lanjut ke pengguna.
+        self._tulis(self.user / "env", "LLM_API_KEY=USER_K\nLLM_MODEL=user-m\n")
+        _ENV["LLM_API_KEY"] = ""
+        _ENV["LLM_MODEL"] = ""
+        k = self._konf()
+        self.assertEqual((k["key"], k["model"]), ("USER_K", "user-m"))
+
+    # C. Working-directory .env TIDAK berpengaruh --------------------------
+    def test_c_cwd_env_diabaikan(self):
+        self._tulis(self.cwd / ".env",
+                    "LLM_API_KEY=CWD_K\nLLM_BASE_URL=https://cwd/v1\nLLM_MODEL=cwd-m\n")
+        # tanpa sumber lain -> default, CWD_K tidak dipakai
+        k = self._konf()
+        self.assertEqual(k["key"], "")
+        self.assertEqual(k["model"], writer.MODEL_BAWAAN)
+        # bila proyek punya .env, ia yang menang (bukan cwd)
+        self._tulis(self.proj / ".env", "LLM_API_KEY=PROJ_K\nLLM_MODEL=proj-m\n")
+        k2 = self._konf(self.proj)
+        self.assertEqual((k2["key"], k2["model"]), ("PROJ_K", "proj-m"))
+
+    # D. Context -----------------------------------------------------------
+    def test_d_sertakan_proyek_false_hanya_server(self):
+        # CLI (default) membaca .env proyek; Web UI (sertakan_proyek=False) tidak.
+        self._tulis(self.user / "env", "LLM_API_KEY=USER_K\nLLM_MODEL=user-m\n")
+        self._tulis(self.proj / ".env", "LLM_API_KEY=PROJ_K\nLLM_MODEL=proj-m\n")
+        server = writer.konfigurasi(str(self.proj), sertakan_proyek=False)
+        self.assertEqual((server["key"], server["model"]), ("USER_K", "user-m"))
+        cli = writer.konfigurasi(str(self.proj))
+        self.assertEqual((cli["key"], cli["model"]), ("USER_K", "user-m"))  # pengguna tetap menang
+        # tanpa konfig pengguna, CLI pakai proyek sedangkan server tidak (default).
+        (self.user / "env").unlink()
+        cli2 = writer.konfigurasi(str(self.proj))
+        server2 = writer.konfigurasi(str(self.proj), sertakan_proyek=False)
+        self.assertEqual(cli2["key"], "PROJ_K")
+        self.assertEqual(server2["key"], "")
+
+    # E/C. Empty & invalid -------------------------------------------------
+    def test_c_timeout_invalid_kembali_ke_default(self):
+        for bad in ("abc", "-5", "0", "1.5", ""):
+            _ENV["LLM_TIMEOUT"] = bad
+            self.assertEqual(writer.konfigurasi()["timeout"], writer.TIMEOUT_BAWAAN, bad)
+        _ENV["LLM_TIMEOUT"] = "42"
+        self.assertEqual(writer.konfigurasi()["timeout"], 42)
+
+    def test_c_file_env_rusak_tidak_crash(self):
+        self._tulis(self.user / "env", "ini bukan format\n=tidak ada kunci\n# komentar\n")
+        k = self._konf()  # tidak boleh melempar
+        self.assertEqual(k["key"], "")
+        self.assertEqual(k["base"], writer.BASE_BAWAAN)
+
+
+class RedaksiKunciTest(unittest.TestCase):
+    """T5-2: API key tidak bocor di jalur error CLI/job/provider/URLError (key dummy)."""
+
+    KEY = "sk-DUMMY-rahasia-echo-123456"
+
+    def _server_echo(self, kode=401, body_extra=""):
+        KEY = self.KEY
+
+        class Echo(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, obj):
+                b = json.dumps(obj).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def do_GET(self):   # /models -> provider menggemakan key di body error
+                self._send(kode, {"error": {"message": f"invalid api key '{KEY}'{body_extra}"}})
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(n)
+                self._send(kode, {"error": {"message": f"bad key: {KEY}{body_extra}"}})
+
+        srv = HTTPServer(("127.0.0.1", 0), Echo)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+    def _konf(self, base):
+        return {"key": self.KEY, "base": base, "model": "m", "timeout": 10}
+
+    def test_sensor_tidak_merusak_pesan_normal(self):
+        konf = {"key": self.KEY}
+        self.assertEqual(writer._sensor("pesan biasa tanpa kunci", konf),
+                         "pesan biasa tanpa kunci")
+
+    def test_daftar_model_body_provider_diredaksi(self):
+        konf = self._konf(self._server_echo(401))
+        with self.assertRaises(RuntimeError) as ctx:
+            writer.daftar_model(konf)
+        pesan = str(ctx.exception)
+        self.assertNotIn(self.KEY, pesan)
+        self.assertIn("***", pesan)
+        self.assertIn("HTTP 401", pesan)     # info diagnostik dipertahankan
+
+    def test_panggil_body_provider_diredaksi(self):
+        konf = self._konf(self._server_echo(401))
+        with self.assertRaises(SystemExit) as ctx:
+            writer.panggil({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
+        pesan = str(ctx.exception)
+        self.assertNotIn(self.KEY, pesan)
+        self.assertIn("***", pesan)
+        self.assertIn("LLM menolak permintaan", pesan)
+
+    def test_urlerror_diredaksi(self):
+        # Base URL yang tidak bisa dihubungi; masukkan key ke reason via port invalid host.
+        konf = {"key": self.KEY, "base": "http://127.0.0.1:1/v1", "model": "m", "timeout": 2}
+        with self.assertRaises((SystemExit, RuntimeError)) as ctx:
+            writer.panggil({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
+        # Tidak ada key di pesan (base URL tidak memuat key, tapi pastikan tidak bocor).
+        self.assertNotIn(self.KEY, str(ctx.exception))
+
+    def test_cli_write_tidak_bocorkan_key(self):
+        # End-to-end via novel.run (jalur CLI/subprocess yang dipakai job).
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-redaksi-"))
+        proyek = tmp / "buku"
+        cfg = tmp / "cfg"
+        try:
+            assert novel.run(["init", str(proyek), "--title", "R", "--author", "A"])[0] == 0
+            (proyek / "chapters" / "bab-01.md").write_text(
+                "# Bab 1 — Awal\n\nHujan berhenti.\n", encoding="utf-8")
+            cfg.mkdir(parents=True, exist_ok=True)
+            base = self._server_echo(401)
+            (cfg / "env").write_text(
+                f"LLM_API_KEY={self.KEY}\nLLM_BASE_URL={base}\nLLM_MODEL=model-a\n",
+                encoding="utf-8")
+            lama = _ENV.get("NOVEL_CONFIG_DIR")
+            _ENV["NOVEL_CONFIG_DIR"] = str(cfg)
+            for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"):
+                _ENV.pop(k, None)
+            try:
+                kode, keluar, galat = novel.run(["--dir", str(proyek), "write", "1"])
+            finally:
+                if lama is None:
+                    _ENV.pop("NOVEL_CONFIG_DIR", None)
+                else:
+                    _ENV["NOVEL_CONFIG_DIR"] = lama
+            self.assertNotEqual(kode, 0)                 # provider menolak
+            gabung = keluar + galat
+            self.assertNotIn(self.KEY, gabung)           # key TIDAK bocor ke output CLI/job
+            self.assertIn("***", gabung)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

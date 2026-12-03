@@ -19,6 +19,30 @@ bash tests/smoke.sh
 
 Smoke test membuat proyek sementara, menjalankan init, doctor, build, package, report, dan validate bila tersedia.
 
+## Menjalankan tes
+
+Seluruh perintah berikut hanya butuh Python 3.9+ (dan `pandoc` untuk build/smoke). Jalankan dari akar repo:
+
+```bash
+# Unit test (stdlib unittest)
+python3 tests/test_novel.py
+python3 tests/test_webui.py
+python3 tests/test_writer.py
+
+# Smoke test
+bash tests/smoke.sh          # init, doctor, build, package, report, validate
+bash tests/detect_smoke.sh
+bash tests/planning_smoke.sh
+bash tests/install_smoke.sh  # uji install.sh di direktori sementara
+
+# Cek sinkronisasi mirror skill
+python3 scripts/sync_skill.py --check
+```
+
+`tests/test_webui.py` menjalankan server di port acak; sebagian tesnya dilewati
+(skip) pada platform non-POSIX. `epubcheck`/Java (validasi EPUB) dan LaTeX (PDF)
+opsional — tanpa itu, langkah terkait dilewati otomatis.
+
 ## Gaya kode
 
 - Hanya pustaka standar Python.

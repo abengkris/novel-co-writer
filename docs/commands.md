@@ -428,9 +428,27 @@ Perintah ini tidak lagi gagal dengan `AttributeError`: ia mengulang sampai
 opsi yang bisa dinaikkan. Sebagian proxy menolak `max_tokens` besar dengan
 galat 502; bila itu terjadi, turunkan `--target` atau pakai model tanpa penalaran.
 
-Konfigurasi dibaca berurutan dari: variabel lingkungan (`LLM_API_KEY`,
-`LLM_BASE_URL`, `LLM_MODEL`), `~/.config/novel-co-writer/env`, lalu `.env` proyek.
-Web UI punya panel pengaturan untuk mengisi file konfigurasi server itu.
+## Konfigurasi LLM
+
+Sumber konfigurasi dibaca dengan **prioritas pertama menang**:
+
+1. **Environment variable proses** — `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT`.
+2. **Konfigurasi pengguna** — `~/.config/novel-co-writer/env` (atau `NOVEL_CONFIG_DIR`/env bila diarahkan).
+3. **Konfigurasi proyek** — `.env` di folder proyek (hanya CLI `write`).
+4. **Default aplikasi** — base `https://api.openai.com/v1`, model `gpt-4.1-mini`, timeout `180`.
+
+Catatan:
+- **Nilai kosong** dianggap "tidak disetel" dan dilanjutkan ke sumber berikutnya.
+- **`LLM_TIMEOUT`** yang bukan bilangan bulat positif kembali ke default (tidak membuat program berhenti).
+- **`.env` di working directory (`. ./.env`)** sengaja **tidak** dibaca; taruh konfigurasi per proyek di `<folder-proyek>/.env`, atau global di `~/.config/novel-co-writer/env`.
+- **CLI** memakai seluruh urutan di atas (termasuk `.env` proyek).
+- **Web UI** hanya memakai **konfigurasi server**: environment proses, konfigurasi pengguna, dan default — **tidak** memakai `.env` proyek. Panel Pengaturan, uji koneksi, dan tampilan pengaturan tidak pernah mengambil kredensial dari proyek, sehingga berpindah proyek tidak memakai kredensial proyek lain.
+
+Panel Web UI menyimpan kredensial server secara atomik ke `~/.config/novel-co-writer/env` dengan permission `0600`. API tidak pernah mengembalikan API key (termasuk potongan terakhirnya).
+
+### Konfigurasi PANGRAM (detect) — urutan berbeda
+
+Konfigurasi `PANGRAM_API_KEY` di `detect.py` **tidak** memakai urutan yang sama; ini subsistem terpisah. Urutannya (pertama yang ketemu dipakai): environment `PANGRAM_API_KEY` → `--key-file` → `.env` proyek → `./.env` (working directory) → `~/.config/novel-co-writer/env`. Perbedaan ini disengaja agar tidak dianggap sebagai aturan yang seragam; lihat `docs/detect.md`.
 
 | Opsi | Default | Keterangan |
 |---|---|---|

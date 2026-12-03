@@ -18,9 +18,13 @@ import statistics as st
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path
+
+# State per-thread untuk lock reentrant: {akar_resolved: [handle, refcount]}.
+_kunci_lokal = threading.local()
 
 BAWAAN = {
     "isbn": "",
@@ -94,7 +98,7 @@ def baca_berkas(path):
 
 @contextlib.contextmanager
 def kunci_proyek(akar, tunggu=30.0):
-    """Kunci eksklusif per folder proyek, lintas proses.
+    """Kunci eksklusif per folder proyek, lintas proses, dan reentrant per-thread.
 
     POSIX memakai ``fcntl.flock`` (otomatis lepas saat proses mati). Windows tidak
     punya ``fcntl``, jadi dipakai berkas kunci ``O_EXCL`` dengan deteksi basi 10
@@ -102,8 +106,26 @@ def kunci_proyek(akar, tunggu=30.0):
     EOPNOTSUPP), misalnya penyimpanan bersama Android/FUSE di ``/sdcard``.
     Dipakai Web UI dan perintah CLI yang menulis, supaya dua proses tidak saling
     menimpa.
+
+    Reentrant: memanggil ``kunci_proyek`` lagi pada proyek yang sama dari thread
+    yang sama TIDAK menambah lock baru (yang akan menggantung, karena ``flock``
+    mengunci per open-file-description). Acquire pertama memegang lock sungguhan;
+    acquire berlapis hanya menaikkan hitungan. Lock baru dilepas saat lapisan
+    terluar keluar. Thread lain/proses lain tetap diblokir. Ini membuat
+    "snapshot di dalam critical section" aman tanpa self-deadlock.
     """
-    akar = Path(akar)
+    akar = Path(str(Path(akar).resolve()))
+    tumpukan = getattr(_kunci_lokal, "dipegang", None)
+    if tumpukan is None:
+        tumpukan = _kunci_lokal.dipegang = {}
+    if akar in tumpukan:  # reentrant: lapisan dalam, cukup hitung
+        tumpukan[akar][1] += 1
+        try:
+            yield
+        finally:
+            tumpukan[akar][1] -= 1
+        return
+
     akar.mkdir(parents=True, exist_ok=True)
     lock = akar / ".novel.lock"
     hold = akar / ".novel.lock.hold"
@@ -133,9 +155,11 @@ def kunci_proyek(akar, tunggu=30.0):
                     raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
                 time.sleep(0.05)
         if fcntl is not None:
+            tumpukan[akar] = [fh, 1]
             try:
                 yield
             finally:
+                del tumpukan[akar]
                 try:
                     fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
                 finally:
@@ -159,9 +183,11 @@ def kunci_proyek(akar, tunggu=30.0):
             if time.time() >= batas:
                 raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
             time.sleep(0.05)
+    tumpukan[akar] = [hold, 1]
     try:
         yield
     finally:
+        del tumpukan[akar]
         hold.unlink(missing_ok=True)
 
 

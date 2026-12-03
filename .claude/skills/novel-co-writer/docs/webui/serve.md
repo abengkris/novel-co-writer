@@ -200,13 +200,36 @@ Editor memakai lebar penuh, dan body diberi padding bawah setinggi bar plus
 
 `POST /api/run` hanya menerima perintah daftar putih (`build`, `check`, `context`,
 `serial`, `snapshot`, `package`, `report`, `review`, `cards`, `outline`, `pacing`,
-`validate`, `pdf`) dengan argumen 120 karakter ke bawah, tanpa baris baru, dan hanya
-flag yang dikenal. `init` dan `detect` sengaja ditolak: `init` menulis struktur baru,
-`detect` memakai kredit API pihak ketiga.
+`validate`, `pdf`, `write`) dengan argumen 120 karakter ke bawah, tanpa baris baru,
+dan hanya flag yang dikenal. `init` dan `detect` sengaja ditolak: `init` menulis
+struktur baru, `detect` memakai kredit API pihak ketiga.
 
-Job dijalankan sebagai subprocess `novel.py` sehingga bisa dibatalkan (SIGTERM) dan
-tidak menyentuh `sys.stdout` server. Satu job berat berjalan pada satu waktu; sisanya
-mengantre. Log disimpan di memori (maks 20 job) dan hilang saat server berhenti.
+Job dijalankan sebagai subprocess `novel.py` dengan process group sendiri, sehingga
+bisa dihentikan dan tidak menyentuh `sys.stdout` server. Satu job berat berjalan pada
+satu waktu; sisanya mengantre. Log disimpan di memori (maks 20 job) dan hilang saat
+server berhenti.
+
+### Timeout dan pembatalan job
+
+- **`NOVEL_JOB_TIMEOUT`** — batas waktu absolut satu job, dalam detik (bawaan **300**).
+- **`NOVEL_JOB_GRACE`** — tenggang antara SIGTERM dan SIGKILL, dalam detik (bawaan **5**).
+- Nilai kosong, bukan angka, atau ≤ 0 diabaikan dan kembali ke bawaan.
+
+Timeout bersifat **absolut** dan mulai dihitung **ketika job mulai dieksekusi**, bukan
+saat masuk antrean. Saat batas tercapai (atau saat dibatalkan lewat
+`POST /api/jobs/{id}/cancel`), server mengirim **SIGTERM** ke seluruh process group job,
+menunggu selama `NOVEL_JOB_GRACE`, lalu mengirim **SIGKILL** bila proses belum berhenti.
+Proses kemudian di-reap dan pipe/reader thread dibersihkan secara terbatas agar tidak
+menggantung.
+
+Status job: `antre` → `jalan` → `selesai` | `gagal` | `dibatalkan`. Job yang melewati
+batas waktu berakhir `gagal` dengan `timeout: true`; pembatalan yang diminta berakhir
+`dibatalkan`. Bila proses mati bersamaan dengan permintaan batal, status `dibatalkan`
+yang dipakai.
+
+Batasan platform: alur timeout/grace/process-group di atas teruji pada **POSIX (Linux)**.
+Perilaku process group dan penghentian proses di Windows (dan filesystem Android/FUSE)
+belum diverifikasi menyeluruh — jangan mengandalkan jaminan yang sama di sana.
 
 ## Editor dan batas tulis
 
@@ -236,11 +259,14 @@ Percobaan traversal (`../`) dibalas 400.
 
 ## Batasan yang disengaja
 
-- Satu proyek per proses server. Multi-proyek menyusul di Fase 5.
-- Eksekusi perintah diserialisasi di dalam proses karena `sys.stdout` global;
-  operasi panjang belum punya model job (Fase 3).
+- Satu proyek per proses server; untuk berpindah proyek gunakan `POST /api/open`
+  (proyek harus berada di folder yang diizinkan). Menjalankan dua novel sekaligus
+  perlu dua proses/port.
+- Eksekusi perintah diserialisasi di dalam proses karena `sys.stdout` global; job berat
+  berjalan satu per satu, sisanya mengantre.
 - Belum ada form `novel.json`; berkas itu sengaja tidak bisa ditulis dari editor.
-- Tidak ada AI (Fase 4).
+- `detect` (Pangram) sengaja tidak bisa dijalankan dari UI untuk menghindari pemakaian
+  kredit tak sengaja; jalankan dari CLI.
 
 ## Tes
 

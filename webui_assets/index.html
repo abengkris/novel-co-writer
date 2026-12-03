@@ -791,7 +791,7 @@ async function muatPengaturan() {
     el("llm-base").value = d.llm.base_url;
     el("llm-model").value = d.llm.model;
     el("llm-key").value = "";
-    el("llm-key").placeholder = d.llm.key_set ? "••••••" + d.llm.key_tail : "belum diisi";
+    el("llm-key").placeholder = d.llm.key_set ? "••••••" : "belum diisi";
     el("llm-status").textContent = d.llm.key_set
       ? `Kunci tersimpan (${d.llm.di_server ? "server" : "env"}). Pangram: ${d.pangram.key_set ? "ada" : "belum"}.`
       : "Kunci belum diisi. Tanpa kunci, draf AI mati; fitur lain tetap jalan.";
