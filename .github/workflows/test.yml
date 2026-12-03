@@ -3,15 +3,30 @@ name: test
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # Job lama (tidak diubah isinya; hanya ditambah timeout eksplisit).
+  # Menjalankan seluruh test suite pada matrix Python 3.9–3.14.
+  # ---------------------------------------------------------------------------
   smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      # actions/checkout v7.0.1 (lightweight tag v7 → commit 3d3c42e)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-python v7.1.0 (lightweight tag v7 → commit 6d4fd22b)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - name: Pasang alat
         run: |
           # pandoc wajib; epubcheck/JRE opsional (validate dilewati bila tidak ada).
@@ -41,3 +56,184 @@ jobs:
         run: python tests/test_writer.py
       - name: Install smoke
         run: bash tests/install_smoke.sh
+
+  # ---------------------------------------------------------------------------
+  # Job build (sekali saja). Membangun sdist + wheel dan memvalidasi isi/metadata,
+  # lalu mengunggah keduanya sebagai artifact "novel-co-writer-dist".
+  # ---------------------------------------------------------------------------
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # actions/checkout v7.0.1 (lightweight tag v7 → commit 3d3c42e)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-python v7.1.0 (lightweight tag v7 → commit 6d4fd22b)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Pasang tooling build
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade build
+      - name: Build sdist + wheel
+        run: python -m build --outdir dist
+      - name: Validasi isi & metadata artefak
+        run: |
+          python - <<'PY'
+          import glob, os, re, sys, tarfile, zipfile, tomllib
+
+          # Ambil versi dari metadata proyek (job build memakai Python 3.12 → tomllib tersedia),
+          # bukan hardcode, agar tidak rapuh saat bump versi.
+          VERSION = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          MODS = ["novel.py", "publishing.py", "detect.py", "webui.py", "writer.py"]
+          sds = glob.glob("dist/*.tar.gz")
+          whls = glob.glob("dist/*.whl")
+          assert len(sds) == 1, f"harus tepat 1 sdist, dapat {sds}"
+          assert len(whls) == 1, f"harus tepat 1 wheel, dapat {whls}"
+          sd, wh = sds[0], whls[0]
+          assert sd.endswith(f"novel_co_writer-{VERSION}.tar.gz"), sd
+          assert wh.endswith(f"novel_co_writer-{VERSION}-py3-none-any.whl"), wh
+          print("artefak:", sd, wh)
+
+          # ---- WHEEL ----
+          z = zipfile.ZipFile(wh)
+          names = z.namelist()
+          py_mods = sorted(n for n in names if n.endswith(".py") and "/" not in n)
+          assert py_mods == sorted(MODS), f"modul wheel tidak sesuai: {py_mods}"
+          share = [n for n in names if ".data/data/share/novel-co-writer/" in n]
+          joined = "\n".join(share)
+          assert "webui_assets/index.html" in joined, "wheel: webui_assets/index.html hilang"
+          assert "/data/" in joined and joined.count("/data/") >= 1, "wheel: data/* hilang"
+          assert "/templates/" in joined, "wheel: templates hilang"
+          # docs/ & references/ TIDAK boleh masuk wheel
+          assert not any(n.startswith("docs/") for n in names), "wheel: docs/ tidak boleh ada"
+          assert not any(n.startswith("references/") for n in names), "wheel: references/ tidak boleh ada"
+          # larangan file sensitif/temporer
+          bad = [n for n in names if any(x in n.lower() for x in
+                 (".env", ".key", ".pem", ".pyc", "__pycache__", ".bak", ".orig", ".log"))]
+          assert not bad, f"wheel: file terlarang {bad}"
+          # metadata
+          meta = z.read(f"novel_co_writer-{VERSION}.dist-info/METADATA").decode("utf-8", "replace")
+          assert re.search(rf"^Version: {re.escape(VERSION)}$", meta, re.M), "Version salah"
+          assert re.search(r"^Requires-Python: >=3\.9$", meta, re.M), "Requires-Python salah"
+          ep = z.read(f"novel_co_writer-{VERSION}.dist-info/entry_points.txt").decode()
+          assert "novel = novel:main" in ep and "novel-web = webui:main" in ep, f"entry_points salah: {ep}"
+          print(f"wheel OK: {len(py_mods)} modul, {len(share)} data-files, metadata & entry points benar")
+
+          # ---- SDIST ----
+          t = tarfile.open(sd)
+          pref = t.getnames()[0].split("/")[0]
+          files = [m.name[len(pref)+1:] for m in t.getmembers() if m.isfile() and m.name.startswith(pref+"/")]
+          def cnt(pred): return sum(1 for f in files if pred(f))
+          docs = cnt(lambda f: f.startswith("docs/") and f.endswith(".md"))
+          refs = cnt(lambda f: f.startswith("references/") and f.endswith(".md"))
+          tmpl = cnt(lambda f: f.startswith("templates/"))
+          data = cnt(lambda f: f.startswith("data/"))
+          wua = cnt(lambda f: f.startswith("webui_assets/"))
+          assert docs == 15, f"sdist docs != 15 ({docs})"
+          assert refs == 7, f"sdist references != 7 ({refs})"
+          assert tmpl == 16, f"sdist templates != 16 ({tmpl})"
+          assert data == 1, f"sdist data != 1 ({data})"
+          assert wua == 1, f"sdist webui_assets != 1 ({wua})"
+          assert all(m in files for m in MODS), "sdist: modul inti hilang"
+          badsd = [f for f in files if any(x in f.lower() for x in
+                   (".env", "/.env", ".key", ".pem", ".pyc", "__pycache__", ".bak", ".orig"))]
+          assert not badsd, f"sdist: file terlarang {badsd}"
+          print(f"sdist OK: docs={docs} references={refs} templates={tmpl} data={data} webui_assets={wua}, modul inti lengkap")
+          print("SEMUA VALIDASI ARTEFAK LULUS")
+          PY
+      - name: Unggah artifact build
+        # actions/upload-artifact v7.0.2 (lightweight tag v7 → commit cf430e0; runtime Node.js 24)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: novel-co-writer-dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Job install matrix (3.9–3.14). Menggunakan artifact build yang SAMA.
+  # Wheel dan sdist diuji pada virtual environment yang terpisah & independen.
+  # ---------------------------------------------------------------------------
+  install:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      # actions/setup-python v7.1.0 (lightweight tag v7 → commit 6d4fd22b)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unduh artifact build
+        # actions/download-artifact v8.0.2 (lightweight tag v8 → commit 9000827; runtime Node.js 24)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: novel-co-writer-dist
+          path: dist
+      - name: Pasang pandoc (untuk novel doctor)
+        run: |
+          sudo apt-get update || sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc
+          command -v pandoc
+      - name: Daftar artifact
+        run: ls -la dist
+
+      # ---- UJI INSTALASI WHEEL (venv bersih #1) ----
+      - name: Instal wheel di venv bersih + pip check + smoke
+        run: |
+          set -euo pipefail
+          python -m venv wv
+          wv/bin/python -m pip install --upgrade pip
+          wv/bin/python -m pip install --no-index --no-deps dist/*.whl
+          echo "== pip check (wheel) =="
+          wv/bin/python -m pip check
+          echo "== entry point versions =="
+          wv/bin/novel --version
+          TMP="$(mktemp -d)"
+          echo "== novel init =="
+          wv/bin/novel init "$TMP/demo" --title "CI" --author "CI" >/dev/null
+          echo "== novel doctor =="
+          wv/bin/novel --dir "$TMP/demo" doctor
+          echo "== novel-web --help =="
+          wv/bin/novel-web --help >/dev/null
+          echo "== resource lookup =="
+          wv/bin/python - <<'PY'
+          import novel, webui
+          assert novel.TEMPLATE.exists(), novel.TEMPLATE
+          assert novel.DATA.exists(), novel.DATA
+          assert (webui.ASET / "index.html").exists(), webui.ASET
+          assert "/share/novel-co-writer" in str(novel.TEMPLATE), str(novel.TEMPLATE)
+          print("wheel resources OK:", novel.TEMPLATE)
+          PY
+
+      # ---- UJI INSTALASI SDIST (venv bersih #2, independen) ----
+      - name: Instal sdist di venv bersih + pip check + smoke
+        run: |
+          set -euo pipefail
+          python -m venv sv
+          sv/bin/python -m pip install --upgrade pip setuptools wheel
+          sv/bin/python -m pip install --no-deps dist/*.tar.gz
+          echo "== pip check (sdist) =="
+          sv/bin/python -m pip check
+          echo "== entry point versions =="
+          sv/bin/novel --version
+          TMP="$(mktemp -d)"
+          echo "== novel init =="
+          sv/bin/novel init "$TMP/demo" --title "CI" --author "CI" >/dev/null
+          echo "== novel doctor =="
+          sv/bin/novel --dir "$TMP/demo" doctor
+          echo "== novel-web --help =="
+          sv/bin/novel-web --help >/dev/null
+          echo "== resource lookup =="
+          sv/bin/python - <<'PY'
+          import novel, webui
+          assert novel.TEMPLATE.exists(), novel.TEMPLATE
+          assert novel.DATA.exists(), novel.DATA
+          assert (webui.ASET / "index.html").exists(), webui.ASET
+          assert "/share/novel-co-writer" in str(novel.TEMPLATE), str(novel.TEMPLATE)
+          print("sdist resources OK:", novel.TEMPLATE)
+          PY

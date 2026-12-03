@@ -10,14 +10,17 @@ import io
 import json
 import os
 import shutil
+import signal
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -475,19 +478,38 @@ class SettingsPromoteTest(unittest.TestCase):
         self.assertFalse(data["llm"]["key_set"])
 
     def test_simpan_kunci_tidak_mengembalikan_nilai(self):
+        rahasia = "sk-rahasia-panjang-1234"
         status, data = self.server.kirim("POST", "/api/settings/llm", {
-            "base_url": self.base, "model": "model-a", "api_key": "sk-rahasia-panjang-1234"})
+            "base_url": self.base, "model": "model-a", "api_key": rahasia})
         self.assertEqual(status, 200, data)
         self.assertTrue(data["key_set"])
-        self.assertNotIn("sk-rahasia", json.dumps(data))
+        self.assertNotIn(rahasia, json.dumps(data))
+        self.assertNotIn("key_tail", json.dumps(data))
         env = (self.tmp / "cfg" / "env")
         self.assertTrue(env.exists())
         self.assertEqual(env.stat().st_mode & 0o777, 0o600)
-        self.assertIn("sk-rahasia-panjang-1234", env.read_text(encoding="utf-8"))
+        self.assertIn(rahasia, env.read_text(encoding="utf-8"))
         _, s, _ = self.server.get_json("/api/settings")
         self.assertTrue(s["llm"]["key_set"])
-        self.assertEqual(s["llm"]["key_tail"], "1234")
+        self.assertNotIn("key_tail", s["llm"])
+        self.assertNotIn("1234", json.dumps(s))       # potongan ekor pun tak boleh
         self.assertNotIn("rahasia", json.dumps(s))
+
+    def test_tes_koneksi_meredaksi_key_dari_pesan_galat(self):
+        rahasia = "sk-bocor-jangan-sampai-keluar-9999"
+        self.server.kirim("POST", "/api/settings/llm", {
+            "base_url": self.base, "model": "model-a", "api_key": rahasia})
+        pesan = "HTTP 401 dari provider: key=" + rahasia + " ditolak"
+
+        def gagal(_konf):
+            raise RuntimeError(pesan)
+
+        with mock.patch.object(webui.writer, "daftar_model", side_effect=gagal):
+            status, data = self.server.kirim("POST", "/api/settings/test", {})
+        self.assertEqual(status, 200, data)
+        self.assertFalse(data["ok"])
+        self.assertNotIn(rahasia, json.dumps(data))
+        self.assertIn("***", data["pesan"])
 
     def test_base_url_tidak_valid(self):
         status, _ = self.server.kirim("POST", "/api/settings/llm", {"base_url": "ftp://x"})
@@ -764,7 +786,7 @@ class PerbaikanReviewWebTest(unittest.TestCase):
     def test_pipe_job_ditutup_saat_dibatalkan(self):
         job = {"id": "uji", "cmd": "check", "args": [], "status": "antre",
                "log": [], "kode": None, "mulai": time.time(), "selesai": None,
-               "diminta_batal": False, "pid": None}
+               "diminta_batal": False, "pid": None, "timeout": False}
 
         class Aliran:
             def __init__(self, job):
@@ -800,6 +822,10 @@ class PerbaikanReviewWebTest(unittest.TestCase):
                 self.dihentikan = True
                 self.kode = -15
 
+            def kill(self):
+                self.dihentikan = True
+                self.kode = -9
+
             def wait(self, timeout=None):
                 self.kode = self.kode if self.kode is not None else 0
                 return self.kode
@@ -807,7 +833,8 @@ class PerbaikanReviewWebTest(unittest.TestCase):
         palsu = Palsu(job)
         webui.JOBS["uji"] = job
         try:
-            with mock.patch.object(webui.subprocess, "Popen", return_value=palsu):
+            with mock.patch.object(webui, "_PUNYA_KILLPG", False), \
+                 mock.patch.object(webui.subprocess, "Popen", return_value=palsu):
                 webui._jalankan_job(self.proyek, "uji")
         finally:
             webui.JOBS.pop("uji", None)
@@ -1366,6 +1393,907 @@ class PromoteValidationWebTest(unittest.TestCase):
         self.assertEqual(data["error"]["kode"], "draf_berubah")
         sekarang = self._baca("chapters/bab-01.md")
         self.assertEqual(sekarang["isi"], awal["isi"])
+
+
+class TulisKonkurenTest(unittest.TestCase):
+    """Dua penulis bersamaan tidak boleh menyebabkan lost update.
+
+    Server uji adalah ThreadingHTTPServer (thread per koneksi), jadi request
+    PUT/promote/restore benar-benar berjalan paralel di thread berbeda.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-konkuren-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "K", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nKalimat asli yang tidak boleh hilang diam-diam.\n",
+            encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _kirim_paralel(self, permintaan):
+        """Jalankan beberapa request serentak; kembalikan daftar (status, data)."""
+        hasil = [None] * len(permintaan)
+
+        def kerja(i, metode, jalur, obj):
+            hasil[i] = self.server.kirim(metode, jalur, obj)
+
+        threads = [threading.Thread(target=kerja, args=(i, m, j, o))
+                   for i, (m, j, o) in enumerate(permintaan)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=60)
+        return hasil
+
+    def _hash(self, rel):
+        status, data, _ = self.server.get_json("/api/file?path=" + rel)
+        self.assertEqual(status, 200, data)
+        return data["hash"], data["isi"]
+
+    # --- A. Concurrent PUT: satu 200, satu 409, isi = pemenang -----------
+    def test_a_concurrent_put_tidak_lost_update(self):
+        awal_hash, awal_isi = self._hash("chapters/bab-01.md")
+        isi_a = awal_isi + "\nPerubahan A dari tab satu.\n"
+        isi_b = awal_isi + "\nPerubahan B dari tab dua.\n"
+        hasil = self._kirim_paralel([
+            ("PUT", "/api/file", {"path": "chapters/bab-01.md", "isi": isi_a, "if_match": awal_hash}),
+            ("PUT", "/api/file", {"path": "chapters/bab-01.md", "isi": isi_b, "if_match": awal_hash}),
+        ])
+        kode = sorted(st for st, _ in hasil)
+        self.assertEqual(kode, [200, 409], hasil)
+        _, akhir = self._hash("chapters/bab-01.md")
+        menang = [d["hash"] for st, d in hasil if st == 200]
+        _, hash_akhir, _ = webui.publishing.baca_berkas(self.proyek / "chapters" / "bab-01.md")
+        self.assertEqual(hash_akhir, menang[0])
+        self.assertIn(akhir, (isi_a, isi_b))
+        # Tidak ada percampuran: isi akhir persis salah satu penulisan utuh.
+        self.assertTrue(akhir == isi_a or akhir == isi_b)
+
+    # --- B. Concurrent promote: tak ada overwrite diam-diam -------------
+    def test_b_concurrent_promote(self):
+        # Siapkan draf bersih lalu promote dua kali serentak dengan if_match sama.
+        isi_draf = (
+            "# Bab 1 — Promosi\n\n"
+            "Hujan berhenti pukul delapan. Karim membuka lagi terpal warungnya dengan tangan yang masih gemetar karena udara dingin di gang sempit itu. "
+            "Lampu neon di depan kedai berkedip dua kali, lalu menyala penuh dan memantulkan cahaya kuning ke genangan kecil di jalan. "
+            "Meja plastik masih basah. Ia mengelapnya dengan kain kering.\n\n"
+            "Karim menyalakan kompor. Air mulai mendidih pelan di panci kecil. "
+            "Ia menata cangkir bersih di rak kayu sambil mendengarkan suara motor yang lewat jauh di jalan raya, lalu memeriksa persediaan gula di toples kaca. "
+            "Di luar, angin membawa bau tanah basah.\n\n"
+            "Seorang laki-laki tua datang dan duduk dekat pintu. "
+            "Ia meletakkan topi di meja, lalu memesan kopi panas dengan suara pelan yang hampir tenggelam oleh bunyi hujan rintik-rintik di atap seng. "
+            "Karim menyajikan kopi itu dengan tenang. Mereka tidak banyak bicara.\n\n"
+            "Ketika jam menunjukkan pukul sepuluh, Karim mematikan kompor dan menutup warungnya. "
+            "Ia pulang dengan langkah pelan di bawah langit yang mulai jernih.\n"
+        )
+        self.server.kirim("PUT", "/api/file", {
+            "path": "drafts/bab-01.md", "isi": isi_draf, "if_match": ""})
+        awal_hash, awal_isi = self._hash("chapters/bab-01.md")
+        hasil = self._kirim_paralel([
+            ("POST", "/api/promote", {"bab": 1, "if_match": awal_hash}),
+            ("POST", "/api/promote", {"bab": 1, "if_match": awal_hash}),
+        ])
+        kode = sorted(st for st, _ in hasil)
+        # Tepat satu yang menang (200); yang kalah 409 (bukan dua-duanya 200).
+        self.assertEqual(kode.count(200), 1, hasil)
+        self.assertIn(409, kode, hasil)
+        # Hasil akhir = isi draf (konsisten, bukan campuran / bukan revert diam-diam).
+        _, akhir = self._hash("chapters/bab-01.md")
+        self.assertEqual(akhir, isi_draf)
+        # Snapshot tetap konsisten (folder revisions ada).
+        self.assertTrue((self.proyek / "revisions").exists())
+
+    # --- C. Concurrent restore: serial/konflik terdeteksi ---------------
+    def test_c_concurrent_restore(self):
+        rel = "bible/timeline.md"
+        v1_hash, v1_isi = self._hash(rel)
+        v2_isi = v1_isi + "\n- Peristiwa v2.\n"
+        st, d_put = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": v2_isi, "if_match": v1_hash})
+        self.assertEqual(st, 200, d_put)
+        _, hist, _ = self.server.get_json("/api/history?path=" + rel)
+        versi = hist["versi"][0]["versi"]
+        sekarang_hash = d_put["hash"]
+        hasil = self._kirim_paralel([
+            ("POST", "/api/history/restore", {"path": rel, "versi": versi, "if_match": sekarang_hash}),
+            ("POST", "/api/history/restore", {"path": rel, "versi": versi, "if_match": sekarang_hash}),
+        ])
+        kode = sorted(st for st, _ in hasil)
+        self.assertEqual(kode.count(200), 1, hasil)
+        self.assertIn(409, kode, hasil)
+        # Isi akhir kembali ke versi lama (v1), konsisten.
+        _, akhir = self._hash(rel)
+        self.assertEqual(akhir, v1_isi)
+
+    # --- F. Error handling: kegagalan tulis tak merusak file & lepas lock -
+    def test_f_kegagalan_tulis_tidak_merusak_dan_lock_lepas(self):
+        rel = "chapters/bab-01.md"
+        awal_hash, awal_isi = self._hash(rel)
+        galat = OSError("simulasi disk penuh")
+        with mock.patch.object(webui.publishing, "tulis", side_effect=galat):
+            status, data = self.server.kirim("PUT", "/api/file", {
+                "path": rel, "isi": awal_isi + "\nGagal ditulis.\n", "if_match": awal_hash})
+        self.assertEqual(status, 500, data)
+        # Berkas lama utuh.
+        _, akhir = self._hash(rel)
+        self.assertEqual(akhir, awal_isi)
+        # Lock dilepas: request berikutnya (yang menulis) berhasil.
+        status, d = self.server.kirim("PUT", "/api/file", {
+            "path": rel, "isi": awal_isi + "\nSetelah gagal.\n", "if_match": awal_hash})
+        self.assertEqual(status, 200, d)
+
+    # --- D. Lock timeout -> 503 proyek_terkunci (tanpa ubah berkas) ------
+    def test_d_lock_timeout_503_dan_tidak_ubah_berkas(self):
+        rel = "chapters/bab-01.md"
+        awal_hash, awal_isi = self._hash(rel)
+        # Pegang lock proyek dari thread lain selama endpoint mencoba.
+        with webui.publishing.kunci_proyek(self.proyek, tunggu=1):
+            with mock.patch.object(webui, "TUNGGU_LOCK", 0.2):
+                status, data = self.server.kirim("PUT", "/api/file", {
+                    "path": rel, "isi": "tidak boleh masuk\n", "if_match": awal_hash})
+        self.assertEqual(status, 503, data)
+        self.assertEqual(data["error"]["kode"], "proyek_terkunci")
+        _, akhir = self._hash(rel)
+        self.assertEqual(akhir, awal_isi)
+
+
+class JobTimeoutCancelTest(unittest.TestCase):
+    """Tugas 2: timeout absolut, cancellation, process group, tanpa pipe deadlock.
+
+    Memakai command job yang sudah ada di allowlist (``context``) dengan
+    ``--dir``/``--maks-kata``; timeout/grace diatur lewat env.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-jobtc-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "JT", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Uji\n\nHujan turun. Karim membuka warung.\n", encoding="utf-8")
+        # Matikan serializer agar tiap job langsung jalan (paralel ke thread sendiri).
+        self._patch_run = mock.patch.object(webui, "JOB_RUN", threading.Lock())
+        self._patch_run.start()
+        self.addCleanup(self._patch_run.stop)
+        self._env = {k: _ENV.get(k) for k in ("NOVEL_JOB_TIMEOUT", "NOVEL_JOB_GRACE")}
+        self.addCleanup(self._bersih_env)
+
+    def _bersih_env(self):
+        for k, v in self._env.items():
+            if v is None:
+                _ENV.pop(k, None)
+            else:
+                _ENV[k] = v
+
+    def _timeout(self, detik):
+        _ENV["NOVEL_JOB_TIMEOUT"] = str(detik)
+
+    def _grace(self, detik):
+        _ENV["NOVEL_JOB_GRACE"] = str(detik)
+
+    def _job(self, cmd, args):
+        job = webui._mulai_job(self.proyek, cmd, args)
+        self.addCleanup(webui.JOBS.pop, job["id"], None)
+        return job
+
+    def _tunggu(self, job, batas=60):
+        akhir = time.time() + batas
+        while time.time() < akhir:
+            if job["status"] not in ("antre", "jalan"):
+                return job
+            time.sleep(0.05)
+        self.fail(f"job tidak berakhir dalam {batas} dtk: {job['status']}")
+
+    def _pasang_tidur(self, detik=60):
+        """Ganti hanya ``_buka_proses`` agar job menjalankan proses tidur TANPA
+        output (deterministik). Supervisor, sinyal, dan process-group tetap asli;
+        allowlist perintah tidak diubah."""
+        def buka(_perintah):
+            kwargs = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, bufsize=1)
+            if os.name == "posix":
+                kwargs["start_new_session"] = True
+            return subprocess.Popen(
+                [sys.executable, "-c", f"import time; time.sleep({detik})"], **kwargs)
+        return mock.patch.object(webui, "_buka_proses", side_effect=buka)
+
+    @staticmethod
+    def _hidup(pid):
+        if not pid:
+            return False
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+
+    # A. Proses tanpa output tetap kena timeout absolut --------------------
+    def test_a_no_output_timeout_absolut(self):
+        if os.name != "posix":
+            self.skipTest("butuh POSIX sleep")
+        self._timeout(1.0)
+        self._grace(0.5)
+        t0 = time.time()
+        with self._pasang_tidur(60):
+            job = self._job("context", ["99", "--maks-kata", "200"])
+            # Pastikan proses (sleeper patched) benar-benar telah diluncurkan
+            # SELAMA mock _buka_proses masih aktif. Tanpa ini, thread job bisa
+            # baru memanggil _buka_proses setelah scope `with` berakhir -> memakai
+            # peluncur asli -> menjalankan `context 99` nyata yang selesai cepat,
+            # sehingga status menjadi "selesai" (race asli yang flaky).
+            tenggat_pid = time.time() + 10
+            while time.time() < tenggat_pid and not job.get("pid"):
+                if job["status"] not in ("antre", "jalan"):
+                    break
+                time.sleep(0.02)
+            self.assertIsNotNone(
+                job.get("pid"),
+                "proses background tidak terdeteksi mulai (status=%r, log=%r)"
+                % (job["status"], job.get("log", [])[-3:]))
+            self._tunggu(job, batas=30)
+        durasi = time.time() - t0
+        self.assertLess(durasi, 15, f"timeout tidak membatasi durasi ({durasi:.1f}s)")
+        self.assertEqual(job["status"], "gagal")
+        self.assertTrue(job["timeout"])
+        self.assertIsNotNone(job["kode"])
+        # Supervisor menetapkan status final lebih dulu, lalu membersihkan
+        # job["pid"] di blok `finally` (setelah join reader thread) — ada jendela
+        # sub-milidetik di mana status sudah final tetapi pid belum None. Tunggu
+        # singkat & terbatas agar pemeriksaan "PID dibersihkan" deterministik;
+        # time.sleep melepas GIL sehingga thread supervisor menyelesaikan cleanup.
+        tenggat_bersih = time.time() + 2.0
+        while time.time() < tenggat_bersih and job.get("pid") is not None:
+            time.sleep(0.01)
+        self.assertEqual(job["pid"], None, "pid tidak dibersihkan setelah job berakhir")
+        self.assertTrue(any("batas waktu" in b for b in job["log"]))
+
+    # B. Job normal selesai & log terbaca ----------------------------------
+    def test_b_normal_completion(self):
+        self._timeout(120)
+        job = self._job("context", ["1", "--maks-kata", "400", "--cetak"])
+        self._tunggu(job)
+        self.assertEqual(job["status"], "selesai", job["log"][-5:])
+        self.assertEqual(job["kode"], 0)
+        self.assertFalse(job["timeout"])
+        self.assertTrue("\n".join(job["log"]).strip(), "log kosong")
+
+    # C. Timeout -> proses mati --------------------------------------------
+    def test_c_timeout_proses_mati(self):
+        if os.name != "posix":
+            self.skipTest("butuh POSIX sleep")
+        self._timeout(0.8)
+        self._grace(0.4)
+        with self._pasang_tidur(60):
+            job = self._job("context", ["99", "--maks-kata", "200"])
+            tenggat = time.time() + 10
+            while time.time() < tenggat and not job.get("pid"):
+                time.sleep(0.02)
+            pid = job.get("pid")           # petik sebelum _tunggu membersihkannya
+            self.assertTrue(pid and self._hidup(pid), "proses tak pernah hidup")
+        self._tunggu(job, batas=30)
+        self.assertEqual(job["status"], "gagal")
+        self.assertTrue(job["timeout"])
+        self.assertFalse(self._hidup(pid), "proses masih hidup setelah timeout")
+
+    # D. Cancellation tanpa output -> berhenti -----------------------------
+    def test_d_cancel_tanpa_output(self):
+        if os.name != "posix":
+            self.skipTest("butuh POSIX sleep")
+        self._timeout(120)
+        self._grace(0.5)
+        with self._pasang_tidur(60):
+            job = self._job("context", ["99", "--maks-kata", "200"])
+            tenggat = time.time() + 10
+            while time.time() < tenggat and not job.get("pid"):
+                time.sleep(0.02)
+            pid = job.get("pid")
+            self.assertTrue(pid and self._hidup(pid), "job tak pernah mulai")
+            self.assertTrue(webui._sinyal_grup(job["_proses"], signal.SIGTERM))
+            job["diminta_batal"] = True
+        self._tunggu(job, batas=30)
+        self.assertEqual(job["status"], "dibatalkan")
+        self.assertFalse(self._hidup(pid), "proses masih hidup setelah dibatalkan")
+
+    def test_d2_cancel_endpoint_tanpa_output(self):
+        if os.name != "posix":
+            self.skipTest("butuh POSIX sleep")
+        self._timeout(120)
+        self._grace(0.5)
+        server = ServerUji(self.proyek)
+        try:
+            with self._pasang_tidur(60):
+                job = self._job("context", ["99", "--maks-kata", "200"])
+                tenggat = time.time() + 10
+                while time.time() < tenggat and not job.get("pid"):
+                    time.sleep(0.02)
+                pid = job.get("pid")
+                self.assertTrue(pid and self._hidup(pid), "job tak pernah mulai")
+                status, _ = server.kirim("POST", f"/api/jobs/{job['id']}/cancel", {})
+            self.assertEqual(status, 200)
+        finally:
+            server.tutup()
+        self._tunggu(job, batas=30)
+        self.assertEqual(job["status"], "dibatalkan")
+        self.assertFalse(self._hidup(pid), "proses masih hidup setelah dibatalkan")
+
+    # E. SIGTERM diabaikan -> SIGKILL setelah grace ------------------------
+    def test_e_sigterm_diabaikan_maka_sigkill(self):
+        if os.name != "posix":
+            self.skipTest("butuh POSIX signal")
+        self._timeout(120)
+        self._grace(0.4)
+        skrip = ("import signal,time;"
+                 "signal.signal(signal.SIGTERM, signal.SIG_IGN);"
+                 "print('siap', flush=True);"
+                 "time.sleep(120)")
+        proses = webui._buka_proses([sys.executable, "-c", skrip])
+        try:
+            proses.stdout.readline()  # pastikan anak sudah memasang SIG_IGN
+            t0 = time.time()
+            berhenti, dipaksa, tersinyal = webui._hentikan_job(proses, 0.4)
+            durasi = time.time() - t0
+            self.assertTrue(berhenti)
+            self.assertTrue(dipaksa, "harus jatuh ke SIGKILL")
+            self.assertFalse(self._hidup(proses.pid))
+            self.assertGreaterEqual(durasi, 0.3)
+            self.assertLess(durasi, 10)
+        finally:
+            if proses.poll() is None:
+                proses.kill()
+                proses.wait()
+            proses.stdout.close()
+
+    # F. Child process ikut dihentikan (process group) ---------------------
+    def test_f_child_process_ikut_dihentikan(self):
+        if not webui._PUNYA_KILLPG:
+            self.skipTest("butuh killpg")
+        self._timeout(120)
+        self._grace(0.5)
+        pidfile = self.tmp / "child.pid"
+        skrip = (f"import subprocess,sys,time;"
+                 f"c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(120)']);"
+                 f"open({str(pidfile)!r},'w').write(str(c.pid));"
+                 f"print('ok', flush=True);"
+                 f"time.sleep(120)")
+        proses = webui._buka_proses([sys.executable, "-c", skrip])
+        try:
+            proses.stdout.readline()
+            for _ in range(200):
+                if pidfile.exists() and pidfile.read_text().strip():
+                    break
+                time.sleep(0.02)
+            anak = int(pidfile.read_text().strip())
+            self.assertTrue(self._hidup(anak), "child tidak pernah hidup")
+            berhenti, _, _ = webui._hentikan_job(proses, 0.5)
+            self.assertTrue(berhenti)
+            # Beri waktu singkat agar OS mereap child yang ikut kena SIGTERM grup.
+            for _ in range(100):
+                if not self._hidup(anak):
+                    break
+                time.sleep(0.05)
+            self.assertFalse(self._hidup(anak), "child process yatim masih hidup")
+        finally:
+            if proses.poll() is None:
+                proses.kill()
+                proses.wait()
+            proses.stdout.close()
+
+    # G. Output flood stdout+stderr tanpa deadlock -------------------------
+    def test_g_output_flood_tanpa_deadlock(self):
+        if os.name != "posix":
+            self.skipTest("butuh POSIX")
+        self._timeout(40)
+        self._grace(1.0)
+        skrip = ("import sys\n"
+                 "for i in range(6000):\n"
+                 "    sys.stdout.write('O'*120 + '\\n')\n"
+                 "    sys.stderr.write('E'*120 + '\\n')\n"
+                 "sys.stdout.flush(); sys.stderr.flush()\n")
+        proses = webui._buka_proses([sys.executable, "-c", skrip])
+        job = {"log": []}
+        pembaca = threading.Thread(target=webui._baca_aliran, args=(proses, job),
+                                   daemon=True)
+        t0 = time.time()
+        pembaca.start()
+        try:
+            kode = proses.wait(timeout=30)  # tak boleh menggantung (pipe didrain)
+        except subprocess.TimeoutExpired:
+            proses.kill()
+            proses.wait()
+            self.fail("deadlock: output flood tidak selesai")
+        pembaca.join(timeout=10)
+        durasi = time.time() - t0
+        proses.stdout.close()
+        self.assertEqual(kode, 0)
+        self.assertLess(durasi, 25, f"flood terlalu lambat/deadlock ({durasi:.1f}s)")
+        self.assertTrue(job["log"], "log kosong padahal ada output flood")
+        self.assertLessEqual(len(job["log"]), webui.JOBS_MAX_LOG)
+
+    # H. Regresi: job build nyata tetap selesai ----------------------------
+    def test_h_regresi_build_job(self):
+        self._timeout(180)
+        job = self._job("check", ["--ringkas"])
+        self._tunggu(job)
+        self.assertIn(job["status"], ("selesai", "gagal"))
+        self.assertIsNotNone(job["kode"])
+        self.assertFalse(job["timeout"])
+
+
+class OriginValidationTest(unittest.TestCase):
+    """Tugas 4: validasi Origin lengkap (skema+host+port) untuk endpoint mutasi.
+
+    Server memakai IPv4 loopback + port acak (0) — sekaligus menguji port aktual
+    pasca-bind dipakai untuk membangun daftar origin yang diizinkan.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-origin-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "O", "--author", "A"])[0] == 0
+        self.server = ServerUji(self.proyek)  # 127.0.0.1, port acak
+        self.port = self.server.port
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _isi_bab(self):
+        status, data, _ = self.server.get_json("/api/file?path=chapters/bab-01.md")
+        self.assertEqual(status, 200, data)
+        return data["hash"], data["isi"]
+
+    def _put(self, asal, rel="chapters/bab-01.md", isi="PERUBAHAN\n", if_match=None):
+        if if_match is None:
+            _, if_match, _ = self._isi_bab()
+        return self.server.kirim("PUT", "/api/file",
+                                 {"path": rel, "isi": isi, "if_match": if_match}, asal=asal)
+
+    def _tak_berubah(self, sebelum):
+        _, isi = self._isi_bab()
+        self.assertEqual(isi, sebelum)
+
+    # A. Same-origin diterima ---------------------------------------------
+    def test_a_same_origin_diterima(self):
+        awal_hash, awal_isi = self._isi_bab()
+        for asal in (f"http://127.0.0.1:{self.port}", f"http://localhost:{self.port}"):
+            status, data = self._put(asal, isi=awal_isi + f"\nvia {asal}\n", if_match=awal_hash)
+            self.assertEqual(status, 200, (asal, data))
+            awal_hash, awal_isi = self._isi_bab()
+
+    # B. Port berbeda ditolak + tak mengubah berkas ------------------------
+    def test_b_port_berbeda_ditolak(self):
+        awal_hash, awal_isi = self._isi_bab()
+        status, data = self._put(f"http://127.0.0.1:{self.port + 1}",
+                                 isi=awal_isi + "\nPENYERANG\n", if_match=awal_hash)
+        self.assertEqual(status, 403, data)
+        self.assertEqual(data["error"]["kode"], "asal_ditolak")
+        self._tak_berubah(awal_isi)
+        # port lain yang jelas beda
+        status, _ = self._put("http://127.0.0.1:3000", isi="X\n", if_match=awal_hash)
+        self.assertEqual(status, 403)
+
+    # C. Skema berbeda ditolak --------------------------------------------
+    def test_c_skema_berbeda_ditolak(self):
+        awal_hash, awal_isi = self._isi_bab()
+        status, data = self._put(f"https://127.0.0.1:{self.port}",
+                                 isi=awal_isi + "\nHTTPS\n", if_match=awal_hash)
+        self.assertEqual(status, 403, data)
+        self._tak_berubah(awal_isi)
+
+    # D. localhost vs 127.0.0.1 dinormalisasi sesuai allowlist -------------
+    def test_d_localhost_dan_ip_dinormalisasi(self):
+        awal_hash, awal_isi = self._isi_bab()
+        status, data = self._put(f"http://LOCALHOST:{self.port}",
+                                 isi=awal_isi + "\nHO\n", if_match=awal_hash)
+        self.assertEqual(status, 200, data)  # case-insensitive host
+        awal_hash, awal_isi = self._isi_bab()
+        status, data = self._put(f"http://127.0.0.1:{self.port}",
+                                 isi=awal_isi + "\nIP\n", if_match=awal_hash)
+        self.assertEqual(status, 200, data)
+
+    # E. Malformed & "null" & userinfo & port invalid ----------------------
+    def test_e_null_ditolak(self):
+        awal_hash, awal_isi = self._isi_bab()
+        status, data = self._put("null", isi="X\n", if_match=awal_hash)
+        self.assertEqual(status, 403, data)
+        self.assertEqual(data["error"]["kode"], "asal_null")
+        self._tak_berubah(awal_isi)
+
+    def test_e_userinfo_ditolak(self):
+        awal_hash, awal_isi = self._isi_bab()
+        status, _ = self._put(f"http://user:pass@127.0.0.1:{self.port}", isi="X\n", if_match=awal_hash)
+        self.assertEqual(status, 403)
+        self._tak_berubah(awal_isi)
+
+    def test_e_port_invalid_ditolak(self):
+        awal_hash, awal_isi = self._isi_bab()
+        for asal in ("http://127.0.0.1:notaport", "http://127.0.0.1:99999"):
+            status, _ = self._put(asal, isi="X\n", if_match=awal_hash)
+            self.assertEqual(status, 403, asal)
+        self._tak_berubah(awal_isi)
+
+    def test_e_format_tidak_valid_ditolak(self):
+        awal_hash, awal_isi = self._isi_bab()
+        for asal in ("http://", "://nohost", "127.0.0.1:8080", "ftp://127.0.0.1:8080"):
+            status, _ = self._put(asal, isi="X\n", if_match=awal_hash)
+            self.assertEqual(status, 403, asal)
+        self._tak_berubah(awal_isi)
+
+    # F. POST & PUT lintas-origin ditolak tanpa mengubah berkas -----------
+    def test_f_post_dan_put_lintas_origin_ditolak(self):
+        awal_hash, awal_isi = self._isi_bab()
+        # PUT penyorang
+        status, _ = self._put("http://penyerang.example", isi="X\n", if_match=awal_hash)
+        self.assertEqual(status, 403)
+        # POST penyorang (snapshot akan menulis revisions/ bila lolos)
+        sebelum_rev = sorted((self.proyek / "revisions").glob("*")) if (self.proyek / "revisions").exists() else []
+        status, data = self.server.kirim("POST", "/api/snapshot", {"label": "x"},
+                                         asal="http://penyerang.example")
+        self.assertEqual(status, 403, data)
+        sesudah_rev = sorted((self.proyek / "revisions").glob("*")) if (self.proyek / "revisions").exists() else []
+        self.assertEqual(sebelum_rev, sesudah_rev)  # tak ada snapshot dibuat
+        self._tak_berubah(awal_isi)
+
+    # G. Non-browser tanpa Origin tetap kompatibel ------------------------
+    def test_g_tanpa_origin_kompatibel(self):
+        awal_hash, awal_isi = self._isi_bab()
+        status, data = self._put(None, isi=awal_isi + "\nnon-browser\n", if_match=awal_hash)
+        self.assertEqual(status, 200, data)
+
+    # H. Auth tidak dilemahkan Origin -------------------------------------
+    def test_h_auth_dengan_origin_valid(self):
+        # Server dengan token: origin valid TIDAK boleh melewati auth.
+        srv = ServerUji(self.proyek, token="rahasia-panjang-123")
+        try:
+            awal = json.loads(srv.get("/api/file?path=chapters/bab-01.md",
+                                      token="rahasia-panjang-123")[1])
+            asal_ok = f"http://127.0.0.1:{srv.port}"
+            # token salah -> 401 walau origin valid
+            st, _ = srv.kirim("PUT", "/api/file",
+                              {"path": "chapters/bab-01.md", "isi": "X\n", "if_match": awal["hash"]},
+                              token="salah", asal=asal_ok)
+            self.assertEqual(st, 401)
+            # tanpa token -> 401
+            st, _ = srv.kirim("PUT", "/api/file",
+                              {"path": "chapters/bab-01.md", "isi": "X\n", "if_match": awal["hash"]},
+                              token="", asal=asal_ok)
+            self.assertEqual(st, 401)
+            # token benar + origin valid -> 200
+            st, d = srv.kirim("PUT", "/api/file",
+                              {"path": "chapters/bab-01.md", "isi": awal["isi"] + "\nok\n",
+                               "if_match": awal["hash"]},
+                              token="rahasia-panjang-123", asal=asal_ok)
+            self.assertEqual(st, 200, d)
+        finally:
+            srv.tutup()
+
+
+class OriginIPv6Test(unittest.TestCase):
+    """Origin IPv6 ([::1]) dinormalisasi & dibandingkan dengan benar."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-origin6-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "O6", "--author", "A"])[0] == 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_ipv6_kanonik(self):
+        # Normalisasi [::1] -> ::1 dan pembandingan origin lengkap.
+        self.assertEqual(webui._host_kanonik("[::1]"), "::1")
+        self.assertEqual(webui._origin_kanonik("http", "::1", 8080), ("http", "::1", 8080))
+        allowed = webui._set_origin_diizinkan({"127.0.0.1", "localhost", "::1"}, "http", 8080)
+        self.assertIn(("http", "::1", 8080), allowed)
+        # Origin string [::1]:8080 — seperti yang dikirim browser — cocok.
+        u = urllib.parse.urlsplit("http://[::1]:8080")
+        self.assertEqual(webui._origin_kanonik(u.scheme, u.hostname, u.port), ("http", "::1", 8080))
+
+    def test_ipv6_host_diekstrak_aman(self):
+        # Host header [::1]:8080 -> nama ::1 (bukan '[').
+        self.assertEqual(webui._host_kanonik("[::1]:8080".split("]")[0] + "]"), "::1")
+
+    def test_ipv6_loopback_origin(self):
+        try:
+            srv = webui.buat_server(self.proyek, "::1", 0)  # bind IPv6 loopback
+        except OSError:
+            self.skipTest("IPv6 loopback tidak tersedia")
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            # Origin harus memakai [::1]:port (kurung siku sesuai RFC 3986).
+            asal = f"http://[::1]:{port}"
+            hasil = {}
+
+            def kerja():
+                req = urllib.request.Request(
+                    f"http://[::1]:{port}/api/file?path=chapters/bab-01.md")
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    hasil["data"] = json.loads(r.read())
+
+            th = threading.Thread(target=kerja); th.start(); th.join(15)
+            h = hasil["data"]["hash"]
+            body = json.dumps({"path": "chapters/bab-01.md",
+                               "isi": "# Bab 1\n\nvia ipv6\n", "if_match": h}).encode()
+            req = urllib.request.Request(f"http://[::1]:{port}/api/file", data=body, method="PUT")
+            req.add_header("Content-Type", "application/json")
+            req.add_header("Origin", asal)
+            with urllib.request.urlopen(req, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+        finally:
+            srv.shutdown(); srv.server_close(); t.join(timeout=5)
+
+
+class OriginSkemaTambahanTest(unittest.TestCase):
+    """Skema HTTPS eksplisit (reverse-proxy) diizinkan bila dikonfigurasi."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-origin-https-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "OH", "--author", "A"])[0] == 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_https_ditolak_secara_default(self):
+        # Default server = http; Origin https ke port yang sama harus ditolak.
+        srv = ServerUji(self.proyek)
+        try:
+            awal = json.loads(srv.get("/api/file?path=chapters/bab-01.md")[1])
+            st, _ = srv.kirim("PUT", "/api/file",
+                              {"path": "chapters/bab-01.md", "isi": "X\n", "if_match": awal["hash"]},
+                              asal=f"https://127.0.0.1:{srv.port}")
+            self.assertEqual(st, 403)
+        finally:
+            srv.tutup()
+
+    def test_https_diizinkan_bila_eksplisit(self):
+        srv = webui.buat_server(self.proyek, "127.0.0.1", 0, origin_tambahan={"https"})
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            def get_hash():
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/file?path=chapters/bab-01.md",
+                                            timeout=10) as r:
+                    return json.loads(r.read())
+            d = get_hash()
+            body = json.dumps({"path": "chapters/bab-01.md", "isi": d["isi"] + "\nhttps ok\n",
+                               "if_match": d["hash"]}).encode()
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/file", data=body, method="PUT")
+            req.add_header("Content-Type", "application/json")
+            req.add_header("Origin", f"https://127.0.0.1:{port}")
+            with urllib.request.urlopen(req, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+        finally:
+            srv.shutdown(); srv.server_close(); t.join(timeout=5)
+
+
+class AbbaLockOrderingTest(unittest.TestCase):
+    """T5-1: EKSEKUSI(RLock) -> projlock global; promote/restore konkuren tanpa ABBA."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-abba-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "AB", "--author", "A"])[0] == 0
+        for i in (1, 2, 3):
+            (self.proyek / "chapters" / f"bab-{i:02d}.md").write_text(
+                f"# Bab {i} — Uji\n\nHujan berhenti. Karim membuka terpal warung. " * 6 + "\n",
+                encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self.base = f"http://127.0.0.1:{self.server.port}"
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _hash(self, rel):
+        status, data, _ = self.server.get_json("/api/file?path=" + rel)
+        self.assertEqual(status, 200, data)
+        return data["hash"], data["isi"]
+
+    def _siapkan_draf(self, bab):
+        # Pakai konten yang lolos `check` (TEKS_WEB_BERSIH) agar promote mencapai
+        # fase tulis, bukan ditolak 422 validasi.
+        self.server.kirim("PUT", "/api/file", {
+            "path": f"drafts/bab-{bab:02d}.md", "isi": TEKS_WEB_BERSIH, "if_match": ""})
+
+    def test_eksekusi_adalah_rlock(self):
+        self.assertIs(type(webui.EKSEKUSI), type(threading.RLock()),
+                      "EKSEKUSI harus RLock (reentrancy thread-sama)")
+
+    def test_nested_eksekusi_thread_sama_tidak_deadlock(self):
+        # Meniru _kunci_tulis_eksekusi -> snapshot -> _jalankan (minta EKSEKUSI lagi).
+        hasil = {}
+
+        def kerja():
+            with webui.EKSEKUSI:
+                with webui.EKSEKUSI:   # reacquire thread-sama: harus instan (RLock)
+                    webui.novel.run(["--dir", str(self.proyek), "context", "1", "--cetak",
+                                     "--maks-kata", "200"])
+            hasil["ok"] = True
+
+        t = threading.Thread(target=kerja)
+        t.start(); t.join(timeout=20)
+        self.assertFalse(t.is_alive(), "RLock reentrancy menggantung")
+        self.assertTrue(hasil.get("ok"))
+
+    def test_promote_dan_restore_ambil_eksekusi_sebelum_projlock(self):
+        # Bukti statis: kunci nilai kode sumber (tidak mudah diuji dinamis).
+        src = (AKAR / "webui.py").read_text(encoding="utf-8")
+        self.assertIn("def _kunci_tulis_eksekusi", src)
+        self.assertIn("with EKSEKUSI:\n        with _kunci_tulis(akar):", src)
+        # promote & restore memakai helper gabungan, bukan _kunci_tulis polos.
+        self.assertEqual(src.count("with _kunci_tulis_eksekusi(self.akar):"), 2)
+
+    def _jalankan_campuran(self):
+        hasil = {"ok": 0, "err": []}
+        lock_hasil = threading.Lock()
+
+        def catat(nama, st):
+            with lock_hasil:
+                if st in (200, 409, 422):   # sukses atau konflik-IfMatch (bukan 503/timeout)
+                    hasil["ok"] += 1
+                else:
+                    hasil["err"].append((nama, st))
+
+        def promote(i):
+            try:
+                bab = (i % 3) + 1
+                self._siapkan_draf(bab)
+                h, _ = self._hash(f"chapters/bab-{bab:02d}.md")
+                st, _ = self.server.kirim("POST", "/api/promote", {"bab": bab, "if_match": h})
+                catat("promote", st)
+            except Exception as e:  # noqa: BLE001
+                with lock_hasil:
+                    hasil["err"].append(("promote", type(e).__name__))
+
+        def context():
+            try:
+                st, _ = self.server.kirim("GET", "/api/context?bab=1&maks_kata=300")
+                catat("context", st)
+            except Exception as e:  # noqa: BLE001
+                with lock_hasil:
+                    hasil["err"].append(("context", type(e).__name__))
+
+        def check():
+            try:
+                st, _ = self.server.kirim("GET", "/api/check")
+                catat("check", st)
+            except Exception as e:  # noqa: BLE001
+                with lock_hasil:
+                    hasil["err"].append(("check", type(e).__name__))
+
+        def put(i):
+            try:
+                st, _ = self.server.kirim("PUT", "/api/file", {
+                    "path": f"scenes/s{i}.md", "isi": "x\n", "if_match": ""})
+                catat("put", st)
+            except Exception as e:  # noqa: BLE001
+                with lock_hasil:
+                    hasil["err"].append(("put", type(e).__name__))
+
+        ths = ([threading.Thread(target=promote, args=(i,)) for i in range(4)]
+               + [threading.Thread(target=context) for _ in range(4)]
+               + [threading.Thread(target=check) for _ in range(4)]
+               + [threading.Thread(target=put, args=(i,)) for i in range(4)])
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join(timeout=90)
+        return ths, hasil
+
+    def test_konkuren_promote_context_check_put_tanpa_timeout(self):
+        ths, hasil = self._jalankan_campuran()
+        alive = [t for t in ths if t.is_alive()]
+        self.assertEqual(alive, [], "ada thread menggantung (kemungkinan deadlock)")
+        self.assertEqual(hasil["err"], [], f"ada kegagalan/timeout: {hasil['err']}")
+        self.assertEqual(hasil["ok"], len(ths))
+        # Snapshot dibuat (promote) & direktori revisions konsisten.
+        self.assertTrue((self.proyek / "revisions").exists())
+
+    def test_promote_restore_konkuren_isi_dan_history_konsisten(self):
+        # Siapkan draf, promote sekali agar ada history/chapters, lalu stress
+        # promote+restore pada bab yang sama; akhir harus isi valid (bukan korup).
+        self._siapkan_draf(1)
+        h, _ = self._hash("chapters/bab-01.md")
+        st, _ = self.server.kirim("POST", "/api/promote", {"bab": 1, "if_match": h})
+        self.assertEqual(st, 200)
+        _, hist, _ = self.server.get_json("/api/history?path=chapters/bab-01.md")
+        versi = hist["versi"][0]["versi"] if hist["versi"] else None
+
+        def promote():
+            self._siapkan_draf(1)
+            hh, _ = self._hash("chapters/bab-01.md")
+            self.server.kirim("POST", "/api/promote", {"bab": 1, "if_match": hh})
+
+        def restore():
+            if not versi:
+                return
+            hh, _ = self._hash("chapters/bab-01.md")
+            self.server.kirim("POST", "/api/history/restore",
+                              {"path": "chapters/bab-01.md", "versi": versi, "if_match": hh})
+
+        ths = [threading.Thread(target=promote) for _ in range(3)] + \
+              [threading.Thread(target=restore) for _ in range(3)]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join(timeout=90)
+        self.assertEqual([t for t in ths if t.is_alive()], [])
+        st, data, _ = self.server.get_json("/api/file?path=chapters/bab-01.md")
+        self.assertEqual(st, 200)
+        self.assertIn("# Bab 1", data["isi"])           # isi utuh, bukan terpotong/korup
+        _, h_akhir, _ = webui.publishing.baca_berkas(self.proyek / "chapters" / "bab-01.md")
+        self.assertEqual(h_akhir, data["hash"])          # hash konsisten dgn isi
+        # history tetap dapat dibaca
+        st2, hist2, _ = self.server.get_json("/api/history?path=chapters/bab-01.md")
+        self.assertEqual(st2, 200)
+        self.assertIsInstance(hist2["versi"], list)
+
+
+class OriginStrictnessTest(unittest.TestCase):
+    """T5-3: Origin harus murni scheme://host:port — tanpa path/query/fragment."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-origstrict-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "OS", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nKalimat asli tidak boleh berubah.\n", encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self.base = f"http://127.0.0.1:{self.server.port}"
+
+    def tearDown(self):
+        self.server.tutup()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _hash_isi(self):
+        status, data, _ = self.server.get_json("/api/file?path=chapters/bab-01.md")
+        self.assertEqual(status, 200, data)
+        return data["hash"], data["isi"]
+
+    def _put(self, origin):
+        h, isi = self._hash_isi()
+        return self.server.kirim("PUT", "/api/file",
+                                 {"path": "chapters/bab-01.md", "isi": isi + "\nX\n", "if_match": h},
+                                 asal=origin), isi
+
+    def test_path_query_fragment_ditolak_dan_tak_ubah_berkas(self):
+        for origin in (f"{self.base}/extra", f"{self.base}/a/b", f"{self.base}?x=1",
+                       f"{self.base}#frag", f"{self.base}/x?y=1#z"):
+            (status, data), isi_sebelum = self._put(origin)
+            self.assertEqual(status, 403, (origin, data))
+            self.assertEqual(data["error"]["kode"], "asal_ditolak")
+            _, isi_sesudah = self._hash_isi()
+            self.assertEqual(isi_sesudah, isi_sebelum, f"berkas berubah utk Origin {origin}")
+
+    def test_same_origin_variasi_diterima(self):
+        for origin in (self.base, f"{self.base}/"):
+            h, isi = self._hash_isi()
+            status, data = self.server.kirim("PUT", "/api/file",
+                                             {"path": "chapters/bab-01.md",
+                                              "isi": isi + "\nok\n", "if_match": h}, asal=origin)
+            self.assertEqual(status, 200, (origin, data))
+
+    def test_tanpa_origin_tetap_diterima(self):
+        h, isi = self._hash_isi()
+        status, data = self.server.kirim("PUT", "/api/file",
+                                         {"path": "chapters/bab-01.md", "isi": isi + "\nnonbrowser\n",
+                                          "if_match": h}, asal=None)
+        self.assertEqual(status, 200, data)
+
+    def test_malformed_masih_ditolak(self):
+        for origin in ("null", "http://", f"ftp://127.0.0.1:{self.server.port}",
+                       f"http://user:pw@127.0.0.1:{self.server.port}",
+                       "http://127.0.0.1:notaport", "http://127.0.0.1:99999"):
+            (status, _), _ = self._put(origin)
+            self.assertEqual(status, 403, origin)
 
 
 if __name__ == "__main__":

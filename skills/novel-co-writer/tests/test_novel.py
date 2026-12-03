@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -393,13 +394,41 @@ class KunciProyekTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_lock_kedua_timeout(self):
+    def _coba_di_thread_lain(self, tunggu):
+        """Coba ambil lock dari thread lain; kembalikan exception atau None."""
+        hasil = {}
+
+        def jalan():
+            try:
+                with publishing.kunci_proyek(self.tmp, tunggu=tunggu):
+                    hasil["ok"] = True
+            except BaseException as e:  # noqa: BLE001
+                hasil["err"] = e
+
+        t = threading.Thread(target=jalan)
+        t.start()
+        t.join(timeout=5)
+        return hasil
+
+    def test_lock_thread_lain_timeout(self):
+        # Reentrancy hanya untuk thread yang sama; thread lain tetap diblokir.
         with publishing.kunci_proyek(self.tmp, tunggu=1.0):
             mulai = time.time()
-            with self.assertRaises(TimeoutError):
-                with publishing.kunci_proyek(self.tmp, tunggu=0.2):
-                    pass
+            hasil = self._coba_di_thread_lain(tunggu=0.2)
             self.assertGreaterEqual(time.time() - mulai, 0.15)
+        self.assertIsInstance(hasil.get("err"), TimeoutError)
+        self.assertNotIn("ok", hasil)
+
+    def test_lock_reentrant_thread_sama(self):
+        # Nested pada thread yang sama tidak boleh menggantung (dipakai snapshot
+        # di dalam critical section). Lapisan dalam hanya menaikkan hitungan.
+        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
+            with publishing.kunci_proyek(self.tmp, tunggu=0.2):
+                (self.tmp / "di-dalam.txt").write_text("x", encoding="utf-8")
+        self.assertTrue((self.tmp / "di-dalam.txt").is_file())
+        # Setelah keluar sepenuhnya, thread lain bisa mengambil lock lagi.
+        hasil = self._coba_di_thread_lain(tunggu=1.0)
+        self.assertTrue(hasil.get("ok"), hasil)
 
     def test_lock_lepas_setelah_selesai(self):
         with publishing.kunci_proyek(self.tmp, tunggu=1.0):
@@ -419,6 +448,20 @@ class KunciProyekTest(unittest.TestCase):
         # Kalau lock tidak dilepas, baris ini akan TimeoutError.
         with publishing.kunci_proyek(proyek, tunggu=0.5):
             pass
+        # Lock harus benar-benar lepas untuk proses/thread lain juga.
+        hasil = {}
+
+        def jalan():
+            try:
+                with publishing.kunci_proyek(proyek, tunggu=1.0):
+                    hasil["ok"] = True
+            except BaseException as e:  # noqa: BLE001
+                hasil["err"] = e
+
+        t = threading.Thread(target=jalan)
+        t.start()
+        t.join(timeout=5)
+        self.assertTrue(hasil.get("ok"), hasil)
 
 
 class BacaBerkasTest(unittest.TestCase):
@@ -627,12 +670,26 @@ class KunciTanpaFlockTest(unittest.TestCase):
         self.assertFalse((self.tmp / ".novel.lock.hold").exists())
 
     def test_kunci_kedua_menunggu(self):
+        # Reentrant per-thread: thread LAIN harus tetap menunggu, termasuk di
+        # jalur fallback O_EXCL.
         galat = OSError(errno.ENOSYS, "flock tidak didukung")
+        hasil = {}
+
+        def dari_thread_lain():
+            try:
+                with publishing.kunci_proyek(self.tmp, tunggu=0.1):
+                    hasil["ok"] = True
+            except BaseException as e:  # noqa: BLE001
+                hasil["err"] = e
+
         with mock.patch.object(self.fcntl, "flock", side_effect=galat):
             with publishing.kunci_proyek(self.tmp, tunggu=1):
-                with self.assertRaises(TimeoutError):
-                    with publishing.kunci_proyek(self.tmp, tunggu=0.1):
-                        pass
+                t = threading.Thread(target=dari_thread_lain)
+                t.start()
+                t.join(timeout=5)
+        self.assertIsInstance(hasil.get("err"), TimeoutError)
+        self.assertNotIn("ok", hasil)
+        self.assertFalse((self.tmp / ".novel.lock.hold").exists())
 
 
 class PerbaikanReviewTest(unittest.TestCase):
@@ -681,9 +738,11 @@ class PerbaikanReviewTest(unittest.TestCase):
         self.assertIn("berkas lama kosong", keluar)
 
     def test_perintah_menulis_tidak_memuat_check(self):
-        # write memanggil context yang sudah mengunci; mengunci write = deadlock.
+        # "check" hanya membaca dan sengaja TIDAK dikunci. "write" menulis
+        # drafts/ sehingga HARUS dikunci; lock reentrant membuat context yang
+        # dipanggilnya tidak deadlock.
         self.assertNotIn("check", novel.PERINTAH_MENULIS)
-        self.assertNotIn("write", novel.PERINTAH_MENULIS)
+        self.assertIn("write", novel.PERINTAH_MENULIS)
         for nama in ("pdf", "pitch", "serial"):
             self.assertIn(nama, novel.PERINTAH_MENULIS)
 
@@ -944,6 +1003,105 @@ class PromoteValidationCLITest(unittest.TestCase):
         self.assertNotEqual(kode, 0)
         self.assertIn("berubah saat sedang divalidasi", keluar + galat)
         self.assertEqual(self.bab.read_text(encoding="utf-8"), self.isi_asli)
+
+
+class KonkurensiCrossProcessTest(unittest.TestCase):
+    """Lock proyek benar-benar melindungi operasi antar dua proses Python.
+
+    Deterministik: INDUK (proses test) memegang lock in-process selama SELURUH
+    hidup anak, sehingga hasil tidak bergantung pada lamanya startup subprocess.
+    Anak proses terpisah menulis berkas penanda 'mencoba' tepat sebelum memanggil
+    ``publishing.kunci_proyek()`` sebagai bukti eksplisit bahwa ia benar-benar
+    mencapai tahap percobaan lock. ``timeout`` hanya jaring pengaman.
+    """
+
+    BANTUAN = r"""
+import sys
+sys.path.insert(0, {akar_modul!r})
+import publishing
+proyek, durasi, penanda = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+# Bukti eksplisit anak mencapai tahap percobaan lock (ditulis SEBELUM acquire).
+open(penanda, "w").write("coba")
+try:
+    with publishing.kunci_proyek(proyek, tunggu=durasi):
+        print("DAPAT", flush=True)
+except TimeoutError:
+    print("TIMEOUT", flush=True)
+"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-xproc-"))
+        self.modul = str(AKAR)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _skrip(self):
+        p = self.tmp / "bantuan.py"
+        p.write_text(self.BANTUAN.format(akar_modul=self.modul), encoding="utf-8")
+        return str(p)
+
+    def _jalankan_anak(self, skrip, durasi, penanda):
+        """Jalankan anak yang mencoba lock; aman bila timeout (kill + laporkan)."""
+        p = subprocess.Popen(
+            [sys.executable, skrip, str(self.tmp), str(durasi), str(penanda)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            keluar, galat = p.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            keluar, galat = p.communicate()
+            self.fail(f"subprocess anak timeout: stdout={keluar!r} stderr={galat!r}")
+        return p.returncode, (keluar or "").strip(), (galat or "").strip(), penanda.exists()
+
+    def test_proses_kedua_timeout_saat_proses_pertama_pegang_lock(self):
+        skrip = self._skrip()
+        penanda = self.tmp / "mencoba"
+        # INDUK memegang lock selama seluruh hidup anak -> kontensi dijamin NYATA
+        # (bukan bergantung timing startup). Lock baru dilepas setelah anak selesai.
+        with publishing.kunci_proyek(self.tmp, tunggu=5):
+            kode, keluar, galat, mencoba = self._jalankan_anak(skrip, 0.3, penanda)
+        self.assertTrue(mencoba, "anak tidak pernah mencapai tahap percobaan lock")
+        self.assertEqual(kode, 0, galat)
+        self.assertEqual(keluar, "TIMEOUT", f"{keluar} | {galat}")
+
+    def test_proses_kedua_dapat_lock_setelah_pertama_lepas(self):
+        skrip = self._skrip()
+        penanda = self.tmp / "mencoba2"
+        # Pastikan induk benar-benar keluar dari context manager (lock DILEPAS).
+        with publishing.kunci_proyek(self.tmp, tunggu=5):
+            pass
+        kode, keluar, galat, mencoba = self._jalankan_anak(skrip, 5, penanda)
+        self.assertTrue(mencoba)
+        self.assertEqual(kode, 0, galat)
+        self.assertEqual(keluar, "DAPAT", f"{keluar} | {galat}")
+
+
+class TulisDrafLockTest(unittest.TestCase):
+    """`write` mengunci proyek dan tetap bisa memanggil context tanpa deadlock."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-writelock-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "W", "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nHujan berhenti pukul delapan.\n", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_write_terdaftar_dan_tidak_deadlock(self):
+        self.assertIn("write", novel.PERINTAH_MENULIS)
+        # --dry-run menjalankan full alur context di bawah lock write (reentrant),
+        # lalu berhenti tanpa panggilan LLM. Kalau lock tidak reentrant, ini
+        # akan TimeoutError.
+        kode, keluar, galat = novel.run(
+            ["--dir", str(self.proyek), "write", "1", "--dry-run"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("Mode kering", keluar)
+        # Lock harus lepas setelah write selesai.
+        with publishing.kunci_proyek(self.proyek, tunggu=0.5):
+            pass
 
 
 if __name__ == "__main__":

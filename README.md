@@ -62,9 +62,13 @@ python3 webui.py --dir ./buku --port 8080
 # buka http://127.0.0.1:8080/
 ```
 
-Fase 1 masih baca-saja: pohon berkas, baca bab, susun paket konteks, dan jalankan
-`check` dari browser. Detail endpoint, token, dan batasan ada di
-`docs/webui/serve.md`; rencana lengkapnya di `docs/webui/roadmap.md`.
+Web UI berjalan lokal dari repo atau pip: membaca bab, menyunting berkas yang
+diizinkan (dengan cek `if_match` dan riwayat versi), memicu perintah berat sebagai
+**background job** yang bisa dipantau dan dibatalkan (termasuk `write` opsional), dan
+menjalankan `check`. Saat di-bind ke luar `127.0.0.1`, server mewajibkan token Bearer
+(minimal 16 karakter). Detail endpoint, token, job, dan batasan ada di
+`docs/webui/serve.md`; cara mengeksposnya dengan aman (TLS/reverse-proxy, systemd) di
+`docs/webui/deploy.md`; rencana lengkapnya di `docs/webui/roadmap.md`.
 
 ## Pasang lewat pip
 
@@ -130,7 +134,9 @@ Hasil ada di `output/`.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
 - `docs/riset.md`: ledger riset dan aturan sumber.
 - `docs/detect.md`: deteksi AI Pangram lewat API dan MCP.
-- `CONTRIBUTING.md`: aturan kontribusi.
+- `docs/webui/serve.md`: endpoint Web UI, token, job (timeout/pembatalan), dan batasan.
+- `docs/webui/deploy.md`: mengekspos Web UI dengan aman (TLS/reverse-proxy, systemd, token).
+- `CONTRIBUTING.md`: aturan kontribusi dan cara menjalankan unit test + smoke test.
 - `ATTRIBUTION.md`: sumber KBBI, EYD, dan alat eksternal.
 
 ## Prinsip
