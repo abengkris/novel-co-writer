@@ -27,7 +27,7 @@ Audiens: penulis novel Indonesia yang menulis 1.000–3.000 kata per sesi, serin
 DESIGN.md adalah acuan. UI (`webui_assets/index.html`) menyusul di commit terpisah. Bedakan dua hal:
 
 - **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel lima tab, palet perintah, job drawer, bar bawah ponsel, tema terang/gelap, pengaturan ukuran naskah.
-- **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel lima tab, palet perintah, job drawer, bar bawah ponsel, tema terang/gelap, pengaturan ukuran naskah, **Mode Fokus** (`Ctrl/Cmd+Shift+F`, `Esc` untuk keluar), dan **toast** sebagai pengganti footer status.
+- **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel lima tab, palet perintah, job drawer, bar bawah ponsel, tema terang/gelap, pengaturan ukuran naskah, **Mode Fokus tiga tingkat** (kalimat, paragraf, seluruh layar; `Ctrl/Cmd+Shift+F`, `Esc` untuk keluar), dan **toast** sebagai pengganti footer status.
 - **Dijadwalkan (belum ada):** pemindahan tab Riwayat ke menu `⋯` sehingga tab tinggal empat, dan pemisahan tombol tema dari menu ke palet saja. Sampai itu dikerjakan, dokumen ini mendahului UI untuk bagian yang disebut.
 
 ## Colors
@@ -62,6 +62,7 @@ colors:
       faint: "#6f6960"
     outline: "#e2dbcd"
     selection: "#f3ead6"
+    fokus-redup: "rgba(34,32,29,.26)"
   dark:
     primary: "#9dbfa5"
     tertiary: "#e39c8a"
@@ -75,6 +76,7 @@ colors:
       faint: "#a39b8c"
     outline: "#4a453d"
     selection: "#322f29"
+    fokus-redup: "rgba(240,234,221,.30)"
 ```
 
 - **Primary (Hijau Dalam, `#3F5D4B`):** satu-satunya warna interaksi. Hanya untuk tombol utama, tab aktif, garis kiri item aktif, dan fokus. Jangan pakai warna lain untuk aksi. Nama token berbahasa Inggris; copy-nya tetap Indonesia.
@@ -367,7 +369,17 @@ Input Saring `{components.field}` berbentuk pil berborder tipis di atas daftar. 
 
 Mode Tulis bisa diedit. Mode Pratinjau menampilkan markdown yang sama tanpa toolbar tambahan, dan tetap memakai tipografi naskah yang sama. WYSIWYG tidak dipakai: sumber kebenaran adalah teks Markdown yang sama dengan yang dibaca CLI.
 
-**Mode Fokus** menyembunyikan sidebar, panel, header, dan bar bawah. Yang tersisa: kertas dan satu baris tipis di atas dengan jumlah kata serta tombol "Keluar fokus". `Ctrl/Cmd+Shift+F` membuka, `Esc` keluar. Status lipat disimpan di `localStorage`.
+**Mode Fokus** punya tiga tingkat, mengikuti iA Writer:
+
+- **Kalimat** — kalimat aktif bertinta penuh, sisanya meredup ke `{colors.light.fokus-redup}` di mode terang atau `{colors.dark.fokus-redup}` di mode gelap. Kursor pindah, kalimat aktif ikut berganti.
+- **Paragraf** — sama, tetapi satu paragraf penuh yang bertinta penuh.
+- **Seluruh layar** — hanya menyembunyikan chrome: sidebar, panel, header, bar bawah, dan konflik. Kertas menempati sisa layar.
+
+Di ketiga mode, yang tersisa di atas kertas hanyalah satu baris tipis: path berkas, jumlah kata, dan tombol "Keluar fokus". `Ctrl/Cmd+Shift+F` memutar kalimat → paragraf → layar → keluar; `Esc` keluar; palet perintah bisa membuka mode tertentu langsung. Mode disimpan di `localStorage`.
+
+Peredupan hanya berlaku saat **menulis**, bukan saat mengedit. Konteks yang meredup tetap terbaca samar dengan sengaja: menghapusnya akan membuat penulis kehilangan kalimat sebelumnya, yang justru dibutuhkan. Jangan membuat teks nonaktif benar-benar tak terlihat.
+
+Implementasi memakai lapis `<pre>` berisi tiga potongan (sebelum, aktif, sesudah) dengan tipografi identik dengan naskah; `<textarea>` tetap menerima ketikan, tetapi warna teksnya transparan saat mode kalimat/paragraf aktif. Lapis ini ikut bergulir bersama naskah. Tombol **Pratinjau** keluar dari mode kalimat/paragraf karena pratinjau bukan tempat menulis.
 
 ### Toolbar editor
 

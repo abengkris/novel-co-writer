@@ -1305,9 +1305,25 @@ class TokenDesainTest(unittest.TestCase):
         self.assertIn('a.append(span(label, "nm"), span(kanan, "kata"));', self.html)
 
     def test_mode_fokus_tersedia(self):
-        self.assertIn("function toggleFokus(", self.html)
+        self.assertIn("function setFokus(", self.html)
         self.assertIn('id="btn-fokus"', self.html)
-        self.assertIn('body[data-fokus="1"]', self.padat)
+        self.assertIn('body[data-fokus]', self.padat)
+
+    def test_tiga_mode_fokus(self):
+        # Lapis 1 DESIGN.md: kalimat, paragraf, dan seluruh layar.
+        self.assertIn('const MODE_FOKUS = ["kalimat", "paragraf", "layar"]', self.html)
+        for mode in ("kalimat", "paragraf", "layar"):
+            self.assertIn(f'data-fokus="{mode}"', self.padat)
+
+    def test_fokus_tetap_bisa_diketik(self):
+        # Teks asli tetap di textarea; lapis hanya pratinjau, bukan pengganti.
+        self.assertIn('id="fokus-lapis"', self.html)
+        self.assertIn("lapis.replaceChildren(", self.html)
+
+    def test_fokus_redup_bukan_teks_terbakar(self):
+        # Peredupan lewat warna, bukan menghapus teks dari konteks.
+        self.assertIn("--fokus-redup", self.html)
+        self.assertIn(".fokus-tutup .redup{color:var(--fokus-redup)}", self.html)
 
 class TataLetakPonselTest(unittest.TestCase):
     """Tata letak ponsel: tiga layar, bar bawah, tanpa overflow."""
