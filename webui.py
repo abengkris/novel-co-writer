@@ -1297,6 +1297,81 @@ class ServerWeb(ThreadingHTTPServer):
     """
 
     daemon_threads = True
+    # Handler thread bersifat daemon dan dikuras eksplisit lewat
+    # drain_handlers(). Jangan biarkan server_close() menunggu thread tanpa
+    # batas pada versi Python yang men-track thread daemon.
+    block_on_close = False
+
+    def __init__(self, *args, **kwargs):
+        self._handler_condition = threading.Condition()
+        # dict, bukan set: token per-request dengan pop(key, default) idempotent.
+        self._handlers = {}
+        self._closing = False
+        self._serve_ready = threading.Event()
+        self._serve_started = False
+        super().__init__(*args, **kwargs)
+
+    def service_actions(self):
+        self._serve_started = True
+        self._serve_ready.set()
+
+    def tunggu_siap(self, timeout):
+        """Tunggu sampai serve_forever benar-benar masuk loop."""
+        return self._serve_ready.wait(timeout)
+
+    def loop_berjalan(self):
+        return self._serve_started
+
+    def serve_forever(self, poll_interval=0.5):
+        # Reset latch saat loop keluar pada jalur apa pun. Tanpa ini,
+        # loop_berjalan() tetap True setelah loop mati dan shutdown() bisa
+        # menunggu event yang tidak akan pernah di-set lagi.
+        try:
+            super().serve_forever(poll_interval)
+        finally:
+            self._serve_started = False
+
+    def process_request(self, request, client_address):
+        # Reservasi SEBELUM thread dibuat/dijalankan. Token per-request membuat
+        # decrement idempotent: pop(request) aman dipanggil dua kali dan tidak
+        # pernah menghasilkan counter negatif.
+        with self._handler_condition:
+            closing = self._closing
+            if not closing:
+                self._handlers[request] = object()
+        if closing:
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            # Startup thread gagal: batalkan reservasi, lalu teruskan error.
+            with self._handler_condition:
+                self._handlers.pop(request, None)
+                self._handler_condition.notify_all()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._handler_condition:
+                self._handlers.pop(request, None)
+                self._handler_condition.notify_all()
+
+    def stop_accepting(self):
+        with self._handler_condition:
+            self._closing = True
+
+    def drain_handlers(self, timeout):
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        with self._handler_condition:
+            while self._handlers:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False, len(self._handlers)
+                self._handler_condition.wait(remaining)
+            return True, 0
 
     def handle_error(self, request, client_address):
         galat = sys.exc_info()[1]
