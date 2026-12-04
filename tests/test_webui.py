@@ -1386,7 +1386,7 @@ class TokenDesainTest(unittest.TestCase):
         # media query; tanpa aturan fokus, editor disembunyikan layar "berkas"
         # dan mode fokus menghasilkan halaman kosong.
         self.assertIn("body[data-fokus]main{display:block;overflow:hidden;grid-template-columns:none}", self.padat)
-        self.assertIn("body[data-fokus]section.editor{display:flex;height:100%}", self.padat)
+        self.assertIn("body[data-fokus]section.editor{display:flex!important;height:100%}", self.padat)
 
     def test_gambar_fokus_tidak_ganda(self):
         # Dua definisi gambarFokus pernah tertinggal: yang kedua memanggil

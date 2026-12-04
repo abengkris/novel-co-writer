@@ -179,13 +179,15 @@
      bisa digulir — isi editor terpotong di bawah. */
   body[data-fokus] main{flex:1;min-height:0}
   /* Di ponsel <main> ditimpa menjadi display:flex/overflow:visible dan
-     section.editor disembunyikan per tab; mode fokus mengembalikannya ke satu
-     kolom penuh layar. Tanpa ini, seluruh main menyusut ke tinggi isi dan
-     naskah hilang. grid-template-columns dikosongkan karena kolom grid tetap
-     aktif walau display sudah block. display:block juga melepas section.editor
+     section.editor disembunyikan per tab (Naskah/Tulis/Alat). Mode fokus
+     mengembalikannya ke satu kolom penuh layar: tanpa ini seluruh main
+     menyusut ke tinggi isi, dan bila tab "Alat" yang aktif, editor tetap
+     display:none sehingga fokus tampil kosong (!important karena aturan tab
+     lebih spesifik). grid-template-columns dikosongkan karena kolom grid tetap
+     aktif walau display sudah block; display:block juga melepas section.editor
      dari konteks flex, jadi ia diberi height:100%. */
   body[data-fokus] main{display:block;overflow:hidden;grid-template-columns:none}
-  body[data-fokus] section.editor{display:flex;height:100%}
+  body[data-fokus] section.editor{display:flex!important;height:100%}
   body[data-fokus] #btn-fokus{display:inline-flex}
   #btn-fokus{display:none}
   /* Mode kalimat/paragraf: teks tidak bisa diwarnai parsial di <textarea>,
@@ -631,7 +633,9 @@ function taruhKursorUlang() {
 
 /* Lapis <pre> duduk persis di atas textarea. Geometry disalin dari textarea,
    bukan ditebak CSS: lebar berbeda antara desktop dan ponsel, dan ukuran huruf
-   bisa berubah. Isi lapis digeser sebesar gulir textarea. */
+   bisa berubah. Kotaknya tidak ikut bergeser saat naskah digulir: isinya yang
+   digulir (scrollTop), kalau tidak, bagian bawah textarea kehilangan lapis dan
+   naskah di sana tidak terlihat karena textarea transparan. */
 function sejajarkanLapis() {
   const ta = el("tulis");
   const lapis = el("fokus-lapis");
@@ -644,7 +648,9 @@ function sejajarkanLapis() {
   lapis.style.top = (kotak.top - induk.top) + "px";
   lapis.style.width = kotak.width + "px";
   lapis.style.height = kotak.height + "px";
-  lapis.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
+  lapis.style.transform = "none";
+  lapis.scrollTop = ta.scrollTop;
+  lapis.scrollLeft = ta.scrollLeft;
 }
 
 /* Di mode kalimat/paragraf kursor asli disembunyikan. Kursor semu diletakkan
