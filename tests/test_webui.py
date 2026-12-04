@@ -1358,6 +1358,29 @@ class TokenDesainTest(unittest.TestCase):
         # overflow:hidden pada lapis + transform isi menjaga tepi kertas.
         self.assertIn("overflow:hidden;z-index:0;will-change:transform", self.padat)
 
+    def test_mode_fokus_main_mengisi_sisa_layar(self):
+        # Bug: di mode fokus, kolom lebih tinggi dari layar sehingga header
+        # (yang masih tampil di luar fokus) tertutup isi bab.
+        self.assertIn("body[data-fokus]main{flex:1;min-height:0}", self.padat)
+        # Kolom editor juga harus menyusut di dalam main.
+        self.assertIn("section.editor{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}", self.padat)
+
+    def test_lembar_adalah_acuan_lapis(self):
+        # Textarea margin:0 auto, jadi posisi lapis harus terhadap .lembar,
+        # bukan .wadah-naskah yang lebih lebar.
+        self.assertIn('<div class="lembar" id="lembar">', self.html)
+        self.assertIn("function letakAcuan()", self.html)
+        self.assertNotIn("el(\"wadah-naskah\").getBoundingClientRect()", self.html)
+
+    def test_tinggi_pohon_tidak_diukur_saat_fokus(self):
+        # Sidebar tersembunyi di mode fokus; mengukur tingginya memaksa layout
+        # yang tidak terpakai dan bisa menahan halaman lebih tinggi dari layar.
+        self.assertIn('if (document.body.dataset.fokus) { wadah.style.height = ""; return; }', self.html)
+
+    def test_buka_tab_keluar_dari_fokus(self):
+        # Tab panel tidak tampil di mode fokus; membukanya harus keluar dulu.
+        self.assertIn('if (document.body.dataset.fokus) setFokus(null);', self.html)
+
 class TataLetakPonselTest(unittest.TestCase):
     """Tata letak ponsel: tiga layar, bar bawah, tanpa overflow."""
 

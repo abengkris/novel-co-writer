@@ -88,7 +88,7 @@
   nav a:hover,nav a.aktif{background:var(--panel)}
   nav a.aktif{box-shadow:inset 0 0 0 1px var(--garis)}
   nav .kata{color:var(--samar);font-variant-numeric:tabular-nums}
-  section.editor{display:flex;flex-direction:column;min-height:0;min-width:0}
+  section.editor{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
   .baris-alat{display:flex;align-items:center;gap:12px;padding:10px 28px;border-bottom:1px solid var(--garis);font-size:13px}
   .baris-alat .path{color:var(--samar);font-family:var(--mono);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .baris-alat .kanan{margin-left:auto;display:flex;gap:12px;align-items:center;flex:0 0 auto}
@@ -98,6 +98,10 @@
   #status-simpan{color:var(--samar);font-variant-numeric:tabular-nums}
   #status-simpan.dirty{color:var(--masalah)}
   .wadah-naskah{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--kertas)}
+  /* Lembar adalah kotak acuan bagi lapis fokus dan kursor semu. Textarea
+     memakai margin:0 auto, jadi tepi kirinya bisa bergeser dari tepi
+     wadah saat kertas dipusatkan di 76ch. */
+  .lembar{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
   /* Kertas: satu-satunya elemen putih murni (DESIGN.md). Latar di luar kertas
      abu hangat, tanpa bayangan; pemisahnya warna, bukan elevasi. */
   textarea#tulis,div#pratinjau{background:var(--kertas-polos)}
@@ -110,7 +114,8 @@
   div#pratinjau h2{font-size:21px}
   div#pratinjau blockquote{margin:0;padding-left:14px;border-left:3px solid var(--garis);color:var(--samar)}
   div#pratinjau em{color:inherit}
-  aside{border-left:1px solid var(--garis);display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+  aside{border-left:1px solid var(--garis);display:flex;flex-direction:column;
+         min-height:0;min-width:0;background:var(--panel)}
   .tab{display:flex;border-bottom:1px solid var(--garis)}
   .tab button{border:0;border-radius:0;background:transparent;flex:1;padding:9px 6px;font-size:13px;color:var(--samar)}
   .tab button.aktif{color:var(--tinta);box-shadow:inset 0 -2px 0 var(--aksi)}
@@ -167,6 +172,12 @@
   body[data-fokus="layar"] aside,body[data-fokus="layar"] .layar-ponsel,
   body[data-fokus="layar"] .konflik{display:none!important}
   body[data-fokus] main{grid-template-columns:minmax(0,1fr)}
+  /* Mode fokus tanpa header: <main> harus mengisi sisa tinggi layar dan
+     boleh menyusut. Tanpa min-height:0, kolom mengambil tinggi minimum
+     textarea (beberapa baris default) yang bisa melebihi layar. Karena body
+     overflow:hidden dan header sudah sembunyi, kelebihan tinggi itu tidak
+     bisa digulir — isi editor terpotong di bawah. */
+  body[data-fokus] main{flex:1;min-height:0}
   body[data-fokus] #btn-fokus{display:inline-flex}
   #btn-fokus{display:none}
   /* Mode kalimat/paragraf: teks tidak bisa diwarnai parsial di <textarea>,
@@ -190,7 +201,6 @@
   body[data-fokus="kalimat"] textarea#tulis,body[data-fokus="paragraf"] textarea#tulis{
     color:transparent;background:transparent;caret-color:transparent;
     position:relative;z-index:1}
-  .wadah-naskah{position:relative}
   /* Kursor semu: menempel di ujung kalimat/paragraf aktif, ikut bergulir
      bersama lapis, dan berkedip tanpa animasi yang membebani. */
   .kursor-semu{position:absolute;width:2px;background:var(--tinta);
@@ -366,9 +376,11 @@
       </span>
     </div>
     <div class="wadah-naskah" id="wadah-naskah">
-      <pre class="fokus-tutup" id="fokus-lapis" aria-hidden="true"></pre>
-      <textarea id="tulis" spellcheck="true" placeholder="Pilih berkas di kolom kiri untuk mulai menulis." aria-label="Editor naskah"></textarea>
-      <div id="pratinjau" hidden></div>
+      <div class="lembar" id="lembar">
+        <pre class="fokus-tutup" id="fokus-lapis" aria-hidden="true"></pre>
+        <textarea id="tulis" spellcheck="true" placeholder="Pilih berkas di kolom kiri untuk mulai menulis." aria-label="Editor naskah"></textarea>
+        <div id="pratinjau" hidden></div>
+      </div>
     </div>
     <div class="biner" id="biner" hidden>
       <p class="kosong" id="biner-info"></p>
@@ -582,10 +594,16 @@ function batasParagraf(teks, pos) {
   return [awal, j === -1 ? teks.length : j];
 }
 
+/* Kotak acuan lapis fokus dan kursor semu: .lembar, induk keduanya. */
+function letakAcuan() {
+  const lembar = el("lembar") || el("wadah-naskah");
+  return lembar.getBoundingClientRect();
+}
+
 /* Kursor semu dibuat sekali, bukan per render, supaya animasi kedipnya tidak
    ter-reset setiap ketukan. */
 function siapkanKursor() {
-  const w = el("wadah-naskah");
+  const w = el("lembar") || el("wadah-naskah");
   if (!w || el("kursor-semu")) return;
   const k = document.createElement("span");
   k.id = "kursor-semu";
@@ -613,7 +631,7 @@ function sejajarkanLapis() {
   const mode = document.body.dataset.fokus;
   if (mode !== "kalimat" && mode !== "paragraf") return;
   const kotak = ta.getBoundingClientRect();
-  const induk = lapis.parentElement.getBoundingClientRect();
+  const induk = letakAcuan();
   lapis.style.left = (kotak.left - induk.left) + "px";
   lapis.style.top = (kotak.top - induk.top) + "px";
   lapis.style.width = kotak.width + "px";
@@ -662,7 +680,7 @@ function taruhKursor(awal, akhir, hanyaGambar) {
   const kiri = parseFloat(cs.paddingLeft) + (r.left - u.left);
   const atas = parseFloat(cs.paddingTop) + (r.top - u.top);
   const kotak = ta.getBoundingClientRect();
-  const induk = el("wadah-naskah").getBoundingClientRect();
+  const induk = letakAcuan();
   // Jaga kursor semu di dalam pandangan setelah mengetik.
   if (!hanyaGambar) {
     const rel = atas - ta.scrollTop;
@@ -1009,6 +1027,7 @@ async function muatPratinjau() {
 
 function modeTulis() {
   el("pratinjau").hidden = true; ta.hidden = false;
+  el("wadah-naskah").hidden = false; el("biner").hidden = true;
   el("btn-mode").textContent = "Pratinjau";
   state.mode = "tulis";
   gambarFokus();
@@ -1016,6 +1035,8 @@ function modeTulis() {
 
 /* ---------------------------------------------------------------- panel */
 function pilihTab(nama, picu = true) {
+  // Membuka tab dari mode fokus keluar dari fokus: tab hanya ada di luar.
+  if (document.body.dataset.fokus) setFokus(null);
   const berubah = state.tab !== nama;
   state.tab = nama;
   for (const t of ["konteks", "cek", "riwayat", "publish", "ai"]) el("tab-" + t).classList.toggle("aktif", t === nama);
@@ -1503,6 +1524,8 @@ const LAYAR_PONSEL = ["berkas", "tulis", "panel"];
 function aturTinggiBerkas() {
   const wadah = document.querySelector(".pohon-wadah");
   if (!wadah) return;
+  // Mode fokus menyembunyikan sidebar; jangan ukur tinggi yang tak terpakai.
+  if (document.body.dataset.fokus) { wadah.style.height = ""; return; }
   if (window.innerWidth > 880 || document.body.dataset.layar !== "berkas") {
     wadah.style.height = "";
     return;
@@ -1692,7 +1715,11 @@ el("btn-mode").onclick = () => {
 el("btn-muat-ulang").onclick = () => { state.dirty = false; el("konflik").classList.remove("tampil"); bukaBerkas(state.path); };
 el("btn-timpa").onclick = timpa;
 el("btn-salinan").onclick = simpanSalinan;
-el("tab-konteks").onclick = () => { pilihTab("konteks"); if (state.bab) susunKonteks(); };
+el("tab-konteks").onclick = () => {
+  // Buka tab dulu (keluar dari fokus bila perlu), baru susun konteks bab.
+  pilihTab("konteks");
+  if (state.bab) susunKonteks();
+};
 el("tab-cek").onclick = () => pilihTab("cek");
 el("tab-riwayat").onclick = () => pilihTab("riwayat");
 el("tab-publish").onclick = () => pilihTab("publish");
