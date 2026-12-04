@@ -1325,6 +1325,39 @@ class TokenDesainTest(unittest.TestCase):
         self.assertIn("--fokus-redup", self.html)
         self.assertIn(".fokus-tutup .redup{color:var(--fokus-redup)}", self.html)
 
+    def test_fokus_ponsel_hanya_layar(self):
+        # Bug: di ponsel kursor dan teks tidak sejajar. Kalimat/paragraf
+        # diturunkan ke "layar" agar tidak pernah aktif di layar sempit.
+        self.assertIn("function ponsel()", self.html)
+        self.assertIn('if (ponsel() && (mode === "kalimat" || mode === "paragraf")) mode = "layar";', self.html)
+
+    def test_lapis_disalin_dari_textarea(self):
+        # Posisi lapis tidak ditebak CSS; disalin dari geometry textarea.
+        self.assertIn("function sejajarkanLapis()", self.html)
+        self.assertIn("ta.getBoundingClientRect()", self.html)
+        self.assertNotIn("inset:0;margin:0 auto;max-width:76ch", self.padat)
+
+    def test_kursor_semu_di_ujung_kalimat_aktif(self):
+        # Kursor asli <textarea> tidak bisa dipercaya posisinya; kursor semu
+        # ditentukan dari batas kalimat/paragraf dan diukur, tidak ditebak.
+        self.assertIn("function taruhKursor(awal, akhir", self.html)
+        self.assertIn('k.id = "kursor-semu"', self.html)
+        self.assertIn("caret-color:transparent", self.padat)
+        # Kursor semu harus ikut preferensi gerak minimal.
+        self.assertIn("@media (prefers-reduced-motion: reduce)", self.html)
+        self.assertIn(".kursor-semu{animation:none}", self.padat)
+
+    def test_kursor_semu_dibuat_saat_masuk_mode(self):
+        # Elemen kursor tidak ada di DOM awal; dibuat sekali lewat siapkanKursor
+        # supaya animasi kedip tidak ter-reset tiap ketukan.
+        self.assertIn("function siapkanKursor()", self.html)
+        self.assertIn("if (mode === \"kalimat\" || mode === \"paragraf\") siapkanKursor();", self.html)
+
+
+    def test_gulir_lapis_tetap_terpotong_di_kertas(self):
+        # overflow:hidden pada lapis + transform isi menjaga tepi kertas.
+        self.assertIn("overflow:hidden;z-index:0;will-change:transform", self.padat)
+
 class TataLetakPonselTest(unittest.TestCase):
     """Tata letak ponsel: tiga layar, bar bawah, tanpa overflow."""
 

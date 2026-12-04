@@ -170,24 +170,36 @@
   body[data-fokus] #btn-fokus{display:inline-flex}
   #btn-fokus{display:none}
   /* Mode kalimat/paragraf: teks tidak bisa diwarnai parsial di <textarea>,
-     jadi saat mode ini aktif <textarea> disembunyikan dan satu lapis <pre>
-     identik menampilkan naskah dalam tiga span (sebelum, aktif, sesudah).
-     Ketikan tetap masuk ke <textarea> dan disalin ke lapis ini. */
-  .fokus-tutup{position:absolute;top:0;bottom:0;left:0;right:0;
-    margin:0 auto;max-width:76ch;pointer-events:none;display:none;
+     jadi saat mode ini aktif satu lapis <pre> menampilkan naskah dalam tiga
+     span (sebelum, aktif, sesudah). Lapis berada persis di atas textarea dan
+     meniru tipografinya; geometry disalin oleh sejajarkanLapis(). */
+  .fokus-tutup{position:absolute;left:0;top:0;width:100%;pointer-events:none;
+    display:none;margin:0;
     white-space:pre-wrap;overflow-wrap:break-word;word-wrap:break-word;
     font-family:var(--serif);font-size:var(--naskah,18px);line-height:1.7;
     padding:20px 28px 48px;tab-size:2;box-sizing:border-box;
     color:var(--tinta);background:var(--kertas-polos);
-    overflow:auto;scrollbar-width:none}
-  .fokus-tutup::-webkit-scrollbar{display:none}
+    overflow:hidden;z-index:0;will-change:transform}
   .fokus-tutup .aktif{color:var(--tinta)}
   .fokus-tutup .redup{color:var(--fokus-redup)}
   body[data-fokus="kalimat"] .fokus-tutup,body[data-fokus="paragraf"] .fokus-tutup{display:block}
-  /* Textarea tetap mengambil ketikan, tetapi transparan di belakang lapis. */
+  /* Textarea tetap menerima ketikan, tetapi transparan di belakang lapis.
+     Kursor aslinya disembunyikan: posisinya ditentukan isi teks, sedangkan
+     mode fokus hanya menulis di akhir kalimat aktif, jadi kursor semu lebih
+     akurat. */
   body[data-fokus="kalimat"] textarea#tulis,body[data-fokus="paragraf"] textarea#tulis{
-    color:transparent;background:transparent;caret-color:var(--tinta);position:relative;z-index:1}
+    color:transparent;background:transparent;caret-color:transparent;
+    position:relative;z-index:1}
   .wadah-naskah{position:relative}
+  /* Kursor semu: menempel di ujung kalimat/paragraf aktif, ikut bergulir
+     bersama lapis, dan berkedip tanpa animasi yang membebani. */
+  .kursor-semu{position:absolute;width:2px;background:var(--tinta);
+    pointer-events:none;z-index:2;border-radius:1px;animation:kedip 1.06s step-end infinite}
+  @keyframes kedip{0%,49%{opacity:1}50%,100%{opacity:0}}
+  @media (prefers-reduced-motion: reduce){
+    .kursor-semu{animation:none}
+    .fokus-tutup,.kursor-semu{transition:none}
+  }
   .dirty{color:var(--masalah)}
   .kosong{color:var(--samar);font-style:italic}
   #llm-status,#ai-info,#serial-info,#panel,.job-kepala{overflow-wrap:anywhere}
@@ -491,12 +503,22 @@ function modeFokusTersimpan() {
   return MODE_FOKUS.includes(nilai) ? nilai : null;
 }
 
+/* Di layar sempit, memaksakan peredupan di atas <textarea> lebih rawan
+   meleset daripada manfaatnya (keyboard ponsel, orientasi, dan gulir
+   dokumen berbeda dari desktop). Mode yang tersedia di sana hanya "layar". */
+function ponsel() {
+  return window.matchMedia("(max-width: 880px)").matches;
+}
+
 function setFokus(nilai) {
-  const mode = MODE_FOKUS.includes(nilai) ? nilai : null;
+  let mode = MODE_FOKUS.includes(nilai) ? nilai : null;
+  if (ponsel() && (mode === "kalimat" || mode === "paragraf")) mode = "layar";
   if (mode) document.body.dataset.fokus = mode;
   else delete document.body.dataset.fokus;
   try { localStorage.setItem("ncw-fokus", mode || "0"); } catch (e) {}
   if (mode && state.mode !== "tulis") modeTulis();
+  // Kursor semu hanya ada di mode kalimat/paragraf; buat saat dibutuhkan.
+  if (mode === "kalimat" || mode === "paragraf") siapkanKursor();
   gambarFokus();
   // Setelah masuk/keluar, kertas harus menempati sisa tinggi layar.
   aturTinggiBerkas();
@@ -560,42 +582,199 @@ function batasParagraf(teks, pos) {
   return [awal, j === -1 ? teks.length : j];
 }
 
+/* Kursor semu dibuat sekali, bukan per render, supaya animasi kedipnya tidak
+   ter-reset setiap ketukan. */
+function siapkanKursor() {
+  const w = el("wadah-naskah");
+  if (!w || el("kursor-semu")) return;
+  const k = document.createElement("span");
+  k.id = "kursor-semu";
+  k.className = "kursor-semu";
+  k.setAttribute("aria-hidden", "true");
+  k.style.display = "none";
+  w.appendChild(k);
+}
+
+/* Gambar ulang setelah gulir/resize: lapis sudah diposisikan ulang, kursor
+   semu harus dihitung lagi dari batas yang sama tanpa memindah kursor textarea. */
+let kursorTerakhir = null;
+function taruhKursorUlang() {
+  if (!kursorTerakhir) return;
+  taruhKursor(kursorTerakhir[0], kursorTerakhir[1], true);
+}
+
+/* Lapis <pre> duduk persis di atas textarea. Geometry disalin dari textarea,
+   bukan ditebak CSS: lebar berbeda antara desktop dan ponsel, dan ukuran huruf
+   bisa berubah. Isi lapis digeser sebesar gulir textarea. */
+function sejajarkanLapis() {
+  const ta = el("tulis");
+  const lapis = el("fokus-lapis");
+  if (!ta || !lapis) return;
+  const mode = document.body.dataset.fokus;
+  if (mode !== "kalimat" && mode !== "paragraf") return;
+  const kotak = ta.getBoundingClientRect();
+  const induk = lapis.parentElement.getBoundingClientRect();
+  lapis.style.left = (kotak.left - induk.left) + "px";
+  lapis.style.top = (kotak.top - induk.top) + "px";
+  lapis.style.width = kotak.width + "px";
+  lapis.style.height = kotak.height + "px";
+  lapis.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
+}
+
+/* Di mode kalimat/paragraf kursor asli disembunyikan. Kursor semu diletakkan
+   di akhir kalimat/paragraf aktif, lalu kalimat aktif dinormalkan: kursor
+   textarea dipindah ke ujung batas. Dengan begitu ketikan menyambung tepat di
+   tempat kursor semu berada, dan peredupan tetap mengikuti kalimat yang aktif.
+   Kecuali pengguna sedang memilih teks (seleksi dipertahankan). */
+function taruhKursor(awal, akhir, hanyaGambar) {
+  const ta = el("tulis");
+  const k = el("kursor-semu");
+  if (!ta) return;
+  if (!k) return; // dibuat sekali di siapkanKursor()
+  kursorTerakhir = null;
+  if (!hanyaGambar && ta.selectionStart === ta.selectionEnd &&
+      ta.selectionStart !== akhir) {
+    // Ketikan menyambung di ujung kalimat/paragraf aktif.
+    try { ta.setSelectionRange(akhir, akhir); } catch (e) {}
+  }
+
+  const teks = ta.value;
+  // Ukur posisi karakter ke-akhir dengan span tiruan bertipografi identik.
+  // Penanda berupa span anak di ujung teks, jadi posisinya pasti ikut wrapping.
+  const cs = getComputedStyle(ta);
+  const ukur = document.createElement("span");
+  ukur.style.cssText = "position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre-wrap;";
+  ["font-family", "font-size", "font-weight", "font-style", "line-height",
+   "letter-spacing", "word-spacing", "tab-size"].forEach((p) => {
+    ukur.style.setProperty(p, cs.getPropertyValue(p));
+  });
+  ukur.style.width = Math.max(0, ta.clientWidth -
+    parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) + "px";
+  ukur.textContent = teks.slice(0, akhir);
+  const penanda = document.createElement("span");
+  penanda.textContent = "\u200b";
+  ukur.appendChild(penanda);
+  document.body.appendChild(ukur);
+  const r = penanda.getBoundingClientRect();
+  const u = ukur.getBoundingClientRect();
+  ukur.remove();
+  const tinggiBaris = parseFloat(cs.lineHeight) || 26;
+  const kiri = parseFloat(cs.paddingLeft) + (r.left - u.left);
+  const atas = parseFloat(cs.paddingTop) + (r.top - u.top);
+  const kotak = ta.getBoundingClientRect();
+  const induk = el("wadah-naskah").getBoundingClientRect();
+  // Jaga kursor semu di dalam pandangan setelah mengetik.
+  if (!hanyaGambar) {
+    const rel = atas - ta.scrollTop;
+    const tinggi = tinggiBaris + 8;
+    if (rel < 0) ta.scrollTop = Math.max(0, ta.scrollTop + rel - 4);
+    else if (rel + tinggi > ta.clientHeight)
+      ta.scrollTop = ta.scrollTop + rel + tinggi - ta.clientHeight;
+  }
+  k.style.display = "block";
+  k.style.left = (kotak.left - induk.left + kiri - ta.scrollLeft) + "px";
+  k.style.top = (kotak.top - induk.top + atas - ta.scrollTop) + "px";
+  k.style.height = tinggiBaris + "px";
+  // Kursor di luar pandangan tidak perlu berkedip.
+  const rel = atas - ta.scrollTop;
+  k.style.opacity = rel >= -2 && rel <= ta.clientHeight ? "1" : "0";
+  kursorTerakhir = [awal, akhir];
+}
+
 function gambarFokus() {
   const mode = document.body.dataset.fokus;
   const aktif = mode === "kalimat" || mode === "paragraf";
   const ta = el("tulis");
   const lapis = el("fokus-lapis");
+  const kursor = el("kursor-semu");
   if (!lapis) return;
-  if (!aktif) { lapis.replaceChildren(); return; }
+  if (!aktif) {
+    lapis.replaceChildren();
+    if (kursor) kursor.style.display = "none";
+    return;
+  }
   if (!ta) return;
   const teks = ta.value;
   const pos = Math.min(ta.selectionStart || 0, teks.length);
   const [awal, akhir] = mode === "kalimat"
     ? batasKalimat(teks, pos)
     : batasParagraf(teks, pos);
-  // Tiga potongan: sebelum (redup), aktif (tinta), sesudah (redup).
   const potong = (isi, kelas) => {
     const s = document.createElement("span");
     if (kelas) s.className = kelas;
     s.textContent = isi;
     return s;
   };
-  lapis.replaceChildren(
-    potong(teks.slice(0, awal), "redup"),
-    potong(teks.slice(awal, akhir), "aktif"),
-    potong(teks.slice(akhir), "redup"),
-  );
-  // Kertas ikut bergulir sama seperti textarea supaya baris sejajar.
-  lapis.scrollTop = ta.scrollTop;
-  lapis.scrollLeft = ta.scrollLeft;
+  lapis.replaceChildren(potong(teks.slice(0, awal), "redup"),
+                        potong(teks.slice(awal, akhir), "aktif"),
+                        potong(teks.slice(akhir), "redup"));
+  sejajarkanLapis();
+  taruhKursor(awal, akhir);
+  // Bila barisnya berada di luar pandangan, teks tidak diwarnai balik: mode ini
+  // hanya untuk menulis. Gulir dilakukan oleh taruhKursor sebelum ini.
+}
+
+/* Baca ulang batas kalimat/paragraf dari posisi kursor, gambar lapis, dan
+   letakkan kursor semu di ujung kalimat/paragraf aktif. */
+function gambarFokus() {
+  const mode = document.body.dataset.fokus;
+  const aktif = mode === "kalimat" || mode === "paragraf";
+  const ta = el("tulis");
+  const lapis = el("fokus-lapis");
+  const kursor = el("kursor-semu");
+  if (!lapis) return;
+  if (!aktif) {
+    lapis.replaceChildren();
+    if (kursor) kursor.style.display = "none";
+    return;
+  }
+  if (!ta) return;
+  const teks = ta.value;
+  const pos = Math.min(ta.selectionStart || 0, teks.length);
+  const [awal, akhir] = mode === "kalimat"
+    ? batasKalimat(teks, pos)
+    : batasParagraf(teks, pos);
+  const potong = (isi, kelas) => {
+    const s = document.createElement("span");
+    if (kelas) s.className = kelas;
+    s.textContent = isi;
+    return s;
+  };
+  lapis.replaceChildren(potong(teks.slice(0, awal), "redup"),
+                        potong(teks.slice(awal, akhir), "aktif"),
+                        potong(teks.slice(akhir), "redup"));
+  sejajarkanLapis();
+  // Kursor semu di ujung aktif. Posisi dihitung dari teks lengkap.
+  const k = pastikanKursor();
+  if (k) {
+    const ukur = ukurAkhir(ta, teks, akhir);
+    const kotak = ta.getBoundingClientRect();
+    const induk = lapis.parentElement.getBoundingClientRect();
+    const kiri = (kotak.left - induk.left) + parseFloat(getComputedStyle(ta).paddingLeft) -
+                 ta.scrollLeft + ukur.kiri;
+    const atas = (kotak.top - induk.top) + parseFloat(getComputedStyle(ta).paddingTop) -
+                 ta.scrollTop + ukur.atas;
+    k.style.display = "block";
+    k.style.left = kiri + "px";
+    k.style.top = atas + "px";
+    k.style.height = ukur.tinggi + "px";
+    // Jangan tampilkan kursor semu bila barisnya di luar pandangan.
+    const bawah = induk.top + atas + ukur.tinggi;
+    const atasLayar = induk.top + atas;
+    const layarBawah = window.innerHeight;
+    const terlihat = atasLayar >= kotak.top - 4 && bawah <= kotak.top + kotak.height + 4;
+    k.style.opacity = terlihat ? "" : "0";
+  }
+  // Bersihkan sisa gulir lapis (tidak dipakai, tapi jaga-jaga).
+  lapis.scrollTop = 0;
+  lapis.scrollLeft = 0;
 }
 
 function muatFokus() {
   const mode = modeFokusTersimpan();
   if (!mode) return;
-  document.body.dataset.fokus = mode;
-  gambarFokus();
-  aturTinggiBerkas();
+  // setFokus menurunkan mode kalimat/paragraf ke "layar" di ponsel.
+  setFokus(mode);
 }
 
 let toastTimer = null;
@@ -1315,6 +1494,8 @@ function terapkanUkuran(px) {
   const n = Math.max(15, Math.min(26, Number(px) || 18));
   document.documentElement.style.setProperty("--naskah", n + "px");
   localStorage.setItem(KUNCI_UKURAN, String(n));
+  // Ukuran huruf berubah = tinggi baris berubah; lapis harus ikut sejajar.
+  sejajarkanLapis();
 }
 
 const LAYAR_PONSEL = ["berkas", "tulis", "panel"];
@@ -1385,8 +1566,12 @@ function daftarPerintah() {
     {label: "Tema: terang", jalan: () => terapkanTema("terang")},
     {label: "Tema: gelap", jalan: () => terapkanTema("gelap")},
     {label: "Tema: ikut sistem", jalan: () => terapkanTema("auto")},
-    {label: "Mode fokus: kalimat", ket: "Ctrl/Cmd+Shift+F", jalan: () => setFokus("kalimat")},
-    {label: "Mode fokus: paragraf", jalan: () => setFokus("paragraf")},
+    // Di ponsel hanya "seluruh layar"; kalimat/paragraf disembunyikan dari
+    // daftar supaya tidak menawarkan mode yang akan diturunkan diam-diam.
+    ...(ponsel() ? [] : [
+      {label: "Mode fokus: kalimat", ket: "Ctrl/Cmd+Shift+F", jalan: () => setFokus("kalimat")},
+      {label: "Mode fokus: paragraf", jalan: () => setFokus("paragraf")},
+    ]),
     {label: "Mode fokus: seluruh layar", jalan: () => setFokus("layar")},
     {label: "Keluar dari mode fokus", ket: "Esc", jalan: () => setFokus(null)},
     {label: "Ganti proyek", ket: "Ctrl/Cmd+K", jalan: bukaPalet},
@@ -1452,19 +1637,22 @@ ta.addEventListener("input", () => {
   statusSimpan("belum disimpan", true);
   clearTimeout(state.timer);
   state.timer = setTimeout(() => simpan(), 1500);
-  // Teks berubah: batas kalimat/paragraf ikut bergeser.
+  // Teks berubah: batas kalimat/paragraf dan posisi kursor semu ikut bergeser.
   gambarFokus();
 });
 
-// Kursor berpindah = kalimat/paragraf aktif berganti. Di-debounce ringan
-// supaya menahan tombol panah tidak memicu hitung ulang tiap ketukan.
-ta.addEventListener("keyup", () => {
+// Kursor berpindah (klik, panah, ketikan) = kalimat/paragraf aktif berganti.
+// De-bounce ringan supaya menahan tombol panah tidak memicu hitung ulang tiap
+// ketukan.
+const jadwalkanFokus = () => {
   clearTimeout(fokusTimer);
-  fokusTimer = setTimeout(gambarFokus, 60);
-});
-ta.addEventListener("mouseup", () => { clearTimeout(fokusTimer); fokusTimer = setTimeout(gambarFokus, 60); });
-ta.addEventListener("scroll", gambarFokus);
-
+  fokusTimer = setTimeout(gambarFokus, 40);
+};
+ta.addEventListener("keyup", jadwalkanFokus);
+ta.addEventListener("click", jadwalkanFokus);
+ta.addEventListener("select", jadwalkanFokus);
+ta.addEventListener("scroll", () => { sejajarkanLapis(); taruhKursorUlang(); });
+window.addEventListener("resize", () => { sejajarkanLapis(); taruhKursorUlang(); });
 document.addEventListener("keydown", (ev) => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); simpan(); }
   if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") { ev.preventDefault(); jalankanCek(); }

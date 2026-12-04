@@ -379,7 +379,9 @@ Di ketiga mode, yang tersisa di atas kertas hanyalah satu baris tipis: path berk
 
 Peredupan hanya berlaku saat **menulis**, bukan saat mengedit. Konteks yang meredup tetap terbaca samar dengan sengaja: menghapusnya akan membuat penulis kehilangan kalimat sebelumnya, yang justru dibutuhkan. Jangan membuat teks nonaktif benar-benar tak terlihat.
 
-Implementasi memakai lapis `<pre>` berisi tiga potongan (sebelum, aktif, sesudah) dengan tipografi identik dengan naskah; `<textarea>` tetap menerima ketikan, tetapi warna teksnya transparan saat mode kalimat/paragraf aktif. Lapis ini ikut bergulir bersama naskah. Tombol **Pratinjau** keluar dari mode kalimat/paragraf karena pratinjau bukan tempat menulis.
+Implementasi memakai lapis `<pre>` berisi tiga potongan (sebelum, aktif, sesudah) dengan tipografi identik dengan naskah; `<textarea>` tetap menerima ketikan, tetapi teksnya transparan dan kursor aslinya tersembunyi saat mode kalimat/paragraf aktif. Kursor digambar sebagai elemen semu di ujung kalimat/paragraf aktif, jadi yang terlihat adalah tempat ketikan terjadi, bukan posisi kursor textarea yang bisa meleset dari teks panjang. Ketikan menyambung di ujung aktif; memindahkan kursor ke kalimat lain memindahkan kursor ketik ke ujung kalimat itu. Lapis ikut bergulir bersama naskah, dan tepinya terpotong di tepi kertas. Tombol **Pratinjau** keluar dari mode kalimat/paragraf karena pratinjau bukan tempat menulis.
+
+Di layar sempit (≤ 880 px) hanya **Seluruh layar** yang tersedia: keyboard ponsel dan gulir dokumen membuat peredupan di atas `<textarea>` rawan meleset. Mode kalimat/paragraf diturunkan ke seluruh layar, dan palet perintah tidak menawarkannya.
 
 ### Toolbar editor
 
