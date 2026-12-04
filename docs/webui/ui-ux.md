@@ -111,7 +111,7 @@ Tanpa judul internal `# Bab` dan tanpa penanda kerja. Tombol salin memakai Clipb
 bila tersedia (localhost/https); bila tidak, jatuh ke mode "pilih semua lalu Ctrl+C"
 dengan teks yang sudah terpilih otomatis.
 
-### 2.5 Konsol job
+### 2.5 Job drawer
 
 Drawer di bawah, muncul saat build/pdf/serial berjalan:
 
@@ -192,27 +192,31 @@ check, `Alt+←/→` bab sebelumnya/berikutnya, `Ctrl/Cmd+B` ciutkan panel kiri.
 
 ## 4. Bahasa visual
 
-- Palet: kertas hangat (latar `#F7F4EE`, panel `#FFFDF8`), tinta `#22201D`, aksen tunggal
-  hijau tua `#3F5D4B` untuk aksi, merah bata `#8C3B2E` hanya untuk masalah.
-- Mode gelap: latar `#1B1A18`, panel `#232120`, tinta `#E8E2D6`; aksen tetap sama.
-- Tipografi: naskah serif (Iowan/Georgia/Charter), UI sans (Inter/system), kode mono.
-  Ukuran naskah 17-19 px, tinggi baris 1.7.
-- Sudut 8 px, bayangan sangat tipis, tanpa gradien, tanpa animasi lebih dari 120 ms.
-- Status check memakai teks + ikon, bukan warna saja (aksesibilitas).
+Sumber kebenaran token ada di [`DESIGN.md`](../../DESIGN.md) (format DESIGN.md, token YAML).
+Jangan menulis ulang nilai warna/ukuran di dokumen ini; sebut nama tokennya saja.
+
+- Warna interaksi: `{colors.primary}`, satu aksen saja. Merah `{colors.tertiary}` hanya untuk
+  masalah, bukan dekorasi. Mode gelap memakai grup `{colors.dark.*}` dengan nama yang sama.
+- Kertas naskah `{colors.surface.paper}`, panel `{colors.surface.panel}`, latar
+  `{colors.surface.page}`. Hirarki lewat warna, tanpa bayangan halaman.
+- Tipografi: `{typography.manuscript}` untuk naskah (default 18 px, `line-height` 1.8),
+  `{typography.ui-body}` dan `{typography.ui-small}` untuk UI, `{typography.mono}` untuk log.
+- Gerak: hanya `{motion.state-change}` dan `{motion.surface-enter}`; tidak ada animasi loop.
+- Status check memakai teks + penanda bentuk, bukan warna saja (aksesibilitas).
 
 ## 5. Aksesibilitas
 
 - Semua tombol punya label teks atau `aria-label`; fokus terlihat jelas.
 - `aria-live="polite"` untuk status simpan dan status job.
-- Kontras minimal AA; ukuran klik minimal 32 px.
+- Kontras minimal AA; ukuran klik minimal 32 px (44 px di ponsel).
 - Navigasi keyboard penuh untuk alur: buka proyek → pilih bab → konteks → check.
 - `prefers-reduced-motion` dihormati.
 
 ## 6. Responsif
 
-- ≥ 1100 px: tiga kolom.
-- 800-1100 px: panel kanan jadi tab di bawah editor.
-- < 800 px: pohon berkas jadi drawer, editor satu kolom, tombol utama di bilah bawah.
+- ≥ 1080 px: tiga kolom (`{spacing.sidebar}` / fleksibel / `{spacing.inspector}`).
+- 880–1080 px: kolom menyusut, panel kanan tetap terlihat.
+- < 880 px: tiga layar (Naskah / Tulis / Alat) lewat bar bawah; kolom tidak ditumpuk.
 - Ponsel: mode baca + check, tanpa editor penuh (menulis panjang di ponsel bukan target).
 
 ## 7. Yang sengaja tidak dibuat
@@ -230,7 +234,7 @@ check, `Alt+←/→` bab sebelumnya/berikutnya, `Ctrl/Cmd+B` ciutkan panel kiri.
 2. Simpan dengan If-Match + indikator simpan + konflik (Fase 2).
 3. Panel konteks dan check (Fase 2).
 4. Papan rencana (Fase 2/3).
-5. Publish kit + job console (Fase 3).
+5. Publish kit + job drawer (Fase 3).
 6. Layar proyek baru, pengaturan, mode gelap, pintasan (Fase 5).
 
 Setiap langkah harus bisa dipakai tanpa langkah berikutnya. UI tidak boleh menunggu
