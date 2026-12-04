@@ -27,7 +27,8 @@ Audiens: penulis novel Indonesia yang menulis 1.000–3.000 kata per sesi, serin
 DESIGN.md adalah acuan. UI (`webui_assets/index.html`) menyusul di commit terpisah. Bedakan dua hal:
 
 - **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel lima tab, palet perintah, job drawer, bar bawah ponsel, tema terang/gelap, pengaturan ukuran naskah.
-- **Dijadwalkan (belum ada):** Mode Fokus, penghapusan footer status, peringkasan header menjadi satu menu `⋯`, dan pemindahan Riwayat ke menu. Sampai itu dikerjakan, dokumen ini mendahului UI dan tidak boleh dipakai sebagai bukti bahwa fiturnya sudah ada.
+- **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel lima tab, palet perintah, job drawer, bar bawah ponsel, tema terang/gelap, pengaturan ukuran naskah, **Mode Fokus** (`Ctrl/Cmd+Shift+F`, `Esc` untuk keluar), dan **toast** sebagai pengganti footer status.
+- **Dijadwalkan (belum ada):** pemindahan tab Riwayat ke menu `⋯` sehingga tab tinggal empat, dan pemisahan tombol tema dari menu ke palet saja. Sampai itu dikerjakan, dokumen ini mendahului UI untuk bagian yang disebut.
 
 ## Colors
 
@@ -366,7 +367,7 @@ Input Saring `{components.field}` berbentuk pil berborder tipis di atas daftar. 
 
 Mode Tulis bisa diedit. Mode Pratinjau menampilkan markdown yang sama tanpa toolbar tambahan, dan tetap memakai tipografi naskah yang sama. WYSIWYG tidak dipakai: sumber kebenaran adalah teks Markdown yang sama dengan yang dibaca CLI.
 
-**Mode Fokus** menyembunyikan sidebar, panel, header, dan bar bawah. Yang tersisa: kertas dan satu baris tipis di atas dengan jumlah kata dan tombol keluar. Esc keluar dari Fokus. Mode ini **belum ada di UI**; masuk ke rilis berikutnya sebagai fitur yang direncanakan, bukan deskripsi UI saat ini.
+**Mode Fokus** menyembunyikan sidebar, panel, header, dan bar bawah. Yang tersisa: kertas dan satu baris tipis di atas dengan jumlah kata serta tombol "Keluar fokus". `Ctrl/Cmd+Shift+F` membuka, `Esc` keluar. Status lipat disimpan di `localStorage`.
 
 ### Toolbar editor
 
@@ -418,9 +419,9 @@ Notifikasi singkat di bawah tengah, satu baris, teks saja tanpa ikon ramai. Munc
 
 ### Header
 
-Kiri: monogram `N` (aksen, radius 8 px) dan judul proyek yang bisa diklik untuk membuka daftar proyek. Kanan: status simpan dan satu menu `⋯` berisi Ekspor naskah, Cadangkan versi, Palet perintah, Tema, dan Tentang.
+Kiri: monogram `N` (aksen, radius 8 px), judul proyek yang bisa diklik untuk membuka daftar proyek, dan meta singkat (penulis · jumlah bab). Kanan: tombol Pratinjau dan Periksa (aksi yang dipakai tiap menit), menu `⋯`, lalu tombol Simpan. Menu `⋯` berisi Ekspor naskah, Cadangkan versi, Palet perintah, Mode fokus, dan Tema.
 
-Tidak ada sub-bar status di header, tidak ada tombol tema terpisah, tidak ada tombol Simpan dobel.
+Tidak ada sub-bar status di header, tidak ada deretan tombol teknis, tidak ada tombol Simpan ganda. Status simpan tampil di toolbar editor, bukan di header.
 
 ## Do's and Don'ts
 

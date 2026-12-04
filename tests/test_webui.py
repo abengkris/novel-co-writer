@@ -1260,6 +1260,55 @@ class KoneksiDilepasTest(unittest.TestCase):
         self.assertIn("ValueError", buf.getvalue())
 
 
+class TokenDesainTest(unittest.TestCase):
+    """DESIGN.md jadi acuan; index.html tidak boleh menyimpang diam-diam."""
+
+    def setUp(self):
+        self.html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        self.padat = "".join(self.html.split())
+
+    def test_tanpa_footer_status(self):
+        # DESIGN.md: footer dihapus; status hanya di toolbar + toast.
+        self.assertNotIn("<footer", self.html)
+        self.assertNotIn('id="status-pesan"', self.html)
+        self.assertNotIn('id="status-jalan"', self.html)
+
+    def test_jumlah_kata_di_toolbar(self):
+        self.assertIn('id="status-kata"', self.html)
+        toolbar = self.padat[self.padat.index('<divclass="baris-alat"'):]
+        toolbar = toolbar[:toolbar.index("</div>")]
+        self.assertIn('id="status-kata"', toolbar)
+
+    def test_toast_pengganti_status(self):
+        self.assertIn('id="toast"', self.html)
+        self.assertIn('aria-live="polite"', self.html)
+        self.assertIn("function statusPesan(", self.html)
+
+    def test_kertas_putih_polos_tanpa_bayangan(self):
+        self.assertIn("--kertas-polos", self.html)
+        self.assertNotIn("textarea#tulis{flex:1", self.padat)
+        # Kertas tidak boleh memakai bayangan.
+        self.assertNotIn("editor-page{box-shadow", self.padat)
+
+    def test_naskah_18px_line_height_17(self):
+        self.assertIn("font-size:18px;line-height:1.7", self.padat)
+
+    def test_mode_gelap_memakai_aksen_lebih_terang(self):
+        self.assertIn("--aksi:#9dbfa5", self.padat)
+        self.assertIn("--tinta:#f0eadd", self.padat)
+
+    def test_nama_berkas_tidak_masuk_innerhtml(self):
+        # Temuan audit: nama berkas/folder dari server harus textContent.
+        self.assertNotIn('a.innerHTML = `<span class="nm">', self.html)
+        self.assertNotIn("innerHTML = `<span>${nama}</span>`", self.html)
+        self.assertIn("function span(teks, kelas)", self.html)
+        self.assertIn('a.append(span(label, "nm"), span(kanan, "kata"));', self.html)
+
+    def test_mode_fokus_tersedia(self):
+        self.assertIn("function toggleFokus(", self.html)
+        self.assertIn('id="btn-fokus"', self.html)
+        self.assertIn('body[data-fokus="1"]', self.padat)
+
 class TataLetakPonselTest(unittest.TestCase):
     """Tata letak ponsel: tiga layar, bar bawah, tanpa overflow."""
 
