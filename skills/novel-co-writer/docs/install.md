@@ -167,6 +167,26 @@ Mulai ulang sesi Hermes. Hermes punya shell, jadi seluruh CLI bisa dipakai.
 - **Tanpa dukungan skill:** jalankan CLI dari terminal. Agent yang punya akses shell juga bisa memanggil `python3 novel.py`.
 - **MCP:** Novel Co-Writer bukan MCP server. Yang punya MCP adalah Pangram, di `https://www.pangram.com/mcp`.
 
+## Membangun paket (wheel & sdist)
+
+Untuk membuat artefak distribusi (tanpa publikasi), butuh modul `build` (`pip install build`) di samping `setuptools>=77`. Jalankan dari akar repo:
+
+```bash
+python3 -m build            # menghasilkan dist/novel_co_writer-<versi>.tar.gz (sdist) dan *.whl
+```
+
+Sebelum mempublikasikan apa pun, **periksa isi artefak** — data-files wajib ikut agar `novel init` menemukan `templates/` dan `data/` di pemasangan non-editable:
+
+```bash
+# daftar isi wheel: pastikan share/novel-co-writer/ ada
+python3 -m zipfile -l dist/novel_co_writer-*.whl | grep -E "share/novel-co-writer/(templates|data|webui_assets)"
+
+# daftar isi sdist: pastikan templates/ dan data/ ikut
+tar tzf dist/novel_co_writer-*.tar.gz | grep -E "/(templates|data)/"
+```
+
+Bila aset tidak muncul, periksa `pip show -f novel-co-writer` pada instalasi uji dan pastikan `[tool.setuptools.data-files]` di `pyproject.toml` mencakup folder tersebut. Prosedur ini **tidak** mengunggah atau menerbitkan apa pun; publikasi (mis. `twine upload`) di luar cakupan dokumen ini.
+
 ## Verifikasi
 
 ```bash

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Server Web UI Novel Co-Writer — hanya standard library.
 
-Fase 1: server baca-saja untuk satu proyek. Semua perintah dijalankan lewat
+Server untuk satu proyek: baca, sunting berkas (If-Match + riwayat), dan jalankan
+perintah berat sebagai background job. Semua perintah dijalankan lewat
 ``novel.run(argv)`` supaya pesan dan kode keluarnya identik dengan terminal.
 
 Keamanan bawaan:
@@ -14,24 +15,62 @@ Jalankan:  python3 webui.py --dir /path/ke/proyek --port 8080
 """
 
 import argparse
+import contextlib
 import hmac
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
 import novel
 import publishing
 import writer
 
 BASE = Path(__file__).resolve().parent
+
+# Batas tunggu lock proyek untuk penulisan Web UI (detik); bisa ditimpa env.
+TUNGGU_LOCK = 30.0
+
+
+@contextlib.contextmanager
+def _kunci_tulis(akar):
+    """Pegang project lock untuk satu critical section tulis endpoint Web UI.
+
+    ``TimeoutError`` diterjemahkan menjadi ``GalatAPI`` 503 ``proyek_terkunci``
+    supaya request yang gagal mendapat lock TIDAK mengubah berkas dan klien
+    menerima pesan yang jelas (bukan 500).
+    """
+    try:
+        with publishing.kunci_proyek(akar, tunggu=TUNGGU_LOCK):
+            yield
+    except TimeoutError as e:
+        raise GalatAPI(503, "proyek_terkunci",
+                       f"Proyek sedang dipakai proses lain, coba lagi: {e}") from e
+
+
+@contextlib.contextmanager
+def _kunci_tulis_eksekusi(akar):
+    """Pegang EKSEKUSI lalu project lock — urutan global EKSEKUSI -> projlock.
+
+    Dipakai endpoint yang di dalam critical section-nya memanggil
+    ``_wajib_snapshot`` (yang menjalankan ``novel.run`` in-process dan meminta
+    EKSEKUSI lagi). Dengan EKSEKUSI (RLock) diakuisisi LEBIH DULU di thread yang
+    sama, permintaan ulang di dalamnya menjadi reentrant — sekaligus mencegah
+    ABBA lintas-thread: semua pemegang projlock yang akan meminta EKSEKUSI sudah
+    memegang EKSEKUSI lebih dulu. Atomicity tetap: seluruh body (baca-hash ->
+    If-Match -> snapshot -> history -> tulis) berada di bawah projlock yang sama.
+    """
+    with EKSEKUSI:
+        with _kunci_tulis(akar):
+            yield
 
 
 def _folder_aset():
@@ -45,7 +84,11 @@ def _folder_aset():
 
 ASET = _folder_aset()
 BATAS_BACA = 2 * 1024 * 1024  # 2 MB, cukup untuk bab terpanjang
-EKSEKUSI = threading.Lock()   # sys.stdout global: satu perintah pada satu waktu
+EKSEKUSI = threading.RLock()   # sys.stdout global: satu perintah pada satu waktu.
+# RLock (bukan Lock) supaya jalur yang memegang EKSEKUSI lalu (via snapshot ->
+# novel.run in-process) meminta EKSEKUSI lagi pada THREAD YANG SAMA tidak
+# self-deadlock. Ini BUKAN solusi ABBA lintas-thread; urutan global (EKSEKUSI ->
+# project lock) yang menyelesaikannya (lihat _kunci_tulis_eksekusi).
 
 KELOMPOK = (
     ("chapters", "*.md"),
@@ -85,6 +128,8 @@ JOBS_LOCK = threading.Lock()
 JOB_RUN = threading.Lock()   # satu job berat pada satu waktu
 NOMOR_JOB = 0
 MAKS_JOB = 20
+JOBS_MAX_LOG = 4000          # batasi memori log per job (baris)
+JOBS_MAX_BARIS = 1000        # panjang maksimum satu baris log yang disimpan
 PERINTAH_JOB = {
     "build", "check", "context", "serial", "snapshot", "package", "report",
     "review", "cards", "outline", "pacing", "validate", "pdf", "write",
@@ -262,6 +307,118 @@ def _validasi_argumen(cmd, args):
     return bersih
 
 
+def _env_positif(nama, bawaan):
+    """Baca env angka positif; nilai tidak valid -> pakai bawaan (validasi)."""
+    mentah = os.environ.get(nama)
+    if mentah is None or str(mentah).strip() == "":
+        return float(bawaan)
+    try:
+        nilai = float(mentah)
+    except (TypeError, ValueError):
+        return float(bawaan)
+    if nilai != nilai or nilai <= 0 or nilai == float("inf"):  # NaN/inf/<=0
+        return float(bawaan)
+    return nilai
+
+
+def _job_timeout():
+    return _env_positif("NOVEL_JOB_TIMEOUT", 300.0)
+
+
+def _job_grace():
+    return _env_positif("NOVEL_JOB_GRACE", 5.0)
+
+
+_PUNYA_KILLPG = hasattr(os, "killpg") and hasattr(os, "getpgid")
+
+
+def _sinyal_grup(proses, sig):
+    """Kirim ``sig`` ke seluruh process group job. Kembalikan True bila terkirim.
+
+    Job dijalankan dengan ``start_new_session=True`` sehingga anak menjadi
+    pemimpin grup (pgid == pid). Kami TIDAK pernah menyinyal grup milik server
+    sendiri (guard ``pgid != pgid_self``); bila belum sempat setsid, jatuh ke
+    sinyal per-proses agar tak berisiko membunuh server.
+    """
+    if proses is None or proses.poll() is not None:
+        return False
+    if _PUNYA_KILLPG:
+        try:
+            pgid = os.getpgid(proses.pid)
+            pgid_self = os.getpgid(0)
+        except (ProcessLookupError, PermissionError, OSError):
+            pgid = pgid_self = None
+        if pgid is not None and pgid != pgid_self:
+            try:
+                os.killpg(pgid, sig)
+                return True
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+    try:
+        if sig == signal.SIGKILL:
+            proses.kill()
+        else:
+            proses.terminate()
+        return True
+    except OSError:
+        return False
+
+
+def _hentikan_job(proses, grace):
+    """SIGTERM ke grup -> grace -> SIGKILL bila perlu.
+
+    Kembalikan ``(berhenti, dipaksa_sigkill, tersinyal)``. ``tersinyal`` False
+    berarti proses sudah mati sendiri sebelum sempat disinyal.
+    """
+    if proses is None:
+        return True, False, False
+    if proses.poll() is not None:
+        return True, False, False
+    tersinyal = _sinyal_grup(proses, signal.SIGTERM)
+    try:
+        proses.wait(timeout=grace)
+        return True, False, tersinyal
+    except subprocess.TimeoutExpired:
+        pass
+    _sinyal_grup(proses, signal.SIGKILL)
+    try:
+        proses.wait(timeout=max(grace, 5.0))
+        return True, True, tersinyal
+    except subprocess.TimeoutExpired:
+        return False, True, tersinyal
+
+
+def _baca_aliran(proses, job):
+    """Konsumsi stdout+stderr gabungan tanpa memblokir pengawas.
+
+    Satu-satunya konsumen: mendrain pipe sehingga anak tidak macet di write
+    walau output membanjir (tak ada pipe deadlock). Log dipangkas agar memori
+    tetap terbatas.
+    """
+    try:
+        for baris in proses.stdout:
+            teks = baris.rstrip("\n")
+            if len(teks) > JOBS_MAX_BARIS:
+                teks = teks[:JOBS_MAX_BARIS] + " …"
+            job["log"].append(teks)
+            kelebihan = len(job["log"]) - JOBS_MAX_LOG
+            if kelebihan > 0:
+                del job["log"][:kelebihan]
+    except (ValueError, OSError):
+        pass
+
+
+def _buka_proses(perintah):
+    """Popen dengan process group sendiri bila platform mendukung."""
+    kwargs = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                  text=True, bufsize=1, cwd=str(BASE))
+    if os.name == "posix":
+        kwargs["start_new_session"] = True
+    else:
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    return subprocess.Popen(perintah, **kwargs)
+
+
 def _mulai_job(akar, cmd, args):
     global NOMOR_JOB
     with JOBS_LOCK:
@@ -269,7 +426,7 @@ def _mulai_job(akar, cmd, args):
         jid = f"{NOMOR_JOB:04d}"
         job = {"id": jid, "cmd": cmd, "args": list(args), "status": "antre",
                "log": [], "kode": None, "mulai": time.time(), "selesai": None,
-               "diminta_batal": False, "pid": None}
+               "diminta_batal": False, "pid": None, "timeout": False}
         JOBS[jid] = job
         for usang in sorted(JOBS)[:-MAKS_JOB]:
             if JOBS[usang]["status"] not in ("jalan", "antre"):
@@ -281,7 +438,7 @@ def _mulai_job(akar, cmd, args):
 def _jalankan_job(akar, jid):
     job = JOBS[jid]
     with JOB_RUN:  # job berat antre, bukan berjalan bersamaan
-        if job["diminta_batal"]:
+        if job.get("diminta_batal"):
             job["status"] = "dibatalkan"
             job["selesai"] = time.time()
             return
@@ -290,44 +447,98 @@ def _jalankan_job(akar, jid):
                  else [sys.executable, "-m", "novel"])
         perintah = dasar + ["--dir", str(akar), job["cmd"], *job["args"]]
         job["status"] = "jalan"
+        # Deadline dihitung saat EKSEKUSI dimulai, bukan saat masuk antrean.
+        batas = _job_timeout()
+        grace = _job_grace()
+        tenggat = time.time() + batas
         proses = None
+        pembaca = None
+        dipaksa = False
         try:
-            proses = subprocess.Popen(
-                perintah, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, bufsize=1, cwd=str(BASE),
-            )
-            job["pid"] = proses.pid
-            for baris in proses.stdout:
-                job["log"].append(baris.rstrip("\n"))
-                if job["diminta_batal"]:
-                    proses.terminate()
+            proses = _buka_proses(perintah)
+            job["pid"] = getattr(proses, "pid", None)
+            job["_proses"] = proses  # untuk sinyal cepat dari /cancel (tidak diserialisasi)
+            pembaca = threading.Thread(target=_baca_aliran, args=(proses, job),
+                                       daemon=True)
+            pembaca.start()
+
+            mode = "normal"
+            while True:
+                kode = proses.poll()
+                if kode is not None:
                     break
-            kode = proses.wait(timeout=60)
+                if job.get("diminta_batal"):
+                    mode = "batal"
+                    break
+                if time.time() >= tenggat:
+                    mode = "timeout"
+                    break
+                time.sleep(0.1)
+
+            if mode in ("batal", "timeout"):
+                berhenti, dipaksa, _ = _hentikan_job(proses, grace)
+                kode = proses.poll()
+                if kode is None:
+                    try:
+                        kode = proses.wait(timeout=max(grace, 5.0))
+                    except subprocess.TimeoutExpired:
+                        kode = None
+                if not berhenti:
+                    job["log"].append(
+                        "PERINGATAN: proses job mungkin masih hidup; "
+                        "penghentian gagal (bukan klaim bersih).")
+            else:
+                kode = proses.poll()
+
             job["kode"] = kode
-            job["status"] = ("dibatalkan" if job["diminta_batal"]
-                             else ("selesai" if kode == 0 else "gagal"))
+            if mode == "timeout":
+                job["timeout"] = True
+                job["status"] = "gagal"
+                job["log"].append(
+                    f"Job melewati batas waktu {batas:g} detik; proses dihentikan"
+                    + (" dengan SIGKILL setelah grace period." if dipaksa else "."))
+            elif mode == "batal" or job.get("diminta_batal"):
+                # Race: proses bisa mati karena signal pembatalan SEBELUM loop
+                # sempat melihat bendera. Permintaan batal tetap menang atas
+                # kematian alami yang terjadi bersamaan.
+                job["status"] = "dibatalkan"
+            else:
+                job["status"] = "selesai" if kode == 0 else "gagal"
         except Exception as e:  # jangan biarkan thread mati diam-diam
             job["log"].append(f"Gagal menjalankan perintah: {e}")
             job["status"] = "gagal"
             job["kode"] = job["kode"] if job["kode"] is not None else 1
-        finally:
             if proses is not None:
                 try:
-                    if proses.poll() is None:
-                        proses.terminate()
-                        proses.wait(timeout=10)
-                except (OSError, subprocess.TimeoutExpired):
+                    _hentikan_job(proses, grace)
+                except OSError:
                     pass
-                if proses.stdout is not None:
-                    proses.stdout.close()
+        finally:
+            if proses is not None:
+                # Pastikan tidak ada proses tertinggal & direap.
+                try:
+                    if proses.poll() is None:
+                        _hentikan_job(proses, grace)
+                except OSError:
+                    pass
+                # Jangan biarkan cleanup menggantung: join terbatas, lalu tutup pipe.
+                if pembaca is not None:
+                    pembaca.join(timeout=grace + 5.0)
+                try:
+                    if proses.stdout is not None:
+                        proses.stdout.close()
+                except (OSError, ValueError):
+                    pass
             job["selesai"] = time.time()
             job["pid"] = None
+            job.pop("_proses", None)
 
 
 def _ringkas_job(job, penuh=False):
     data = {"id": job["id"], "cmd": job["cmd"], "args": job["args"],
             "status": job["status"], "kode": job["kode"],
-            "mulai": job["mulai"], "selesai": job["selesai"]}
+            "mulai": job["mulai"], "selesai": job["selesai"],
+            "timeout": bool(job.get("timeout", False))}
     data["log"] = job["log"][-600:] if penuh else job["log"][-20:]
     return data
 
@@ -457,8 +668,56 @@ def _wajib_snapshot(akar, label=None):
     return snap
 
 
-def buat_handler(ctx, token="", host_diizinkan=None):
+def _host_kanonik(nama):
+    """Kanonikalisasi nama host: lowercase, IPv6 ``[::1]`` -> ``::1``."""
+    n = (nama or "").strip().lower()
+    if n.startswith("[") and n.endswith("]"):
+        n = n[1:-1]
+    return n
+
+
+def _origin_kanonik(skema, host, port):
+    """Bentuk kanonik ``(skema, host, port)`` atau None bila tidak valid."""
+    skema = (skema or "").lower()
+    if skema not in ("http", "https"):
+        return None
+    host = _host_kanonik(host)
+    if not host:
+        return None
+    port_bawaan = 443 if skema == "https" else 80
+    try:
+        port = int(port) if port not in (None, "") else port_bawaan
+    except (TypeError, ValueError):
+        return None
+    if not (0 < port < 65536):
+        return None
+    return (skema, host, port)
+
+
+def _set_origin_diizinkan(host_diizinkan, skema, port, skema_tambahan=None):
+    """Bangun himpunan origin (skema, host, port) yang diizinkan.
+
+    ``port`` adalah port AKTUAL hasil bind (bukan 0). ``skema`` default ``http``;
+    ``skema_tambahan`` (mis. ``{"https"}``) untuk reverse-proxy HTTPS — harus
+    eksplisit, tidak menebak dari header proxy.
+    """
+    daftar_skema = {(skema or "http").lower()}
+    for s in (skema_tambahan or []):
+        s = (s or "").lower()
+        if s in ("http", "https"):
+            daftar_skema.add(s)
+    hasil = set()
+    for host in host_diizinkan:
+        for s in daftar_skema:
+            o = _origin_kanonik(s, host, port)
+            if o:
+                hasil.add(o)
+    return hasil
+
+
+def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
     host_diizinkan = set(host_diizinkan or {"127.0.0.1", "localhost", "::1"})
+    origin_diizinkan = set(origin_diizinkan or ())
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "NovelWeb/1.0"
@@ -501,7 +760,12 @@ def buat_handler(ctx, token="", host_diizinkan=None):
             host = (self.headers.get("Host") or "").strip()
             if not host:
                 raise GalatAPI(400, "host_kosong", "Header Host wajib ada.")
-            nama = host.split(":")[0].strip("[]").lower()
+            # Pisahkan host dan port dengan aman, termasuk IPv6 [::1]:8080.
+            if host.startswith("["):
+                akhir = host.find("]")
+                nama = _host_kanonik(host[:akhir + 1]) if akhir != -1 else _host_kanonik(host)
+            else:
+                nama = _host_kanonik(host.split(":", 1)[0])
             if nama not in host_diizinkan:
                 raise GalatAPI(421, "host_tidak_dikenal", f"Host tidak diizinkan: {nama}")
 
@@ -511,16 +775,41 @@ def buat_handler(ctx, token="", host_diizinkan=None):
             kepala = self.headers.get("Authorization") or ""
             dikirim = kepala[7:].strip() if kepala.lower().startswith("bearer ") else ""
             if not hmac.compare_digest(dikirim, token):
-                raise GalatAPI(401, "token_salah", "Butuh header Authorization: Bearer <token>.")
+                raise GalatAPI(401, "token_salah", "Butuh header Authorization: Bearer ***")
 
         def _cek_asal(self):
-            """Tolak permintaan tulis dari origin lain (CSRF / tab jahat)."""
+            """Tolak permintaan tulis dari origin lain (CSRF / tab jahat).
+
+            Aturan:
+            - Tanpa header Origin: diizinkan (klien non-browser lokal: CLI/curl).
+              Browser SELALU mengirim Origin pada permintaan lintas-origin, jadi
+              celah CSRF tetap tertutup.
+            - Origin ``null`` (sandbox/file/data): ditolak eksplisit.
+            - Origin dibandingkan LENGKAP (skema, host, port) terhadap origin
+              server. Skema TIDAK diambil dari header Origin; memakai skema yang
+              dikonfigurasi (default http, atau tambahan eksplisit utk HTTPS).
+            - Malformed (username/password, host kosong, port invalid, skema
+              bukan http/https) ditolak.
+            """
             asal = self.headers.get("Origin")
-            if not asal:
-                return
-            nama = (urlparse(asal).hostname or "").lower()
-            if nama not in host_diizinkan:
-                raise GalatAPI(403, "asal_ditolak", f"Origin tidak diizinkan: {nama}")
+            if asal is None or asal.strip() == "":
+                return  # kompatibilitas klien non-browser lokal
+            if asal.strip().lower() == "null":
+                raise GalatAPI(403, "asal_null", "Origin 'null' ditolak.")
+            try:
+                u = urlsplit(asal)
+                if u.username is not None or u.password is not None:
+                    raise GalatAPI(403, "asal_ditolak", "Origin memuat kredensial; ditolak.")
+                # Origin yang sah HANYA scheme://host:port — tanpa path/query/fragment.
+                if u.path not in ("", "/") or u.query or u.fragment:
+                    raise GalatAPI(403, "asal_ditolak",
+                                   "Origin memuat path/query/fragment; ditolak.")
+                port = u.port  # memicu ValueError bila port invalid
+            except ValueError:
+                raise GalatAPI(403, "asal_ditolak", "Origin tidak valid (port/format).")
+            kanon = _origin_kanonik(u.scheme, u.hostname, port)
+            if kanon is None or kanon not in origin_diizinkan:
+                raise GalatAPI(403, "asal_ditolak", "Origin tidak diizinkan.")
 
         def _badan(self):
             try:
@@ -644,14 +933,13 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                                         "versi": _daftar_riwayat(self.akar, p)})
 
             if jalur == "/api/settings":
-                konf = writer.konfigurasi(self.akar)
+                konf = writer.konfigurasi(self.akar, sertakan_proyek=False)
                 envs = _baca_env_server()
                 pangram = (os.environ.get("PANGRAM_API_KEY")
                            or envs.get("PANGRAM_API_KEY") or "")
                 return self._json(200, {
                     "llm": {"base_url": konf["base"], "model": konf["model"],
                             "key_set": bool(konf["key"]),
-                            "key_tail": konf["key"][-4:] if konf["key"] else "",
                             "di_server": "LLM_API_KEY" in envs},
                     "pangram": {"key_set": bool(pangram)},
                 })
@@ -695,16 +983,17 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                 if not isinstance(isi, str):
                     raise GalatAPI(400, "isi_tidak_valid", "Field isi wajib berupa string.")
                 p = _cek_tulis(self.akar, rel)
-                lama, hash_lama, _ = publishing.baca_berkas(p)
-                if str(data.get("if_match") or "") != hash_lama:
-                    return self._json(409, {
-                        "error": {"kode": "konflik", "pesan": "Berkas berubah di tempat lain."},
-                        "sekarang": {"isi": lama or "", "hash": hash_lama},
-                    })
-                if lama is not None and lama != isi:
-                    _simpan_riwayat(self.akar, p, lama)
-                publishing.tulis(p, isi)
-                _, hash_baru, mtime = publishing.baca_berkas(p)
+                with _kunci_tulis(self.akar):
+                    lama, hash_lama, _ = publishing.baca_berkas(p)
+                    if str(data.get("if_match") or "") != hash_lama:
+                        return self._json(409, {
+                            "error": {"kode": "konflik", "pesan": "Berkas berubah di tempat lain."},
+                            "sekarang": {"isi": lama or "", "hash": hash_lama},
+                        })
+                    if lama is not None and lama != isi:
+                        _simpan_riwayat(self.akar, p, lama)
+                    publishing.tulis(p, isi)
+                    _, hash_baru, mtime = publishing.baca_berkas(p)
                 self._json(200, {"path": p.relative_to(self.akar).as_posix(), "hash": hash_baru,
                                  "mtime": mtime, "kata": len(isi.split())})
             except GalatAPI as e:
@@ -746,12 +1035,23 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                     if not job:
                         raise GalatAPI(404, "job_tidak_ada", f"Job tidak ditemukan: {jid}")
                     job["diminta_batal"] = True
-                    pid = job.get("pid")
-                    if pid:
+                    # Kirim sinyal cepat ke process group agar cancellation tidak
+                    # bergantung pada output. Pengawas di _jalankan_job tetap
+                    # yang memimpin SIGTERM -> grace -> SIGKILL dan reaping.
+                    proses = job.get("_proses")
+                    if proses is not None:
                         try:
-                            os.kill(pid, 15)
+                            _sinyal_grup(proses, signal.SIGTERM)
                         except OSError:
                             pass
+                    elif job.get("pid"):
+                        # Fallback: petik PID tanpa membunuh server sendiri.
+                        pid = job["pid"]
+                        if pid and pid != os.getpid():
+                            try:
+                                os.kill(pid, signal.SIGTERM)
+                            except OSError:
+                                pass
                     return self._json(200, {"id": jid, "status": job["status"],
                                             "diminta_batal": True})
 
@@ -782,13 +1082,14 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                                             "model": nilai.get("LLM_MODEL", writer.MODEL_BAWAAN)})
 
                 if jalur == "/api/settings/test":
-                    konf = writer.konfigurasi(self.akar)
+                    konf = writer.konfigurasi(self.akar, sertakan_proyek=False)
                     if not konf["key"]:
                         raise GalatAPI(400, "kunci_kosong", "API key belum diisi.")
                     try:
                         model = writer.daftar_model(konf)
                     except Exception as e:  # jaringan/HTTP: laporkan, jangan 500
-                        return self._json(200, {"ok": False, "pesan": str(e)[:700],
+                        pesan = writer._sensor(str(e)[:700], konf)
+                        return self._json(200, {"ok": False, "pesan": pesan,
                                                 "base_url": konf["base"]})
                     return self._json(200, {"ok": True, "jumlah": len(model),
                                             "contoh": model[:5], "base_url": konf["base"],
@@ -806,81 +1107,85 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                         raise GalatAPI(404, "draf_tidak_ada",
                                        f"Belum ada draf: drafts/bab-{nomor_bab:02d}.md")
                     target = self.akar / "chapters" / f"bab-{nomor_bab:02d}.md"
-                    lama, hash_lama, _ = publishing.baca_berkas(target)
-                    if str(data.get("if_match") or "") != hash_lama:
-                        return self._json(409, {
-                            "error": {"kode": "konflik",
-                                      "pesan": "Berkas bab berubah di tempat lain."},
-                            "sekarang": {"isi": lama or "", "hash": hash_lama},
-                        })
+                    with _kunci_tulis_eksekusi(self.akar):
+                        lama, hash_lama, _ = publishing.baca_berkas(target)
+                        if str(data.get("if_match") or "") != hash_lama:
+                            return self._json(409, {
+                                "error": {"kode": "konflik",
+                                          "pesan": "Berkas bab berubah di tempat lain."},
+                                "sekarang": {"isi": lama or "", "hash": hash_lama},
+                            })
 
-                    if_match_draf = str(data.get("if_match_draf") or "").strip()
-                    paksa = bool(data.get("paksa"))
-                    try:
-                        cfg = novel.muat(str(self.akar))
-                        cek = novel.periksa_berkas(cfg, draf, nomor_bab=nomor_bab)
-                    except (RuntimeError, SystemExit) as e:
-                        raise GalatAPI(422, "draf_tidak_terbaca", str(e)) from e
+                        if_match_draf = str(data.get("if_match_draf") or "").strip()
+                        paksa = bool(data.get("paksa"))
+                        try:
+                            cfg = novel.muat(str(self.akar))
+                            cek = novel.periksa_berkas(cfg, draf, nomor_bab=nomor_bab)
+                        except (RuntimeError, SystemExit) as e:
+                            raise GalatAPI(422, "draf_tidak_terbaca", str(e)) from e
 
-                    if if_match_draf and if_match_draf != cek["hash"]:
-                        return self._json(409, {
-                            "error": {"kode": "draf_berubah",
-                                      "pesan": "Berkas draf berubah setelah dimuat; muat ulang sebelum promote."},
-                            "sekarang": {"isi": cek["isi"], "hash": cek["hash"]},
-                        })
+                        if if_match_draf and if_match_draf != cek["hash"]:
+                            return self._json(409, {
+                                "error": {"kode": "draf_berubah",
+                                          "pesan": "Berkas draf berubah setelah dimuat; muat ulang sebelum promote."},
+                                "sekarang": {"isi": cek["isi"], "hash": cek["hash"]},
+                            })
 
-                    tinjau = list(cek["tinjau"])
-                    if cek["dialog_pendek"]:
-                        tinjau.append("dialog pendek (bukan kegagalan)")
-                    ringkasan_validasi = {
-                        "ok": cek["ok"],
-                        "masalah": cek["masalah"],
-                        "tinjau": tinjau,
-                    }
+                        tinjau = list(cek["tinjau"])
+                        if cek["dialog_pendek"]:
+                            tinjau.append("dialog pendek (bukan kegagalan)")
+                        ringkasan_validasi = {
+                            "ok": cek["ok"],
+                            "masalah": cek["masalah"],
+                            "tinjau": tinjau,
+                        }
 
-                    if not cek["ok"] and not paksa:
-                        contoh = "; ".join(cek["masalah"][:3])
-                        return self._json(422, {
-                            "error": {
-                                "kode": "validasi_gagal",
-                                "pesan": (f"Draf memiliki {len(cek['masalah'])} masalah check "
-                                          f"({contoh}). Perbaiki draf sebelum promote."),
-                            },
-                            "validasi": ringkasan_validasi,
-                        })
+                        if not cek["ok"] and not paksa:
+                            contoh = "; ".join(cek["masalah"][:3])
+                            return self._json(422, {
+                                "error": {
+                                    "kode": "validasi_gagal",
+                                    "pesan": (f"Draf memiliki {len(cek['masalah'])} masalah check "
+                                              f"({contoh}). Perbaiki draf sebelum promote."),
+                                },
+                                "validasi": ringkasan_validasi,
+                            })
 
-                    _, hash_draf_kini, _ = publishing.baca_berkas(draf)
-                    if hash_draf_kini != cek["hash"]:
-                        return self._json(409, {
-                            "error": {"kode": "draf_berubah",
-                                      "pesan": "Berkas draf berubah saat validasi; promote dibatalkan."},
-                        })
+                        _, hash_draf_kini, _ = publishing.baca_berkas(draf)
+                        if hash_draf_kini != cek["hash"]:
+                            return self._json(409, {
+                                "error": {"kode": "draf_berubah",
+                                          "pesan": "Berkas draf berubah saat validasi; promote dibatalkan."},
+                            })
 
-                    isi = cek["isi"]
-                    snap = _wajib_snapshot(self.akar, "sebelum-promote")
+                        isi = cek["isi"]
+                        # Snapshot berjalan DI DALAM lock yang sama; karena
+                        # kunci_proyek reentrant per-thread, panggilan snapshot ->
+                        # CLI -> _jalankan tidak deadlock.
+                        snap = _wajib_snapshot(self.akar, "sebelum-promote")
 
-                    _, hash_draf_akhir, _ = publishing.baca_berkas(draf)
-                    if hash_draf_akhir != cek["hash"]:
-                        return self._json(409, {
-                            "error": {"kode": "draf_berubah",
-                                      "pesan": "Berkas draf berubah setelah validasi; promote dibatalkan."},
-                        })
-                    _, hash_target_akhir, _ = publishing.baca_berkas(target)
-                    if hash_target_akhir != hash_lama:
-                        return self._json(409, {
-                            "error": {"kode": "konflik",
-                                      "pesan": "Berkas bab berubah di tempat lain saat promote."},
-                        })
+                        _, hash_draf_akhir, _ = publishing.baca_berkas(draf)
+                        if hash_draf_akhir != cek["hash"]:
+                            return self._json(409, {
+                                "error": {"kode": "draf_berubah",
+                                          "pesan": "Berkas draf berubah setelah validasi; promote dibatalkan."},
+                            })
+                        _, hash_target_akhir, _ = publishing.baca_berkas(target)
+                        if hash_target_akhir != hash_lama:
+                            return self._json(409, {
+                                "error": {"kode": "konflik",
+                                          "pesan": "Berkas bab berubah di tempat lain saat promote."},
+                            })
 
-                    if lama is not None and lama != isi:
-                        _simpan_riwayat(self.akar, target, lama)
-                    publishing.tulis(target, isi)
-                    _, hash_baru, mtime = publishing.baca_berkas(target)
-                    return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
-                                            "hash": hash_baru, "mtime": mtime,
-                                            "kata": cek["kata"],
-                                            "snapshot": snap["keluaran"],
-                                            "validasi": ringkasan_validasi})
+                        if lama is not None and lama != isi:
+                            _simpan_riwayat(self.akar, target, lama)
+                        publishing.tulis(target, isi)
+                        _, hash_baru, mtime = publishing.baca_berkas(target)
+                        return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
+                                                "hash": hash_baru, "mtime": mtime,
+                                                "kata": cek["kata"],
+                                                "snapshot": snap["keluaran"],
+                                                "validasi": ringkasan_validasi})
 
                 if jalur == "/api/snapshot":
                     label = str(self._badan().get("label") or "").strip()
@@ -898,22 +1203,23 @@ def buat_handler(ctx, token="", host_diizinkan=None):
                     sumber = (folder / versi).resolve()
                     if not sumber.is_relative_to(folder) or not sumber.is_file():
                         raise GalatAPI(404, "versi_tidak_ada", "Versi riwayat tidak ditemukan.")
-                    lama, hash_lama, _ = publishing.baca_berkas(p)
-                    if str(data.get("if_match") or "") != hash_lama:
-                        return self._json(409, {
-                            "error": {"kode": "konflik", "pesan": "Berkas berubah di tempat lain."},
-                            "sekarang": {"isi": lama or "", "hash": hash_lama},
-                        })
-                    isi = sumber.read_text(encoding="utf-8")
-                    snap = _wajib_snapshot(self.akar, "sebelum-restore")
-                    if lama is not None and lama != isi:
-                        _simpan_riwayat(self.akar, p, lama)
-                    publishing.tulis(p, isi)
-                    _, hash_baru, mtime = publishing.baca_berkas(p)
-                    return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
-                                            "hash": hash_baru, "mtime": mtime,
-                                            "kata": len(isi.split()),
-                                            "snapshot": snap["keluaran"]})
+                    with _kunci_tulis_eksekusi(self.akar):
+                        lama, hash_lama, _ = publishing.baca_berkas(p)
+                        if str(data.get("if_match") or "") != hash_lama:
+                            return self._json(409, {
+                                "error": {"kode": "konflik", "pesan": "Berkas berubah di tempat lain."},
+                                "sekarang": {"isi": lama or "", "hash": hash_lama},
+                            })
+                        isi = sumber.read_text(encoding="utf-8")
+                        snap = _wajib_snapshot(self.akar, "sebelum-restore")
+                        if lama is not None and lama != isi:
+                            _simpan_riwayat(self.akar, p, lama)
+                        publishing.tulis(p, isi)
+                        _, hash_baru, mtime = publishing.baca_berkas(p)
+                        return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
+                                                "hash": hash_baru, "mtime": mtime,
+                                                "kata": len(isi.split()),
+                                                "snapshot": snap["keluaran"]})
                 raise GalatAPI(404, "tidak_ada", f"Endpoint tidak dikenal: {jalur}")
             except GalatAPI as e:
                 self._galat(e)
@@ -991,6 +1297,81 @@ class ServerWeb(ThreadingHTTPServer):
     """
 
     daemon_threads = True
+    # Handler thread bersifat daemon dan dikuras eksplisit lewat
+    # drain_handlers(). Jangan biarkan server_close() menunggu thread tanpa
+    # batas pada versi Python yang men-track thread daemon.
+    block_on_close = False
+
+    def __init__(self, *args, **kwargs):
+        self._handler_condition = threading.Condition()
+        # dict, bukan set: token per-request dengan pop(key, default) idempotent.
+        self._handlers = {}
+        self._closing = False
+        self._serve_ready = threading.Event()
+        self._serve_started = False
+        super().__init__(*args, **kwargs)
+
+    def service_actions(self):
+        self._serve_started = True
+        self._serve_ready.set()
+
+    def tunggu_siap(self, timeout):
+        """Tunggu sampai serve_forever benar-benar masuk loop."""
+        return self._serve_ready.wait(timeout)
+
+    def loop_berjalan(self):
+        return self._serve_started
+
+    def serve_forever(self, poll_interval=0.5):
+        # Reset latch saat loop keluar pada jalur apa pun. Tanpa ini,
+        # loop_berjalan() tetap True setelah loop mati dan shutdown() bisa
+        # menunggu event yang tidak akan pernah di-set lagi.
+        try:
+            super().serve_forever(poll_interval)
+        finally:
+            self._serve_started = False
+
+    def process_request(self, request, client_address):
+        # Reservasi SEBELUM thread dibuat/dijalankan. Token per-request membuat
+        # decrement idempotent: pop(request) aman dipanggil dua kali dan tidak
+        # pernah menghasilkan counter negatif.
+        with self._handler_condition:
+            closing = self._closing
+            if not closing:
+                self._handlers[request] = object()
+        if closing:
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            # Startup thread gagal: batalkan reservasi, lalu teruskan error.
+            with self._handler_condition:
+                self._handlers.pop(request, None)
+                self._handler_condition.notify_all()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._handler_condition:
+                self._handlers.pop(request, None)
+                self._handler_condition.notify_all()
+
+    def stop_accepting(self):
+        with self._handler_condition:
+            self._closing = True
+
+    def drain_handlers(self, timeout):
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        with self._handler_condition:
+            while self._handlers:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False, len(self._handlers)
+                self._handler_condition.wait(remaining)
+            return True, 0
 
     def handle_error(self, request, client_address):
         galat = sys.exc_info()[1]
@@ -999,7 +1380,8 @@ class ServerWeb(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None):
+def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None,
+                skema="http", origin_tambahan=None):
     akar = Path(akar).resolve()
     if not akar.is_dir():
         raise GalatAPI(400, "folder_tidak_ada", f"Folder proyek tidak ada: {akar}")
@@ -1016,13 +1398,19 @@ def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None):
     diizinkan = {"127.0.0.1", "localhost", "::1"}
     if host not in diizinkan:
         diizinkan.add(host)
-    return ServerWeb((host, port), buat_handler(ctx, token, diizinkan))
+    # Bind dulu agar port AKTUAL (termasuk port 0 acak) diketahui, lalu bangun
+    # himpunan origin yang diizinkan dari port itu dan pasang handler final.
+    srv = ServerWeb((host, port), buat_handler(ctx, token, diizinkan))
+    port_aktual = srv.server_address[1]
+    origin_ok = _set_origin_diizinkan(diizinkan, skema, port_aktual, origin_tambahan)
+    srv.RequestHandlerClass = buat_handler(ctx, token, diizinkan, origin_ok)
+    return srv
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="novel-web",
-        description="Web UI Novel Co-Writer (stdlib, baca-saja pada Fase 1).",
+        description="Web UI Novel Co-Writer (stdlib): baca, sunting, dan jalankan job untuk satu proyek.",
         epilog=(
             "Contoh:\n"
             "  novel-web --dir ./buku --port 8080\n"

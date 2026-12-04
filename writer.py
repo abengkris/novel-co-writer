@@ -5,10 +5,15 @@ Modul ini opsional. Tanpa API key, seluruh fitur lain tetap berjalan. Draf selal
 ditulis ke ``drafts/bab-NN.md``, tidak pernah langsung ke ``chapters/``; promosi
 dilakukan manusia (CLI: salin manual, Web UI: tombol Promote).
 
-Konfigurasi (urutan prioritas):
+Konfigurasi (urutan prioritas, pertama menang):
 1. variabel lingkungan ``LLM_API_KEY``, ``LLM_BASE_URL``, ``LLM_MODEL``
-2. ``~/.config/novel-co-writer/env``
-3. ``.env`` di folder proyek
+2. ``~/.config/novel-co-writer/env`` (konfigurasi pengguna)
+3. ``.env`` di folder proyek (hanya CLI / ``sertakan_proyek=True``)
+4. default aplikasi
+
+Nilai kosong dianggap "tidak disetel" dan dilanjutkan ke sumber berikutnya.
+Web UI memakai ``konfigurasi(..., sertakan_proyek=False)`` sehingga hanya
+kredensial server (env proses + pengguna + default), tidak pernah ``.env`` proyek.
 
 Contoh:
     novel write 13
@@ -58,25 +63,44 @@ def _dari_berkas(path):
     return nilai
 
 
-def konfigurasi(akar=None):
-    """Gabungkan sumber konfigurasi; kunci tidak pernah dicetak."""
-    kandidat = [config_dir() / "env"]
-    if akar:
-        kandidat.append(Path(akar) / ".env")
-    kandidat.append(Path(".env"))
-    dari_berkas = {}
-    for p in kandidat:
-        if p.exists():
-            dari_berkas.update(_dari_berkas(p))
+def _timeout_valid(mentah, bawaan):
+    """LLM_TIMEOUT harus bilangan bulat positif; selain itu pakai default."""
+    try:
+        nilai = int(str(mentah).strip())
+    except (TypeError, ValueError):
+        return bawaan
+    return nilai if nilai > 0 else bawaan
+
+
+def konfigurasi(akar=None, *, sertakan_proyek=True):
+    """Gabungkan sumber konfigurasi, prioritas pertama menang.
+
+    Urutan: env proses > konfigurasi pengguna > konfigurasi proyek > default.
+    ``sertakan_proyek=False`` (dipakai Web UI) melewatkan ``<akar>/.env`` sehingga
+    hanya kredensial server yang dipakai. ``./.env`` (working directory) sengaja
+    TIDAK dibaca. Nilai kosong dianggap tidak disetel dan dilanjutkan ke sumber
+    berikutnya. Kunci tidak pernah dicetak.
+    """
+    sumber = []  # tiap item: {nama: nilai} — diurut prioritas tinggi -> rendah
+    sumber.append(_dari_berkas(config_dir() / "env"))          # pengguna (lebih tinggi)
+    if akar and sertakan_proyek:
+        sumber.append(_dari_berkas(Path(akar) / ".env"))       # proyek (lebih rendah)
 
     def ambil(nama, bawaan=""):
-        return os.environ.get(nama) or dari_berkas.get(nama) or bawaan
+        dari_env = os.environ.get(nama)
+        if dari_env not in (None, ""):
+            return dari_env
+        for berkas in sumber:
+            nilai = berkas.get(nama)
+            if nilai not in (None, ""):
+                return nilai
+        return bawaan
 
     return {
         "key": ambil("LLM_API_KEY"),
         "base": ambil("LLM_BASE_URL", BASE_BAWAAN).rstrip("/"),
         "model": ambil("LLM_MODEL", MODEL_BAWAAN),
-        "timeout": int(ambil("LLM_TIMEOUT", str(TIMEOUT_BAWAAN))),
+        "timeout": _timeout_valid(ambil("LLM_TIMEOUT", ""), TIMEOUT_BAWAAN),
     }
 
 
@@ -84,9 +108,20 @@ def _wajib_key(konf):
     if not konf["key"]:
         sys.exit(
             "LLM_API_KEY belum diisi.\n"
-            "Isi salah satu: variabel lingkungan, ~/.config/novel-co-writer/env,\n"
-            "atau .env proyek. Web UI punya panel Pengaturan untuk ini."
+            "Isi salah satu (prioritas: env > pengguna > proyek):\n"
+            "  variabel lingkungan LLM_API_KEY\n"
+            "  ~/.config/novel-co-writer/env\n"
+            "  .env di folder proyek\n"
+            "Web UI punya panel Pengaturan untuk menyimpan kredensial server."
         )
+
+
+def _sensor(teks, konf):
+    """Ganti kemunculan API key asli di teks (mis. body galat provider)."""
+    kunci = (konf or {}).get("key") or ""
+    if kunci and len(kunci) >= 4:
+        teks = str(teks).replace(kunci, "***")
+    return teks
 
 
 # ---------------------------------------------------------------- HTTP
@@ -118,8 +153,13 @@ def _permintaan(url, konf, data=None):
     return req
 
 
-def _pesan_http(e, url, saran=True):
-    """Pesan galat HTTP: status, isi balasan, dan langkah periksa."""
+def _pesan_http(e, url, saran=True, konf=None):
+    """Pesan galat HTTP: status, isi balasan, dan langkah periksa.
+
+    Bila ``konf`` diberikan, API key diredaksi dari seluruh teks (body provider
+    bisa menggemakan key). Info diagnostik non-sensitif (status/reason/saran)
+    dipertahankan.
+    """
     try:
         potongan = e.read().decode("utf-8", errors="replace").strip()[:300]
     except (OSError, ValueError):
@@ -133,7 +173,14 @@ def _pesan_http(e, url, saran=True):
     if potongan:
         pesan += f" — {potongan}"
     petunjuk = SARAN_HTTP.get(e.code) if saran else None
-    return pesan + (f" | {petunjuk}" if petunjuk else "")
+    hasil = pesan + (f" | {petunjuk}" if petunjuk else "")
+    return _sensor(hasil, konf) if konf is not None else hasil
+
+
+def _pesan_url(e, url, konf=None):
+    """Pesan galat koneksi (URLError); redaksi key bila ``konf`` diberikan."""
+    pesan = f"Tidak bisa menghubungi {url}: {e.reason}"
+    return _sensor(pesan, konf) if konf is not None else pesan
 
 
 def _uji_chat(konf):
@@ -145,9 +192,9 @@ def _uji_chat(konf):
         with urllib.request.urlopen(_permintaan(url, konf, badan), timeout=30) as r:
             r.read(2048)
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_pesan_http(e, url, saran=False)) from e
+        raise RuntimeError(_pesan_http(e, url, saran=False, konf=konf)) from e
     except urllib.error.URLError as e:
-        raise RuntimeError(f"Tidak bisa menghubungi {url}: {e.reason}") from e
+        raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
     return True
 
 
@@ -214,9 +261,9 @@ def panggil(chat, konf, timeout=None):
                                     timeout=timeout or konf["timeout"]) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        sys.exit(f"LLM menolak permintaan. {_pesan_http(e, url)}")
+        sys.exit(f"LLM menolak permintaan. {_pesan_http(e, url, konf=konf)}")
     except urllib.error.URLError as e:
-        sys.exit(f"Tidak bisa menghubungi LLM di {konf['base']}: {e.reason}")
+        sys.exit(_pesan_url(e, konf["base"], konf=konf))
     try:
         pesan = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
@@ -239,7 +286,7 @@ def daftar_model(konf):
         with urllib.request.urlopen(_permintaan(url, konf), timeout=30) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        pesan_models = _pesan_http(e, url)
+        pesan_models = _pesan_http(e, url, konf=konf)
         if e.code not in (400, 403, 404, 405):
             raise RuntimeError(pesan_models) from e
         try:
@@ -248,7 +295,7 @@ def daftar_model(konf):
             raise RuntimeError(f"{pesan_models} | uji chat juga gagal: {e2}") from e
         return []
     except urllib.error.URLError as e:
-        raise RuntimeError(f"Tidak bisa menghubungi {url}: {e.reason}") from e
+        raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
     return [m.get("id", "") for m in data.get("data", []) if m.get("id")]
 
 

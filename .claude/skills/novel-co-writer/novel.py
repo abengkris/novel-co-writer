@@ -2118,17 +2118,18 @@ def cmd_doctor(args):
 # Web UI dan CLI tidak saling menimpa. Perintah baca dan perintah jaringan
 # (detect) sengaja tidak dikunci karena bisa berjalan lama.
 PERINTAH_MENULIS = frozenset({
-    # menulis ke output/ atau snapshot. "check" hanya membaca, dan "write"
-    # memanggil context (yang sudah mengunci) sehingga tidak boleh mengunci lagi.
+    # menulis ke output/, snapshot, atau drafts/. "check" hanya membaca.
+    # "write" menulis drafts/bab-NN.md lalu memanggil context; lock reentrant
+    # membuat context (yang juga mengunci bila berdiri sendiri) aman di dalamnya.
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
     "pacing", "pdf", "pitch", "promote", "report", "review", "riset", "serial",
-    "snapshot",
+    "snapshot", "write",
 })
 
 
 def _jalankan(args):
     """Jalankan satu perintah yang sudah diparse, dengan lock bila perlu."""
-    akar = Path(getattr(args, "dir", ".")).resolve()
+    akar = Path(str(Path(getattr(args, "dir", ".")).resolve()))
     nama = getattr(args, "cmd", "")
     pakai_lock = nama in PERINTAH_MENULIS and (akar / "novel.json").exists()
     if not pakai_lock:

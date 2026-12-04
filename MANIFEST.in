@@ -1,0 +1,30 @@
+# MANIFEST.in — aturan isi source distribution (sdist) Novel Co-Writer.
+# Hanya memengaruhi sdist; wheel runtime tetap dari [tool.setuptools.data-files]
+# dan py-modules di pyproject.toml, sehingga dokumentasi non-runtime di bawah
+# TIDAK ikut ke wheel.
+
+# Dokumentasi & metadata proyek di akar repo.
+include README.md
+include README.en.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+include ATTRIBUTION.md
+include LICENSE
+include SKILL.md
+include pyproject.toml
+
+# Dokumentasi dan referensi (Markdown) untuk konsumen source/skill.
+recursive-include docs *.md
+recursive-include references *.md
+
+# Jaga kebersihan: jangan sertakan berkas sensitif, cache, backup, atau artefak lokal.
+global-exclude *.py[cod] *.pyo
+global-exclude .DS_Store *.log
+global-exclude .env .env.*
+prune .git
+prune build
+prune dist
+prune .venv
+recursive-exclude * __pycache__
+recursive-exclude * *.egg-info
+recursive-exclude * .novel.lock .novel.lock.hold *.novel-tmp
