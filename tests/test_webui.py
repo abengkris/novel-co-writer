@@ -1381,6 +1381,20 @@ class TokenDesainTest(unittest.TestCase):
         # Tab panel tidak tampil di mode fokus; membukanya harus keluar dulu.
         self.assertIn('if (document.body.dataset.fokus) setFokus(null);', self.html)
 
+    def test_ponsel_mode_fokus_mengisi_layar(self):
+        # Bug: di ponsel <main> ditimpa display:flex/overflow:visible oleh
+        # media query; tanpa aturan fokus, editor disembunyikan layar "berkas"
+        # dan mode fokus menghasilkan halaman kosong.
+        self.assertIn("body[data-fokus]main{display:block;overflow:hidden;grid-template-columns:none}", self.padat)
+        self.assertIn("body[data-fokus]section.editor{display:flex;height:100%}", self.padat)
+
+    def test_gambar_fokus_tidak_ganda(self):
+        # Dua definisi gambarFokus pernah tertinggal: yang kedua memanggil
+        # pastikanKursor() yang sudah dihapus, sehingga tip di mode kalimat
+        # melempar ReferenceError dan lapis tidak pernah diperbarui.
+        self.assertEqual(self.html.count("function gambarFokus()"), 1)
+        self.assertNotIn("pastikanKursor", self.html)
+
 class TataLetakPonselTest(unittest.TestCase):
     """Tata letak ponsel: tiga layar, bar bawah, tanpa overflow."""
 

@@ -178,6 +178,14 @@
      overflow:hidden dan header sudah sembunyi, kelebihan tinggi itu tidak
      bisa digulir — isi editor terpotong di bawah. */
   body[data-fokus] main{flex:1;min-height:0}
+  /* Di ponsel <main> ditimpa menjadi display:flex/overflow:visible dan
+     section.editor disembunyikan per tab; mode fokus mengembalikannya ke satu
+     kolom penuh layar. Tanpa ini, seluruh main menyusut ke tinggi isi dan
+     naskah hilang. grid-template-columns dikosongkan karena kolom grid tetap
+     aktif walau display sudah block. display:block juga melepas section.editor
+     dari konteks flex, jadi ia diberi height:100%. */
+  body[data-fokus] main{display:block;overflow:hidden;grid-template-columns:none}
+  body[data-fokus] section.editor{display:flex;height:100%}
   body[data-fokus] #btn-fokus{display:inline-flex}
   #btn-fokus{display:none}
   /* Mode kalimat/paragraf: teks tidak bisa diwarnai parsial di <textarea>,
@@ -699,39 +707,6 @@ function taruhKursor(awal, akhir, hanyaGambar) {
   kursorTerakhir = [awal, akhir];
 }
 
-function gambarFokus() {
-  const mode = document.body.dataset.fokus;
-  const aktif = mode === "kalimat" || mode === "paragraf";
-  const ta = el("tulis");
-  const lapis = el("fokus-lapis");
-  const kursor = el("kursor-semu");
-  if (!lapis) return;
-  if (!aktif) {
-    lapis.replaceChildren();
-    if (kursor) kursor.style.display = "none";
-    return;
-  }
-  if (!ta) return;
-  const teks = ta.value;
-  const pos = Math.min(ta.selectionStart || 0, teks.length);
-  const [awal, akhir] = mode === "kalimat"
-    ? batasKalimat(teks, pos)
-    : batasParagraf(teks, pos);
-  const potong = (isi, kelas) => {
-    const s = document.createElement("span");
-    if (kelas) s.className = kelas;
-    s.textContent = isi;
-    return s;
-  };
-  lapis.replaceChildren(potong(teks.slice(0, awal), "redup"),
-                        potong(teks.slice(awal, akhir), "aktif"),
-                        potong(teks.slice(akhir), "redup"));
-  sejajarkanLapis();
-  taruhKursor(awal, akhir);
-  // Bila barisnya berada di luar pandangan, teks tidak diwarnai balik: mode ini
-  // hanya untuk menulis. Gulir dilakukan oleh taruhKursor sebelum ini.
-}
-
 /* Baca ulang batas kalimat/paragraf dari posisi kursor, gambar lapis, dan
    letakkan kursor semu di ujung kalimat/paragraf aktif. */
 function gambarFokus() {
@@ -762,30 +737,7 @@ function gambarFokus() {
                         potong(teks.slice(awal, akhir), "aktif"),
                         potong(teks.slice(akhir), "redup"));
   sejajarkanLapis();
-  // Kursor semu di ujung aktif. Posisi dihitung dari teks lengkap.
-  const k = pastikanKursor();
-  if (k) {
-    const ukur = ukurAkhir(ta, teks, akhir);
-    const kotak = ta.getBoundingClientRect();
-    const induk = lapis.parentElement.getBoundingClientRect();
-    const kiri = (kotak.left - induk.left) + parseFloat(getComputedStyle(ta).paddingLeft) -
-                 ta.scrollLeft + ukur.kiri;
-    const atas = (kotak.top - induk.top) + parseFloat(getComputedStyle(ta).paddingTop) -
-                 ta.scrollTop + ukur.atas;
-    k.style.display = "block";
-    k.style.left = kiri + "px";
-    k.style.top = atas + "px";
-    k.style.height = ukur.tinggi + "px";
-    // Jangan tampilkan kursor semu bila barisnya di luar pandangan.
-    const bawah = induk.top + atas + ukur.tinggi;
-    const atasLayar = induk.top + atas;
-    const layarBawah = window.innerHeight;
-    const terlihat = atasLayar >= kotak.top - 4 && bawah <= kotak.top + kotak.height + 4;
-    k.style.opacity = terlihat ? "" : "0";
-  }
-  // Bersihkan sisa gulir lapis (tidak dipakai, tapi jaga-jaga).
-  lapis.scrollTop = 0;
-  lapis.scrollLeft = 0;
+  taruhKursor(awal, akhir);
 }
 
 function muatFokus() {
