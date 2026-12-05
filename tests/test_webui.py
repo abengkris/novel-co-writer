@@ -1469,6 +1469,31 @@ class HeaderTest(unittest.TestCase):
     def test_meta_tanpa_path_panjang(self):
         self.assertIn('el("btn-proyek").title = "Ganti proyek · " + p.akar', self.html)
 
+class MenuCadanganTest(unittest.TestCase):
+    """Riwayat pindah ke menu ⋯; tema hanya lewat palet perintah."""
+
+    def setUp(self):
+        self.html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        self.padat = "".join(self.html.split())
+
+    def test_panel_tinggal_empat_tab(self):
+        for tab in ("konteks", "cek", "publish", "ai"):
+            self.assertIn('id="tab-' + tab + '"', self.html)
+        self.assertNotIn('id="tab-riwayat"', self.html)
+        self.assertIn('for(consttof["konteks","cek","publish","ai"])', self.padat)
+
+    def test_riwayat_lewat_dialog(self):
+        self.assertIn('id="btn-cadangan"', self.html)
+        self.assertIn('id="dialog-riwayat"', self.html)
+        self.assertIn('el("btn-cadangan").onclick=bukaRiwayat', self.padat)
+
+    def test_header_tanpa_tombol_tema(self):
+        self.assertNotIn('id="btn-tema"', self.html)
+
+    def test_tema_tetap_ada_di_palet(self):
+        for label in ('Tema:terang', 'Tema:gelap', 'Tema:ikutsistem'):
+            self.assertIn(label, self.padat)
+
 
 class PerbaikanReviewWebTest(unittest.TestCase):
     """Kunci JSON pohon dan penutupan pipe job."""

@@ -168,6 +168,22 @@
   .masalah-lis li.tinjau{color:var(--samar)}
   .riwayat-lis{list-style:none;margin:0;padding:0;font-size:13px}
   .riwayat-lis li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--garis)}
+  .riwayat-lis li.konfirmasi{flex-direction:column;align-items:flex-start;gap:8px}
+  .riwayat-lis .aksi{display:flex;gap:6px}
+  .riwayat-lis .tanya{color:var(--samar);font-size:12.5px}
+  /* "Cadangkan versi": panel versi berkas. Dialog native supaya fokus
+     terkurung dan Esc menutup tanpa kode tambahan. */
+  dialog#dialog-riwayat{border:1px solid var(--garis);border-radius:12px;background:var(--panel);
+                        color:var(--tinta);padding:0;width:min(460px,92vw);
+                        box-shadow:0 12px 40px rgba(0,0,0,.18)}
+  dialog#dialog-riwayat::backdrop{background:rgba(0,0,0,.45)}
+  .dialog-kepala{display:flex;align-items:center;gap:12px;padding:12px 16px;
+                 border-bottom:1px solid var(--garis)}
+  .dialog-kepala h2{font-size:14px;font-weight:600;margin:0}
+  .dialog-kepala button{margin-left:auto}
+  .dialog-isi{display:flex;flex-direction:column;gap:10px;padding:16px;max-height:60vh;overflow:auto}
+  #riwayat-status{margin:0;font-size:12.5px;overflow-wrap:anywhere}
+  #riwayat-status:empty{display:none}
   .konflik{display:none;gap:10px;align-items:center;padding:8px 28px;background:var(--sorot);
            border-bottom:1px solid var(--garis);font-size:13px}
   .konflik.tampil{display:flex}
@@ -318,6 +334,8 @@
     .palet{padding-top:6vh}
     .palet-kotak{width:calc(100% - 16px);border-radius:10px}
     #palette-input{padding:12px 14px}
+    dialog#dialog-riwayat{width:calc(100% - 16px)}
+    .dialog-kepala button,.riwayat-lis li button{min-height:44px}
   }
 
   html[data-tema="gelap"]{ --kertas:#1b1a18; --panel:#232120; --kertas-polos:#201e1c;
@@ -372,6 +390,17 @@
     <ul id="palette-daftar" role="listbox" aria-label="Daftar perintah"></ul>
   </div>
 </div>
+<dialog id="dialog-riwayat" aria-labelledby="judul-riwayat">
+  <div class="dialog-kepala">
+    <h2 id="judul-riwayat">Cadangkan versi</h2>
+    <button class="kecil" id="btn-tutup-riwayat" type="button">Tutup</button>
+  </div>
+  <div class="dialog-isi">
+    <div><button id="btn-cadang-sekarang" class="utama" type="button">Cadangkan sekarang</button></div>
+    <p class="kosong" id="riwayat-status" aria-live="polite"></p>
+    <ul class="riwayat-lis" id="daftar-riwayat"></ul>
+  </div>
+</dialog>
 <header>
   <span class="merek" aria-hidden="true">N</span>
   <div class="identitas">
@@ -387,10 +416,9 @@
       <summary title="Aksi lain" aria-label="Aksi lain">⋯</summary>
       <div class="lain-isi">
         <button id="btn-build" type="button">Ekspor naskah</button>
-        <button id="btn-snapshot" type="button">Cadangkan versi</button>
+        <button id="btn-cadangan" type="button">Cadangkan versi</button>
         <button id="btn-palet" type="button">Palet perintah · Ctrl+K</button>
         <button id="btn-fokus-menu" type="button">Mode fokus · Ctrl+Shift+F</button>
-        <button id="btn-tema" type="button">Tema: ikut sistem</button>
       </div>
     </details>
   </div>
@@ -443,14 +471,12 @@
     <div class="tab" role="tablist">
       <button id="tab-konteks" class="aktif" role="tab">Konteks</button>
       <button id="tab-cek" role="tab">Check</button>
-      <button id="tab-riwayat" role="tab">Riwayat</button>
       <button id="tab-publish" role="tab">Publish</button>
       <button id="tab-ai" role="tab">AI</button>
     </div>
     <div class="isi-panel" id="isi-panel">
       <pre id="panel" class="kosong">Pilih berkas bab untuk menyusun konteks.</pre>
       <ul class="masalah-lis" id="daftar-cek" hidden></ul>
-      <ul class="riwayat-lis" id="daftar-riwayat" hidden></ul>
       <div class="publish" id="publish" hidden>
         <label>Bab <select id="serial-bab"></select></label>
         <label>Format <select id="serial-format"><option value="html">HTML bersih</option><option value="pdf">PDF mini A5</option></select></label>
@@ -1035,15 +1061,13 @@ function pilihTab(nama, picu = true) {
   if (document.body.dataset.fokus) setFokus(null);
   const berubah = state.tab !== nama;
   state.tab = nama;
-  for (const t of ["konteks", "cek", "riwayat", "publish", "ai"]) el("tab-" + t).classList.toggle("aktif", t === nama);
+  for (const t of ["konteks", "cek", "publish", "ai"]) el("tab-" + t).classList.toggle("aktif", t === nama);
   el("panel").hidden = nama !== "konteks";
   el("daftar-cek").hidden = nama !== "cek";
-  el("daftar-riwayat").hidden = nama !== "riwayat";
   el("publish").hidden = nama !== "publish";
   el("ai").hidden = nama !== "ai";
   if (picu && berubah) {
     if (nama === "cek") jalankanCek();
-    if (nama === "riwayat") muatRiwayat();
     if (nama === "publish") { isiPilihanBab(state.pohon || {}); cekMesinPdf(); }
     if (nama === "ai") { isiPilihanBab(state.pohon || {}); muatPengaturan(); }
   }
@@ -1122,33 +1146,56 @@ function lompatBaris(n) {
   statusPesan(`baris ${n}` + (state.path ? ` · ${state.path}` : ""));
 }
 
+async function bukaRiwayat() {
+  el("menu-lain").open = false;
+  const dlg = el("dialog-riwayat");
+  el("riwayat-status").textContent = state.path || "Belum ada berkas terbuka.";
+  if (!dlg.open) dlg.showModal();
+  await muatRiwayat();
+}
+
 async function muatRiwayat() {
-  pilihTab("riwayat", false);
   const ul = el("daftar-riwayat");
-  ul.innerHTML = '<li class="kosong">Memuat riwayat…</li>';
-  if (!state.path) { ul.innerHTML = '<li class="kosong">Belum ada berkas.</li>'; return; }
+  ul.replaceChildren(barisKosong("Memuat versi…"));
+  if (!state.path) { ul.replaceChildren(barisKosong("Pilih berkas dulu untuk melihat versinya.")); return; }
   try {
     const d = await api("/api/history?path=" + encodeURIComponent(state.path));
-    ul.innerHTML = "";
-    if (!d.versi.length) { ul.innerHTML = '<li class="kosong">Belum ada versi tersimpan.</li>'; return; }
+    ul.replaceChildren();
+    if (!d.versi.length) { ul.replaceChildren(barisKosong("Belum ada versi tersimpan.")); return; }
     for (const v of d.versi) {
       const li = document.createElement("li");
       li.append(span(fmtWaktu(v.waktu) + " · " + v.kata + " kata"));
       const b = document.createElement("button");
-      b.className = "kecil"; b.textContent = "Pulihkan";
-      b.onclick = () => pulihkan(v.versi);
+      b.className = "kecil"; b.type = "button"; b.textContent = "Pulihkan";
+      b.onclick = () => konfirmasiPulihkan(li, v);
       li.appendChild(b);
       ul.appendChild(li);
     }
   } catch (e) { ul.replaceChildren(barisKosong("Gagal: " + e.message)); }
 }
 
+/* Konfirmasi di baris itu sendiri, bukan modal di atas modal. */
+function konfirmasiPulihkan(li, v) {
+  li.classList.add("konfirmasi");
+  li.replaceChildren();
+  li.append(span("Pulihkan versi " + fmtWaktu(v.waktu) + "? Versi sekarang dicadangkan lebih dulu.", "tanya"));
+  const aksi = document.createElement("div");
+  aksi.className = "aksi";
+  const ya = document.createElement("button");
+  ya.className = "kecil"; ya.type = "button"; ya.textContent = "Pulihkan";
+  ya.onclick = () => pulihkan(v.versi);
+  const batal = document.createElement("button");
+  batal.className = "kecil"; batal.type = "button"; batal.textContent = "Batal";
+  batal.onclick = () => muatRiwayat();
+  aksi.append(ya, batal);
+  li.appendChild(aksi);
+}
+
 async function pulihkan(versi) {
-  if (!confirm("Pulihkan versi ini? Snapshot akan dibuat lebih dulu.")) return;
   try {
-    const d = await api("/api/history/restore", {method: "POST",
+    await api("/api/history/restore", {method: "POST",
       body: JSON.stringify({path: state.path, versi, if_match: state.hash})});
-    statusPesan("dipulihkan · " + (d.snapshot || ""));
+    statusPesan("dipulihkan");
     await bukaBerkas(state.path);
     muatRiwayat();
   } catch (e) {
@@ -1159,11 +1206,12 @@ async function pulihkan(versi) {
 
 /* ---------------------------------------------------------------- snapshot */
 async function buatSnapshot() {
-  statusPesan("membuat snapshot…");
+  statusPesan("membuat cadangan…");
   try {
-    const d = await api("/api/snapshot", {method: "POST", body: JSON.stringify({label: "dari-web"})});
-    statusPesan((d.keluaran || "").split("\n").pop() || "snapshot dibuat");
+    await api("/api/snapshot", {method: "POST", body: JSON.stringify({label: "dari-web"})});
+    statusPesan("cadangan dibuat");
   } catch (e) { statusPesan("gagal: " + e.message); }
+  if (el("dialog-riwayat").open) await muatRiwayat();
 }
 
 /* ---------------------------------------------------------------- mulai */
@@ -1576,10 +1624,9 @@ function daftarPerintah() {
     {label: "Jalankan check", ket: "check", jalan: jalankanCek},
     {label: "Build md, docx, epub", ket: "build", jalan: () => jalankanJob("build", [], "build")},
     {label: "Buat paket serial (HTML)", ket: "serial", jalan: buatPaket},
-    {label: "Snapshot", ket: "snapshot", jalan: buatSnapshot},
+    {label: "Cadangkan versi", ket: "cadangan", jalan: bukaRiwayat},
     {label: "Tulis draf AI", ket: "write", jalan: tulisDraf},
     {label: "Tab: Check", jalan: () => pilihTab("cek")},
-    {label: "Tab: Riwayat", jalan: () => pilihTab("riwayat")},
     {label: "Tab: Publish", jalan: () => pilihTab("publish")},
     {label: "Tab: AI", jalan: () => pilihTab("ai")},
     {label: "Tema: terang", jalan: () => terapkanTema("terang")},
@@ -1694,16 +1741,14 @@ window.addEventListener("beforeunload", (ev) => {
 el("btn-simpan").onclick = () => simpan();
 el("btn-fokus").onclick = () => setFokus(null);
 el("btn-fokus-menu").onclick = () => { el("menu-lain").open = false; setFokus("kalimat"); };
-el("btn-tema").onclick = () => {
-  const urutan = ["auto", "terang", "gelap"];
-  const label = {auto: "ikut sistem", terang: "terang", gelap: "gelap"};
-  const kini = localStorage.getItem(KUNCI_TEMA) || "auto";
-  const berikut = urutan[(urutan.indexOf(kini) + 1) % urutan.length];
-  terapkanTema(berikut);
-  el("btn-tema").textContent = "Tema: " + label[berikut];
-};
+el("btn-cadangan").onclick = bukaRiwayat;
+el("btn-tutup-riwayat").onclick = () => el("dialog-riwayat").close();
+el("dialog-riwayat").addEventListener("click", (ev) => {
+  if (ev.target.id === "dialog-riwayat") el("dialog-riwayat").close();
+});
+el("dialog-riwayat").addEventListener("close", () => { if (state.path) ta.focus(); });
+el("btn-cadang-sekarang").onclick = buatSnapshot;
 el("btn-cek").onclick = jalankanCek;
-el("btn-snapshot").onclick = buatSnapshot;
 el("btn-mode").onclick = () => {
   if (state.mode === "tulis") { state.mode = "pratinjau"; el("btn-mode").textContent = "Tulis"; muatPratinjau(); }
   else modeTulis();
@@ -1727,7 +1772,6 @@ el("tab-konteks").onclick = () => {
   if (state.bab) susunKonteks();
 };
 el("tab-cek").onclick = () => pilihTab("cek");
-el("tab-riwayat").onclick = () => pilihTab("riwayat");
 el("tab-publish").onclick = () => pilihTab("publish");
 el("btn-build").onclick = () => jalankanJob("build", [], "build md, docx, epub");
 el("btn-serial").onclick = buatPaket;
@@ -1748,6 +1792,9 @@ el("btn-palet").onclick = () => { el("menu-lain").open = false; bukaPalet(); };
 document.addEventListener("click", (ev) => {
   const menu = el("menu-lain");
   if (menu.open && !menu.contains(ev.target)) menu.open = false;
+});
+document.querySelectorAll("#menu-lain .lain-isi button").forEach((b) => {
+  b.addEventListener("click", () => { el("menu-lain").open = false; });
 });
 document.querySelectorAll("#layar-ponsel button").forEach((b) => {
   b.onclick = () => setLayar(b.dataset.layar);

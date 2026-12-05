@@ -448,6 +448,38 @@ class TataLetakPerambanTest(unittest.TestCase):
         self.assertEqual(bar, "flex", "bar navigasi ponsel tidak pulih")
         self.assertLessEqual(u["lebarBody"], u["layar"]["w"])
 
+    def test_ponsel_dialog_cadangan_muat_di_layar(self):
+        halaman, galat = self.buka({"width": 390, "height": 844}, ponsel=True)
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#tulis');"
+            " t.value += '\\n\\nParagraf versi ponsel.'; }")
+        halaman.evaluate("() => simpan()")
+        halaman.wait_for_timeout(250)
+
+        halaman.evaluate("() => bukaRiwayat()")
+        halaman.wait_for_selector("#dialog-riwayat[open]")
+        halaman.wait_for_selector("#daftar-riwayat li:not(.kosong)")
+        kotak = halaman.evaluate(
+            "() => { const r = document.querySelector('#dialog-riwayat')"
+            ".getBoundingClientRect();"
+            " return {kiri: r.left, kanan: r.right, bawah: r.bottom,"
+            " lebar: innerWidth, tinggi: innerHeight}; }")
+        self.assertGreaterEqual(kotak["kiri"], 0, "dialog keluar layar di kiri")
+        self.assertLessEqual(kotak["kanan"], kotak["lebar"], "dialog keluar layar di kanan")
+        self.assertLessEqual(kotak["bawah"], kotak["tinggi"], "dialog lebih tinggi dari layar")
+
+        tinggi_tutup = halaman.evaluate(
+            "() => document.querySelector('#btn-tutup-riwayat')"
+            ".getBoundingClientRect().height")
+        self.assertGreaterEqual(tinggi_tutup, 44, "tombol tutup kurang dari 44 px untuk jari")
+
+        # Baris versi tetap bisa diketuk, dan Batal mengembalikan daftar.
+        halaman.tap("#daftar-riwayat li button")
+        halaman.wait_for_selector("#daftar-riwayat li.konfirmasi")
+        halaman.tap("#daftar-riwayat li.konfirmasi .aksi button:last-child")
+        halaman.wait_for_selector("#daftar-riwayat li:not(.konfirmasi):not(.kosong)")
+        self.assertEqual(galat, [])
+
     # ------------------------------------------------------------ pratinjau
     def buka_pratinjau(self, viewport, ponsel=False):
         """Buka bab bermarkdown lengkap, lalu masuk mode pratinjau."""
@@ -521,6 +553,81 @@ class TataLetakPerambanTest(unittest.TestCase):
         self.assertTrue(halaman.evaluate(
             "() => !document.querySelector('#pratinjau').hidden"),
             "pratinjau hilang setelah tautan diklik")
+        self.assertEqual(galat, [])
+
+    def test_cadangkan_versi_dialog_dan_tema_di_palet(self):
+        """Riwayat pindah ke menu ⋯: empat tab, dialog versi, tema di palet."""
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        self.assertEqual(halaman.locator(".tab button").count(), 4,
+                         "panel harus tinggal empat tab")
+        self.assertEqual(halaman.locator("#tab-riwayat").count(), 0)
+        teks_menu = halaman.locator("#menu-lain .lain-isi button").all_text_contents()
+        self.assertIn("Cadangkan versi", " ".join(teks_menu))
+        self.assertEqual([t for t in teks_menu if "Tema" in t], [],
+                         "tema tidak boleh ada di menu header")
+
+        # Satu simpanan menyisakan versi lama di .novel-history.
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#tulis');"
+            " t.value += '\\n\\nBaris baru untuk versi.'; }")
+        halaman.evaluate("() => simpan()")
+        halaman.wait_for_timeout(250)
+
+        halaman.locator("#menu-lain summary").click()
+        halaman.locator("#btn-cadangan").click()
+        halaman.wait_for_selector("#dialog-riwayat[open]")
+        halaman.wait_for_selector("#daftar-riwayat li:not(.kosong)")
+        self.assertIn("bab-01.md", halaman.locator("#riwayat-status").inner_text())
+        self.assertGreaterEqual(halaman.locator("#daftar-riwayat li").count(), 1)
+
+        # Dialog ikut tema: warna latar dan tinta berubah bersamaan.
+        halaman.evaluate("() => terapkanTema('gelap')")
+        halaman.wait_for_timeout(120)
+        warna = halaman.evaluate(
+            "() => { const s = getComputedStyle(document.querySelector('#dialog-riwayat'));"
+            " return [s.backgroundColor, s.color]; }")
+        self.assertEqual(warna[0], "rgb(35, 33, 32)", "dialog tidak ikut tema gelap")
+        self.assertNotEqual(warna[1], warna[0], "tinta dialog menyatu dengan latar")
+        halaman.evaluate("() => terapkanTema('auto')")
+        halaman.wait_for_timeout(120)
+
+        # Konfirmasi pulihkan inline di baris, bukan modal bertumpuk.
+        halaman.locator("#daftar-riwayat li button").first.click()
+        halaman.wait_for_selector("#daftar-riwayat li.konfirmasi")
+        self.assertIn("dicadangkan",
+                      halaman.locator("#daftar-riwayat li.konfirmasi").inner_text())
+
+        # "Pulihkan" benar-benar mengembalikan isi berkas.
+        halaman.locator("#daftar-riwayat li.konfirmasi button").first.click()
+        halaman.wait_for_function(
+            "() => document.querySelector('#toast').textContent"
+            ".startsWith('dipulihkan')", timeout=20000)
+        halaman.wait_for_function(
+            "() => !document.querySelector('#tulis').value"
+            ".includes('Baris baru untuk versi')", timeout=10000)
+
+        halaman.locator("#btn-tutup-riwayat").click()
+        halaman.wait_for_timeout(150)
+        self.assertFalse(halaman.evaluate(
+            "() => document.querySelector('#dialog-riwayat').open"))
+
+        # "Cadangkan sekarang" menjalankan snapshot proyek.
+        halaman.locator("#menu-lain summary").click()
+        halaman.locator("#btn-cadangan").click()
+        halaman.wait_for_selector("#dialog-riwayat[open]")
+        halaman.locator("#btn-cadang-sekarang").click()
+        halaman.wait_for_function(
+            "() => /cadangan|gagal/.test(document.querySelector('#toast').textContent)",
+            timeout=30000)
+        self.assertNotIn("gagal", halaman.locator("#toast").inner_text())
+        halaman.keyboard.press("Escape")
+        halaman.wait_for_timeout(150)
+
+        halaman.keyboard.press("Control+k")
+        halaman.fill("#palette-input", "Tema")
+        label = halaman.locator("#palette-daftar li").all_text_contents()
+        self.assertEqual(len([t for t in label if "Tema" in t]), 3,
+                         "tema harus tetap bisa dipilih dari palet")
         self.assertEqual(galat, [])
 
 

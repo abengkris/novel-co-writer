@@ -24,11 +24,9 @@ Audiens: penulis novel Indonesia yang menulis 1.000–3.000 kata per sesi, serin
 
 ### Status implementasi
 
-DESIGN.md adalah acuan. UI (`webui_assets/index.html`) menyusul di commit terpisah. Bedakan dua hal:
+DESIGN.md adalah acuan. UI (`webui_assets/index.html`) mengikutinya; bila keduanya berbeda, dokumen ini yang benar.
 
-- **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel lima tab, palet perintah, job drawer, bar bawah ponsel, tema terang/gelap, pengaturan ukuran naskah.
-- **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel lima tab, palet perintah, job drawer, bar bawah ponsel, tema terang/gelap, pengaturan ukuran naskah, **Mode Fokus tiga tingkat** (kalimat, paragraf, seluruh layar; `Ctrl/Cmd+Shift+F`, `Esc` untuk keluar), dan **toast** sebagai pengganti footer status.
-- **Dijadwalkan (belum ada):** pemindahan tab Riwayat ke menu `⋯` sehingga tab tinggal empat, dan pemisahan tombol tema dari menu ke palet saja. Sampai itu dikerjakan, dokumen ini mendahului UI untuk bagian yang disebut.
+- **Sudah ada di UI:** tiga kolom, sidebar berkas, editor + pratinjau, panel empat tab (Konteks, Check, Publish, AI), palet perintah, job drawer, bar bawah ponsel, tema terang/gelap lewat palet, pengaturan ukuran naskah, **Mode Fokus tiga tingkat** (kalimat, paragraf, seluruh layar; `Ctrl/Cmd+Shift+F`, `Esc` untuk keluar), **toast** sebagai pengganti footer status, dan **Cadangkan versi** di menu `⋯` (daftar versi berkas + pemulihan).
 
 ## Colors
 
@@ -391,9 +389,9 @@ Status simpan tidak memakai ikon centang yang berkedip. Cukup teks. Saat gagal, 
 
 ### Tab panel
 
-Lima tab: **Konteks**, **Check**, **Riwayat**, **Publish**, **AI**. Tab nonaktif muted; tab aktif `{components.tab-active}` dengan garis bawah aksen 2 px.
+Empat tab: **Konteks**, **Check**, **Publish**, **AI**. Tab nonaktif muted; tab aktif `{components.tab-active}` dengan garis bawah aksen 2 px.
 
-Ini lima tab yang ada di UI sekarang. **Riwayat pindah ke menu `⋯` sebagai "Cadangkan versi"** sehingga tab tinggal empat. Jangan menambah tab baru tanpa menghapus yang lama.
+Riwayat tidak lagi menjadi tab. Menu `⋯` membuka dialog **Cadangkan versi** yang memuat daftar versi berkas dan tombol pemulihan. Jangan menambah tab baru tanpa menghapus yang lama.
 
 ### Panel Konteks
 
@@ -405,9 +403,9 @@ Daftar masalah `{components.check-item}`: baris singkat, satu baris keterangan. 
 
 Tombol utama di panel ini hanya "Periksa naskah".
 
-### Panel Riwayat
+### Dialog Cadangkan versi
 
-Daftar versi: waktu, label snapshot, ukuran. Satu tombol "Pulihkan" per baris, dengan konfirmasi inline (bukan modal) berisi "Cadangkan versi sekarang dulu?". Tidak ada tombol "Hapus riwayat".
+Dibuka dari menu `⋯`. Judul dialog, baris nama berkas, tombol "Cadangkan sekarang" (snapshot proyek), lalu daftar versi berkas: waktu dan jumlah kata. Satu tombol "Pulihkan" per baris dengan konfirmasi inline di baris itu ("Versi sekarang dicadangkan lebih dulu"), bukan modal bertumpuk. Tidak ada tombol "Hapus riwayat".
 
 ### Panel Publish
 
@@ -433,7 +431,7 @@ Notifikasi singkat di bawah tengah, satu baris, teks saja tanpa ikon ramai. Munc
 
 ### Header
 
-Kiri: monogram `N` (aksen, radius 8 px), judul proyek yang bisa diklik untuk membuka daftar proyek, dan meta singkat (penulis · jumlah bab). Kanan: tombol Pratinjau dan Periksa (aksi yang dipakai tiap menit), menu `⋯`, lalu tombol Simpan. Menu `⋯` berisi Ekspor naskah, Cadangkan versi, Palet perintah, Mode fokus, dan Tema.
+Kiri: monogram `N` (aksen, radius 8 px), judul proyek yang bisa diklik untuk membuka daftar proyek, dan meta singkat (penulis · jumlah bab). Kanan: tombol Pratinjau dan Periksa (aksi yang dipakai tiap menit), menu `⋯`, lalu tombol Simpan. Menu `⋯` berisi Ekspor naskah, Cadangkan versi, Palet perintah, dan Mode fokus. Tema hanya ada di palet perintah; header tidak memuat tombol tema.
 
 Tidak ada sub-bar status di header, tidak ada deretan tombol teknis, tidak ada tombol Simpan ganda. Status simpan tampil di toolbar editor, bukan di header.
 

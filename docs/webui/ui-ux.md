@@ -34,7 +34,7 @@ Dokumen pendamping: `docs/webui/roadmap.md`.
   status check (✓ bersih, ● ada masalah, kosong = belum diperiksa).
 - Kolom tengah: editor. Lebar baris dibatasi ~72 karakter, font serif untuk naskah,
   monospace hanya untuk blok kode.
-- Kolom kanan 320-380 px: panel tab (Konteks / Check / Rencana). Bisa diciutkan.
+- Kolom kanan 320-380 px: panel tab (Konteks / Check / Publish / AI). Bisa diciutkan.
 - Top bar: nama novel + pemilih proyek, tombol aksi utama, indikator simpan.
 - Status bar: metrik bab aktif, status check, pintasan.
 
@@ -137,8 +137,9 @@ Log bertahap (polling/SSE), bisa dibatalkan, dan tetap ada setelah selesai.
 | `novel.py`, `publishing.py`, `detect.py`, `data/**` | baca | runtime; tidak bisa ditimpa dari browser |
 
 Setiap simpan menyimpan versi sebelumnya ke `.novel-history/<path>/<stempel>.md`,
-maksimal 20 versi per berkas. Panel "Riwayat" menampilkan daftar waktu + diff baris,
-dengan tombol "Pulihkan versi ini" (membuat snapshot dulu).
+maksimal 20 versi per berkas. Menu `⋯` → "Cadangkan versi" membuka dialog berisi
+daftar waktu + jumlah kata, dengan tombol "Pulihkan" per baris (konfirmasi inline;
+versi sekarang dicadangkan lebih dulu).
 
 ### 2.7 Draf AI (single-shot)
 
@@ -182,7 +183,7 @@ Nilai kunci tidak pernah dikirim kembali ke browser; field hanya menulis atau me
 | Mengetik | indikator "belum disimpan", autosave 1,5 dtk setelah diam, Ctrl/Cmd+S langsung |
 | Konflik 409 | dialog "Berkas berubah di tempat lain" + pilihan Muat ulang / Timpa / Simpan sebagai salinan |
 | Tab ditutup | `beforeunload` bila ada perubahan belum tersimpan |
-| Aksi destruktif | restore snaphot, build, serial → snapshot otomatis + toast "snapshot dibuat" |
+| Aksi destruktif | restore snapshot, build, serial → snapshot otomatis + toast "cadangan dibuat" |
 | Job berjalan | tombol aksi berubah jadi "Batalkan", editor tetap bisa dipakai |
 | Error | pesan sama seperti CLI (bahasa Indonesia, menyebut berkas/baris), tidak ada stack trace di UI |
 | Kosong | "Belum ada bab. Buat bab 1" / "Bible belum diisi. Mulai dari timeline." |

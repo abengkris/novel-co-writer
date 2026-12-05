@@ -161,8 +161,8 @@ start, supaya server tidak bisa dipakai membaca folder sembarang.
 
 ## Palet perintah dan tampilan
 
-- `Ctrl+K` (atau `Cmd+K`) membuka palet: konteks, check, build, serial, snapshot,
-  tulis draf AI, pindah tab, ganti proyek, tema, ukuran naskah. Panah atas/bawah
+- `Ctrl+K` (atau `Cmd+K`) membuka palet: konteks, check, build, serial, cadangkan
+  versi, tulis draf AI, pindah tab, ganti proyek, tema, ukuran naskah. Panah atas/bawah
   untuk memilih, Enter menjalankan, Esc menutup.
 - Tema: terang, gelap, atau ikut sistem. Ukuran naskah 15-26 px. Keduanya
   disimpan di `localStorage` peramban, bukan di proyek.
@@ -178,7 +178,7 @@ Pada layar ≤700 px tata letak berubah jadi tiga layar dengan bar bawah tetap:
 |---|---|
 | Berkas | daftar bab/bible/keluaran penuh lebar |
 | Tulis | editor saja, tanpa panel samping |
-| Panel | Konteks/Check/Riwayat/Publish/AI |
+| Panel | Konteks/Check/Publish/AI; versi berkas lewat menu `⋯` |
 
 Memilih berkas otomatis berpindah ke layar Tulis. Bar bawah memakai label
 Naskah / Tulis / Alat dan tinggi sentuh 48 px.
