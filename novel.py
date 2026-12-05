@@ -37,7 +37,7 @@ import writer
 import messages
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.31.0"
+VERSI = "2.32.0"
 
 
 def _aset(nama):

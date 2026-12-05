@@ -533,6 +533,15 @@ class WebUITest(unittest.TestCase):
         (cls.proyek / "chapters" / "bab-01.md").write_text(
             "# Bab 1 — Hujan\n\nHujan berhenti pukul delapan. Karim membuka terpal.\n",
             encoding="utf-8")
+        (cls.proyek / "bible" / "characters" / "raka.md").write_text(
+            "# Raka\n\n- Peran: pemilik warung.\n- Keinginan: membuka cabang.\n",
+            encoding="utf-8")
+        (cls.proyek / "bible" / "world" / "pasar-sari.md").write_text(
+            "# Pasar Sari\n\n- Letak: ujung gang.\n- Suasana: ramai sebelum subuh.\n",
+            encoding="utf-8")
+        with (cls.proyek / "bible" / "canon-glossary.md").open(
+                "a", encoding="utf-8") as f:
+            f.write('\n## Istilah Khusus\n- "cuci kering" (bukan "cuci bersih")\n')
         cls.server = ServerUji(cls.proyek)
         cls._hub.tambah_server(cls.server)
 
@@ -563,12 +572,44 @@ class WebUITest(unittest.TestCase):
         self.assertEqual(data["judul"], "Warung Uji")
         self.assertEqual(data["bab"], 1)
         self.assertEqual(data["target_kata"], 0)
+        self.assertEqual(data["batas_kata_bab"], 60000)
+        self.assertEqual(data["batas_segmen"], 10000)
 
     def test_tree(self):
         status, data = self.json_get("/api/tree")
         self.assertEqual(status, 200)
         nama = [b["path"] for b in data["pohon"]["chapters"]]
         self.assertIn("chapters/bab-01.md", nama)
+
+    def test_bible(self):
+        status, data = self.json_get("/api/bible")
+        self.assertEqual(status, 200)
+        grup = {g["judul"]: g["kartu"] for g in data["grup"]}
+        nama = {k["nama"] for kartu in grup.values() for k in kartu}
+        self.assertIn("Raka", nama)
+        self.assertIn("Pasar Sari", nama)
+        self.assertIn("cuci kering", nama)
+        raka = next(k for k in grup["Tokoh"] if k["nama"] == "Raka")
+        self.assertEqual(raka["path"], "bible/characters/raka.md")
+        self.assertIn("pemilik warung", raka["ringkas"])
+        istilah = next(k for k in grup["Istilah"] if k["nama"] == "cuci kering")
+        self.assertEqual(istilah["path"], "bible/canon-glossary.md")
+        self.assertGreater(istilah["baris"], 0)
+
+    def test_bible_200_berkas_di_bawah_200ms(self):
+        with tempfile.TemporaryDirectory(prefix="ncw-bible-") as tmp:
+            akar = Path(tmp)
+            folder = akar / "bible" / "characters"
+            folder.mkdir(parents=True)
+            for i in range(200):
+                (folder / f"tokoh-{i:03d}.md").write_text(
+                    f"# Tokoh {i}\n\n- Peran: penguji.\n", encoding="utf-8")
+            mulai = time.perf_counter()
+            data = webui._bible_cards(akar)
+            elapsed = time.perf_counter() - mulai
+        jumlah = sum(len(g["kartu"]) for g in data["grup"])
+        self.assertEqual(jumlah, 200)
+        self.assertLess(elapsed, 0.2, f"panel bibel {elapsed * 1000:.0f} ms")
 
     def test_file_bab(self):
         status, data = self.json_get("/api/file?path=chapters/bab-01.md")
@@ -1283,6 +1324,31 @@ class TokenDesainTest(unittest.TestCase):
         toolbar = toolbar[:toolbar.index('<divclass="wadah-naskah"')]
         self.assertIn('id="status-kata"', toolbar)
 
+    def test_panel_bibel(self):
+        for nama in ("tab-bibel", "bibel-saring", "daftar-bibel",
+                     "bibel-kartu", "btn-bibel-buka"):
+            self.assertIn(f'id="{nama}"', self.html)
+        self.assertIn("function loadBible(", self.html)
+        self.assertIn("/api/bible", self.html)
+
+    def test_peringatan_bab_panjang(self):
+        self.assertIn('id="peringatan-panjang"', self.html)
+        self.assertIn("batas_kata_bab", self.html)
+        self.assertIn("memecahnya", self.html)
+        self.assertIn("body[data-fokus] .peringatan-panjang", self.html)
+
+    def test_editor_bagian_untuk_berkas_panjang(self):
+        for nama in ("bagian", "bagian-status", "bagian-pilih",
+                     "btn-bagian-sebelum", "btn-bagian-sesudah"):
+            self.assertIn(f'id="{nama}"', self.html)
+        self.assertIn("function splitParts(", self.html)
+        self.assertIn("function fileContent(", self.html)
+        self.assertIn("partWordLimit", self.html)
+        self.assertIn("segmentWordThreshold", self.html)
+        self.assertIn("select{cursor:pointer}", self.padat)
+        self.assertIn("#bagian-pilih:focus-visible", self.html)
+        self.assertIn("button:disabled{opacity:.45;cursor:not-allowed}", self.padat)
+
     def test_toolbar_format_lima_tombol(self):
         toolbar = self.padat[self.padat.index('<divclass="alat-format"'):]
         toolbar = toolbar[:toolbar.index("</div>")]
@@ -1497,11 +1563,12 @@ class MenuCadanganTest(unittest.TestCase):
         self.html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
         self.padat = "".join(self.html.split())
 
-    def test_panel_tinggal_empat_tab(self):
-        for tab in ("konteks", "cek", "publish", "ai"):
+    def test_panel_lima_tab(self):
+        for tab in ("konteks", "cek", "publish", "bibel", "ai"):
             self.assertIn('id="tab-' + tab + '"', self.html)
         self.assertNotIn('id="tab-riwayat"', self.html)
-        self.assertIn('for(consttof["konteks","cek","publish","ai"])', self.padat)
+        self.assertIn('for(consttof["konteks","cek","publish","bibel","ai"])',
+                      self.padat)
 
     def test_riwayat_lewat_dialog(self):
         self.assertIn('id="btn-cadangan"', self.html)

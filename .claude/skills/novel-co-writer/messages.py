@@ -7,6 +7,8 @@ names, headings a writer typed) is passed in as arguments and is never
 translated.
 """
 
+# language: en
+
 import json
 import os
 import sys

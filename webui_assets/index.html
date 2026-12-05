@@ -53,11 +53,12 @@
   header .aksi{margin-left:auto;display:flex;gap:8px;align-items:center}
   button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--garis);
          background:var(--panel);color:var(--tinta);cursor:pointer}
+  select{cursor:pointer}
   button:hover:not(:disabled){border-color:var(--aksi);background:var(--sorot)}
   button:active:not(:disabled){transform:translateY(1px)}
   button.utama{background:var(--aksi);color:var(--panel);border-color:var(--aksi)}
   button.utama:hover:not(:disabled){filter:brightness(.94)}
-  button:disabled{opacity:.45;cursor:default}
+  button:disabled{opacity:.45;cursor:not-allowed}
   button.kecil{padding:3px 8px;font-size:13px}
   main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 330px;overflow:hidden}
   .pohon-wadah{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--garis)}
@@ -104,6 +105,21 @@
   #status-kata{color:var(--samar);font-variant-numeric:tabular-nums}
   #status-simpan{color:var(--samar);font-variant-numeric:tabular-nums}
   #status-simpan.dirty{color:var(--masalah)}
+  /* 2.5: soft warning, not a blocker. It only appears above the threshold. */
+  .peringatan-panjang{margin:0;padding:7px 12px;font-size:12.5px;line-height:1.45;
+    color:var(--tinta);background:var(--sorot);border-bottom:1px solid var(--garis);
+    border-left:3px solid var(--aksi)}
+  .peringatan-panjang[hidden]{display:none}
+  body[data-fokus] .peringatan-panjang{display:none!important}
+  /* 2.6: part navigation for long files. */
+  .bagian{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:12px;
+    color:var(--samar);background:var(--panel);border-bottom:1px solid var(--garis)}
+  .bagian[hidden]{display:none}
+  #bagian-pilih{font:inherit;font-size:12px;padding:2px 6px;border:1px solid var(--garis);
+    border-radius:6px;background:var(--panel);color:var(--tinta);max-width:14em}
+  #bagian-pilih:hover{border-color:var(--aksi)}
+  #bagian-pilih:focus-visible{outline:2px solid var(--aksi);outline-offset:1px}
+  .bagian-petunjuk{margin-left:auto;font-size:11.5px;color:var(--samar)}
   .wadah-naskah{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--kertas)}
   /* Lembar adalah kotak acuan bagi lapis fokus dan kursor semu. Textarea
      memakai margin:0 auto, jadi tepi kirinya bisa bergeser dari tepi
@@ -166,6 +182,27 @@
   .tab button.aktif{color:var(--tinta);box-shadow:inset 0 -2px 0 var(--aksi)}
   .isi-panel{flex:1;overflow:auto;padding:12px;min-height:0}
   #panel{font-family:var(--mono);font-size:13px;white-space:pre-wrap;line-height:1.55;margin:0}
+  .bibel{display:flex;flex-direction:column;gap:8px;min-height:0}
+  .bibel-alat{display:flex;align-items:center;gap:6px}
+  .bibel-alat .saring{flex:1;margin:0}
+  #daftar-bibel{display:flex;flex-direction:column;gap:1px;overflow:auto;min-height:0}
+  .grup-bibel{margin:6px 0 2px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--samar)}
+  .kartu-bibel{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;
+    text-align:left;background:transparent;border:0;border-radius:6px;padding:6px 8px;cursor:pointer}
+  .kartu-bibel:hover{background:var(--sorot)}
+  .kartu-bibel.aktif{background:var(--sorot);box-shadow:inset 2px 0 0 var(--aksi)}
+  .kartu-bibel .nama{font-size:13.5px;color:var(--tinta)}
+  .kartu-bibel .ringkas{font-size:11.5px;color:var(--samar);max-width:100%;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .bibel-kartu{border-top:1px solid var(--garis);padding-top:8px;display:flex;
+    flex-direction:column;gap:6px;min-height:0}
+  .bibel-kepala{display:flex;align-items:center;gap:8px}
+  .bibel-kepala strong{font-size:13.5px;flex:1}
+  #bibel-isi{font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;line-height:1.5;
+    margin:0;max-height:38vh;overflow:auto;background:var(--kertas-polos);
+    border:1px solid var(--garis);border-radius:6px;padding:8px}
+  .bibel-petunjuk{font-size:11.5px;color:var(--samar);margin:0}
   .masalah-lis{list-style:none;margin:0;padding:0}
   .masalah-lis li{padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px;line-height:1.45}
   .masalah-lis li:hover{background:var(--sorot)}
@@ -344,6 +381,14 @@
     header .identitas{flex:1 1 0}
     header .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
     .tab button{padding:10px 4px;font-size:12.5px}
+    .kartu-bibel{min-height:44px}
+    .bibel-alat .saring{min-height:44px}
+    .bibel .kecil{min-height:44px;padding:8px 12px}
+    .bagian{padding:4px 10px}
+    .bagian .kecil{min-height:44px;padding:8px 12px}
+    #bagian-pilih{min-height:44px;max-width:12em}
+    .bagian-petunjuk{display:none}
+    #bibel-isi{max-height:none}
     .job-kepala{padding:8px 12px;flex-wrap:wrap}
     .job-kepala button{min-height:40px}
     #job-log{padding:8px 12px}
@@ -475,6 +520,16 @@
         <span id="status-kata">0 kata</span>
       </span>
     </div>
+    <p class="peringatan-panjang" id="peringatan-panjang" role="status" hidden></p>
+    <div class="bagian" id="bagian" hidden>
+      <button class="kecil" id="btn-bagian-sebelum" type="button"
+              aria-label="Bagian sebelumnya">‹</button>
+      <select id="bagian-pilih" aria-label="Pilih bagian"></select>
+      <button class="kecil" id="btn-bagian-sesudah" type="button"
+              aria-label="Bagian berikutnya">›</button>
+      <span class="sr" id="bagian-status" aria-live="polite"></span>
+      <span class="bagian-petunjuk">Berkas panjang disunting per bagian; simpan tetap satu berkas.</span>
+    </div>
     <div class="wadah-naskah" id="wadah-naskah">
       <div class="lembar" id="lembar">
         <pre class="fokus-tutup" id="fokus-lapis" aria-hidden="true"></pre>
@@ -496,11 +551,31 @@
       <button id="tab-konteks" class="aktif" role="tab">Konteks</button>
       <button id="tab-cek" role="tab">Check</button>
       <button id="tab-publish" role="tab">Publish</button>
+      <button id="tab-bibel" role="tab">Bibel</button>
       <button id="tab-ai" role="tab">AI</button>
     </div>
     <div class="isi-panel" id="isi-panel">
       <pre id="panel" class="kosong">Pilih berkas bab untuk menyusun konteks.</pre>
       <ul class="masalah-lis" id="daftar-cek" hidden></ul>
+      <div class="bibel" id="bibel" hidden>
+        <div class="bibel-alat">
+          <input id="bibel-saring" class="saring" type="search"
+                 placeholder="Saring tokoh, tempat, istilah…" aria-label="Saring bibel"
+                 autocomplete="off">
+          <button class="kecil" id="btn-bibel-muat" type="button">Muat ulang</button>
+        </div>
+        <div id="daftar-bibel"><p class="kosong">Muat tab Bibel untuk melihat kartu.</p></div>
+        <div class="bibel-kartu" id="bibel-kartu" hidden>
+          <div class="bibel-kepala">
+            <strong id="bibel-nama"></strong>
+            <button class="kecil" id="btn-bibel-tutup" type="button">Tutup</button>
+          </div>
+          <pre id="bibel-isi"></pre>
+          <p class="bibel-petunjuk" id="bibel-asal"></p>
+          <div><button class="kecil" id="btn-bibel-buka" type="button">Buka berkas</button></div>
+        </div>
+      </div>
+
       <div class="publish" id="publish" hidden>
         <label>Bab <select id="serial-bab"></select></label>
         <label>Format <select id="serial-format"><option value="html">HTML bersih</option><option value="pdf">PDF mini A5</option></select></label>
@@ -570,9 +645,15 @@ function barisKosong(teks) {
   li.textContent = teks;
   return li;
 }
+function emptyMessage(text) {
+  const node = document.createElement("p");
+  node.className = "kosong";
+  node.textContent = text;
+  return node;
+}
 const ta = el("tulis");
 const LABEL = {chapters: "Bab", bible: "Bible", scenes: "Rencana", output: "Keluaran", akar: "Akar"};
-const state = {path: null, hash: "", dirty: false, timer: null, bab: null, tab: "konteks", mode: "tulis", konflik: null, target: 0, kataTimer: null};
+const state = {path: null, hash: "", dirty: false, timer: null, bab: null, tab: "konteks", mode: "tulis", konflik: null, target: 0, chapterWordLimit: 60000, segmentWordThreshold: 10000, partWordLimit: 1500, segments: null, kataTimer: null, bible: null, bibleFilter: "", biblePath: null, bibleLine: null};
 
 /* ---------------------------------------------------------------- util */
 async function api(jalur, opsi) {
@@ -606,6 +687,15 @@ function aturKata(kata, baris) {
   el("status-kata").textContent = teks;
   el("status-kata-ponsel").textContent = teks;
   el("status-kata").title = baris ? `${baris} baris` : "";
+  const batas = Number(state.chapterWordLimit) || 0;
+  const panjang = batas > 0 && n > batas;
+  el("peringatan-panjang").hidden = !panjang;
+  if (panjang) {
+    el("peringatan-panjang").textContent =
+      `Bab ini ${angkaKata(n)} kata, di atas ${angkaKata(batas)}. ` +
+      "Pertimbangkan memecahnya menjadi dua bab agar menulis dan " +
+      "menerbitkan tetap ringan.";
+  }
 }
 /* Python `split()` memotong semua whitespace dan mengabaikan tepi. */
 function hitungKata(teks) {
@@ -614,12 +704,132 @@ function hitungKata(teks) {
 }
 function jadwalkanKata() {
   clearTimeout(state.kataTimer);
-  state.kataTimer = setTimeout(() => aturKata(hitungKata(ta.value)), 120);
+  state.kataTimer = setTimeout(() => aturKata(totalWords()), 120);
 }
 function kosongkanKata() {
   el("status-kata").textContent = "0 kata";
   el("status-kata").title = "";
   el("status-kata-ponsel").textContent = "0 kata";
+  el("peringatan-panjang").hidden = true;
+  state.segments = null;
+  renderSegments();
+}
+
+/* 2.6: long files are edited in parts. Scene breaks ⁂ split first; a part
+   that is still too large is split at paragraph boundaries. Every original
+   separator is kept, so saving returns the file exactly. */
+function splitOn(text, pattern) {
+  const parts = [], separators = [];
+  let start = 0, match;
+  pattern.lastIndex = 0;
+  while ((match = pattern.exec(text))) {
+    parts.push(text.slice(start, match.index));
+    separators.push(match[0]);
+    start = match.index + match[0].length;
+  }
+  parts.push(text.slice(start));
+  return {parts, separators};
+}
+
+function groupParagraphs(text, limit) {
+  const {parts, separators} = splitOn(text, /\n{2,}/g);
+  if (parts.length <= 1) return {parts: [text], separators: []};
+  const chunks = [], chunkSeparators = [];
+  let current = parts[0], words = hitungKata(parts[0]);
+  for (let i = 1; i < parts.length; i++) {
+    const count = hitungKata(parts[i]);
+    if (words > 0 && words + count > limit) {
+      chunks.push(current);
+      chunkSeparators.push(separators[i - 1]);
+      current = parts[i];
+      words = count;
+    } else {
+      current += separators[i - 1] + parts[i];
+      words += count;
+    }
+  }
+  chunks.push(current);
+  return {parts: chunks, separators: chunkSeparators};
+}
+
+function splitParts(text, limit) {
+  const scenes = splitOn(text, /\n[ \t]*⁂[ \t]*\n/g);
+  const parts = [], separators = [];
+  for (let i = 0; i < scenes.parts.length; i++) {
+    const group = groupParagraphs(scenes.parts[i], limit);
+    for (let j = 0; j < group.parts.length; j++) {
+      parts.push(group.parts[j]);
+      if (j < group.separators.length) separators.push(group.separators[j]);
+    }
+    if (i < scenes.separators.length) separators.push(scenes.separators[i]);
+  }
+  return {parts, separators};
+}
+
+function installSegments(text, words) {
+  const {parts, separators} = splitParts(text, state.partWordLimit);
+  if (parts.length < 2) { state.segments = null; return false; }
+  state.segments = {parts, separators, active: 0,
+                    otherWords: Math.max(0, (Number(words) || 0) - hitungKata(parts[0]))};
+  return true;
+}
+
+function fileContent() {
+  const segments = state.segments;
+  if (!segments) return ta.value;
+  segments.parts[segments.active] = ta.value;
+  let text = segments.parts[0];
+  for (let i = 0; i < segments.separators.length; i++)
+    text += segments.separators[i] + segments.parts[i + 1];
+  return text;
+}
+
+function totalWords() {
+  const segments = state.segments;
+  return segments ? segments.otherWords + hitungKata(ta.value) : hitungKata(ta.value);
+}
+
+function renderSegments() {
+  const segments = state.segments;
+  el("bagian").hidden = !segments;
+  if (!segments) return;
+  const select = el("bagian-pilih");
+  if (select.options.length !== segments.parts.length) {
+    select.replaceChildren(...segments.parts.map((_, i) => {
+      const option = document.createElement("option");
+      option.value = String(i);
+      option.textContent = `Bagian ${i + 1} / ${segments.parts.length}`;
+      return option;
+    }));
+  }
+  select.value = String(segments.active);
+  el("bagian-status").textContent =
+    `Bagian ${segments.active + 1} / ${segments.parts.length}`;
+  el("btn-bagian-sebelum").disabled = segments.active === 0;
+  el("btn-bagian-sesudah").disabled =
+    segments.active === segments.parts.length - 1;
+}
+
+function goToPart(target) {
+  const segments = state.segments;
+  if (!segments) return;
+  if (target === segments.active || target < 0 || target >= segments.parts.length)
+    return;
+  segments.parts[segments.active] = ta.value;
+  segments.otherWords += hitungKata(segments.parts[segments.active]) -
+                         hitungKata(segments.parts[target]);
+  segments.active = target;
+  ta.value = segments.parts[target];
+  try { ta.setSelectionRange(0, 0); } catch (e) {}
+  renderSegments();
+  aturKata(totalWords());
+  gambarFokus();
+  if (state.mode === "pratinjau") muatPratinjau();
+  statusPesan(`Bagian ${target + 1} dari ${segments.parts.length}`, 1800);
+}
+
+function movePart(direction) {
+  if (state.segments) goToPart(state.segments.active + direction);
 }
 
 /* ---------------------------------------------------------------- fokus */
@@ -634,6 +844,9 @@ function kosongkanKata() {
 const MODE_FOKUS = ["kalimat", "paragraf", "layar"];
 // Penunda agar menahan tombol panah tidak memicu hitung ulang tiap ketukan.
 let fokusTimer = null;
+// Time of the last programmatic scroll (typewriter). During this pause the
+// scroll event does not need to redraw the overlay and the cursor just placed.
+let programmaticScroll = 0;
 
 function modeFokusTersimpan() {
   const nilai = localStorage.getItem("ncw-fokus");
@@ -810,13 +1023,18 @@ function taruhKursor(awal, akhir, hanyaGambar) {
   const atas = parseFloat(cs.paddingTop) + (r.top - u.top);
   const kotak = ta.getBoundingClientRect();
   const induk = letakAcuan();
-  // Jaga kursor semu di dalam pandangan setelah mengetik.
+  // Typewriter: keep the active line in the upper third so the eye does not
+  // chase text that moves down on every new line. Only while typing or moving
+  // the cursor, not while the writer scrolls (hanyaGambar).
   if (!hanyaGambar) {
-    const rel = atas - ta.scrollTop;
-    const tinggi = tinggiBaris + 8;
-    if (rel < 0) ta.scrollTop = Math.max(0, ta.scrollTop + rel - 4);
-    else if (rel + tinggi > ta.clientHeight)
-      ta.scrollTop = ta.scrollTop + rel + tinggi - ta.clientHeight;
+    const maks = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    const tujuan = Math.min(maks, Math.max(0, atas - ta.clientHeight / 3));
+    if (Math.abs(tujuan - ta.scrollTop) > 0.5) {
+      programmaticScroll = performance.now();
+      ta.scrollTop = tujuan;
+      const lapis = el("fokus-lapis");
+      if (lapis) lapis.scrollTop = tujuan;
+    }
   }
   k.style.display = "block";
   k.style.left = (kotak.left - induk.left + kiri - ta.scrollLeft) + "px";
@@ -1020,7 +1238,14 @@ async function bukaBerkas(path, tautan) {
   el("biner").hidden = true;
   state.path = data.path; state.hash = data.hash; state.dirty = false;
   state.bab = babDari(data.path);
-  ta.value = data.isi;
+  const besar = Number(data.kata) > (Number(state.segmentWordThreshold) || 0);
+  state.segments = null;
+  if (besar && installSegments(data.isi, data.kata)) {
+    ta.value = state.segments.parts[0];
+  } else {
+    ta.value = data.isi;
+  }
+  renderSegments();
   el("path-berkas").textContent = data.path;
   aturKata(data.kata, data.baris);
   statusSimpan("tersimpan", false);
@@ -1033,13 +1258,18 @@ async function bukaBerkas(path, tautan) {
 /* ---------------------------------------------------------------- simpan */
 async function simpan(ifMatch) {
   if (!state.path) return;
-  const isi = ta.value;
+  const isi = fileContent();
   try {
     const d = await api("/api/file", {method: "PUT",
       body: JSON.stringify({path: state.path, isi, if_match: ifMatch === undefined ? state.hash : ifMatch})});
     state.hash = d.hash; state.dirty = false; state.konflik = null;
     el("konflik").classList.remove("tampil");
     statusSimpan("tersimpan", false);
+    if (state.segments) {
+      state.segments.parts[state.segments.active] = ta.value;
+      state.segments.otherWords =
+        Math.max(0, (Number(d.kata) || 0) - hitungKata(ta.value));
+    }
     aturKata(d.kata, d.baris);
     statusPesan("check: jalankan lagi setelah menulis");
     muatPohon();
@@ -1063,7 +1293,7 @@ async function timpa() {
 async function simpanSalinan() {
   const salinan = "drafts/salinan-" + state.path.split("/").pop() + "-" + Date.now() + ".md";
   try {
-    await api("/api/file", {method: "PUT", body: JSON.stringify({path: salinan, isi: ta.value, if_match: ""})});
+    await api("/api/file", {method: "PUT", body: JSON.stringify({path: salinan, isi: fileContent(), if_match: ""})});
     statusPesan("salinan disimpan: " + salinan);
     el("konflik").classList.remove("tampil");
   } catch (e) { statusPesan("gagal menyalin: " + e.message); }
@@ -1112,16 +1342,96 @@ function pilihTab(nama, picu = true) {
   if (document.body.dataset.fokus) setFokus(null);
   const berubah = state.tab !== nama;
   state.tab = nama;
-  for (const t of ["konteks", "cek", "publish", "ai"]) el("tab-" + t).classList.toggle("aktif", t === nama);
+  for (const t of ["konteks", "cek", "publish", "bibel", "ai"]) el("tab-" + t).classList.toggle("aktif", t === nama);
   el("panel").hidden = nama !== "konteks";
   el("daftar-cek").hidden = nama !== "cek";
   el("publish").hidden = nama !== "publish";
+  el("bibel").hidden = nama !== "bibel";
   el("ai").hidden = nama !== "ai";
   if (picu && berubah) {
     if (nama === "cek") jalankanCek();
     if (nama === "publish") { isiPilihanBab(state.pohon || {}); cekMesinPdf(); }
+    if (nama === "bibel") { if (state.bible === null) loadBible(); else renderBible(); }
     if (nama === "ai") { isiPilihanBab(state.pohon || {}); muatPengaturan(); }
   }
+}
+
+/* ---------------------------------------------------------------- bible */
+function bibleCard(card) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "kartu-bibel";
+  button.append(span(card.nama, "nama"), span(card.ringkas || card.path, "ringkas"));
+  if (state.biblePath === card.path && state.bibleLine === card.baris)
+    button.classList.add("aktif");
+  button.onclick = () => openBibleCard(card, button);
+  return button;
+}
+
+function renderBible() {
+  const list = el("daftar-bibel");
+  const query = (state.bibleFilter || "").trim().toLowerCase();
+  const groups = state.bible || [];
+  if (!groups.length) {
+    list.replaceChildren(emptyMessage(
+      "Belum ada kartu. Isi bible/characters, bible/world, atau canon-glossary.md."));
+    return;
+  }
+  let shown = 0;
+  const fragment = document.createDocumentFragment();
+  for (const group of groups) {
+    const cards = (group.kartu || []).filter((card) =>
+      !query || `${card.nama} ${card.ringkas || ""}`.toLowerCase().includes(query));
+    if (!cards.length) continue;
+    shown += cards.length;
+    const heading = document.createElement("p");
+    heading.className = "grup-bibel";
+    heading.textContent = group.judul;
+    fragment.appendChild(heading);
+    for (const card of cards) fragment.appendChild(bibleCard(card));
+  }
+  if (!shown) list.replaceChildren(emptyMessage("Tidak ada kartu yang cocok."));
+  else list.replaceChildren(fragment);
+}
+
+async function loadBible() {
+  state.biblePath = null; state.bibleLine = null;
+  el("bibel-kartu").hidden = true;
+  el("daftar-bibel").replaceChildren(emptyMessage("Memuat bibel…"));
+  try {
+    const data = await api("/api/bible");
+    state.bible = data.grup || [];
+    renderBible();
+  } catch (e) {
+    el("daftar-bibel").replaceChildren(emptyMessage("Gagal memuat bibel: " + e.message));
+  }
+}
+
+async function openBibleCard(card, button) {
+  document.querySelectorAll(".kartu-bibel.aktif").forEach((x) => x.classList.remove("aktif"));
+  if (button) button.classList.add("aktif");
+  state.biblePath = card.path;
+  state.bibleLine = card.baris;
+  el("bibel-kartu").hidden = false;
+  el("bibel-nama").textContent = card.nama;
+  el("bibel-isi").textContent = "Memuat…";
+  el("bibel-asal").textContent = card.path +
+    (card.baris ? ` · baris ${card.baris}` : "");
+  el("btn-bibel-buka").onclick = () => bukaBerkas(card.path);
+  try {
+    const data = await api("/api/file?path=" + encodeURIComponent(card.path));
+    let text = data.isi || "";
+    if (card.baris) text = text.split("\n")[card.baris - 1] || text;
+    el("bibel-isi").textContent = text || "(kosong)";
+  } catch (e) {
+    el("bibel-isi").textContent = "Gagal: " + e.message;
+  }
+}
+
+function closeBibleCard() {
+  state.biblePath = null; state.bibleLine = null;
+  el("bibel-kartu").hidden = true;
+  document.querySelectorAll(".kartu-bibel.aktif").forEach((x) => x.classList.remove("aktif"));
 }
 
 async function susunKonteks() {
@@ -1282,6 +1592,8 @@ async function mulai() {
     const p = await api("/api/project");
     el("judul").textContent = p.judul || "(tanpa judul)";
     state.target = Number(p.target_kata) || 0;
+    state.chapterWordLimit = Number(p.batas_kata_bab) || 0;
+    state.segmentWordThreshold = Number(p.batas_segmen) || 0;
     el("meta").textContent = `${p.penulis || "—"} · ${p.bab} bab`;
     el("btn-proyek").title = "Ganti proyek · " + p.akar;
     await muatPohon();
@@ -1823,7 +2135,10 @@ const jadwalkanFokus = () => {
 ta.addEventListener("keyup", jadwalkanFokus);
 ta.addEventListener("click", jadwalkanFokus);
 ta.addEventListener("select", jadwalkanFokus);
-ta.addEventListener("scroll", () => { sejajarkanLapis(); taruhKursorUlang(); });
+ta.addEventListener("scroll", () => {
+  if (performance.now() - programmaticScroll < 120) return;
+  sejajarkanLapis(); taruhKursorUlang();
+});
 window.addEventListener("resize", () => { sejajarkanLapis(); taruhKursorUlang(); });
 document.addEventListener("keydown", (ev) => {
   const diEditor = document.activeElement === ta;
@@ -1851,6 +2166,9 @@ window.addEventListener("beforeunload", (ev) => {
 
 el("btn-simpan").onclick = () => simpan();
 el("btn-fokus").onclick = () => setFokus(null);
+el("btn-bagian-sebelum").onclick = () => movePart(-1);
+el("btn-bagian-sesudah").onclick = () => movePart(1);
+el("bagian-pilih").onchange = (ev) => goToPart(Number(ev.target.value));
 el("btn-fokus-menu").onclick = () => { el("menu-lain").open = false; setFokus("kalimat"); };
 el("btn-cadangan").onclick = bukaRiwayat;
 el("btn-tutup-riwayat").onclick = () => el("dialog-riwayat").close();
@@ -1884,6 +2202,13 @@ el("tab-konteks").onclick = () => {
 };
 el("tab-cek").onclick = () => pilihTab("cek");
 el("tab-publish").onclick = () => pilihTab("publish");
+el("tab-bibel").onclick = () => pilihTab("bibel");
+el("bibel-saring").addEventListener("input", (ev) => {
+  state.bibleFilter = ev.target.value;
+  renderBible();
+});
+el("btn-bibel-muat").onclick = loadBible;
+el("btn-bibel-tutup").onclick = closeBibleCard;
 el("btn-build").onclick = () => jalankanJob("build", [], "build md, docx, epub");
 el("btn-serial").onclick = buatPaket;
 el("btn-pdf-cek").onclick = cekMesinPdf;

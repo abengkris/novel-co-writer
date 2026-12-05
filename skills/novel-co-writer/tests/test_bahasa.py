@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Code language check (decision K-1).
+
+A Python file that starts with ``# language: en`` must use English public
+identifiers. Contract names are allowed to stay Indonesian: CLI commands and
+flags, ``novel.json``/``publishing.json`` keys, ``/api/`` paths, CSS classes,
+DOM ids, ``localStorage`` keys, and ``bab-NN.md``.
+
+The check covers only marked files. The rest of the tree is translated when a
+phase touches it, and F7.7 finishes the cleanup.
+
+Run from the repo root:
+
+    python3 -B tests/test_bahasa.py -v
+"""
+
+import ast
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MARKER = re.compile(r"^\s*#\s*language:\s*en\s*$", re.MULTILINE)
+
+# Distinctive Indonesian words, not ambiguous English ones such as "data",
+# "token", "format", "target", or "status".
+INDONESIAN = {
+    "aktif", "alamat", "ambil", "bab", "bagian", "baris", "berkas", "buat",
+    "buka", "cari", "cek", "daftar", "dapat", "draf", "gambar", "hapus",
+    "hasil", "hitung", "isi", "istilah", "jalan", "judul", "kartu", "kata",
+    "kecil", "kirim", "kolom", "kosong", "kunci", "lama", "masalah", "muat",
+    "mulai", "nama", "nilai", "panggil", "periksa", "pesan", "pilih", "pohon",
+    "proyek", "riwayat", "salin", "salinan", "saring", "selesai", "simpan",
+    "susun", "tautan", "tempat", "tokoh", "tulis", "tutup", "ubah", "unduh",
+    "versi", "waktu",
+}
+
+# Contract names that may appear as Python identifiers without translation.
+ALLOWED = {
+    "bab", "target_kata", "publishing_json", "novel_json", "allowlist_txt",
+    "status_kata", "status_simpan", "daftar_cek", "mode_tulis",
+}
+
+TOKEN = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+|\d+")
+
+
+def is_marked(path):
+    try:
+        head = path.read_text(encoding="utf-8")[:1000]
+    except (OSError, UnicodeDecodeError):
+        return False
+    return bool(MARKER.search(head))
+
+
+def tokens(name):
+    parts = []
+    for part in name.split("_"):
+        parts.extend(TOKEN.findall(part))
+    return [part.lower() for part in parts]
+
+
+def public_names(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if not node.name.startswith("_"):
+                names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                    names.add(target.id)
+        elif isinstance(node, ast.AnnAssign):
+            target = node.target
+            if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                names.add(target.id)
+    return sorted(names)
+
+
+def indonesian_names(path, allowed=ALLOWED):
+    return [name for name in public_names(path)
+            if name not in allowed
+            and any(token in INDONESIAN for token in tokens(name))]
+
+
+class BahasaTest(unittest.TestCase):
+    def test_marked_files_use_english_names(self):
+        marked = sorted(p for p in ROOT.rglob("*.py") if is_marked(p))
+        self.assertTrue(marked, "no file carries the '# language: en' marker")
+        for path in marked:
+            found = indonesian_names(path)
+            self.assertEqual(
+                found, [],
+                f"{path.relative_to(ROOT)} has Indonesian public names: {found}")
+
+    def test_rejects_an_indonesian_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "contoh.py"
+            path.write_text(
+                "# language: en\n"
+                "def ambil_data():\n"
+                "    return 1\n",
+                encoding="utf-8")
+            self.assertEqual(indonesian_names(path), ["ambil_data"])
+
+    def test_contract_allowlist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kontrak.py"
+            path.write_text(
+                "# language: en\n"
+                "def bab():\n"
+                "    return 1\n",
+                encoding="utf-8")
+            self.assertEqual(indonesian_names(path, allowed={"bab"}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

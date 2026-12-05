@@ -49,8 +49,9 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | Metode | Path | Keterangan |
 |---|---|---|
 | GET | `/` | halaman UI |
-| GET | `/api/project` | judul, penulis, bahasa, jumlah bab, akar |
+| GET | `/api/project` | judul, penulis, bahasa, jumlah bab, akar, `target_kata`, ambang kata |
 | GET | `/api/tree` | daftar berkas per kelompok + jumlah kata |
+| GET | `/api/bible` | kartu tokoh, tempat, dan istilah untuk panel Bibel |
 | GET | `/api/file?path=` | isi berkas + sha256 + mtime (allowlist baca) |
 | PUT | `/api/file` | `{path, isi, if_match}` → 200 atau 409 |
 | GET | `/api/preview?path=` | HTML dari pandoc (atau mode teks bila pandoc tidak ada) |
@@ -109,6 +110,27 @@ Panduan VPS: `docs/webui/deploy.md`.
 yang menyebut `baris N` ditampilkan dengan kutipan barisnya; klik temuan itu
 untuk membuka bab yang bersangkutan dan menyorot barisnya (di ponsel otomatis
 pindah ke layar Tulis). Temuan statistik tetap tidak bisa diklik.
+
+## Tab Bibel
+
+Tab Bibel menampilkan kartu dari `bible/characters/`, `bible/world/`, dan
+`bible/canon-glossary.md` tanpa meninggalkan editor. Klik kartu untuk membaca
+ringkasan berkas di panel; isi editor dan berkas aktif tidak berubah. Tombol
+**Buka berkas** memindahkan editor ke berkas bible itu secara eksplisit.
+
+`GET /api/bible` hanya mengirim nama, path, nomor baris, dan ringkas satu
+baris. Isi lengkap dimuat lewat `/api/file` saat kartu dibuka, jadi daftar
+tetap ringan: 200 kartu diproses di bawah 200 ms.
+
+## Berkas panjang
+
+`GET /api/project` juga mengirim `batas_kata_bab` (60.000) dan `batas_segmen`
+(10.000). Di atas `batas_segmen`, editor memuat berkas per bagian: pemisah
+adegan `⁂` dipakai lebih dulu, lalu bagian yang masih terlalu besar dipecah di
+batas paragraf. `PUT /api/file` tetap menerima satu berkas utuh; editor
+menyambung semua bagian sebelum menyimpan, jadi format di disk tidak berubah.
+Di atas `batas_kata_bab` editor menampilkan peringatan lembut dengan saran
+memecah bab.
 
 ## Sidebar berkas
 
@@ -178,7 +200,7 @@ Pada layar ≤700 px tata letak berubah jadi tiga layar dengan bar bawah tetap:
 |---|---|
 | Berkas | daftar bab/bible/keluaran penuh lebar |
 | Tulis | editor saja, tanpa panel samping |
-| Panel | Konteks/Check/Publish/AI; versi berkas lewat menu `⋯` |
+| Panel | Konteks/Check/Publish/Bibel/AI; versi berkas lewat menu `⋯` |
 
 Memilih berkas otomatis berpindah ke layar Tulis. Bar bawah memakai label
 Naskah / Tulis / Alat dan tinggi sentuh 48 px.

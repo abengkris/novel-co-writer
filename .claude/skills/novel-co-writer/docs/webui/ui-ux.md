@@ -35,7 +35,7 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
   status check (✓ bersih, ● ada masalah, kosong = belum diperiksa).
 - Kolom tengah: editor. Lebar baris dibatasi ~72 karakter, font serif untuk naskah,
   monospace hanya untuk blok kode.
-- Kolom kanan 320-380 px: panel tab (Konteks / Check / Publish / AI). Bisa diciutkan.
+- Kolom kanan 320-380 px: panel tab (Konteks / Check / Publish / Bibel / AI). Bisa diciutkan.
 - Top bar: nama novel + pemilih proyek, tombol aksi utama, indikator simpan.
 - Status bar: metrik bab aktif, status check, pintasan.
 
@@ -72,6 +72,18 @@ pemisah adegan `⁂`, tautan), status simpan, dan hitungan kata bab ini terhadap
 mempertahankan undo peramban. Di ponsel tombol menjadi 44 px dan hitungan kata
 pindah ke bar bawah. Pohon berkas menampilkan jumlah kata tiap bab sekali saat
 dimuat, bukan memantau berkas terus-menerus.
+
+Di Mode Fokus (kalimat/paragraf) baris aktif ditahan di sepertiga atas
+(typewriter scrolling), jadi mata tidak mengejar teks yang turun setiap baris
+baru. Pengguliran hanya terjadi saat mengetik atau memindahkan kursor; saat
+penulis menggulir sendiri, lapis fokus tidak melawan.
+
+Berkas di atas 10.000 kata dimuat per bagian. Pemisah adegan `⁂` dipakai lebih
+dulu; bagian yang masih terlalu besar dipecah di batas paragraf. Bar bagian
+menampilkan pilihan bagian dan tombol sebelumnya/berikutnya; simpan selalu
+mengembalikan satu berkas utuh, dan hitungan kata tetap jumlah seluruh berkas.
+Di atas 60.000 kata muncul peringatan lembut di atas editor dengan saran
+memecah bab; peringatan itu disembunyikan di Mode Fokus.
 
 Panel kanan default = **Konteks**. Ada tombol "Susun konteks" yang menjalankan
 `context N` dan slider anggaran kata (600/1200/2000). Hasilnya bisa disalin satu klik
@@ -229,7 +241,8 @@ Jangan menulis ulang nilai warna/ukuran di dokumen ini; sebut nama tokennya saja
 - Ponsel: editor penuh, karena laptop dan HP sama-sama target resmi (K-3).
   Toolbar format di bar atas editor, hitungan kata di bar bawah, tombol minimal
   44 px, tanpa gulir horizontal baru. Layar Tulis dipakai untuk mengetik; layar
-  Naskah dan Alat tetap satu ketukan jauhnya.
+  Naskah dan Alat tetap satu ketukan jauhnya. Bar bagian untuk berkas panjang
+  ikut mengecil: pilihan bagian dan tombol pindah tetap 44 px.
 
 ## 7. Yang sengaja tidak dibuat
 

@@ -218,6 +218,15 @@ class TataLetakPerambanTest(unittest.TestCase):
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
         (cls.proyek / "chapters" / "bab-02.md").write_text(ISIKAYA, encoding="utf-8")
+        (cls.proyek / "bible" / "characters" / "arum.md").write_text(
+            "# Arum\n\n- Peran: penjual ayam.\n- Keinginan: menulis lagi.\n",
+            encoding="utf-8")
+        (cls.proyek / "bible" / "world" / "pasar-sari.md").write_text(
+            "# Pasar Sari\n\n- Letak: ujung gang.\n- Suasana: ramai sebelum subuh.\n",
+            encoding="utf-8")
+        with (cls.proyek / "bible" / "canon-glossary.md").open(
+                "a", encoding="utf-8") as f:
+            f.write('\n## Istilah Khusus\n- "cuci kering" (bukan "cuci bersih")\n')
         cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
         cfg["target_kata"] = 1500
         (cls.proyek / "novel.json").write_text(
@@ -378,6 +387,48 @@ class TataLetakPerambanTest(unittest.TestCase):
         self.assertNotEqual((sesudah["kursor"]["x"], sesudah["kursor"]["y"]),
                             (sebelum["kursor"]["x"], sebelum["kursor"]["y"]),
                             "kursor semu tidak mengikuti ketikan")
+
+    def test_desktop_typewriter_baris_aktif_di_sepertiga_atas(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        self.pasang_fokus(halaman, "paragraf")
+        halaman.evaluate(
+            """() => {
+              const t = document.querySelector('#tulis');
+              const i = t.value.indexOf('Senja merambat');
+              if (i < 0) throw new Error('paragraf uji tidak ditemukan');
+              t.focus();
+              t.setSelectionRange(i, i);
+              gambarFokus();
+            }""")
+        halaman.wait_for_timeout(250)
+        u = self.ukur(halaman)
+        self.assertGreater(u["gulirArea"]["atas"], 0, "naskah tidak bergulir")
+        sepertiga = u["area"]["y"] + u["area"]["h"] / 3
+        self.assertAlmostEqual(u["kursor"]["y"], sepertiga, delta=40,
+                               msg="baris aktif tidak di sepertiga atas")
+        self.assertEqual(u["gulirLapis"]["atas"], u["gulirArea"]["atas"],
+                         "lapis tidak ikut bergulir")
+        for sisi in ("x", "y", "w", "h"):
+            self.assertAlmostEqual(u["lapis"][sisi], u["area"][sisi], delta=1,
+                                   msg=f"lapis.{sisi} lepas dari textarea")
+
+        sebelum = u["gulirArea"]["atas"]
+        halaman.keyboard.press("Enter")
+        halaman.keyboard.press("Enter")
+        halaman.keyboard.type(
+            "Paragraf baru yang cukup panjang untuk memastikan baris aktif "
+            "tetap di tempatnya.")
+        halaman.wait_for_timeout(350)
+        sesudah = self.ukur(halaman)
+        self.assertGreater(sesudah["gulirArea"]["atas"], sebelum,
+                           "naskah tidak bergulir saat baris baru")
+        sepertiga = sesudah["area"]["y"] + sesudah["area"]["h"] / 3
+        self.assertAlmostEqual(sesudah["kursor"]["y"], sepertiga, delta=40,
+                               msg="baris aktif bergeser dari sepertiga atas")
+        self.assertEqual(sesudah["gulirLapis"]["atas"],
+                         sesudah["gulirArea"]["atas"],
+                         "lapis tidak ikut bergulir saat mengetik")
+        self.assertEqual(galat, [])
 
     def test_desktop_gulir_mode_paragraf_sejajar(self):
         halaman, _ = self.buka({"width": 1280, "height": 800})
@@ -626,6 +677,176 @@ class TataLetakPerambanTest(unittest.TestCase):
         self.assertIn("**ponsel**", isi, "hasil toolbar tidak tersimpan")
         self.assertEqual(galat, [])
 
+    # ------------------------------------------------------------ batas 2.5
+    def test_peringatan_bab_panjang_muncul_dan_hilang(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        halaman.evaluate("() => aturKata(60001)")
+        halaman.wait_for_timeout(80)
+        self.assertFalse(halaman.evaluate(
+            "() => document.querySelector('#peringatan-panjang').hidden"))
+        teks = halaman.locator("#peringatan-panjang").inner_text()
+        self.assertIn("60.001", teks)
+        self.assertIn("memecahnya", teks)
+
+        halaman.evaluate("() => aturKata(60000)")
+        halaman.wait_for_timeout(80)
+        self.assertTrue(halaman.evaluate(
+            "() => document.querySelector('#peringatan-panjang').hidden"),
+            "peringatan harus hilang tepat di ambang")
+        self.assertEqual(galat, [])
+
+    # ------------------------------------------------------------ bagian 2.6
+    def test_berkas_panjang_disunting_per_bagian(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        asli = self.teks_editor(halaman)
+        halaman.evaluate("() => { state.segmentWordThreshold = 100; state.partWordLimit = 60; }")
+        halaman.evaluate("() => bukaBerkas('chapters/bab-01.md')")
+        halaman.wait_for_function(
+            "() => state.segments && state.segments.parts.length > 1",
+            timeout=15000)
+        jumlah = halaman.evaluate("() => state.segments.parts.length")
+        self.assertGreater(jumlah, 1)
+        self.assertFalse(halaman.evaluate(
+            "() => document.querySelector('#bagian').hidden"))
+        self.assertEqual(halaman.locator("#bagian-status").inner_text(),
+                         f"Bagian 1 / {jumlah}")
+        self.assertEqual(halaman.locator("#bagian-pilih option").count(), jumlah)
+        # Bagian aktif lebih pendek dari berkas, tetapi simpan tetap utuh.
+        self.assertNotEqual(self.teks_editor(halaman), asli)
+        self.assertEqual(halaman.evaluate("() => fileContent()"), asli)
+        self.assertEqual(halaman.evaluate("() => totalWords()"),
+                         halaman.evaluate("(t) => hitungKata(t)", asli))
+
+        halaman.select_option("#bagian-pilih", "1")
+        halaman.wait_for_function("() => state.segments.active === 1", timeout=5000)
+        self.assertEqual(halaman.locator("#bagian-status").inner_text(),
+                         f"Bagian 2 / {jumlah}")
+        self.assertEqual(halaman.evaluate("() => fileContent()"), asli,
+                         "pindah bagian mengubah isi berkas")
+
+        harapan = halaman.evaluate(
+            """() => {
+              const s = state.segments;
+              const b = s.parts.slice();
+              b[1] = 'Catatan bagian dua. ' + b[1];
+              let hasil = b[0];
+              for (let i = 0; i < s.separators.length; i++) hasil += s.separators[i] + b[i + 1];
+              return hasil;
+            }""")
+        halaman.click("#tulis")
+        halaman.keyboard.press("Control+Home")
+        halaman.keyboard.type("Catatan bagian dua. ")
+        self.assertTrue(halaman.evaluate("() => state.dirty"))
+        halaman.evaluate("() => simpan()")
+        halaman.wait_for_function("() => state.dirty === false", timeout=15000)
+        isi = (self.proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8")
+        self.assertEqual(isi, harapan, "simpan tidak mengembalikan berkas utuh")
+        self.assertEqual(halaman.evaluate("() => totalWords()"),
+                         halaman.evaluate("(t) => hitungKata(t)", harapan))
+        self.assertFalse(halaman.evaluate(
+            "() => document.querySelector('#bagian').hidden"))
+        self.assertEqual(galat, [])
+
+    def test_ponsel_bagian_44_px_tanpa_gulir(self):
+        halaman, galat = self.buka({"width": 390, "height": 844}, ponsel=True)
+        halaman.evaluate(
+            "() => { state.segmentWordThreshold = 100; state.partWordLimit = 60; }")
+        halaman.evaluate("() => bukaBerkas('chapters/bab-01.md')")
+        halaman.wait_for_function(
+            "() => state.segments && state.segments.parts.length > 1",
+            timeout=15000)
+        halaman.evaluate("() => setLayar('tulis')")
+        halaman.wait_for_function(
+            "() => !document.querySelector('#bagian').hidden", timeout=5000)
+        kotak = halaman.evaluate(
+            """() => {
+              const ukur = (sel) => {
+                const b = document.querySelector(sel).getBoundingClientRect();
+                return {w: Math.round(b.width), h: Math.round(b.height)};
+              };
+              return {
+                sebelum: ukur('#btn-bagian-sebelum'),
+                sesudah: ukur('#btn-bagian-sesudah'),
+                pilih: ukur('#bagian-pilih'),
+                body: {lebar: document.scrollingElement.scrollWidth,
+                       layar: innerWidth},
+              };
+            }""")
+        for nama in ("sebelum", "sesudah", "pilih"):
+            self.assertGreaterEqual(kotak[nama]["h"], 44,
+                                    f"{nama} kurang tinggi: {kotak[nama]}")
+        self.assertLessEqual(kotak["body"]["lebar"], kotak["body"]["layar"],
+                             "halaman meluber ke samping")
+        self.assertEqual(galat, [])
+
+    # ------------------------------------------------------------ bibel 2.3
+    def test_panel_bibel_membuka_kartu_tanpa_ganti_berkas(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        asal = halaman.evaluate("() => state.path")
+        isi_awal = self.teks_editor(halaman)
+        halaman.locator("#tab-bibel").click()
+        halaman.wait_for_selector(".kartu-bibel")
+        grup = halaman.locator(".grup-bibel").all_text_contents()
+        self.assertEqual(grup, ["Tokoh", "Tempat", "Istilah"])
+
+        kartu = halaman.locator(".kartu-bibel").filter(has_text="Arum").first
+        kartu.click()
+        halaman.wait_for_function(
+            "() => document.querySelector('#bibel-isi').textContent"
+            ".includes('penjual ayam')", timeout=10000)
+        self.assertEqual(halaman.evaluate("() => state.path"), asal,
+                         "membuka kartu bibel memindahkan berkas")
+        self.assertEqual(self.teks_editor(halaman), isi_awal,
+                         "isi editor berubah setelah membuka kartu bibel")
+        self.assertTrue(kartu.evaluate("(b) => b.classList.contains('aktif')"))
+        self.assertFalse(halaman.evaluate(
+            "() => document.querySelector('#bibel-kartu').hidden"))
+
+        # Saringan menyusutkan daftar tanpa memuat ulang server.
+        halaman.fill("#bibel-saring", "pasar")
+        halaman.wait_for_timeout(120)
+        self.assertEqual(halaman.locator(".kartu-bibel").count(), 1)
+        self.assertIn("Pasar Sari",
+                      halaman.locator(".kartu-bibel").first.inner_text())
+        halaman.fill("#bibel-saring", "")
+
+        # "Buka berkas" tetap jalan, tetapi hanya lewat tombol eksplisit.
+        halaman.locator("#btn-bibel-buka").click()
+        halaman.wait_for_function(
+            "() => state.path === 'bible/characters/arum.md'", timeout=15000)
+        self.assertIn("penjual ayam", self.teks_editor(halaman))
+        self.assertEqual(galat, [])
+
+    def test_ponsel_panel_bibel_44_px_tanpa_gulir(self):
+        halaman, galat = self.buka({"width": 390, "height": 844}, ponsel=True)
+        halaman.evaluate("() => setLayar('panel')")
+        halaman.locator("#tab-bibel").tap()
+        halaman.wait_for_selector(".kartu-bibel")
+        halaman.locator(".kartu-bibel").first.tap()
+        halaman.wait_for_function(
+            "() => document.querySelector('#bibel-isi').textContent"
+            ".length > 0", timeout=10000)
+        kotak = halaman.evaluate(
+            """() => {
+              const ukur = (sel) => [...document.querySelectorAll(sel)]
+                .map((b) => b.getBoundingClientRect())
+                .filter((x) => x.width > 0 && x.height > 0)
+                .map((x) => ({w: Math.round(x.width), h: Math.round(x.height)}));
+              return {
+                kartu: ukur('.kartu-bibel'),
+                kecil: ukur('.bibel .kecil'),
+                saring: ukur('#bibel-saring'),
+                body: {lebar: document.scrollingElement.scrollWidth, layar: innerWidth},
+              };
+            }""")
+        for nama in ("kartu", "kecil", "saring"):
+            self.assertTrue(kotak[nama], f"tidak ada {nama} yang terukur")
+            for b in kotak[nama]:
+                self.assertGreaterEqual(b["h"], 44, f"{nama} kurang tinggi: {b}")
+        self.assertLessEqual(kotak["body"]["lebar"], kotak["body"]["layar"],
+                             "halaman meluber ke samping")
+        self.assertEqual(galat, [])
+
     # ------------------------------------------------------------ pratinjau
     def buka_pratinjau(self, viewport, ponsel=False):
         """Buka bab bermarkdown lengkap, lalu masuk mode pratinjau."""
@@ -702,10 +923,10 @@ class TataLetakPerambanTest(unittest.TestCase):
         self.assertEqual(galat, [])
 
     def test_cadangkan_versi_dialog_dan_tema_di_palet(self):
-        """Riwayat pindah ke menu ⋯: empat tab, dialog versi, tema di palet."""
+        """Riwayat pindah ke menu ⋯: lima tab, dialog versi, tema di palet."""
         halaman, galat = self.buka({"width": 1280, "height": 800})
-        self.assertEqual(halaman.locator(".tab button").count(), 4,
-                         "panel harus tinggal empat tab")
+        self.assertEqual(halaman.locator(".tab button").count(), 5,
+                         "panel harus tinggal lima tab")
         self.assertEqual(halaman.locator("#tab-riwayat").count(), 0)
         teks_menu = halaman.locator("#menu-lain .lain-isi button").all_text_contents()
         self.assertIn("Cadangkan versi", " ".join(teks_menu))

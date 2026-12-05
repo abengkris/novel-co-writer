@@ -1,9 +1,9 @@
 # Changelog
 
-## Belum dirilis (2.32.0)
+## 2.32.0 — 2026-12-05
 
-Phase 2 of `docs/roadmap.md` starts with the editor and the phone. Items 2.1,
-2.2, and 2.7 are in; the rest of F2 is still open.
+Phase 2 of `docs/roadmap.md` is complete: the editor, the phone, long files, and
+the code-language check.
 
 - Editor toolbar: bold, italic, block quote, scene break `⁂`, and link. The
   buttons wrap the current selection in Markdown, insert a placeholder when the
@@ -20,14 +20,46 @@ Phase 2 of `docs/roadmap.md` starts with the editor and the phone. Items 2.1,
   count is hidden, and no new horizontal scroll appears at 390 px. The old rule
   that the phone is read-only is gone; `docs/webui/ui-ux.md` now says the phone
   is a writing target.
+- Bible side panel (item 2.3): a new **Bibel** tab lists cards from
+  `bible/characters/`, `bible/world/`, and the term sections of
+  `bible/canon-glossary.md`. Clicking a card shows the file in the panel while
+  the editor and the active chapter stay put; **Buka berkas** moves the editor
+  only when the writer asks. Cards are filtered locally by name and summary.
+- `GET /api/bible` sends only name, path, line, and a one-line summary. The
+  panel stays under 200 ms for 200 files: the server walks the directory once,
+  reads only the first 4 KB of each card, and uses a small reader pool for large
+  projects. Full content loads through `/api/file` when a card opens.
 - `PUT /api/file` now returns `baris` as well as `kata`, so the toolbar can
   restore the line count after a save.
-- 7 new browser tests cover selection wrapping, empty selections, undo, quote
-  and scene break insertion, link selection, the word count matching
-  `len(text.split())`, 44 px buttons without horizontal overflow, and a full
-  write-toolbar-save cycle on a 390 px phone. Static tests lock the five format
-  buttons and the bottom word count; the API test locks `target_kata`.
-- Version stays 2.31.0 until F2 is complete. Docs: `docs/webui/ui-ux.md`,
+- Typewriter scrolling in focus mode (item 2.4): in the sentence and paragraph
+  overlays the active line stays in the upper third, so the eye does not chase
+  text that moves down. The overlay follows the same scroll position, and a
+  programmatic scroll no longer triggers a second redraw that moved the cursor.
+  The existing focus geometry tests still pass.
+- Soft long-chapter warning (item 2.5): above 60,000 words a banner above the
+  editor says the chapter is long and suggests splitting it. It uses the total
+  word count, not the part on screen, and it is hidden in focus mode.
+- Long files are edited in parts (item 2.6), only after measurement. A chapter
+  above 10,000 words loads one part at a time: scene breaks `⁂` split first,
+  then a part that is still too large splits at paragraph boundaries. Every
+  original separator is kept, so saving reassembles the file byte for byte.
+  The word count stays the count of the whole file, and a select plus previous
+  and next buttons move between parts on desktop and phone. Measurement that
+  justified it: at 12,000 words focus typing already took about 134 ms per
+  character, while 1,500-word parts brought it back to roughly 40 ms.
+- Code-language check (item 2.8): `tests/test_bahasa.py` rejects Indonesian
+  public function, class, and constant names in files marked `# language: en`,
+  with an explicit allowlist for contract names such as CLI commands, JSON
+  keys, API paths, CSS classes, DOM ids, `localStorage` keys, and `bab-NN.md`.
+  `messages.py` is the first marked file; F7.7 finishes the rest.
+- 6 new browser tests cover typewriter scrolling, the long-chapter warning,
+  long-file part navigation and exact reassembly, the 44 px part bar on a
+  390 px phone, and the Bible panel opening a card without leaving the editor.
+  The full browser suite is 27 tests. Static and API tests lock the five format
+  buttons, `target_kata`, `/api/bible`, the 200-file budget, `batas_kata_bab`,
+  `batas_segmen`, and the part bar markup. `tests/test_bahasa.py` adds 3 tests
+  of its own.
+- Version is 2.32.0. Docs: `docs/webui/ui-ux.md`, `docs/webui/serve.md`,
   `docs/architecture.md`, `docs/roadmap.md`.
 
 ## 2.31.0 — 2026-12-05

@@ -15,6 +15,7 @@ Jalankan:  python3 webui.py --dir /path/ke/proyek --port 8080
 """
 
 import argparse
+import concurrent.futures
 import contextlib
 import hmac
 import json
@@ -121,6 +122,8 @@ BERKAS_TULIS_AKAR = {"publishing.json", "allowlist.txt"}
 RIWAYAT = ".novel-history"
 MAKS_RIWAYAT = 20
 MAKS_TULIS = 5 * 1024 * 1024  # 5 MB
+CHAPTER_WORD_LIMIT = 60000  # soft warning threshold, not a hard limit
+SEGMENT_WORD_THRESHOLD = 10000  # above this the editor loads the file in parts
 
 # Job: perintah dijalankan sebagai subprocess supaya bisa dibatalkan.
 JOBS = {}
@@ -595,7 +598,109 @@ def _proyek(akar):
         "bahasa": cfg.get("language", "id"),
         "bab": len(bab),
         "target_kata": cfg.get("target_kata", 0),
+        "batas_kata_bab": CHAPTER_WORD_LIMIT,
+        "batas_segmen": SEGMENT_WORD_THRESHOLD,
     }
+
+
+def _bible_title(text, p):
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return p.stem.replace("-", " ").replace("_", " ").title()
+
+
+def _bible_summary(text):
+    for line in text.splitlines():
+        item = line.strip()
+        if not item or item.startswith("#"):
+            continue
+        return item[2:].strip() if item.startswith("- ") else item
+    return ""
+
+
+BIBLE_HEAD_BYTES = 4096  # enough for the title and the first summary line
+
+
+def _bible_card(root, p):
+    text = ""
+    try:
+        fd = os.open(p, os.O_RDONLY)
+        try:
+            text = os.read(fd, BIBLE_HEAD_BYTES).decode("utf-8", "replace")
+        finally:
+            os.close(fd)
+    except OSError:
+        text = ""
+    return {
+        "nama": _bible_title(text, p),
+        "path": p.relative_to(root).as_posix(),
+        "baris": 0,  # 0 means show the whole file
+        "ringkas": _bible_summary(text),
+    }
+
+
+def _bible_folder_cards(root, folder):
+    base = root / "bible" / folder
+    if not base.is_dir():
+        return []
+    files = sorted(Path(current) / name for current, _, names in os.walk(base)
+                   for name in names if name.endswith(".md")
+                   and not name.startswith("_"))
+    if len(files) > 32:
+        # Filesystem latency dominates on large projects; four readers keep
+        # the panel under the 200 ms budget for 200 cards.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            return list(pool.map(lambda p: _bible_card(root, p), files))
+    return [_bible_card(root, p) for p in files]
+
+
+def _bible_term_cards(root):
+    p = root / "bible" / "canon-glossary.md"
+    if not p.is_file():
+        return []
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    cards = []
+    section = ""
+    for number, line in enumerate(text.splitlines(), start=1):
+        if line.startswith("## "):
+            section = line[3:].strip()
+            continue
+        if not line.startswith("- ") or not section:
+            continue
+        if not re.search(r"istilah|pilihan kata", section, re.I):
+            continue
+        body = line[2:].strip()
+        name = re.sub(r"\s*\(bukan.*$", "", body).strip().strip('"“”')
+        if not name or name.startswith("["):
+            continue
+        cards.append({
+            "nama": name,
+            "path": p.relative_to(root).as_posix(),
+            "baris": number,
+            "ringkas": body,
+        })
+    return cards
+
+
+def _bible_cards(root):
+    """Character, place, and term cards for the side panel.
+
+    File contents are not sent: the list stays light for a 200-file project,
+    and details load through /api/file when a card opens.
+    """
+    groups = []
+    for heading, folder in (("Tokoh", "characters"), ("Tempat", "world")):
+        cards = _bible_folder_cards(root, folder)
+        if cards:
+            groups.append({"judul": heading, "kartu": cards})
+    terms = _bible_term_cards(root)
+    if terms:
+        groups.append({"judul": "Istilah", "kartu": terms})
+    return {"grup": groups}
 
 
 def _pohon(akar):
@@ -869,6 +974,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         def _api(self, jalur, q):
             if jalur == "/api/project":
                 return self._json(200, _proyek(self.akar))
+
+            if jalur == "/api/bible":
+                return self._json(200, _bible_cards(self.akar))
 
             if jalur == "/api/tree":
                 return self._json(200, {"akar": str(self.akar), "pohon": _pohon(self.akar)})
