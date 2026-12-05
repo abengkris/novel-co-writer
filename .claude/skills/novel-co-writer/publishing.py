@@ -281,10 +281,40 @@ def muat_pub(cfg):
     return pub
 
 
+CHAPTER_RE = re.compile(r"^bab-(\d+)(?:[-_.].*)?$", re.I)
+
+
+def chapter_number(path):
+    """Chapter number from `bab-NN.md` (or `bab-NN-revisi.md`); 0 if none.
+
+    Numeric order matters: `bab-10` must come after `bab-9`, and the suffix
+    must not start a second chapter 2 (F1.6, docs/audit-keluaran.md).
+    """
+    m = CHAPTER_RE.match(Path(path).stem)
+    return int(m.group(1)) if m else 0
+
+
 def berkas_bab(cfg):
     import glob
     pola = str(cfg["_akar"] / cfg["chapters"] / "bab-*.md")
-    return sorted(Path(x) for x in glob.glob(pola))
+    return sorted((Path(x) for x in glob.glob(pola)),
+                  key=lambda p: (chapter_number(p), p.name))
+
+
+def bab_kembar(berkas):
+    """Return [(nomor, [nama, ...])] for chapter numbers used by more than one file."""
+    peta = {}
+    for p in berkas:
+        peta.setdefault(chapter_number(p), []).append(Path(p).name)
+    return [(n, sorted(nama)) for n, nama in sorted(peta.items()) if len(nama) > 1]
+
+
+def bab_bolong(berkas):
+    """Return chapter numbers missing between the lowest and highest present."""
+    nomor = sorted({chapter_number(p) for p in berkas} - {0})
+    if len(nomor) < 2:
+        return []
+    return [n for n in range(nomor[0], nomor[-1] + 1) if n not in nomor]
 
 
 def dialog(teks):

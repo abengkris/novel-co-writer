@@ -184,7 +184,10 @@ Yang hanya saran (`tinjau:`):
   Kapital setelah `?`, `!`, `.`, atau `…` adalah benar.
 - Ejaan "di" ditempel dan daftar salah ketik umum.
 - Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
-- Angka ribuan yang tidak ada di glosarium atau timeline.
+- Angka ribuan yang tidak ada di glosarium atau timeline, lengkap dengan baris
+  dan kutipannya.
+- Nomor bab yang dipakai dua berkas. Ini menggagalkan `check`, karena keduanya
+  akan tampil sebagai dua bab.
 
 Gaya adalah pilihan penulis, jadi tidak menolak draf. `promote` hanya menolak
 galat fakta dan KBBI; `promote --strict-voice` mengembalikan perilaku lama yang

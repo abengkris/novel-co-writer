@@ -158,8 +158,7 @@ def split_text(teks):
 
 
 def berkas_bab(cfg):
-    pola = str(cfg["_akar"] / cfg["chapters"] / "bab-*.md")
-    return sorted(Path(p) for p in glob.glob(pola))
+    return publishing.berkas_bab(cfg)
 
 
 def metrik(teks):
@@ -575,16 +574,23 @@ def cmd_fakta(cfg, path):
             gagal.append(f"'{varian}' di narasi baris {baris}")
 
     judul = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
-    nomor = re.search(r"bab-(\d+)\.md$", str(path))
+    nomor = re.search(r"bab-(\d+)(?:[-_.][^/\\]*)?\.md$", str(path))
     if not judul:
         gagal.append("judul tidak sesuai format '# Bab N — Judul'")
     elif nomor and int(judul.group(1)) != int(nomor.group(1)):
         gagal.append("nomor judul tidak cocok dengan nama berkas")
 
     acuan = set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", glos + "\n" + tim))
-    for n in sorted(set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks))):
-        if n not in acuan:
-            tinjau.append(f"angka {n} tidak ada di bible")
+    terlihat = set()
+    for m in re.finditer(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks):
+        n = m.group(0)
+        if n in acuan:
+            continue
+        lokasi = _where(teks, m)
+        if lokasi in terlihat:
+            continue
+        terlihat.add(lokasi)
+        tinjau.append(f"angka {n} tidak ada di bible" + lokasi)
 
     return gagal, tinjau
 
@@ -1062,8 +1068,7 @@ PEMISAH = re.compile(r"^\s*(?:\*\s*){3,}\s*$|^\s*-{3,}\s*$", re.M)
 
 
 def _nomor_bab(p):
-    m = re.search(r"(\d+)", Path(p).stem)
-    return int(m.group(1)) if m else 0
+    return publishing.chapter_number(p)
 
 
 def _judul_bab(teks, p):
@@ -1494,7 +1499,8 @@ def _outline_bab(cfg, bab):
 
 def _outline_buku(cfg):
     folder = cfg["_akar"] / cfg.get("scenes", "scenes")
-    berkas = sorted(folder.glob("bab-*.md"), key=_nomor_bab) if folder.exists() else []
+    berkas = (sorted(folder.glob("bab-*.md"), key=_nomor_bab)
+              if folder.exists() else [])
     data = []
     for p in berkas:
         teks = p.read_text(encoding="utf-8")
@@ -1588,7 +1594,7 @@ def cmd_outline(args):
 
     if args.all:
         folder = cfg["_akar"] / cfg.get("scenes", "scenes")
-        berkas = sorted(folder.glob("bab-*.md")) if folder.exists() else []
+        berkas = sorted(folder.glob("bab-*.md"), key=_nomor_bab) if folder.exists() else []
         if not berkas:
             sys.exit(f"Tidak ada kartu rencana di {folder}. Jalankan novel cards N --plan dulu.")
         nomor = [_nomor_bab(p) for p in berkas]
@@ -1853,7 +1859,13 @@ def cmd_check(args):
         print("Peringatan: data/kbbi-wordlist.json tidak ditemukan; pemeriksaan KBBI dilewati.")
     total = 0
     dialog_pendek = 0
-    for p in berkas_bab(cfg):
+    semua = berkas_bab(cfg)
+    for nomor, nama in publishing.bab_kembar(semua):
+        print(f"== {nama[0]} | 1 masalah")
+        print(f"  - bab {nomor} dipakai lebih dari satu berkas: {', '.join(nama)}")
+        print(f"  tinjau: urutan memakai {nama[0]}; hapus atau ganti nomor berkas lain")
+        total += 1
+    for p in semua:
         hasil = check_draft(cfg, p)
         gagal = hasil["masalah"]
         total += len(gagal)
@@ -1867,6 +1879,11 @@ def cmd_check(args):
         if not args.ringkas:
             for t in hasil["tinjau"]:
                 print(f"  tinjau: {t}")
+    bolong = publishing.bab_bolong(semua)
+    if not args.ringkas and bolong:
+        print(f"== Catatan\n  - nomor bab tidak berurutan, tidak ada: "
+              + ", ".join(f"bab-{n:02d}" for n in bolong))
+
     if not args.ringkas and dialog_pendek:
         print(f"== Catatan\n  - dialog pendek di {dialog_pendek} bab (bukan kegagalan)")
 
@@ -1890,6 +1907,14 @@ def cmd_promote(args):
     draf = akar / "drafts" / f"bab-{bab:02d}.md"
     if not draf.exists():
         sys.exit(f"Belum ada draf: {draf}")
+
+    target = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
+    kembar = sorted(p for p in publishing.berkas_bab(cfg)
+                    if publishing.chapter_number(p) == bab and p != target)
+    if kembar:
+        nama = ", ".join(p.name for p in kembar)
+        sys.exit(f"Promote dibatalkan: bab {bab} sudah punya berkas lain ({nama}). "
+                 f"Gabungkan atau ganti nomornya dulu; urutan bab bisa tertukar.")
 
     try:
         hasil = check_draft(cfg, draf, nomor_bab=bab,
@@ -1926,7 +1951,6 @@ def cmd_promote(args):
     if hash_akhir != hasil["hash"]:
         sys.exit("Promote dibatalkan: berkas draf berubah setelah validasi.")
 
-    target = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
     tulis(target, hasil["isi"])
     print(f"Dipromosikan ke {target.relative_to(akar)} ({hasil['kata']} kata). "
           f"Snapshot: {cadangan.name}")

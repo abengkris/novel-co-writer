@@ -2086,7 +2086,10 @@ class PromoteValidationWebTest(unittest.TestCase):
         })
         self.assertEqual(status, 200, data)
         self.assertTrue(data["validasi"]["ok"])
-        self.assertIn("angka 25.000 tidak ada di bible", data["validasi"]["tinjau"])
+        angka = [t for t in data["validasi"]["tinjau"]
+                 if "angka 25.000 tidak ada di bible" in t]
+        self.assertEqual(len(angka), 1, data["validasi"]["tinjau"])
+        self.assertIn("baris 5:", angka[0])
         sekarang = self._baca("chapters/bab-01.md")
         self.assertEqual(sekarang["isi"], isi_warning)
 

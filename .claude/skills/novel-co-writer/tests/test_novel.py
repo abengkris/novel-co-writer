@@ -1236,5 +1236,113 @@ class ProseGateTest(unittest.TestCase):
         self.assertTrue(any("em dash" in t for t in longgar["tinjau"]))
 
 
+class ChapterOrderTest(unittest.TestCase):
+    """F1.6: one chapter order everywhere, and duplicate or missing numbers are reported."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-urutan-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "U", "--author", "A"])[0] == 0
+        self.bab = self.proyek / "chapters"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _tulis(self, nama, nomor):
+        (self.bab / nama).write_text(
+            f"# Bab {nomor} — Uji {nomor}\n\nHujan turun pelan di jalan yang basah.\n",
+            encoding="utf-8")
+
+    def _urut(self):
+        return [p.name for p in novel.berkas_bab(novel.muat(str(self.proyek)))]
+
+    def test_nomor_dibaca_dari_awalan_bukan_deret_pertama(self):
+        self.assertEqual(publishing.chapter_number("bab-02-revisi.md"), 2)
+        self.assertEqual(publishing.chapter_number("bab-1.md"), 1)
+        self.assertEqual(publishing.chapter_number("bab-10.md"), 10)
+        self.assertEqual(publishing.chapter_number("lampiran.md"), 0)
+
+    def test_urutan_numerik_bukan_huruf(self):
+        self.bab.joinpath("bab-01.md").unlink()
+        for nama, n in (("bab-9.md", 9), ("bab-10.md", 10), ("bab-1.md", 1)):
+            self._tulis(nama, n)
+        self.assertEqual(self._urut(), ["bab-1.md", "bab-9.md", "bab-10.md"])
+
+    def test_sufiks_tidak_menimpa_nomor_asli(self):
+        self._tulis("bab-02.md", 2)
+        self._tulis("bab-02-revisi.md", 2)
+        # Keduanya tetap bab 2, jadi check harus menolaknya sebelum masuk EPUB.
+        kembar = publishing.bab_kembar(novel.berkas_bab(novel.muat(str(self.proyek))))
+        self.assertEqual(kembar, [(2, ["bab-02-revisi.md", "bab-02.md"])])
+
+    def test_check_melaporkan_nomor_ganda(self):
+        self._tulis("bab-02.md", 2)
+        self._tulis("bab-2-revisi.md", 2)
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 1, keluar)
+        self.assertIn("bab 2 dipakai lebih dari satu berkas: bab-02.md, bab-2-revisi.md", keluar)
+
+    def test_check_menyebut_nomor_yang_bolong(self):
+        self._tulis("bab-01.md", 1)
+        self._tulis("bab-04.md", 4)
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertIn("tidak ada: bab-02, bab-03", keluar)
+
+    def test_build_memakai_urutan_numerik(self):
+        self.bab.joinpath("bab-01.md").unlink()
+        for nama, n in (("bab-9.md", 9), ("bab-10.md", 10)):
+            self._tulis(nama, n)
+        self.assertEqual(self._urut(), ["bab-9.md", "bab-10.md"])
+
+    def test_promote_menolak_bila_nomor_dipakai_berkas_lain(self):
+        self._tulis("bab-01-revisi.md", 1)
+        draf = self.proyek / "drafts" / "bab-01.md"
+        draf.parent.mkdir(exist_ok=True)
+        draf.write_text("# Bab 1 — Uji\n\nHujan turun pelan di jalan yang basah.\n", encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("bab 1 sudah punya berkas lain (bab-01-revisi.md)", keluar + galat)
+
+
+class ThousandNumberTest(unittest.TestCase):
+    """F1.5: a thousand-separated number is reported with its line for a human."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-angka-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "N", "--author", "A"])[0] == 0
+        self.bab = self.proyek / "chapters" / "bab-01.md"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_angka_menyebut_baris_dan_kutipan(self):
+        self.bab.write_text(
+            "# Bab 1 — Uji\n\nHujan berhenti. Karim membuka terpal.\n\n"
+            "Ia menghitung uang 25.000 rupiah di laci sambil menutup pintu.\n",
+            encoding="utf-8")
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 0, keluar)
+        self.assertIn("tinjau: angka 25.000 tidak ada di bible — baris 5:", keluar)
+        self.assertIn("25.000 rupiah", keluar)
+
+    def test_angka_di_bible_tidak_dilaporkan(self):
+        (self.proyek / "bible" / "canon-glossary.md").write_text(
+            "# Glosarium\n\n## Harga dan Angka Tetap\n- Teh: Rp3.000\n", encoding="utf-8")
+        self.bab.write_text(
+            "# Bab 1 — Uji\n\nIa membeli teh seharga 3.000 rupiah di warung.\n",
+            encoding="utf-8")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertNotIn("angka 3.000", keluar)
+
+    def test_angka_sama_di_dua_baris_dilaporkan_dua_kali(self):
+        self.bab.write_text(
+            "# Bab 1 — Uji\n\nIa membayar 12.000 rupiah kepada tukang parkir.\n\n"
+            "Uang 12.000 itu masih tersisa di dompetnya.\n",
+            encoding="utf-8")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(keluar.count("angka 12.000 tidak ada di bible"), 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

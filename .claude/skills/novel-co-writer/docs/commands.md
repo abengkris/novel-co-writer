@@ -91,7 +91,8 @@ termasuk membuka bab lain lebih dulu.
   `.`, atau `…` adalah benar karena memulai kalimat baru.
 - Ejaan "di" ditempel dan daftar salah ketik umum.
 - Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
-- Angka ribuan yang tidak ada di glosarium atau timeline.
+- Angka ribuan yang tidak ada di glosarium atau timeline. Setiap baris yang
+  memuatnya dilaporkan sendiri, dengan kutipannya, supaya bisa diperiksa.
 - Kata KBBI yang muncul di dialog.
 
 Kata KBBI di narasi menggagalkan pemeriksaan. Di dialog hanya menjadi catatan, karena dialog adalah suara tokoh. Kata di `allowlist.txt` dilewati.
@@ -99,6 +100,13 @@ Kata KBBI di narasi menggagalkan pemeriksaan. Di dialog hanya menjadi catatan, k
 Dialog berkutip tunggal (`'Aku pulang,' katanya.`) ikut dipisahkan dari narasi,
 selama kutipnya membuka kalimat dan berakhir dengan tanda baca. Apostrof di
 tengah kata seperti `'90-an` tidak dianggap kutip.
+
+**Urutan dan nomor bab.** Semua perintah membaca bab dalam urutan angka:
+`bab-9.md` sebelum `bab-10.md`, bukan urutan huruf. Nomor diambil dari awalan
+nama berkas, jadi `bab-02-revisi.md` tetap bab 2. Bila dua berkas memakai nomor
+yang sama, `check` gagal dan menyebut pasangannya, karena keduanya akan masuk
+sebagai dua bab dalam EPUB. Nomor yang hilang di tengah (misalnya tidak ada
+`bab-03`) dilaporkan sebagai catatan, tidak menggagalkan.
 
 ## `promote`
 
