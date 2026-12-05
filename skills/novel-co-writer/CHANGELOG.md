@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.31.0 — 2026-12-05
+
+Phase 1 of `docs/roadmap.md`: the checker stops rejecting valid prose.
+
+- Style checks no longer block a draft. `check` now reports rhythm, banned and limited words, em dashes, brackets, capitalised dialogue tags, and "saya" in narration as `tinjau:` notes. Only fact errors, KBBI spelling in narration, and heading errors return exit code 1. Evidence and measurements: `docs/audit-validasi.md`.
+- `promote` accepts a draft that carries only style notes. `promote --strict-voice` restores the 2.30 gate for writers who want it.
+- `CAPITAL_TAG` no longer flags correct punctuation. A capitalised dialogue tag is only suggested after a comma inside the quote (`"Pulang," Kata Sari.`). After `?`, `!`, `.`, or `…` the tag starts a new sentence and its capital is correct (PUEBI).
+- `split_text` recognises single-quoted dialogue (`'Aku pulang,' katanya.`) when the quote opens a sentence and ends in punctuation. An apostrophe inside a word (`'90-an`) is left in narration. `pisah_teks` is kept as an alias.
+- Internal renames in the touched area, per decision K-1: `check_draft` (was `periksa_berkas`, still aliased for `webui.py`), `check_style`, `check_spelling`, `card_section`, `_where`. `webui.py` now calls `check_draft`.
+- Web UI: `/api/check` runs a full check instead of `--ringkas`, and `tinjau:` notes carry their line number, so the panel still lists them and click-to-jump works. Before this, `--ringkas` hid every chapter that carried only notes.
+- `docs/commands.md`, `SKILL.md`, `references/voice-card.md`, and `CHANGELOG.md` state which findings block and which only advise.
+- 11 new tests (`ProseGateTest`) lock single-quote splitting, apostrophes, advisory em dashes and brackets, advisory "saya" and rhythm, correct capital tags, `promote` passing style-only notes, `promote` still rejecting facts and KBBI, and `--strict-voice`.
+
 ## 2.30.0 — 2026-12-02
 
 - `write` tidak lagi gagal dengan `AttributeError: 'NoneType' object has no attribute 'strip'` saat penyedia mengirim `message.content: null`. Ini bentuk balasan model penalaran (`deepseek-v4.1-flash` dan sejenisnya) yang menghabiskan seluruh `max_tokens` untuk `reasoning_content` lalu berhenti dengan `finish_reason: length`. Kini pesan galat menyebut `finish_reason`, ukuran penalaran, jumlah token penalaran, dan langkah yang bisa diambil; draf tidak ditulis.

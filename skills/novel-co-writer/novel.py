@@ -36,7 +36,7 @@ import detect
 import writer
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.30.0"
+VERSI = "2.31.0"
 
 
 def _aset(nama):
@@ -69,8 +69,14 @@ EYD_LEKAT = [
     "nasehat", "analisa", "obyek", "subyek", "ijin", "jadual",
 ]
 
-TAG_KAPITAL = re.compile(
-    r'[”"]\s+(Jawab|Ucap|Kata|Tanya|Sahut|Bisik|Teriak|Ujarnya|Jawabnya|Tanyanya)\b'
+DIALOG_TAGS = ("Jawab", "Ucap", "Kata", "Tanya", "Sahut", "Bisik", "Teriak",
+               "Ujarnya", "Jawabnya", "Tanyanya")
+
+# A capitalised dialogue tag is only wrong after a comma inside the quote:
+# `"Pulang," Kata Sari.` A tag after `?`, `!`, `.` or `…` starts a new
+# sentence, so its capital is correct (PUEBI). See docs/audit-validasi.md.
+CAPITAL_TAG = re.compile(
+    r",[ ”]?[”\"]\s+(" + "|".join(DIALOG_TAGS) + r")(?![A-Za-z])"
 )
 
 
@@ -114,6 +120,41 @@ def kalimat(teks):
         for s in re.split(r"(?<=[.!?])\s+", teks)
         if len(s.split()) > 1
     ]
+
+
+QUOTE_RE = re.compile(r'"[^"]*"|“[^”]*”|\'[^\']*\'')
+SINGLE_QUOTE_RE = re.compile(r"'([^']*)'")
+
+
+def _is_sentence_start(teks, start):
+    """True when the quote opens a sentence, so it is dialogue, not a name."""
+    i = start - 1
+    while i >= 0 and teks[i] in " \t":
+        i -= 1
+    return i < 0 or teks[i] in "\n.!?:;"
+
+
+def split_text(teks):
+    """Split chapter text into (body, narration, dialogue).
+
+    Narration is what remains after removing quoted dialogue. Single quotes
+    count as dialogue only when they open a sentence and wrap a whole one, as
+    in `'Aku pulang,' katanya.` That keeps `'90-an` and `pukul 'kan` out of the
+    dialogue list without treating an apostrophe as a quote mark (F1.4).
+    """
+    t = re.sub(r"^#.*$", "", teks, flags=re.M)
+    d = []
+
+    def dialogue(m):
+        isi = m.group(0)[1:-1]
+        if m.group(0)[0] == "'":
+            if not (isi and isi[-1] in ".,!?…—-" and _is_sentence_start(t, m.start())):
+                return m.group(0)
+        d.append(isi.strip())
+        return " "
+
+    n = QUOTE_RE.sub(dialogue, t)
+    return t, n, [x for x in d if x]
 
 
 def berkas_bab(cfg):
@@ -367,9 +408,9 @@ def tambah_pagebreak(path):
     os.replace(tmp, path)
 
 
-# ---------------------------------------------------------------- voice
+# ---------------------------------------------------------------- style
 
-def bagian_kartu(teks, nama, berikut):
+def card_section(teks, nama, berikut):
     m = re.search(rf"### {nama}\s*(.*?)(?=### {berikut}|\Z)", teks, re.S | re.I)
     if not m:
         return []
@@ -378,7 +419,7 @@ def bagian_kartu(teks, nama, berikut):
     return [k for k in kata_ if k and not k.startswith("-") and "." not in k and len(k.split()) <= 3]
 
 
-def cmd_kbbi(cfg, path):
+def check_spelling(cfg, path):
     if not DATA.exists():
         return [], []
     data = json.loads(DATA.read_text(encoding="utf-8"))
@@ -391,7 +432,7 @@ def cmd_kbbi(cfg, path):
                 allow.add(baris.split("|")[0].strip().lower())
 
     teks = baca(path)
-    _, nar, dia = pisah_teks(teks)
+    _, nar, dia = split_text(teks)
     gagal, catatan = [], []
     for salah, benar in data.items():
         if salah in allow:
@@ -409,16 +450,54 @@ def cmd_kbbi(cfg, path):
     return gagal, catatan
 
 
-def cmd_voice(cfg, path, ringkas=False):
+def _where(teks, m, sumber=None):
+    """Keterangan lokasi untuk temuan: ' — baris N: kutipan baris itu'."""
+    if not m:
+        return ""
+    dasar = sumber if sumber is not None else teks
+    nomor = dasar.count("\n", 0, m.start()) + 1
+    baris_asli = teks.splitlines()
+    kutip = baris_asli[nomor - 1].strip() if nomor <= len(baris_asli) else ""
+    if len(kutip) > 72:
+        s = max(0, m.start() - dasar.rfind("\n", 0, m.start()) - 20)
+        kutip = kutip[s:s + 72].strip()
+    return f" — baris {nomor}: {kutip}" if kutip else f" — baris {nomor}"
+
+
+def _style_findings(nar, teks):
+    """Return advisory notes about prose style. Nothing here blocks a draft."""
+    catatan = []
+
+    def note(pesan, pola, sumber=nar):
+        m = re.search(pola, sumber, re.I)
+        if m:
+            catatan.append(pesan + _where(teks, m, sumber))
+
+    note("'saya' di narasi", r"\bsaya\b")
+    note("em dash di narasi", r"—")
+    note("tanda kurung di narasi", r"[()]")
+    m = CAPITAL_TAG.search(teks)
+    if m:
+        catatan.append("tag dialog kapital setelah kutip" + _where(teks, m))
+    return catatan
+
+
+def check_style(cfg, path, ringkas=False):
+    """Return (blocking errors, design notes) for one manuscript file.
+
+    Only missing narration blocks here. Voice-card bans, rhythm, dashes,
+    brackets, capitalised tags, and "saya" in narration are design choices
+    that belong in the notes list; see docs/audit-validasi.md for why.
+    """
     kartu = cfg["_akar"] / cfg["voice_card"]
     dilarang, dibatasi = ([], [])
     if kartu.exists():
         teks = kartu.read_text(encoding="utf-8")
-        dilarang = bagian_kartu(teks, "Dilarang", "Dibatasi")
-        dibatasi = bagian_kartu(teks, "Dibatasi", "Bebas")
+        dilarang = card_section(teks, "Dilarang", "Dibatasi")
+        dibatasi = card_section(teks, "Dibatasi", "Bebas")
 
     teks = baca(path)
-    _, nar, dia = pisah_teks(teks)
+    _, nar, dia = split_text(teks)
     S = kalimat(nar)
     total = len(teks.split())
     v = cfg["voice"]
@@ -437,25 +516,14 @@ def cmd_voice(cfg, path, ringkas=False):
         m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
         if n:
-            gagal.append(f"kata dilarang: '{k}' x{n}" + _lokasi(teks, m, nar))
+            catatan.append(f"kata dilarang: '{k}' x{n}" + _where(teks, m, nar))
     for k in dibatasi:
         m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
         if total and n / total * 1000 > v["kata_batas"]:
-            gagal.append(f"kata dibatasi: '{k}' x{n}" + _lokasi(teks, m, nar))
+            catatan.append(f"kata dibatasi: '{k}' x{n}" + _where(teks, m, nar))
 
-    m = re.search(r"\bsaya\b", nar, re.I)
-    if m:
-        gagal.append("'saya' di narasi" + _lokasi(teks, m, nar))
-    m = re.search(r"—", nar)
-    if m:
-        gagal.append("em dash di narasi" + _lokasi(teks, m, nar))
-    m = re.search(r"[()]", nar)
-    if m:
-        gagal.append("tanda kurung di narasi" + _lokasi(teks, m, nar))
-    m = TAG_KAPITAL.search(teks)
-    if m:
-        gagal.append("tag dialog kapital setelah kutip" + _lokasi(teks, m))
+    catatan += _style_findings(nar, teks)
 
     kbbi_keys = set()
     if DATA.exists():
@@ -467,12 +535,12 @@ def cmd_voice(cfg, path, ringkas=False):
         m = re.search(r"\b" + re.escape(k) + r"\b", teks, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", teks, re.I))
         if n:
-            gagal.append(f"ejaan belum EYD: '{k}' x{n}" + _lokasi(teks, m))
+            catatan.append(f"ejaan belum EYD: '{k}' x{n}" + _where(teks, m))
 
     if not (v["rata_min"] <= rata <= v["rata_maks"]):
-        gagal.append(f"rata-rata {rata:.1f} (target {v['rata_min']}-{v['rata_maks']})")
+        catatan.append(f"rata-rata {rata:.1f} (target {v['rata_min']}-{v['rata_maks']})")
     if sd < v["sd_min"]:
-        gagal.append(f"stdev {sd:.1f} (minimal {v['sd_min']})")
+        catatan.append(f"stdev {sd:.1f} (minimal {v['sd_min']})")
 
     if p30 < v["p30_min"]:
         catatan.append(f"kalimat 30+ kata {p30:.1f}%")
@@ -486,26 +554,9 @@ def cmd_voice(cfg, path, ringkas=False):
     return gagal, catatan
 
 
-def _lokasi(teks, m, sumber=None):
-    """Keterangan lokasi untuk temuan: ' — baris N: kutipan baris itu'."""
-    if not m:
-        return ""
-    dasar = sumber if sumber is not None else teks
-    nomor = dasar.count("\n", 0, m.start()) + 1
-    baris_asli = teks.splitlines()
-    kutip = baris_asli[nomor - 1].strip() if nomor <= len(baris_asli) else ""
-    if len(kutip) > 72:
-        s = max(0, m.start() - dasar.rfind("\n", 0, m.start()) - 20)
-        kutip = kutip[s:s + 72].strip()
-    return f" — baris {nomor}: {kutip}" if kutip else f" — baris {nomor}"
-
-
+# Kept for callers outside this module; use split_text in new code.
 def pisah_teks(teks):
-    t = re.sub(r"^#.*$", "", teks, flags=re.M)
-    d = re.findall(r'"([^"]*)"', t) + re.findall(r"“([^”]*)”", t)
-    n = re.sub(r'"[^"]*"', "", t)
-    n = re.sub(r"“[^”]*”", "", n)
-    return t, n, d
+    return split_text(teks)
 
 
 # ---------------------------------------------------------------- fakta
@@ -514,7 +565,7 @@ def cmd_fakta(cfg, path):
     glos = baca(cfg["_akar"] / cfg["glossary"]) if (cfg["_akar"] / cfg["glossary"]).exists() else ""
     tim = baca(cfg["_akar"] / cfg["timeline"]) if (cfg["_akar"] / cfg["timeline"]).exists() else ""
     teks = baca(path)
-    _, nar, _ = pisah_teks(teks)
+    _, nar, _ = split_text(teks)
     gagal, tinjau = [], []
 
     for m in re.finditer(r'bukan\s+"([^"]+)"', glos, re.I):
@@ -1739,11 +1790,15 @@ def cmd_pacing(args):
     return 0
 
 
-def periksa_berkas(cfg, path, nomor_bab=None):
-    """Periksa satu berkas naskah terhadap aturan voice, fakta, dan KBBI.
+def check_draft(cfg, path, nomor_bab=None, strict_voice=False):
+    """Check one manuscript file.
 
-    Kembalikan dict ``{"ok", "masalah", "tinjau", "dialog_pendek", "kata", "hash", "isi"}``.
-    Melempar ``RuntimeError`` bila berkas tidak ada, gagal dibaca, bukan UTF-8, atau kosong.
+    Returns ``{"ok", "masalah", "tinjau", "dialog_pendek", "kata", "hash",
+    "isi"}``. Only fact, KBBI, and heading errors block; style notes go to
+    "tinjau" unless ``strict_voice`` asks for the 2.30 behaviour.
+
+    Raises ``RuntimeError`` when the file is missing, unreadable, not UTF-8,
+    or empty.
     """
     path = Path(path)
     try:
@@ -1759,9 +1814,9 @@ def periksa_berkas(cfg, path, nomor_bab=None):
     if not teks.strip():
         raise RuntimeError(f"Berkas {path.name} kosong.")
 
-    g1, c1 = cmd_voice(cfg, path)
+    g1, c1 = check_style(cfg, path)
     g2, t2 = cmd_fakta(cfg, path)
-    g3, c3 = cmd_kbbi(cfg, path)
+    g3, c3 = check_spelling(cfg, path)
     gagal = g1 + g2 + g3
 
     if nomor_bab is not None:
@@ -1774,6 +1829,9 @@ def periksa_berkas(cfg, path, nomor_bab=None):
     dialog_pendek = "dialog pendek" in c1
     c1 = [x for x in c1 if x != "dialog pendek"]
     tinjau = c1 + t2 + c3
+    if strict_voice:
+        gagal += c1
+        tinjau = t2 + c3
     return {
         "ok": len(gagal) == 0,
         "masalah": gagal,
@@ -1785,6 +1843,10 @@ def periksa_berkas(cfg, path, nomor_bab=None):
     }
 
 
+# Name used before 2.31; kept because webui.py and plugins import it.
+periksa_berkas = check_draft
+
+
 def cmd_check(args):
     cfg = muat(args.dir)
     if not DATA.exists():
@@ -1792,7 +1854,7 @@ def cmd_check(args):
     total = 0
     dialog_pendek = 0
     for p in berkas_bab(cfg):
-        hasil = periksa_berkas(cfg, p)
+        hasil = check_draft(cfg, p)
         gagal = hasil["masalah"]
         total += len(gagal)
         if hasil["dialog_pendek"]:
@@ -1830,7 +1892,8 @@ def cmd_promote(args):
         sys.exit(f"Belum ada draf: {draf}")
 
     try:
-        hasil = periksa_berkas(cfg, draf, nomor_bab=bab)
+        hasil = check_draft(cfg, draf, nomor_bab=bab,
+                            strict_voice=getattr(args, "strict_voice", False))
     except RuntimeError as e:
         sys.exit(f"Gagal memvalidasi draf: {e}")
 
@@ -1839,6 +1902,7 @@ def cmd_promote(args):
         print(f"  - {g}")
     for t in hasil["tinjau"]:
         print(f"  tinjau: {t}")
+
     if hasil["dialog_pendek"]:
         print("  tinjau: dialog pendek (bukan kegagalan)")
 
@@ -2347,13 +2411,17 @@ def main(argv=None):
         "promote",
         help="validasi dan promosikan draf ke chapters/",
         description=(
-            "Memeriksa konsistensi voice, fakta, dan KBBI pada drafts/bab-NN.md, "
-            "membuat snapshot terverifikasi, lalu mempromosikannya ke chapters/bab-NN.md."
+            "Memeriksa fakta dan KBBI pada drafts/bab-NN.md, membuat snapshot "
+            "terverifikasi, lalu mempromosikannya ke chapters/bab-NN.md. Saran gaya "
+            "hanya ditampilkan; pakai --strict-voice untuk menjadikannya gerbang."
         ),
-        epilog="Contoh: novel promote 13   |   novel promote 13 --force",
+        epilog="Contoh: novel promote 13   |   novel promote 13 --strict-voice   |   "
+               "novel promote 13 --force",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("bab", type=int, help="nomor bab yang akan dipromosikan")
+    p.add_argument("--strict-voice", action="store_true",
+                   help="perlakukan saran gaya (ritme, em dash, kurung, kapital) sebagai galat")
     p.add_argument("--force", action="store_true",
                    help="tetap promosikan meski ada temuan check (tidak disarankan)")
     p.set_defaults(func=cmd_promote)

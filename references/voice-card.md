@@ -15,8 +15,10 @@ Voice Card adalah deskripsi suara penulis, bukan deskripsi naskah yang sedang di
 - Rasio kalimat yang memakai koma.
 - Keragaman pembuka kalimat.
 - Kata yang sering muncul dan kata yang tidak pernah muncul.
-- Tanda baca: elipsis, tanda seru, tanda kurung, em dash.
-- Sapaan: aku, saya, kamu, kau, gue.
+- Tanda baca: elipsis, tanda seru, tanda kurung, em dash. Ini saran untuk
+  membandingkan gaya antar bab, bukan larangan. Penulis yang memakai em dash atau
+  kurung punya alasan, dan `check` tidak menolaknya.
+- Sapaan: aku, saya, kamu, kau, gue. Sama: "saya" di narasi hanya saran.
 
 ## Yang ditulis
 

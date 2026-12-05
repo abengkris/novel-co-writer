@@ -123,6 +123,7 @@ Hasil ada di `output/`.
 
 ## Dokumentasi
 
+- `docs/roadmap.md`: arah produk 2.31 sampai 3.0 dan kriteria siap pakai.
 - `docs/install.md`: pasang di OpenCode, Claude Code, Claude.ai, Hermes, dan agent lain.
 - `docs/commands.md`: referensi semua perintah.
 - `docs/cold-read.md`: cold read untuk pembaca baru.
@@ -133,7 +134,7 @@ Hasil ada di `output/`.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
 - `docs/riset.md`: ledger riset dan aturan sumber.
-- `docs/detect.md`: deteksi AI Pangram lewat API dan MCP.
+- `docs/detect.md`: deteksi AI Pangram lewat API dan MCP (eksperimen; bahasa Indonesia belum didukung).
 - `docs/webui/serve.md`: endpoint Web UI, token, job (timeout/pembatalan), dan batasan.
 - `docs/webui/deploy.md`: mengekspos Web UI dengan aman (TLS/reverse-proxy, systemd, token).
 - `CONTRIBUTING.md`: aturan kontribusi dan cara menjalankan unit test + smoke test.

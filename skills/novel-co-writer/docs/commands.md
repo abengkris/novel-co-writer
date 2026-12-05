@@ -53,7 +53,9 @@ Peringatan tidak menggagalkan perintah. Hanya `pandoc` dan `novel.json` yang waj
 
 ## `check`
 
-Menjalankan pemeriksa suara, fakta, dan KBBI/EYD pada semua bab.
+Memeriksa fakta, ejaan, dan gaya pada semua bab. Hanya **fakta** dan **ejaan
+KBBI** yang menggagalkan pemeriksaan. Gaya hanya muncul sebagai `tinjau:` karena
+ritme, em dash, kurung, dan tag dialog adalah pilihan penulis.
 
 Bila `data/kbbi-wordlist.json` tidak ditemukan, perintah menampilkan peringatan dan melewati pemeriksaan KBBI. Salin folder `data/` dari skill atau jalankan `init` untuk proyek baru.
 
@@ -64,32 +66,58 @@ python3 novel.py check --ringkas
 
 `--ringkas` hanya menampilkan bab yang bermasalah.
 
-Temuan yang bisa ditunjuk menyebut baris dan kutipannya, misalnya:
+Temuan menyebut baris dan kutipannya. Yang menggagalkan ditulis dengan tanda
+`-`, yang hanya saran dengan `tinjau:`:
 
 ```text
-== bab-01.md | 1 masalah
-  - tag dialog kapital setelah kutip — baris 5: "Pulang," Kata Sari sambil menutup pintu.
+== bab-01.md | OK
+  tinjau: tag dialog kapital setelah kutip — baris 5: "Pulang," Kata Sari sambil menutup pintu.
 ```
 
-Temuan statistik (rata-rata, stdev, keragaman pembuka) tidak punya baris tunggal,
-jadi hanya berisi angka. Di Web UI, temuan yang punya baris bisa diklik untuk
-melompat ke baris itu — termasuk membuka bab lain lebih dulu.
+Di Web UI, temuan yang punya baris bisa diklik untuk melompat ke baris itu,
+termasuk membuka bab lain lebih dulu.
 
-Yang diperiksa:
+**Menggagalkan:**
 
-- Kata dari daftar `Dilarang` di Voice Card.
-- Kata dari daftar `Dibatasi` bila melebihi batas per 1.000 kata.
-- "Saya" di narasi.
-- Em dash dan tanda kurung di narasi.
-- Tag dialog kapital setelah kutip.
-- Ejaan "di" ditempel dan daftar EYD.
-- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
 - Varian terlarang dari glosarium.
 - Judul bab dan nomornya.
+- Kata dari `data/kbbi-wordlist.json` di narasi.
+
+**Hanya saran (`tinjau:`):**
+
+- Kata dari daftar `Dilarang` dan `Dibatasi` di Voice Card.
+- "Saya", em dash, dan tanda kurung di narasi.
+- Tag dialog kapital setelah koma di dalam kutip. Kapital setelah `?`, `!`,
+  `.`, atau `…` adalah benar karena memulai kalimat baru.
+- Ejaan "di" ditempel dan daftar salah ketik umum.
+- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
 - Angka ribuan yang tidak ada di glosarium atau timeline.
-- Kata dari `data/kbbi-wordlist.json`.
+- Kata KBBI yang muncul di dialog.
 
 Kata KBBI di narasi menggagalkan pemeriksaan. Di dialog hanya menjadi catatan, karena dialog adalah suara tokoh. Kata di `allowlist.txt` dilewati.
+
+Dialog berkutip tunggal (`'Aku pulang,' katanya.`) ikut dipisahkan dari narasi,
+selama kutipnya membuka kalimat dan berakhir dengan tanda baca. Apostrof di
+tengah kata seperti `'90-an` tidak dianggap kutip.
+
+## `promote`
+
+Memindahkan `drafts/bab-NN.md` ke `chapters/bab-NN.md` setelah diperiksa.
+
+```bash
+python3 novel.py promote 13
+python3 novel.py promote 13 --strict-voice
+python3 novel.py promote 13 --force
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--strict-voice` | Perlakukan saran gaya (ritme, em dash, kurung, tag kapital, "saya" di narasi) sebagai galat, seperti sebelum 2.31 |
+| `--force` | Tetap promosikan meski ada galat fakta atau KBBI |
+
+Tanpa `--force`, draf berisi galat fakta atau KBBI ditolak. Saran gaya hanya
+ditampilkan. Sebelum menulis, perintah membuat snapshot terverifikasi; bila
+snapshot gagal, promote dibatalkan.
 
 ## `build`
 

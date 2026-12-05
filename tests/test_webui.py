@@ -1778,9 +1778,18 @@ class RincianCekTest(unittest.TestCase):
         masalah = data["rinci"]["bab"][0]["masalah"]
         kapital = [m for m in masalah if "kapital" in m["pesan"]]
         self.assertTrue(kapital, masalah)
+        self.assertTrue(kapital[0]["tinjau"], "tag kapital adalah saran, bukan galat")
         self.assertEqual(kapital[0]["baris"], 5)
         self.assertIn("baris 5", kapital[0]["pesan"])
         self.assertIn("Kata Sari", kapital[0]["pesan"])
+
+    def test_tinjau_tetap_punya_baris_untuk_dilompati(self):
+        status, data, _ = self.server.get_json("/api/check")
+        self.assertEqual(status, 200)
+        kapital = [m for b in data["rinci"]["bab"] for m in b["masalah"]
+                   if "kapital" in m["pesan"]]
+        self.assertTrue(kapital)
+        self.assertEqual(kapital[0]["baris"], 5)
 
     def test_ui_bisa_lompat_lintas_berkas(self):
         html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")

@@ -347,7 +347,7 @@ tampil sama sekali** di UI, bukan tampil lalu gagal.
 
 | Fase | Versi target | Status | Mitra |
 |---|---|---|---|
-| F1 — Jujur dan tidak merusak | 2.31.0 | belum | — |
+| F1 — Jujur dan tidak merusak | 2.31.0 | jalan | — |
 | F2 — Editor yang bisa ditinggali | 2.32.0 | belum | — |
 | F3 — Keluar untuk platform serial | 2.33.0 | belum | — |
 | F4 — Buku yang lolos editor | 2.34.0 | belum | — |

@@ -284,8 +284,11 @@ def _parse_check(teks):
                                        "tinjau": False})
             continue
         if bab and baris.startswith("  tinjau: "):
-            bab[-1]["masalah"].append({"pesan": baris.strip()[len("tinjau: "):],
-                                       "baris": None, "tinjau": True})
+            pesan = baris.strip()[len("tinjau: "):]
+            hit = re.search(r"baris\s+(\d+)", pesan)
+            bab[-1]["masalah"].append({"pesan": pesan,
+                                       "baris": int(hit.group(1)) if hit else None,
+                                       "tinjau": True})
     m = re.search(r"^(\d+) masalah\.$", teks, re.M)
     if m:
         total = int(m.group(1))
@@ -905,7 +908,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
 
             if jalur == "/api/check":
-                hasil = _jalankan(self.akar, ["check", "--ringkas"])
+                # Full check: notes now carry lines the panel can jump to, and
+                # they no longer block, so --ringkas would hide them entirely.
+                hasil = _jalankan(self.akar, ["check"])
                 hasil["rinci"] = _parse_check(hasil["keluaran"])
                 return self._json(200, hasil)
 
@@ -1120,7 +1125,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         paksa = bool(data.get("paksa"))
                         try:
                             cfg = novel.muat(str(self.akar))
-                            cek = novel.periksa_berkas(cfg, draf, nomor_bab=nomor_bab)
+                            cek = novel.check_draft(cfg, draf, nomor_bab=nomor_bab)
                         except (RuntimeError, SystemExit) as e:
                             raise GalatAPI(422, "draf_tidak_terbaca", str(e)) from e
 

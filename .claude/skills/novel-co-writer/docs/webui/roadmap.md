@@ -1,5 +1,9 @@
 # Roadmap Web UI
 
+Riwayat pembangunan Web UI 2.14–2.30. Arah produk ke depan ada di
+[`docs/roadmap.md`](../roadmap.md). Dokumen ini dipertahankan sebagai catatan
+keputusan teknis yang sudah diambil; jangan dicampur dengan roadmap produk.
+
 Rencana membangun Web UI untuk Novel Co-Writer tanpa menambah dependensi Python
 dan tanpa meninggalkan prinsip "state = berkas". Dokumen pendamping: `docs/webui/ui-ux.md`.
 

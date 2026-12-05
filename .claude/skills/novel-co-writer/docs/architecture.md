@@ -21,6 +21,7 @@ references/
   kbbi-eyd/...
 scenes/             kartu rencana sebelum bab ditulis
 docs/
+  roadmap.md          arah produk 2.31–3.0 (acuan fase berikutnya)
 scripts/sync_skill.py
 tests/smoke.sh
 skills/novel-co-writer/           paket skill netral (hasil sync)

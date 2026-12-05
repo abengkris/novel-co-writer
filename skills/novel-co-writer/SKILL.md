@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.30.0
+  version: 2.31.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -171,20 +171,24 @@ Jangan menulis bab baru sebelum `check` pada bab sebelumnya bersih.
 python3 novel.py check
 ```
 
-Pemeriksa suara:
+Yang menggagalkan:
 
-- Kata dari daftar `### Dilarang` di Voice Card.
-- Kata dari `### Dibatasi` bila melebihi batas per 1.000 kata.
-- "Saya" di narasi, em dash, tanda kurung, tag dialog kapital.
-- Ejaan "di" ditempel dan daftar EYD.
-- Kata dari daftar KBBI: gagal di narasi, catatan di dialog.
-- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
-
-Pemeriksa fakta:
-
+- Kata dari daftar KBBI di narasi (di dialog hanya catatan).
 - Varian terlarang dari glosarium, hanya di narasi.
 - Format judul dan nomor bab.
-- Angka ribuan yang tidak ada di glosarium atau timeline. Ini "tinjau", bukan gagal: bisa berarti bible perlu diperbarui.
+
+Yang hanya saran (`tinjau:`):
+
+- Kata dari `### Dilarang` dan `### Dibatasi` di Voice Card.
+- "Saya" di narasi, em dash, tanda kurung, tag dialog kapital setelah koma.
+  Kapital setelah `?`, `!`, `.`, atau `…` adalah benar.
+- Ejaan "di" ditempel dan daftar salah ketik umum.
+- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
+- Angka ribuan yang tidak ada di glosarium atau timeline.
+
+Gaya adalah pilihan penulis, jadi tidak menolak draf. `promote` hanya menolak
+galat fakta dan KBBI; `promote --strict-voice` mengembalikan perilaku lama yang
+menjadikan saran gaya sebagai gerbang.
 
 `--ringkas` hanya menampilkan bab yang bermasalah. Kode keluar 1 bila ada kegagalan.
 

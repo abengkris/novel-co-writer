@@ -186,8 +186,8 @@ class TeksTest(unittest.TestCase):
 
     def test_bagian_kartu(self):
         teks = "### Dilarang\nsangat, amat\n\n### Dibatasi\nsekali\n\n### Bebas\napa saja\n"
-        self.assertEqual(novel.bagian_kartu(teks, "Dilarang", "Dibatasi"), ["sangat", "amat"])
-        self.assertEqual(novel.bagian_kartu(teks, "Dibatasi", "Bebas"), ["sekali"])
+        self.assertEqual(novel.card_section(teks, "Dilarang", "Dibatasi"), ["sangat", "amat"])
+        self.assertEqual(novel.card_section(teks, "Dibatasi", "Bebas"), ["sekali"])
 
     def test_label_snapshot_aman_untuk_nama_berkas(self):
         label = novel._label_snapshot("Halo Dunia! / uji")
@@ -799,8 +799,8 @@ class LokasiTemuanTest(unittest.TestCase):
 
     def test_tag_kapital_menyebut_baris_dan_kutipan(self):
         kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
-        self.assertEqual(kode, 1)
-        self.assertIn("tag dialog kapital setelah kutip — baris 5:", keluar)
+        self.assertEqual(kode, 0, keluar)
+        self.assertIn("tinjau: tag dialog kapital setelah kutip — baris 5:", keluar)
         self.assertIn("Kata Sari", keluar)
 
     def test_ejaan_menyebut_baris(self):
@@ -821,7 +821,7 @@ class LokasiTemuanTest(unittest.TestCase):
 
     def test_temuan_tanpa_baris_tetap_ada(self):
         _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
-        self.assertIn("rata-rata", keluar)
+        self.assertIn("tinjau: rata-rata", keluar)
 
 
 class SnapshotIntegrityTest(unittest.TestCase):
@@ -992,14 +992,15 @@ class PromoteValidationCLITest(unittest.TestCase):
 
     def test_promote_dibatalkan_bila_konten_berubah_setelah_validasi(self):
         self.draf.write_text(TEKS_BAB_BERSIH, encoding="utf-8")
-        asli_periksa = novel.periksa_berkas
+        asli_periksa = novel.check_draft
 
-        def periksa_lalu_ubah(cfg, path, nomor_bab=None):
-            hasil = asli_periksa(cfg, path, nomor_bab=nomor_bab)
+        def periksa_lalu_ubah(cfg, path, nomor_bab=None, strict_voice=False):
+            hasil = asli_periksa(cfg, path, nomor_bab=nomor_bab,
+                                 strict_voice=strict_voice)
             Path(path).write_text(TEKS_BAB_BERSIH + "\nTambahan gelap.\n", encoding="utf-8")
             return hasil
 
-        with mock.patch.object(novel, "periksa_berkas", side_effect=periksa_lalu_ubah):
+        with mock.patch.object(novel, "check_draft", side_effect=periksa_lalu_ubah):
             kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
         self.assertNotEqual(kode, 0)
         self.assertIn("berubah saat sedang divalidasi", keluar + galat)
@@ -1120,6 +1121,119 @@ class TulisDrafLockTest(unittest.TestCase):
         # Lock harus lepas setelah write selesai.
         with publishing.kunci_proyek(self.proyek, tunggu=0.5):
             pass
+
+
+class ProseGateTest(unittest.TestCase):
+    """F1.1/F1.4: style checks advise, they do not block. See docs/audit-validasi.md."""
+
+    JUDUL = "# Bab 1 — Uji\n\n"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-prose-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "P", "--author", "A"])[0] == 0
+        self.bab = self.proyek / "chapters" / "bab-01.md"
+        self.draf = self.proyek / "drafts" / "bab-01.md"
+        self.draf.parent.mkdir(exist_ok=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _narasi(self, kalimat):
+        return (self.JUDUL
+                + "Mereka berjalan pelan di jalan yang basah setelah hujan reda. "
+                + "Lampu neon berkedip dua kali lalu mati. "
+                + kalimat + "\n")
+
+    def test_split_text_mengenali_kutip_tunggal(self):
+        _, nar, dia = novel.split_text(
+            "Ia membuka pintu. 'Aku pulang,' katanya. Angin masuk.")
+        self.assertEqual(dia, ["Aku pulang,"])
+        self.assertNotIn("Aku pulang", nar)
+
+    def test_split_text_tidak_menganggap_apostrof_sebagai_dialog(self):
+        teks = "Ia lahir di era '90-an dan menghitung 'kan lebih baik begini."
+        _, nar, dia = novel.split_text(teks)
+        self.assertEqual(dia, [])
+        self.assertIn("90-an", nar)
+
+    def test_em_dash_dan_kurung_hanya_saran(self):
+        self.bab.write_text(self._narasi(
+            "Ia menutup pintu—pelan sekali—lalu duduk (di kursi kayu tua).\n"),
+            encoding="utf-8")
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 0, keluar)
+        self.assertIn("tinjau: em dash di narasi", keluar)
+        self.assertIn("tinjau: tanda kurung di narasi", keluar)
+
+    def test_saya_di_narasi_hanya_saran(self):
+        self.bab.write_text(self._narasi("Saya masih ingat bau tanah itu.\n"),
+                            encoding="utf-8")
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 0, keluar)
+        self.assertIn("tinjau: 'saya' di narasi", keluar)
+
+    def test_ritme_hanya_saran(self):
+        # Seragam pendek: wajar untuk adegan aksi, dulu ditolak.
+        self.bab.write_text(self.JUDUL + ("Ia lari. Ia jatuh. Ia berdiri.\n") * 8,
+                            encoding="utf-8")
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 0, keluar)
+        self.assertIn("tinjau: stdev", keluar)
+
+    def test_tag_kapital_setelah_tanda_tanya_bukan_galat(self):
+        self.bab.write_text(self._narasi(
+            '"Kamu kembali?" Tanya ibunya kemarin. Ia mengangguk.\n'),
+            encoding="utf-8")
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertEqual(kode, 0, keluar)
+        self.assertNotIn("tag dialog kapital", keluar)
+
+    def test_tag_kapital_setelah_koma_tetap_disarankan(self):
+        self.bab.write_text(self._narasi('"Pulang," Kata Sari. Ia keluar.\n'),
+                            encoding="utf-8")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertIn("tinjau: tag dialog kapital", keluar)
+
+    def test_promote_lolos_dengan_hanya_saran_gaya(self):
+        self.draf.write_text(self._narasi(
+            "Ia menutup pintu—pelan—lalu duduk. Saya menunggu di luar (begitu saja).\n"),
+            encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("tinjau: em dash di narasi", keluar)
+        self.assertIn("Dipromosikan ke chapters/bab-01.md", keluar)
+
+    def test_promote_tetap_menolak_galat_fakta(self):
+        (self.proyek / "bible" / "canon-glossary.md").write_text(
+            '# Glosarium\n\n- Karim — bukan "Kareem"\n', encoding="utf-8")
+        self.draf.write_text(
+            self.JUDUL + "Karim membuka pintu. Kareem tersenyum di ambang.\n",
+            encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("'kareem' di narasi", keluar + galat)
+        self.assertIn("Promote dibatalkan", keluar + galat)
+
+    def test_promote_tetap_menolak_kbbi_di_narasi(self):
+        self.draf.write_text(
+            self.JUDUL + "Ia membeli obat di apotik dekat pasar lama itu.\n",
+            encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("KBBI: 'apotik'", keluar + galat)
+
+    def test_strict_voice_mengembalikan_gerbang_gaya(self):
+        from argparse import Namespace
+        cfg = novel.muat(str(self.proyek))
+        p = self.tmp / "draf.md"
+        p.write_text(self._narasi("Ia menutup pintu—pelan—lalu duduk.\n"), encoding="utf-8")
+        hasil = novel.check_draft(cfg, p, nomor_bab=1, strict_voice=True)
+        self.assertFalse(hasil["ok"])
+        self.assertTrue(any("em dash" in m for m in hasil["masalah"]))
+        longgar = novel.check_draft(cfg, p, nomor_bab=1)
+        self.assertTrue(longgar["ok"])
+        self.assertTrue(any("em dash" in t for t in longgar["tinjau"]))
 
 
 if __name__ == "__main__":
