@@ -109,11 +109,49 @@
     font-family:var(--serif);font-size:18px;line-height:1.7;
     padding:20px 28px 48px;max-width:76ch;margin:0 auto;tab-size:2}
   div#pratinjau{overflow:auto;flex:1;padding:20px 28px 48px;
-    font-family:var(--serif);font-size:18px;line-height:1.7;max-width:76ch;margin:0 auto;width:100%}
-  div#pratinjau h1{font-size:26px;line-height:1.3}
-  div#pratinjau h2{font-size:21px}
-  div#pratinjau blockquote{margin:0;padding-left:14px;border-left:3px solid var(--garis);color:var(--samar)}
+    font-family:var(--serif);font-size:18px;line-height:1.7;max-width:76ch;margin:0 auto;width:100%;
+    overflow-wrap:break-word}
+  /* Semua ukuran pratinjau diturunkan dari --naskah: judul yang dipaku 26/21 px
+     jadi lebih kecil daripada naskah 24 px. Jarak blok memakai alur 1em yang sama. */
+  div#pratinjau h1,div#pratinjau h2,div#pratinjau h3,
+  div#pratinjau h4,div#pratinjau h5,div#pratinjau h6{
+    margin:1.4em 0 .5em;font-weight:600;line-height:1.3;text-wrap:balance}
+  div#pratinjau h1{font-size:calc(var(--naskah,18px) * 1.45)}
+  div#pratinjau h2{font-size:calc(var(--naskah,18px) * 1.2)}
+  div#pratinjau h3{font-size:calc(var(--naskah,18px) * 1.05)}
+  div#pratinjau h4,div#pratinjau h5,div#pratinjau h6{font-size:1em}
+  div#pratinjau p{margin:0 0 1em}
+  div#pratinjau ul,div#pratinjau ol{margin:0 0 1em;padding-left:1.4em}
+  div#pratinjau li{margin:0 0 .3em}
+  div#pratinjau li ul,div#pratinjau li ol{margin:.3em 0 0}
+  div#pratinjau li:last-child{margin-bottom:0}
+  div#pratinjau li > p{margin-bottom:.3em}
+  div#pratinjau blockquote{margin:0 0 1em;padding-left:14px;
+    border-left:3px solid var(--garis);color:var(--samar)}
+  div#pratinjau blockquote > :last-child{margin-bottom:0}
   div#pratinjau em{color:inherit}
+  div#pratinjau strong{font-weight:600}
+  div#pratinjau hr{border:0;border-top:1px solid var(--garis);margin:1.5em 0}
+  /* Tautan memakai primary (DESIGN.md) dan selalu bergaris bawah, supaya
+     bukan warna saja yang menandainya. */
+  div#pratinjau a{color:var(--aksi);text-decoration:underline;
+    text-decoration-thickness:1px;text-underline-offset:.15em}
+  div#pratinjau a:focus-visible{outline:2px solid var(--aksi);outline-offset:2px}
+  /* Mono hanya untuk kode, ikut diskalakan bersama naskah; latarnya kertas luar,
+     bukan warna baru, supaya blok kode tidak menambah palet. */
+  div#pratinjau code{font-family:var(--mono);font-size:.78em;
+    background:var(--kertas);border-radius:4px;padding:1px 4px}
+  div#pratinjau pre{margin:0 0 1em;padding:12px 14px;background:var(--kertas);
+    border-radius:8px;overflow-x:auto}
+  div#pratinjau pre code{background:none;padding:0;line-height:1.55}
+  /* Tabel lebar menggulir sendiri, bukan mendorong halaman melebar. */
+  div#pratinjau table{display:block;overflow-x:auto;max-width:100%;
+    border-collapse:collapse;margin:0 0 1em;font-size:.95em;line-height:1.5}
+  div#pratinjau th,div#pratinjau td{border-bottom:1px solid var(--garis);
+    padding:6px 10px;text-align:left;vertical-align:top}
+  div#pratinjau th{font-weight:600}
+  div#pratinjau img{max-width:100%;height:auto}
+  div#pratinjau > :first-child{margin-top:0}
   aside{border-left:1px solid var(--garis);display:flex;flex-direction:column;
          min-height:0;min-width:0;background:var(--panel)}
   .tab{display:flex;border-bottom:1px solid var(--garis)}
@@ -1670,6 +1708,16 @@ el("btn-mode").onclick = () => {
   if (state.mode === "tulis") { state.mode = "pratinjau"; el("btn-mode").textContent = "Tulis"; muatPratinjau(); }
   else modeTulis();
 };
+/* Tautan pandoc adalah <a> hidup: tab yang sama membuang editor tanpa
+   peringatan (pratinjau sudah menyimpan duluan), jadi buka di tab baru. */
+el("pratinjau").addEventListener("click", (ev) => {
+  const a = ev.target.closest("a[href]");
+  if (!a) return;
+  ev.preventDefault();
+  if (a.getAttribute("href").charAt(0) !== "#") {
+    window.open(a.href, "_blank", "noopener");
+  }
+});
 el("btn-muat-ulang").onclick = () => { state.dirty = false; el("konflik").classList.remove("tampil"); bukaBerkas(state.path); };
 el("btn-timpa").onclick = timpa;
 el("btn-salinan").onclick = simpanSalinan;

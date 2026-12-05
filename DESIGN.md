@@ -367,7 +367,7 @@ Input Saring `{components.field}` berbentuk pil berborder tipis di atas daftar. 
 
 `{components.editor-page}`. Kertas putih, tanpa bayangan, tanpa garis tepi. Di dalamnya: satu baris judul bab kecil, lalu naskah.
 
-Mode Tulis bisa diedit. Mode Pratinjau menampilkan markdown yang sama tanpa toolbar tambahan, dan tetap memakai tipografi naskah yang sama. WYSIWYG tidak dipakai: sumber kebenaran adalah teks Markdown yang sama dengan yang dibaca CLI.
+Mode Tulis bisa diedit. Mode Pratinjau menampilkan markdown yang sama tanpa toolbar tambahan, dan tetap memakai tipografi naskah yang sama. WYSIWYG tidak dipakai: sumber kebenaran adalah teks Markdown yang sama dengan yang dibaca CLI. Tautan dibuka di tab baru supaya editor tidak hilang tanpa peringatan.
 
 **Mode Fokus** punya tiga tingkat, mengikuti iA Writer:
 

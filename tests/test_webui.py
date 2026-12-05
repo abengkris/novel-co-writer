@@ -1293,6 +1293,20 @@ class TokenDesainTest(unittest.TestCase):
     def test_naskah_18px_line_height_17(self):
         self.assertIn("font-size:18px;line-height:1.7", self.padat)
 
+    def test_pratinjau_judul_mengikuti_ukuran_naskah(self):
+        # Judul pratinjau tidak boleh dipaku: h2 21 px lebih kecil daripada
+        # naskah 24 px, padahal pengguna boleh menyetel sampai 26 px.
+        self.assertIn("div#pratinjauh2{font-size:calc(var(--naskah", self.padat)
+        self.assertIn("div#pratinjauh3{font-size:calc(var(--naskah", self.padat)
+        self.assertNotIn("div#pratinjauh1{font-size:26px}", self.padat)
+        self.assertNotIn("div#pratinjauh2{font-size:21px}", self.padat)
+
+    def test_pratinjau_tautan_luar_dibuka_di_tab_baru(self):
+        # Pratinjau sudah menyimpan, jadi tautan di tab yang sama membuang
+        # editor tanpa peringatan beforeunload.
+        self.assertIn('el("pratinjau").addEventListener("click"', self.html)
+        self.assertIn('window.open(a.href, "_blank", "noopener")', self.html)
+
     def test_mode_gelap_memakai_aksen_lebih_terang(self):
         self.assertIn("--aksi:#9dbfa5", self.padat)
         self.assertIn("--tinta:#f0eadd", self.padat)

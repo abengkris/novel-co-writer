@@ -101,6 +101,45 @@ kalimat: *Pasar ini tidak pernah tidur, dan cerita tidak pernah selesai.* Ia
 membaca kalimat itu berkali-kali sampai kopinya dingin, dan untuk pertama kali
 dalam setahun, ia tahu harus menulis apa."""
 
+# Markdown yang memakai semua aturan tipografi pratinjau sekaligus: judul,
+# daftar bersarang, kode panjang, tabel lebar, dan tautan. Tidak dibuka uji fokus.
+ISIKAYA = """# Bab 2, Daftar Dapur
+
+Pagi itu Arum membuka buku catatan ibunya, lalu menyalin semua yang tertulis di
+halaman pertama. Ia menulis [tautan catatan](https://contoh.id/catatan) di
+pinggir, karena tidak ingin kehilangan sumbernya.
+
+## Bahan yang habis
+
+- cabai rawit, dibeli sebelum pasar ramai
+- bawang merah, dipilih yang kulitnya masih kering
+  - bawang merah kecil untuk acar
+  - bawang merah besar untuk tumis
+- garam, satu bungkus cukup untuk seminggu
+
+## Urutan memasak
+
+1. nyalakan tungku, api kecil saja
+2. tumis bawang sampai wangi
+3. masukkan cabai, aduk sebentar
+
+> Kata ayahmu dulu, pasar ini tidak pernah tidur.
+
+---
+
+### Catatan pinggir
+
+| bahan | jumlah | catatan |
+|---|---|---|
+| cabai rawit | 250 gram | dibeli pagi, sebelum pasar ramai dan sebelum warung sebelah buka |
+| bawang merah | 500 gram | pilih yang kulitnya masih kering dan tidak berair |
+| garam | 1 bungkus | cukup untuk seminggu, sisanya disimpan di kaleng |
+
+```txt
+catatan dapur: api kecil, tungku jangan ditinggal, cabai jangan sampai gosong
+```
+"""
+
 # Semua kotak dibaca dalam satu putaran supaya berasal dari tata letak yang sama.
 UKUR = """() => {
   const r = (s) => { const e = document.querySelector(s); if (!e) return null;
@@ -135,6 +174,22 @@ CEK_LAPIS = """() => {
           seleksi: [t.selectionStart, t.selectionEnd]};
 }"""
 
+# Pratinjau: ukuran tiap peran tipografi dan apakah isinya mendorong kertas.
+UKUR_PRATINJAU = """() => {
+  const pv = document.querySelector('#pratinjau');
+  const px = (s) => { const e = pv.querySelector(s);
+    return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
+  return {
+    tampil: !pv.hidden,
+    badan: parseFloat(getComputedStyle(pv).fontSize),
+    tinggiBaris: parseFloat(getComputedStyle(pv).lineHeight),
+    h1: px('h1'), h2: px('h2'), h3: px('h3'), kode: px('code'),
+    lebar: pv.clientWidth, gulir: pv.scrollWidth,
+    adaTabel: !!pv.querySelector('table'),
+    adaTautan: !!pv.querySelector('a[href]'),
+  };
+}"""
+
 
 def ada_chromium():
     """True bila Playwright bisa meluncurkan Chromium sungguhan."""
@@ -161,6 +216,7 @@ class TataLetakPerambanTest(unittest.TestCase):
                                 "--author", "Uji"])
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
+        (cls.proyek / "chapters" / "bab-02.md").write_text(ISIKAYA, encoding="utf-8")
         cls.server = ServerUji(cls.proyek, token=TOKEN)
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
@@ -391,6 +447,81 @@ class TataLetakPerambanTest(unittest.TestCase):
             "() => getComputedStyle(document.querySelector('#layar-ponsel')).display")
         self.assertEqual(bar, "flex", "bar navigasi ponsel tidak pulih")
         self.assertLessEqual(u["lebarBody"], u["layar"]["w"])
+
+    # ------------------------------------------------------------ pratinjau
+    def buka_pratinjau(self, viewport, ponsel=False):
+        """Buka bab bermarkdown lengkap, lalu masuk mode pratinjau."""
+        halaman, galat = self.buka(viewport, ponsel=ponsel)
+        halaman.evaluate("() => bukaBerkas('chapters/bab-02.md')")
+        halaman.wait_for_function(
+            "() => state.path === 'chapters/bab-02.md'", timeout=15000)
+        halaman.evaluate("() => muatPratinjau()")
+        halaman.wait_for_function(
+            "() => !document.querySelector('#pratinjau').hidden", timeout=15000)
+        halaman.wait_for_timeout(150)
+        return halaman, galat
+
+    def ukur_pratinjau(self, halaman):
+        return halaman.evaluate(UKUR_PRATINJAU)
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc belum terpasang")
+    def test_pratinjau_judul_ikut_ukuran_naskah(self):
+        """Judul pratinjau tidak boleh dipaku: h2 21 px lebih kecil daripada
+        naskah 24 px, padahal pengguna boleh menyetel sampai 26 px."""
+        halaman, galat = self.buka_pratinjau({"width": 1280, "height": 800})
+        for ukuran in (15, 18, 24, 26):
+            halaman.evaluate("(n) => terapkanUkuran(n)", ukuran)
+            halaman.wait_for_timeout(120)
+            u = self.ukur_pratinjau(halaman)
+            self.assertAlmostEqual(u["badan"], ukuran, delta=0.6,
+                                   msg=f"badan tidak ikut ukuran {ukuran}")
+            self.assertGreater(u["h2"], u["badan"],
+                               f"subbab tidak lebih besar dari naskah {ukuran} px")
+            self.assertGreater(u["h1"], u["h2"], "judul tidak lebih besar dari subbab")
+            self.assertGreaterEqual(u["h3"], u["badan"],
+                                    "subbab ketiga lebih kecil dari naskah")
+        self.assertEqual(galat, [])
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc belum terpasang")
+    def test_pratinjau_tidak_meluber_di_ponsel(self):
+        """Tabel dan blok kode lebar harus menggulir sendiri, bukan melebarkan
+        halaman. Batasnya kertas, bukan layar."""
+        for viewport, ponsel, nama in (
+                ({"width": 1280, "height": 800}, False, "desktop"),
+                ({"width": 390, "height": 844}, True, "ponsel")):
+            halaman, galat = self.buka_pratinjau(viewport, ponsel=ponsel)
+            for ukuran in (18, 26):
+                halaman.evaluate("(n) => terapkanUkuran(n)", ukuran)
+                halaman.wait_for_timeout(150)
+                u = self.ukur_pratinjau(halaman)
+                pesan = f"{nama} {ukuran} px"
+                self.assertLessEqual(u["gulir"], u["lebar"] + 1,
+                                     f"isi pratinjau meluber: {pesan}")
+                lebar, lebar_layar = halaman.evaluate(
+                    "() => [document.scrollingElement.scrollWidth, innerWidth]")
+                self.assertLessEqual(lebar, lebar_layar,
+                                     f"halaman melebar ke samping: {pesan}")
+            self.assertEqual(galat, [])
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc belum terpasang")
+    def test_pratinjau_tautan_tidak_meninggalkan_editor(self):
+        """Tautan hasil pandoc tidak boleh membuang editor tanpa peringatan."""
+        halaman, galat = self.buka_pratinjau({"width": 1280, "height": 800})
+        halaman.context.route(
+            "https://contoh.id/**",
+            lambda rute: rute.fulfill(status=200, content_type="text/html",
+                                      body="<p>luar</p>"))
+        alamat = halaman.url
+        with halaman.expect_popup() as informasi:
+            halaman.locator("#pratinjau a[href^='https://contoh.id']").first.click()
+        tab = informasi.value
+        tab.wait_for_load_state()
+        self.assertIn("contoh.id", tab.url, "tautan tidak terbuka di tab baru")
+        self.assertEqual(halaman.url, alamat, "halaman editor ikut berpindah")
+        self.assertTrue(halaman.evaluate(
+            "() => !document.querySelector('#pratinjau').hidden"),
+            "pratinjau hilang setelah tautan diklik")
+        self.assertEqual(galat, [])
 
 
 if __name__ == "__main__":
