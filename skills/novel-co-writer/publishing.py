@@ -253,6 +253,7 @@ BAWAAN_PROYEK = {
     "allowlist": "allowlist.txt",
     "publishing": "publishing.json",
     "toc_depth": 1,
+    "target_kata": 0,
     "voice": {
         "rata_min": 8.5,
         "rata_maks": 13.5,

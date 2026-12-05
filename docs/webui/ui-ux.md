@@ -66,6 +66,13 @@ Tanpa proyek terbuka tidak ada elemen lain. Setelah dibuat, pengguna langsung ma
 
 ### 2.2 Editor bab
 
+Baris alat di atas editor memuat lima tombol format (tebal, miring, kutip,
+pemisah adegan `⁂`, tautan), status simpan, dan hitungan kata bab ini terhadap
+`target_kata` di `novel.json`. Tombol membungkus seleksi dengan Markdown dan
+mempertahankan undo peramban. Di ponsel tombol menjadi 44 px dan hitungan kata
+pindah ke bar bawah. Pohon berkas menampilkan jumlah kata tiap bab sekali saat
+dimuat, bukan memantau berkas terus-menerus.
+
 Panel kanan default = **Konteks**. Ada tombol "Susun konteks" yang menjalankan
 `context N` dan slider anggaran kata (600/1200/2000). Hasilnya bisa disalin satu klik
 untuk ditempel ke AI eksternal — ini alur utama sekarang, sebelum writer.py ada.
@@ -219,7 +226,10 @@ Jangan menulis ulang nilai warna/ukuran di dokumen ini; sebut nama tokennya saja
 - ≥ 1080 px: tiga kolom (`{spacing.sidebar}` / fleksibel / `{spacing.inspector}`).
 - 880–1080 px: kolom menyusut, panel kanan tetap terlihat.
 - < 880 px: tiga layar (Naskah / Tulis / Alat) lewat bar bawah; kolom tidak ditumpuk.
-- Ponsel: mode baca + check, tanpa editor penuh (menulis panjang di ponsel bukan target).
+- Ponsel: editor penuh, karena laptop dan HP sama-sama target resmi (K-3).
+  Toolbar format di bar atas editor, hitungan kata di bar bawah, tombol minimal
+  44 px, tanpa gulir horizontal baru. Layar Tulis dipakai untuk mengetik; layar
+  Naskah dan Alat tetap satu ketukan jauhnya.
 
 ## 7. Yang sengaja tidak dibuat
 

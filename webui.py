@@ -594,6 +594,7 @@ def _proyek(akar):
         "penulis": cfg.get("author", ""),
         "bahasa": cfg.get("language", "id"),
         "bab": len(bab),
+        "target_kata": cfg.get("target_kata", 0),
     }
 
 
@@ -1000,7 +1001,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     publishing.tulis(p, isi)
                     _, hash_baru, mtime = publishing.baca_berkas(p)
                 self._json(200, {"path": p.relative_to(self.akar).as_posix(), "hash": hash_baru,
-                                 "mtime": mtime, "kata": len(isi.split())})
+                                 "mtime": mtime, "kata": len(isi.split()),
+                                 "baris": isi.count("\n") + (1 if isi else 0)})
             except GalatAPI as e:
                 self._galat(e)
             except Exception as e:

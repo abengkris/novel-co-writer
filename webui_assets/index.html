@@ -90,6 +90,13 @@
   nav .kata{color:var(--samar);font-variant-numeric:tabular-nums}
   section.editor{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
   .baris-alat{display:flex;align-items:center;gap:12px;padding:10px 28px;border-bottom:1px solid var(--garis);font-size:13px}
+  .alat-format{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+  .alat-format button{min-width:28px;min-height:28px;padding:2px 6px;border-radius:6px;
+    background:transparent;border-color:transparent;font-size:13px;line-height:1}
+  .alat-format button:hover:not(:disabled){border-color:var(--garis)}
+  .alat-format .tebal{font-weight:700}
+  .alat-format .miring{font-style:italic}
+  .kata-ponsel{display:none}
   .baris-alat .path{color:var(--samar);font-family:var(--mono);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .baris-alat .kanan{margin-left:auto;display:flex;gap:12px;align-items:center;flex:0 0 auto}
   /* Status di toolbar adalah satu-satunya status simpan (DESIGN.md). Footer
@@ -307,7 +314,16 @@
     nav a{padding:10px 8px;font-size:15px}
     nav .kata{font-size:13px}
     section.editor{min-height:62vh}
-    .baris-alat{padding:8px 14px;flex-wrap:wrap;gap:6px}
+    .baris-alat{padding:6px 10px;flex-wrap:nowrap;gap:6px;overflow:hidden}
+    .baris-alat .path{display:none}
+    .baris-alat .kanan{gap:8px;min-width:0}
+    .alat-format{order:0}
+    .alat-format button{min-width:44px;min-height:44px;padding:0 8px;font-size:15px;
+      border-color:var(--garis);border-radius:9px;background:var(--panel)}
+    #status-kata{display:none}
+    #status-simpan{display:none}
+    .kata-ponsel{display:block;flex:0 0 auto;padding:0 12px;font-size:12px;color:var(--samar);
+      font-variant-numeric:tabular-nums;align-self:center;white-space:nowrap}
     textarea#tulis,div#pratinjau{padding:14px 16px 32px;max-width:100%}
     /* Lapis fokus harus meniru padding/lebar naskah di ponsel juga. */
     .fokus-tutup{padding:14px 16px 32px;max-width:100%}
@@ -379,6 +395,7 @@
 <body>
 <a class="lewati" href="#tulis">Lewati ke editor</a>
 <nav class="layar-ponsel" id="layar-ponsel" aria-label="Tampilan ponsel">
+  <span class="kata-ponsel" id="status-kata-ponsel" aria-live="polite">0 kata</span>
   <button data-layar="berkas" aria-selected="true">Naskah</button>
   <button data-layar="tulis" aria-selected="false">Tulis</button>
   <button data-layar="panel" aria-selected="false">Alat</button>
@@ -444,11 +461,18 @@
 
   <section class="editor">
     <div class="baris-alat">
+      <div class="alat-format" role="toolbar" aria-label="Format teks">
+        <button type="button" class="tebal" data-format="tebal" title="Tebal (Ctrl+B)" aria-label="Tebal">B</button>
+        <button type="button" class="miring" data-format="miring" title="Miring (Ctrl+I)" aria-label="Miring">I</button>
+        <button type="button" data-format="kutip" title="Kutip jadi blok kutipan" aria-label="Kutip">❝</button>
+        <button type="button" data-format="adegan" title="Sisipkan pemisah adegan ⁂" aria-label="Pemisah adegan">⁂</button>
+        <button type="button" data-format="tautan" title="Tautan Markdown" aria-label="Tautan">Tautan</button>
+      </div>
       <span class="path" id="path-berkas">belum ada berkas</span>
       <span class="kanan">
         <button id="btn-fokus" class="kecil" title="Keluar dari mode fokus (Esc)">Keluar fokus</button>
         <span id="status-simpan" aria-live="polite"></span>
-        <span id="status-kata">— kata</span>
+        <span id="status-kata">0 kata</span>
       </span>
     </div>
     <div class="wadah-naskah" id="wadah-naskah">
@@ -548,7 +572,7 @@ function barisKosong(teks) {
 }
 const ta = el("tulis");
 const LABEL = {chapters: "Bab", bible: "Bible", scenes: "Rencana", output: "Keluaran", akar: "Akar"};
-const state = {path: null, hash: "", dirty: false, timer: null, bab: null, tab: "konteks", mode: "tulis", konflik: null};
+const state = {path: null, hash: "", dirty: false, timer: null, bab: null, tab: "konteks", mode: "tulis", konflik: null, target: 0, kataTimer: null};
 
 /* ---------------------------------------------------------------- util */
 async function api(jalur, opsi) {
@@ -569,6 +593,33 @@ function statusSimpan(teks, dirty) {
   el("status-simpan").textContent = teks;
   el("status-simpan").className = dirty ? "dirty" : "";
   el("btn-simpan").disabled = !dirty || !state.path;
+}
+
+/* 2.2: hitungan kata di toolbar, dibanding target bab dari novel.json.
+   Angka ditulis dengan pemisah ribuan Indonesia, sama seperti keluaran CLI. */
+function angkaKata(n) { return Number(n || 0).toLocaleString("id-ID"); }
+function aturKata(kata, baris) {
+  const n = Number(kata) || 0;
+  const teks = state.target
+    ? `${angkaKata(n)} / ${angkaKata(state.target)} kata`
+    : `${angkaKata(n)} kata`;
+  el("status-kata").textContent = teks;
+  el("status-kata-ponsel").textContent = teks;
+  el("status-kata").title = baris ? `${baris} baris` : "";
+}
+/* Python `split()` memotong semua whitespace dan mengabaikan tepi. */
+function hitungKata(teks) {
+  const t = (teks || "").trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+function jadwalkanKata() {
+  clearTimeout(state.kataTimer);
+  state.kataTimer = setTimeout(() => aturKata(hitungKata(ta.value)), 120);
+}
+function kosongkanKata() {
+  el("status-kata").textContent = "0 kata";
+  el("status-kata").title = "";
+  el("status-kata-ponsel").textContent = "0 kata";
 }
 
 /* ---------------------------------------------------------------- fokus */
@@ -971,7 +1022,7 @@ async function bukaBerkas(path, tautan) {
   state.bab = babDari(data.path);
   ta.value = data.isi;
   el("path-berkas").textContent = data.path;
-  el("status-kata").textContent = `${data.kata} kata · ${data.baris} baris`;
+  aturKata(data.kata, data.baris);
   statusSimpan("tersimpan", false);
   if (window.matchMedia("(max-width: 880px)").matches) setLayar("tulis");
   if (state.mode === "pratinjau") muatPratinjau();
@@ -989,7 +1040,7 @@ async function simpan(ifMatch) {
     state.hash = d.hash; state.dirty = false; state.konflik = null;
     el("konflik").classList.remove("tampil");
     statusSimpan("tersimpan", false);
-    el("status-kata").textContent = `${d.kata} kata`;
+    aturKata(d.kata, d.baris);
     statusPesan("check: jalankan lagi setelah menulis");
     muatPohon();
   } catch (e) {
@@ -1230,6 +1281,7 @@ async function mulai() {
   try {
     const p = await api("/api/project");
     el("judul").textContent = p.judul || "(tanpa judul)";
+    state.target = Number(p.target_kata) || 0;
     el("meta").textContent = `${p.penulis || "—"} · ${p.bab} bab`;
     el("btn-proyek").title = "Ganti proyek · " + p.akar;
     await muatPohon();
@@ -1504,7 +1556,7 @@ function bukaBiner(path, tautan, jenis) {
   el("wadah-naskah").hidden = true;
   el("biner").hidden = false;
   el("path-berkas").textContent = path;
-  el("status-kata").textContent = "";
+  kosongkanKata();
   el("biner-info").textContent =
     `${path} — berkas ${jenis || "biner"} tidak bisa diedit di peramban.`;
   el("btn-biner-lihat").onclick = () => bukaBerkasUnduh(path).catch(
@@ -1610,7 +1662,7 @@ async function bukaProyek(path) {
     state.path = null; state.hash = ""; state.bab = null; state.dirty = false;
     ta.value = "";
     el("path-berkas").textContent = "belum ada berkas";
-    el("status-kata").textContent = "— kata";
+    kosongkanKata();
     await mulai();
     statusPesan("proyek dibuka");
   } catch (e) {
@@ -1697,10 +1749,64 @@ function jalankanPalet(p) {
   if (p && p.jalan) p.jalan();
 }
 
+/* ---------------------------------------------------------------- format */
+/* Toolbar menulis Markdown pada seleksi. execCommand("insertText") dipakai
+   supaya tumpukan undo bawaan peramban tetap utuh; setRangeText hanya cadangan
+   bila peramban menolaknya. */
+function sisipTeks(teks, selA, selB) {
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  ta.focus();
+  let ok = false;
+  try { ok = document.execCommand("insertText", false, teks); } catch (e) { ok = false; }
+  if (!ok) ta.setRangeText(teks, a, b, "end");
+  if (selA != null) ta.setSelectionRange(selA, selB);
+  ta.dispatchEvent(new Event("input", {bubbles: true}));
+}
+function bungkus(kiri, kanan, isiKosong) {
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  const isi = ta.value.slice(a, b) || isiKosong;
+  const mulai = a + kiri.length;
+  sisipTeks(kiri + isi + kanan, mulai, mulai + isi.length);
+}
+function formatTebal() { bungkus("**", "**", "teks tebal"); }
+function formatMiring() { bungkus("*", "*", "teks miring"); }
+function formatTautan() {
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  const isi = ta.value.slice(a, b) || "teks tautan";
+  const teks = `[${isi}](https://)`;
+  const mulai = a + isi.length + 3;
+  sisipTeks(teks, mulai, mulai + 8);
+}
+function formatKutip() {
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  const awal = ta.value.lastIndexOf("\n", Math.max(0, a - 1)) + 1;
+  let akhir = ta.value.indexOf("\n", b);
+  if (akhir === -1) akhir = ta.value.length;
+  const blok = ta.value.slice(awal, akhir);
+  const baru = blok.split("\n").map((baris) => "> " + baris).join("\n");
+  ta.setSelectionRange(awal, akhir);
+  sisipTeks(baru, awal, awal + baru.length);
+}
+function formatAdegan() {
+  const a = ta.selectionStart;
+  const sebelum = ta.value.slice(0, a), sesudah = ta.value.slice(a);
+  const kiri = !sebelum || sebelum.endsWith("\n\n") ? "" : sebelum.endsWith("\n") ? "\n" : "\n\n";
+  const kanan = !sesudah || sesudah.startsWith("\n\n") ? "" : sesudah.startsWith("\n") ? "\n" : "\n\n";
+  const teks = kiri + "⁂" + kanan;
+  const akhir = a + teks.length;
+  sisipTeks(teks, akhir, akhir);
+}
+const FORMAT = {tebal: formatTebal, miring: formatMiring, kutip: formatKutip,
+                adegan: formatAdegan, tautan: formatTautan};
+document.querySelectorAll("[data-format]").forEach((b) => {
+  b.onclick = () => FORMAT[b.dataset.format]();
+});
+
 /* ---------------------------------------------------------------- event */
 ta.addEventListener("input", () => {
   state.dirty = true;
   statusSimpan("belum disimpan", true);
+  jadwalkanKata();
   clearTimeout(state.timer);
   state.timer = setTimeout(() => simpan(), 1500);
   // Teks berubah: batas kalimat/paragraf dan posisi kursor semu ikut bergeser.
@@ -1720,6 +1826,11 @@ ta.addEventListener("select", jadwalkanFokus);
 ta.addEventListener("scroll", () => { sejajarkanLapis(); taruhKursorUlang(); });
 window.addEventListener("resize", () => { sejajarkanLapis(); taruhKursorUlang(); });
 document.addEventListener("keydown", (ev) => {
+  const diEditor = document.activeElement === ta;
+  if (diEditor && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey
+      && ev.key.toLowerCase() === "b") { ev.preventDefault(); formatTebal(); return; }
+  if (diEditor && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey
+      && ev.key.toLowerCase() === "i") { ev.preventDefault(); formatMiring(); return; }
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); simpan(); }
   if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") { ev.preventDefault(); jalankanCek(); }
   // Pintasan memutar kalimat -> paragraf -> layar -> keluar. Palet perintah

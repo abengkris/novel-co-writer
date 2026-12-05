@@ -19,6 +19,7 @@ Kegagalan menyimpan tangkapan layar ke `tests/.vis-fail/` supaya bisa dilihat
 tanpa menjalankan ulang.
 """
 
+import json
 import shutil
 import sys
 import tempfile
@@ -217,6 +218,11 @@ class TataLetakPerambanTest(unittest.TestCase):
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
         (cls.proyek / "chapters" / "bab-02.md").write_text(ISIKAYA, encoding="utf-8")
+        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg["target_kata"] = 1500
+        (cls.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8")
         cls.server = ServerUji(cls.proyek, token=TOKEN)
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
@@ -267,6 +273,21 @@ class TataLetakPerambanTest(unittest.TestCase):
         tujuan = FOLDER_GAGAL / f"{nama}.png"
         halaman.screenshot(path=str(tujuan))
         self.fail(f"{pesan} (tangkapan layar: {tujuan})")
+
+    def pilih(self, halaman, teks, mulai=0):
+        """Pilih teks di textarea seperti pengguna menyeret seleksi."""
+        return halaman.evaluate(
+            """([teks, mulai]) => {
+              const t = document.querySelector('#tulis');
+              const i = t.value.indexOf(teks, mulai);
+              if (i < 0) throw new Error('teks tidak ditemukan: ' + teks);
+              t.focus();
+              t.setSelectionRange(i, i + teks.length);
+              return i;
+            }""", [teks, mulai])
+
+    def teks_editor(self, halaman):
+        return halaman.evaluate("() => document.querySelector('#tulis').value")
 
     def pasang_fokus(self, halaman, mode):
         """Masuk mode fokus lewat fungsi UI, bukan pintasan keyboard.
@@ -478,6 +499,131 @@ class TataLetakPerambanTest(unittest.TestCase):
         halaman.wait_for_selector("#daftar-riwayat li.konfirmasi")
         halaman.tap("#daftar-riwayat li.konfirmasi .aksi button:last-child")
         halaman.wait_for_selector("#daftar-riwayat li:not(.konfirmasi):not(.kosong)")
+        self.assertEqual(galat, [])
+
+    # ------------------------------------------------------------ toolbar
+    def test_toolbar_tebal_membungkus_seleksi_dan_undo(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        awal = self.teks_editor(halaman)
+        self.pilih(halaman, "Pagi itu hujan")
+        halaman.click('[data-format="tebal"]')
+        self.assertIn("**Pagi itu hujan**", self.teks_editor(halaman))
+        halaman.keyboard.press("Control+z")
+        halaman.wait_for_timeout(120)
+        self.assertEqual(self.teks_editor(halaman), awal,
+                         "undo tidak mengembalikan satu langkah")
+        self.assertEqual(galat, [])
+
+    def test_toolbar_miring_di_dalam_kata_dan_kosong(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        self.pilih(halaman, "hujan")
+        halaman.click('[data-format="miring"]')
+        self.assertIn("*hujan*", self.teks_editor(halaman))
+
+        # Seleksi kosong: tombol menyisipkan contoh dan memilihnya.
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#tulis');"
+            " t.focus(); t.setSelectionRange(0, 0); }")
+        halaman.click('[data-format="miring"]')
+        nilai = self.teks_editor(halaman)
+        self.assertTrue(nilai.startswith("*teks miring*"), nilai[:40])
+        self.assertEqual(halaman.evaluate(
+            "() => { const t = document.querySelector('#tulis');"
+            " return t.value.slice(t.selectionStart, t.selectionEnd); }"),
+            "teks miring", "contoh tidak langsung terpilih")
+        self.assertEqual(galat, [])
+
+    def test_toolbar_kutip_dan_adegan(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        self.pilih(halaman, "Pagi itu hujan turun tipis.")
+        halaman.click('[data-format="kutip"]')
+        self.assertIn("> Pagi itu hujan turun tipis.", self.teks_editor(halaman))
+
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#tulis');"
+            " t.focus(); t.setSelectionRange(0, 0); }")
+        halaman.click('[data-format="adegan"]')
+        self.assertTrue(self.teks_editor(halaman).startswith("⁂\n\n"),
+                        "pemisah adegan tidak diberi jarak")
+        self.assertEqual(galat, [])
+
+    def test_toolbar_tautan_membungkus_seleksi(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        self.pilih(halaman, "hujan")
+        halaman.click('[data-format="tautan"]')
+        self.assertIn("[hujan](https://)", self.teks_editor(halaman))
+        self.assertEqual(halaman.evaluate(
+            "() => { const t = document.querySelector('#tulis');"
+            " return t.value.slice(t.selectionStart, t.selectionEnd); }"),
+            "https://", "alamat tautan tidak terpilih untuk diganti")
+        self.assertEqual(galat, [])
+
+    def test_hitungan_kata_cocok_dengan_metrik_cli(self):
+        halaman, galat = self.buka({"width": 1280, "height": 800})
+        isi = (self.proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8")
+        harapan = len(isi.split())
+        self.assertEqual(halaman.evaluate(
+            "() => hitungKata(document.querySelector('#tulis').value)"), harapan)
+        status = halaman.locator("#status-kata").inner_text()
+        self.assertIn(f"{harapan:,}".replace(",", ".") + " / 1.500 kata", status)
+        # Setelah mengetik, angka bergerak tanpa memuat ulang berkas.
+        halaman.locator("#tulis").click()
+        halaman.keyboard.type(" Tambahan.")
+        halaman.wait_for_function(
+            "() => document.querySelector('#status-kata').textContent"
+            ".startsWith('" + f"{harapan + 1:,}".replace(",", ".") + "')",
+            timeout=5000)
+        self.assertEqual(galat, [])
+
+    # ------------------------------------------------------------ ponsel 2.7
+    def test_ponsel_toolbar_44_px_tanpa_gulir_horizontal(self):
+        halaman, galat = self.buka({"width": 390, "height": 844}, ponsel=True)
+        kotak = halaman.evaluate(
+            """() => {
+              const alat = document.querySelector('.baris-alat');
+              return {
+                tombol: [...document.querySelectorAll('[data-format]')].map((b) => {
+                  const x = b.getBoundingClientRect();
+                  return {w: Math.round(x.width), h: Math.round(x.height)};
+                }),
+                alat: {lebar: alat.clientWidth, isi: alat.scrollWidth},
+                body: {lebar: document.scrollingElement.scrollWidth, layar: innerWidth},
+                kata: getComputedStyle(document.querySelector('#status-kata-ponsel')).display,
+                kataAtas: getComputedStyle(document.querySelector('#status-kata')).display,
+              };
+            }""")
+        for tombol in kotak["tombol"]:
+            self.assertGreaterEqual(tombol["h"], 44, f"tombol kurang tinggi: {tombol}")
+            self.assertGreaterEqual(tombol["w"], 44, f"tombol kurang lebar: {tombol}")
+        self.assertLessEqual(kotak["alat"]["isi"], kotak["alat"]["lebar"] + 1,
+                             "toolbar terpotong di ponsel")
+        self.assertLessEqual(kotak["body"]["lebar"], kotak["body"]["layar"],
+                             "halaman meluber ke samping")
+        self.assertNotEqual(kotak["kata"], "none", "hitungan kata bawah tidak tampil")
+        self.assertEqual(kotak["kataAtas"], "none",
+                         "hitungan kata ganda di toolbar ponsel")
+        self.assertEqual(galat, [])
+
+    def test_ponsel_menulis_dengan_toolbar_lalu_simpan(self):
+        halaman, galat = self.buka({"width": 390, "height": 844}, ponsel=True)
+        halaman.tap("#tulis")
+        halaman.keyboard.type(" Baris baru dari ponsel.")
+        self.pilih(halaman, "ponsel")
+        halaman.tap('[data-format="tebal"]')
+        self.assertIn("**ponsel**", self.teks_editor(halaman))
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"), "tulis",
+                         "fokus editor hilang setelah menekan toolbar")
+
+        harapan = halaman.evaluate(
+            "() => hitungKata(document.querySelector('#tulis').value)")
+        halaman.wait_for_function(
+            "() => document.querySelector('#status-kata-ponsel').textContent"
+            ".startsWith('" + f"{harapan:,}".replace(",", ".") + "')",
+            timeout=5000)
+        halaman.tap("#btn-simpan")
+        halaman.wait_for_function("() => state.dirty === false", timeout=15000)
+        isi = (self.proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8")
+        self.assertIn("**ponsel**", isi, "hasil toolbar tidak tersimpan")
         self.assertEqual(galat, [])
 
     # ------------------------------------------------------------ pratinjau

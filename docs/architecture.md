@@ -66,6 +66,8 @@ Field penting:
 - `chapters`, `scenes`, `output`, `blurb`, `css`.
 - `voice_card`, `glossary`, `timeline`, `publishing`.
 - `toc_depth`.
+- `target_kata`: target kata per bab untuk hitungan di Web UI. `0` atau tidak
+  ada berarti tidak ada target; angkanya ikut snapshot proyek.
 - `voice`: ambang pemeriksaan ritme.
 
 ## Pemeriksa suara

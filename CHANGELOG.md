@@ -1,5 +1,35 @@
 # Changelog
 
+## Belum dirilis (2.32.0)
+
+Phase 2 of `docs/roadmap.md` starts with the editor and the phone. Items 2.1,
+2.2, and 2.7 are in; the rest of F2 is still open.
+
+- Editor toolbar: bold, italic, block quote, scene break `⁂`, and link. The
+  buttons wrap the current selection in Markdown, insert a placeholder when the
+  selection is empty, and keep the browser undo stack intact. `Ctrl+B` and
+  `Ctrl+I` work while the editor has focus.
+- Live word count in the editor bar: words in this chapter against
+  `target_kata` from `novel.json`. The value updates while typing and after a
+  save, using the same whitespace rule as the CLI. The file tree still shows the
+  word count of each chapter, loaded once.
+- `target_kata` is a project key. `init` writes `0`; a missing key means no
+  target. It lives in `novel.json` so snapshots carry it, not in `scenes/`.
+- Phone editor (K-3, item 2.7): the five format buttons sit in the editor bar at
+  no less than 44 px, the word count moves to the bottom bar, the desktop word
+  count is hidden, and no new horizontal scroll appears at 390 px. The old rule
+  that the phone is read-only is gone; `docs/webui/ui-ux.md` now says the phone
+  is a writing target.
+- `PUT /api/file` now returns `baris` as well as `kata`, so the toolbar can
+  restore the line count after a save.
+- 7 new browser tests cover selection wrapping, empty selections, undo, quote
+  and scene break insertion, link selection, the word count matching
+  `len(text.split())`, 44 px buttons without horizontal overflow, and a full
+  write-toolbar-save cycle on a 390 px phone. Static tests lock the five format
+  buttons and the bottom word count; the API test locks `target_kata`.
+- Version stays 2.31.0 until F2 is complete. Docs: `docs/webui/ui-ux.md`,
+  `docs/architecture.md`, `docs/roadmap.md`.
+
 ## 2.31.0 — 2026-12-05
 
 Phase 1 of `docs/roadmap.md`: the checker stops rejecting valid prose.

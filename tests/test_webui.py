@@ -562,6 +562,7 @@ class WebUITest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["judul"], "Warung Uji")
         self.assertEqual(data["bab"], 1)
+        self.assertEqual(data["target_kata"], 0)
 
     def test_tree(self):
         status, data = self.json_get("/api/tree")
@@ -1279,8 +1280,25 @@ class TokenDesainTest(unittest.TestCase):
     def test_jumlah_kata_di_toolbar(self):
         self.assertIn('id="status-kata"', self.html)
         toolbar = self.padat[self.padat.index('<divclass="baris-alat"'):]
-        toolbar = toolbar[:toolbar.index("</div>")]
+        toolbar = toolbar[:toolbar.index('<divclass="wadah-naskah"')]
         self.assertIn('id="status-kata"', toolbar)
+
+    def test_toolbar_format_lima_tombol(self):
+        toolbar = self.padat[self.padat.index('<divclass="alat-format"'):]
+        toolbar = toolbar[:toolbar.index("</div>")]
+        for jenis in ("tebal", "miring", "kutip", "adegan", "tautan"):
+            self.assertIn(f'data-format="{jenis}"', toolbar)
+        self.assertEqual(self.html.count("data-format="), 5,
+                         "tombol format harus tepat lima")
+        self.assertIn('role="toolbar"', toolbar)
+
+    def test_hitungan_kata_ponsel_di_bar_bawah(self):
+        self.assertIn('id="status-kata-ponsel"', self.html)
+        bawah = self.padat[self.padat.index('<navclass="layar-ponsel"'):]
+        bawah = bawah[:bawah.index("</nav>")]
+        self.assertIn('id="status-kata-ponsel"', bawah)
+        self.assertIn("#status-kata{display:none}", self.padat,
+                      "hitungan kata atas harus disembunyikan di ponsel")
 
     def test_toast_pengganti_status(self):
         self.assertIn('id="toast"', self.html)

@@ -179,6 +179,9 @@ keinginan membuka aplikasi lain.
 | 2.7 | Ponsel dulu (K-3): toolbar format ringkas di bar atas editor ponsel, hitungan kata di bar bawah, tombol ≥ 44 px, tanpa gulir horizontal baru | `index.html` | Penulis menulis bab penuh di HP tanpa mendekatkan layar ke keyboard |
 | 2.8 | Pemeriksa bahasa kode: `tests/test_bahasa.py` menolak nama publik berbahasa Indonesia pada berkas yang ditandai Inggris, dan daftar izin untuk kontrak | `tests/test_bahasa.py` | Konvensi terjaga mesin, bukan kebiasaan |
 
+Selesai: 2.1 (toolbar format), 2.2 (hitungan kata dan `target_kata`), 2.7
+(editor ponsel). Sisa: 2.3, 2.4, 2.5, 2.6, 2.8.
+
 **Kriteria selesai F2**
 
 - Uji peramban: toolbar menghasilkan Markdown yang benar untuk seleksi di dalam
@@ -348,7 +351,7 @@ tampil sama sekali** di UI, bukan tampil lalu gagal.
 | Fase | Versi target | Status | Mitra |
 |---|---|---|---|
 | F1 — Jujur dan tidak merusak | 2.31.0 | selesai | — |
-| F2 — Editor yang bisa ditinggali | 2.32.0 | belum | — |
+| F2 — Editor yang bisa ditinggali | 2.32.0 | jalan | — |
 | F3 — Keluar untuk platform serial | 2.33.0 | belum | — |
 | F4 — Buku yang lolos editor | 2.34.0 | belum | — |
 | F5 — AI yang benar-benar membantu | 2.35.0 | belum | — |
