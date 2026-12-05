@@ -1,6 +1,13 @@
 # Deteksi AI (Pangram)
 
-Fitur opsional untuk mengukur seberapa besar sebuah teks terbaca sebagai tulisan AI. Hasilnya adalah sinyal editorial, bukan putusan, dan bukan alat untuk mengecoh detektor.
+**Eksperimen, bukan fitur utama.** Skor untuk prosa Indonesia tidak bermakna
+sebagai putusan karena Pangram belum mendukung bahasa Indonesia. Perintah ini
+tidak masuk daftar fitur yang dijual; baca hasilnya sebagai eksperimen dan
+jangan memakainya untuk menuduh atau membela naskah.
+
+Alat untuk mengukur seberapa besar sebuah teks terbaca sebagai tulisan AI.
+Hasilnya adalah sinyal editorial, bukan putusan, dan bukan alat untuk mengecoh
+detektor.
 
 ## Ringkas
 
@@ -10,7 +17,10 @@ Fitur opsional untuk mengukur seberapa besar sebuah teks terbaca sebagai tulisan
 | Python SDK | `pip install pangram-sdk` | Untuk integrasi sendiri |
 | MCP resmi | `https://www.pangram.com/mcp` | OAuth, tanpa API key di chat |
 
-Bahasa Indonesia **tidak** ada dalam daftar bahasa yang didukung Pangram. Hasil untuk prosa Indonesia harus dibaca dengan hati-hati.
+Bahasa Indonesia **tidak** ada dalam daftar bahasa yang didukung Pangram.
+Perintah mencetak peringatan bila `language` proyek tidak didukung, lalu
+menanyakan konfirmasi sebelum memakai kredit. Untuk skrip, tambahkan
+`--eksperimen`.
 
 Batas kepercayaan: `detect` mengirim teks bab **utuh** ke Pangram. Jangan deteksi naskah yang tidak boleh keluar dari mesin ini. `PANGRAM_BASE_URL` mengarahkan permintaan ke host lain (dipakai tes dengan mock); API key ikut terkirim ke host itu, jadi jangan arahkan ke host yang tidak dipercaya.
 
@@ -109,6 +119,7 @@ novel detect --models
 | `--top N` | Jumlah window AI yang ditampilkan |
 | `--timeout` | Batas tunggu detik |
 | `--out` | Folder hasil JSON, default `output/deteksi` |
+| `--eksperimen` | Kirim tanpa konfirmasi (wajib untuk skrip non-interaktif) |
 
 Hasil mentah disimpan dengan nama waktu, misalnya `output/deteksi/20261128-185334.json`.
 

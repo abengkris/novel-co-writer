@@ -9,7 +9,7 @@ DEST="$TARGET/novel-co-writer"
 
 mkdir -p "$DEST"
 
-cp "$AKAR"/{novel.py,publishing.py,detect.py,writer.py,SKILL.md,README.md,README.en.md,LICENSE,CHANGELOG.md,CONTRIBUTING.md,ATTRIBUTION.md,pyproject.toml,install.sh} "$DEST/"
+cp "$AKAR"/{novel.py,publishing.py,detect.py,writer.py,messages.py,SKILL.md,README.md,README.en.md,LICENSE,CHANGELOG.md,CONTRIBUTING.md,ATTRIBUTION.md,pyproject.toml,install.sh} "$DEST/"
 cp -r "$AKAR"/{data,templates,references,docs,examples,tests} "$DEST/"
 
 rm -rf "$DEST/examples/demo-novel/output" "$DEST/tests/__pycache__"

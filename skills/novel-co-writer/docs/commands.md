@@ -7,6 +7,21 @@ python3 novel.py --dir /path/ke/novel <perintah>
 novel --version          # setelah pip install
 ```
 
+## Bahasa pesan
+
+Pesan terminal mengikuti bahasa penulis. Urutan pemilihan: flag `--lang` sebelum
+perintah, lalu variabel lingkungan `NOVEL_LANG`, lalu `language` di `novel.json`,
+lalu `id`.
+
+```bash
+novel --lang en check
+NOVEL_LANG=en novel check
+```
+
+`--lang` pada `init` dan `adopsi` mengatur bahasa **buku**, bukan bahasa pesan.
+Dukungan kamus saat ini mencakup `init`, `adopsi`, `check`, `promote`, `package`,
+dan `serial`; perintah lain masih berbahasa Indonesia sampai F7.
+
 ## Kode keluar
 
 | Kode | Arti |
@@ -30,8 +45,14 @@ python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id --d
 | `--author` | ya | |
 | `--lang` | tidak | `id` |
 | `--date` | tidak | `2026-01-01` |
+| `--vendored` | tidak | mati |
 
-Folder harus kosong atau belum ada. Perintah ini membuat `novel.json` dengan UUID baru, menyalin template bible, `publishing.json`, `assets/epub.css`, dan `novel.py`.
+Folder harus kosong atau belum ada. Perintah ini membuat `novel.json` dengan UUID
+baru, lalu menyalin template bible, `publishing.json`, dan `assets/epub.css`.
+Kode program **tidak** disalin: proyek memakai `novel` dari pemasangan, jadi ada
+satu salinan kode dan satu jalur pembaruan. Pakai `--vendored` bila proyek harus
+mandiri tanpa pemasangan; opsi itu menyalin `novel.py`, `publishing.py`,
+`detect.py`, `writer.py`, `messages.py`, dan `data/`.
 
 ## `doctor`
 
@@ -57,7 +78,9 @@ Memeriksa fakta, ejaan, dan gaya pada semua bab. Hanya **fakta** dan **ejaan
 KBBI** yang menggagalkan pemeriksaan. Gaya hanya muncul sebagai `tinjau:` karena
 ritme, em dash, kurung, dan tag dialog adalah pilihan penulis.
 
-Bila `data/kbbi-wordlist.json` tidak ditemukan, perintah menampilkan peringatan dan melewati pemeriksaan KBBI. Salin folder `data/` dari skill atau jalankan `init` untuk proyek baru.
+Bila `data/kbbi-wordlist.json` tidak ditemukan, perintah menampilkan peringatan
+dan melewati pemeriksaan KBBI. Data ikut pemasangan paket, atau ikut tersalin
+bila proyek dibuat dengan `init --vendored`.
 
 ```bash
 python3 novel.py check
@@ -304,7 +327,12 @@ Dengan nomor bab: membuat `bible/riset/bab-NN.md` berisi daftar angka dan nama y
 
 ## `detect`
 
-Deteksi AI lewat Pangram. Butuh `PANGRAM_API_KEY` dan memakai kredit.
+**Eksperimen.** Deteksi AI lewat Pangram. Bahasa Indonesia tidak didukung
+Pangram, jadi skor untuk prosa Indonesia **tidak bermakna sebagai putusan**.
+Perintah ini tidak masuk daftar fitur utama; baca sebagai eksperimen saja.
+
+Butuh `PANGRAM_API_KEY` dan memakai kredit. Sebelum mengirim teks, perintah
+menanyakan konfirmasi. Untuk skrip non-interaktif, tambahkan `--eksperimen`.
 
 ```bash
 python3 novel.py detect --chapter 13
@@ -328,6 +356,7 @@ python3 novel.py detect --all
 | `--top N` | Jumlah window yang ditampilkan |
 | `--timeout` | Batas tunggu detik |
 | `--out` | Folder hasil, default `output/deteksi` |
+| `--eksperimen` | Kirim tanpa konfirmasi (wajib untuk skrip) |
 
 Kode keluar: 0 berhasil, 1 gagal API atau key tidak ada. Lihat `docs/detect.md`.
 
@@ -351,7 +380,12 @@ Membuat materi depan dan belakang dari `publishing.json`.
 
 ```bash
 python3 novel.py package
+python3 novel.py package --force
 ```
+
+Berkas yang sudah ada dan isinya berbeda tidak ditimpa. Perintah gagal dan
+meminta `--force`, supaya suntingan tangan tidak hilang. Bila isinya sama,
+perintah selesai tanpa menulis ulang.
 
 | Berkas | Isi |
 |---|---|
@@ -410,7 +444,8 @@ python3 novel.py serial 3 --format pdf
 python3 novel.py serial 3 --profil karyakarsa
 ```
 
-Hasil di `output/serial/bab-03.html` (default) atau `bab-03.pdf`.
+Hasil di `output/serial/bab-03.html` (default) atau `bab-03.pdf`. Hasil lama
+tidak ditimpa bila isinya berbeda; pakai `--force` untuk menggantinya.
 
 - HTML: fragmen pandoc dengan `<p>`, `<em>`, `<blockquote>` utuh; judul `# Bab N — ...` dibuang karena platform punya kolom judul sendiri, tetapi tetap dipakai sebagai `<title>`. Pemisah adegan `***` diganti `⁂`. Siap ditempel sebagai rich text.
 - PDF: halaman A5 (`geometry:a5paper`), 11 pt, `openany`. Butuh xelatex/tectonic/lualatex.

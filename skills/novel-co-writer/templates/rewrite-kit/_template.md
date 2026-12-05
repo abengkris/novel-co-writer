@@ -38,5 +38,5 @@ Target: [jumlah kata] kata. Tulis dari kit ini, bukan dari naskah lama.
 
 ## Setelah draf selesai
 
-1. Jalankan `python3 novel.py check`.
+1. Jalankan `novel check`.
 2. Agent cek fakta, dialog, dan kontinuitas.

@@ -118,9 +118,7 @@ def ambil_teks(args, cfg):
             sys.exit(f"Tidak ada {p}")
         return [(p.stem, p.read_text(encoding="utf-8"))]
     if args.all:
-        import glob
-        pola = str(cfg["_akar"] / cfg["chapters"] / "bab-*.md")
-        berkas = sorted(Path(x) for x in glob.glob(pola))
+        berkas = publishing.berkas_bab(cfg)
         if not berkas:
             sys.exit("Tidak ada chapters/bab-*.md")
         return [(p.stem, p.read_text(encoding="utf-8")) for p in berkas]
@@ -200,6 +198,22 @@ def cmd_detect(args):
     cfg = muat_cfg(args.dir)
     _PROJECT_DIR = cfg["_akar"]
 
+    if args.estimate:
+        teks = ambil_teks(args, cfg)
+        isi = [t for _, t in teks]
+        pakai_bulk = len(teks) > 1 and not args.single
+        unit, harga = perkiraan(isi, pakai_bulk)
+        mode = "bulk" if pakai_bulk else "single"
+        print(f"{len(teks)} teks, {sum(len(t.split()) for t in isi)} kata")
+        print(f"{unit} unit, perkiraan biaya ${harga:.2f} ({mode})")
+        return 0
+
+    if not (args.balance or args.models):
+        _peringatan_bahasa(cfg)
+        if not getattr(args, "eksperimen", False) and not _konfirmasi_eksperimen():
+            print("Dibatalkan. Tidak ada teks yang dikirim, tidak ada kredit terpakai.")
+            return 0
+
     if args.balance:
         r = panggil("GET", "/balance")
         print(f"Tersedia : ${r.get('available_balance_usd', '?')}")
@@ -216,18 +230,6 @@ def cmd_detect(args):
     isi = [t for _, t in teks]
     pakai_bulk = len(teks) > 1 and not args.single
     unit, harga = perkiraan(isi, pakai_bulk)
-
-    if args.estimate:
-        mode = "bulk" if pakai_bulk else "single"
-        print(f"{len(teks)} teks, {sum(len(t.split()) for t in isi)} kata")
-        print(f"{unit} unit, perkiraan biaya ${harga:.2f} ({mode})")
-        return 0
-
-    if cfg.get("language") and cfg["language"] not in BAHASA_DIDUKUNG:
-        print(
-            f"Peringatan: bahasa '{cfg['language']}' tidak ada dalam daftar bahasa "
-            "yang didukung Pangram. Anggap hasil sebagai sinyal, bukan putusan."
-        )
 
     model = args.model or cfg.get("pangram_model", "pangram-4")
     hasil = {}
@@ -257,11 +259,39 @@ def cmd_detect(args):
     return 0
 
 
+def _peringatan_bahasa(cfg):
+    bahasa = (cfg.get("language") or "").lower()
+    if bahasa in BAHASA_DIDUKUNG:
+        return
+    nama = bahasa or "tidak disetel"
+    print(f"PERINGATAN: bahasa proyek '{nama}' tidak didukung Pangram.")
+    print("  Skor AI untuk teks ini tidak bermakna sebagai putusan.")
+    print("  Baca sebagai eksperimen saja, jangan dipakai menuduh atau membela naskah.")
+    print()
+
+
+def _konfirmasi_eksperimen():
+    """Ask before spending credit; a non-interactive caller needs --eksperimen."""
+    print("detect adalah alat eksperimen, bukan fitur utama, dan memakai kredit berbayar.")
+    if not sys.stdin.isatty():
+        print("Jalankan dengan --eksperimen untuk mengirim teks tanpa konfirmasi.")
+        return False
+    try:
+        jawab = input("Kirim teks ke Pangram? [y/N] ").strip().lower()
+    except EOFError:
+        return False
+    return jawab in ("y", "ya")
+
+
 def register(sub):
     p = sub.add_parser(
         "detect",
-        help="deteksi AI lewat Pangram",
-        description="Mengirim teks ke Pangram dan menampilkan skor AI, AI-assisted, dan human.",
+        help="deteksi AI lewat Pangram (eksperimen)",
+        description=(
+            "EKSPERIMEN. Mengirim teks ke Pangram dan menampilkan skor AI. "
+            "Bahasa Indonesia tidak didukung Pangram, jadi skornya tidak bermakna "
+            "sebagai putusan. Memakai kredit dan menanyakan konfirmasi lebih dulu."),
+
         epilog=(
             "Butuh PANGRAM_API_KEY. Setiap panggilan memakai kredit Pangram.\n"
             "Contoh: novel detect --chapter 1\n"
@@ -285,4 +315,6 @@ def register(sub):
     p.add_argument("--top", type=int, default=3, help="jumlah window AI yang ditampilkan (default: 3)")
     p.add_argument("--timeout", type=int, default=300, help="batas tunggu detik (default: 300)")
     p.add_argument("--out", default="output/deteksi", help="folder hasil JSON")
+    p.add_argument("--eksperimen", action="store_true",
+                   help="kirim tanpa menanyakan konfirmasi (wajib untuk skrip non-interaktif)")
     p.set_defaults(func=cmd_detect)

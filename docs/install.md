@@ -198,11 +198,13 @@ Buat proyek percobaan:
 ```bash
 python3 ~/.config/opencode/skills/novel-co-writer/novel.py \
   init /tmp/demo-novel --title "Demo" --author "Nama"
-cd /tmp/demo-novel
-python3 novel.py doctor
+python3 ~/.config/opencode/skills/novel-co-writer/novel.py \
+  --dir /tmp/demo-novel doctor
 ```
 
-`init` menyalin `novel.py`, `publishing.py`, dan `detect.py` ke proyek, jadi perintah berikutnya bisa dijalankan dari akar proyek.
+`init` tidak menyalin kode ke proyek. Proyek memakai `novel` dari pemasangan,
+jadi ada satu salinan kode dan satu jalur pembaruan. Bila proyek harus mandiri,
+pakai `init --vendored`; opsi itu menyalin kode dan `data/`.
 
 ## Alur pakai
 
@@ -250,10 +252,13 @@ cd ~/.config/opencode/skills/novel-co-writer
 git pull
 ```
 
-Proyek yang sudah ada menyimpan salinan `novel.py`, `publishing.py`, dan `detect.py`. Perbarui juga salinan itu:
+Proyek baru tidak menyimpan kode, jadi cukup perbarui folder skill atau paket.
+Proyek lama yang dibuat sebelum 2.31 masih memakai salinan sendiri; perbarui
+semua berkas yang dibutuhkannya, atau buat ulang dengan `init --vendored`:
 
 ```bash
-cp ~/.config/opencode/skills/novel-co-writer/{novel.py,publishing.py,detect.py} .
+cp ~/.config/opencode/skills/novel-co-writer/{novel.py,publishing.py,detect.py,writer.py,messages.py} .
+cp -r ~/.config/opencode/skills/novel-co-writer/data .
 ```
 
 ## API key Pangram

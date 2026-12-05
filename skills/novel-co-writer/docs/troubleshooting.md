@@ -84,13 +84,16 @@ Ambang ada di `novel.json` pada objek `voice`. Ubah bila novel ini memang punya 
 
 ## `check` bilang `data/kbbi-wordlist.json` tidak ditemukan
 
-Proyek belum punya daftar KBBI. Pemeriksaan EYD dasar tetap jalan, tetapi daftar kata KBBI dilewati.
+Paket tidak menemukan daftar KBBI. Pemeriksaan EYD dasar tetap jalan, tetapi
+daftar kata KBBI dilewati.
+
+Paket dan folder skill sudah membawa `data/`; jalankan `novel` dari pemasangan
+itu, bukan dari salinan proyek yang tidak lengkap. Bila proyek memang mandiri,
+salin ulang data dari pemasangan:
 
 ```bash
 cp -a ~/.config/opencode/skills/novel-co-writer/data .
 ```
-
-Atau buat proyek baru dengan `novel init`; template sudah menyalin `data/`.
 
 ## `check` menandai kata KBBI di dialog
 

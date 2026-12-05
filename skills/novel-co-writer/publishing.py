@@ -23,6 +23,8 @@ import time
 import zipfile
 from pathlib import Path
 
+import messages
+
 # State per-thread untuk lock reentrant: {akar_resolved: [handle, refcount]}.
 _kunci_lokal = threading.local()
 
@@ -301,7 +303,7 @@ def berkas_bab(cfg):
                   key=lambda p: (chapter_number(p), p.name))
 
 
-def bab_kembar(berkas):
+def duplicate_chapters(berkas):
     """Return [(nomor, [nama, ...])] for chapter numbers used by more than one file."""
     peta = {}
     for p in berkas:
@@ -309,7 +311,7 @@ def bab_kembar(berkas):
     return [(n, sorted(nama)) for n, nama in sorted(peta.items()) if len(nama) > 1]
 
 
-def bab_bolong(berkas):
+def missing_chapters(berkas):
     """Return chapter numbers missing between the lowest and highest present."""
     nomor = sorted({chapter_number(p) for p in berkas} - {0})
     if len(nomor) < 2:
@@ -485,6 +487,35 @@ def _profil_serial(cfg, nama):
     return profil
 
 
+def _write_safe(path, teks, force=False):
+    """Write unless the target already holds other content and --force is off."""
+    path = Path(path)
+    if path.exists():
+        lama = path.read_text(encoding="utf-8")
+        if lama == teks:
+            print(messages.t("publish.same", path=path))
+            return 0
+        if not force:
+            sys.exit(messages.t("publish.exists", path=path))
+    tulis(path, teks)
+    return 0
+
+
+def _move_binary(target, sementara, force=False):
+    """Move a rendered PDF into place without silently replacing edits."""
+    target, sementara = Path(target), Path(sementara)
+    if target.exists():
+        if target.read_bytes() == sementara.read_bytes():
+            sementara.unlink(missing_ok=True)
+            print(messages.t("publish.same", path=target))
+            return 0
+        if not force:
+            sementara.unlink(missing_ok=True)
+            sys.exit(messages.t("publish.exists", path=target))
+    os.replace(sementara, target)
+    return 0
+
+
 def _judul_dari_teks(teks):
     m = re.search(r"^#\s+Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
     if m:
@@ -527,8 +558,9 @@ def cmd_serial(args):
         with tempfile.TemporaryDirectory() as tmp:
             body = Path(tmp) / "isi.md"
             body.write_text(teks, encoding="utf-8")
+            hasil_pdf = Path(tmp) / target.name
             cmd = [
-                "pandoc", str(body), "-o", str(target), "--pdf-engine", engine,
+                "pandoc", str(body), "-o", str(hasil_pdf), "--pdf-engine", engine,
                 "-V", "geometry:a5paper", "-V", "fontsize=11pt",
                 "-V", "documentclass=book", "-V", "classoption=openany",
                 "--metadata", f"title={judul}",
@@ -539,6 +571,7 @@ def cmd_serial(args):
             except subprocess.CalledProcessError:
                 print("Gagal membuat PDF mini. Periksa mesin LaTeX dan font.")
                 return 1
+            _move_binary(target, hasil_pdf, getattr(args, "force", False))
         print(f"PDF mini: {target} ({target.stat().st_size} byte, A5)")
         return 0
 
@@ -556,7 +589,7 @@ def cmd_serial(args):
         "<body>\n" + hasil.stdout + "\n</body>\n</html>\n"
     )
     target = out / f"bab-{bab:02d}.html"
-    tulis(target, dokumen)
+    _write_safe(target, dokumen, getattr(args, "force", False))
     print(f"HTML bersih: {target}")
     print(f"{len(hasil.stdout.split())} kata, tanpa judul internal, siap tempel.")
     return 0
@@ -592,8 +625,8 @@ def cmd_package(args):
     out.mkdir(exist_ok=True)
     depan = materi_depan(cfg, pub) or "[Belum ada materi depan.]\n"
     belakang = materi_belakang(cfg, pub) or "[Belum ada materi belakang.]\n"
-    tulis(out / "materi-depan.md", depan)
-    tulis(out / "materi-belakang.md", belakang)
+    _write_safe(out / "materi-depan.md", depan, getattr(args, "force", False))
+    _write_safe(out / "materi-belakang.md", belakang, getattr(args, "force", False))
     print(f"materi depan  : {out / 'materi-depan.md'}")
     print(f"materi belakang: {out / 'materi-belakang.md'}")
     kurang = [k for k in ("isbn", "publisher", "bisac", "keywords", "author_bio")
@@ -883,6 +916,8 @@ def register(sub):
         epilog="Materi ini juga otomatis masuk saat build.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument("--force", action="store_true",
+                   help="timpa materi yang sudah ada meski isinya berbeda")
     p.set_defaults(func=cmd_package)
 
     p = sub.add_parser(
@@ -927,4 +962,6 @@ def register(sub):
     p.add_argument("bab", type=int, help="nomor bab")
     p.add_argument("--format", choices=("html", "pdf"), default="html", help="html (default) atau pdf")
     p.add_argument("--profil", default="karyakarsa", help="nama profil di serial/<nama>.json")
+    p.add_argument("--force", action="store_true",
+                   help="timpa hasil serial yang sudah ada meski isinya berbeda")
     p.set_defaults(func=cmd_serial)

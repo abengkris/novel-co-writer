@@ -269,7 +269,7 @@ class ContextTest(unittest.TestCase):
         self.assertIn("## Jejak bab sebelumnya", isi)
         self.assertIn("Bab 1 — Warung Tutup", isi)
         self.assertIn("Belum ada rencana", isi)
-        self.assertIn("python3 novel.py check", isi)
+        self.assertIn("novel check", isi)
 
     def test_timeline_bab_masa_depan_tidak_ikut(self):
         self._jalankan(2)
@@ -550,6 +550,36 @@ class KemasanTest(unittest.TestCase):
         s = re.search(r"^  version: (.+)$", skill, re.M)
         self.assertIsNotNone(s)
         self.assertEqual(s.group(1).strip(), novel.VERSI)
+
+    def test_init_tidak_menyalin_kode(self):
+        # F1.3: one copy of the code, one upgrade path. The project runs from
+        # the package or the skill folder, not from a stale vendored copy.
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-salim-"))
+        try:
+            proyek = tmp / "buku"
+            assert novel.run(["init", str(proyek), "--title", "S",
+                              "--author", "A"])[0] == 0
+            for nama in ("novel.py", "publishing.py", "detect.py",
+                         "writer.py", "messages.py", "data"):
+                self.assertFalse((proyek / nama).exists(), nama)
+            self.assertTrue((proyek / "chapters" / "bab-01.md").exists())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_init_vendored_tetap_mandiri(self):
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-salim-"))
+        try:
+            proyek = tmp / "buku"
+            assert novel.run(["init", "--vendored", str(proyek),
+                              "--title", "S", "--author", "A"])[0] == 0
+            for nama in ("novel.py", "publishing.py", "messages.py"):
+                self.assertTrue((proyek / nama).exists(), nama)
+            r = subprocess.run([sys.executable, "-B", str(proyek / "novel.py"), "doctor"],
+                               cwd=str(proyek), capture_output=True, text=True)
+            self.assertNotIn("ModuleNotFoundError", r.stderr)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_lisensi_spdx_bukan_tabel(self):
         self.assertIn('license = "MIT"', self.toml)
@@ -1272,7 +1302,7 @@ class ChapterOrderTest(unittest.TestCase):
         self._tulis("bab-02.md", 2)
         self._tulis("bab-02-revisi.md", 2)
         # Keduanya tetap bab 2, jadi check harus menolaknya sebelum masuk EPUB.
-        kembar = publishing.bab_kembar(novel.berkas_bab(novel.muat(str(self.proyek))))
+        kembar = publishing.duplicate_chapters(novel.berkas_bab(novel.muat(str(self.proyek))))
         self.assertEqual(kembar, [(2, ["bab-02-revisi.md", "bab-02.md"])])
 
     def test_check_melaporkan_nomor_ganda(self):
@@ -1342,6 +1372,208 @@ class ThousandNumberTest(unittest.TestCase):
             encoding="utf-8")
         _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
         self.assertEqual(keluar.count("angka 12.000 tidak ada di bible"), 2)
+
+
+class DetectEksperimenTest(unittest.TestCase):
+    """F1.2: detect is experimental, warns about Indonesian, and asks before spending."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-detect-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "D", "--author", "A"])[0] == 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_help_menyebut_eksperimen(self):
+        import argparse
+        parser = argparse.ArgumentParser()
+        sub = parser.add_subparsers()
+        detect.register(sub)
+        aksi = [a for a in sub._choices_actions if a.dest == "detect"][0]
+        self.assertIn("eksperimen", aksi.help)
+
+    def test_non_interaktif_dibatalkan_tanpa_eksperimen(self):
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "detect", "--chapter", "1"])
+        self.assertEqual(kode, 0, keluar)
+        self.assertIn("Dibatalkan", keluar)
+        self.assertIn("--eksperimen", keluar)
+        self.assertIn("tidak didukung Pangram", keluar)
+        self.assertFalse((self.proyek / "output" / "deteksi").exists())
+
+    def test_estimate_tidak_minta_konfirmasi(self):
+        kode, keluar, _ = novel.run(["--dir", str(self.proyek), "detect", "--chapter", "1",
+                                     "--estimate"])
+        self.assertEqual(kode, 0, keluar)
+        self.assertIn("perkiraan biaya", keluar)
+        self.assertNotIn("Dibatalkan", keluar)
+
+    def test_bahasa_inggris_tidak_diperingatkan(self):
+        (self.proyek / "novel.json").write_text(
+            json.dumps({"title": "D", "author": "A", "language": "en"}), encoding="utf-8")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "detect", "--chapter", "1"])
+        self.assertNotIn("tidak didukung Pangram", keluar)
+
+    def test_detect_all_memakai_urutan_numerik(self):
+        bab = self.proyek / "chapters"
+        bab.joinpath("bab-01.md").unlink()
+        for nama, n in (("bab-9.md", 9), ("bab-10.md", 10)):
+            (bab / nama).write_text(f"# Bab {n} — U\n\nHujan turun pelan.\n", encoding="utf-8")
+        cfg = novel.muat(str(self.proyek))
+        self.assertEqual([p.name for p in publishing.berkas_bab(cfg)],
+                         ["bab-9.md", "bab-10.md"])
+
+
+class MessageLanguageTest(unittest.TestCase):
+    """F1.9/K-2: terminal messages follow the project language, project 2.30 stays Indonesian."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-bahasa-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "B", "--author", "A"])[0] == 0
+        self.bab = self.proyek / "chapters" / "bab-01.md"
+        self.bab.write_text("# Bab 1 — Uji\n\nHujan turun pelan di jalan yang basah.\n",
+                            encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _tanpa_language(self):
+        data = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        data.pop("language", None)
+        (self.proyek / "novel.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def _set_language(self, kode):
+        data = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        data["language"] = kode
+        (self.proyek / "novel.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def test_proyek_lama_tanpa_language_tetap_indonesia(self):
+        self._tanpa_language()
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertIn("masalah.", keluar)
+        self.assertIn("== bab-01.md | OK", keluar)
+
+    def test_language_di_novel_json_memilih_inggris(self):
+        self._set_language("en")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertIn("problems.", keluar)
+
+    def test_lang_mengalahkan_novel_json(self):
+        self._set_language("en")
+        _, keluar, _ = novel.run(["--lang", "id", "--dir", str(self.proyek), "check"])
+        self.assertIn("masalah.", keluar)
+
+    def test_novel_lang_mengalahkan_novel_json(self):
+        self._set_language("id")
+        os.environ["NOVEL_LANG"] = "en"
+        try:
+            _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        finally:
+            os.environ.pop("NOVEL_LANG", None)
+        self.assertIn("problems.", keluar)
+
+    def test_lang_mengalahkan_novel_lang(self):
+        os.environ["NOVEL_LANG"] = "en"
+        try:
+            _, keluar, _ = novel.run(["--lang", "id", "--dir", str(self.proyek), "check"])
+        finally:
+            os.environ.pop("NOVEL_LANG", None)
+        self.assertIn("masalah.", keluar)
+
+    def test_bahasa_tidak_berubah_setelah_panggilan_sebelumnya(self):
+        novel.run(["--dir", str(self.proyek), "check"])
+        self._set_language("en")
+        _, keluar, _ = novel.run(["--dir", str(self.proyek), "check"])
+        self.assertIn("problems.", keluar)
+
+    def test_promote_berbahasa_inggris(self):
+        self._set_language("en")
+        draf = self.proyek / "drafts" / "bab-01.md"
+        draf.parent.mkdir(exist_ok=True)
+        draf.write_text(self.bab.read_text(encoding="utf-8"), encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "promote", "1"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("Promoted to chapters/bab-01.md", keluar)
+
+    def test_init_berbahasa_inggris(self):
+        baru = self.tmp / "baru"
+        _, keluar, _ = novel.run(["--lang", "en", "init", str(baru),
+                                  "--title", "T", "--author", "A"])
+        self.assertIn("Project created at", keluar)
+        self.assertIn("Next steps:", keluar)
+
+    def test_kunci_kamus_sama_di_dua_bahasa(self):
+        import messages
+        self.assertTrue(messages.CATALOG["id"])
+        self.assertTrue(messages.CATALOG["en"])
+        self.assertEqual(set(messages.CATALOG["id"]), set(messages.CATALOG["en"]))
+        for kode in ("id", "en"):
+            self.assertTrue((AKAR / "data" / "messages" / f"{kode}.json").exists())
+
+    def test_kamus_tidak_bocor_ke_kode_untuk_pesan_galat_salah(self):
+        # Format string yang tidak cocok tidak boleh melempar, cukup pesan mentah.
+        import messages
+        messages.use("id")
+        self.assertIn("masalah", messages.t("check.total", jumlah=0))
+
+
+class NoSilentOverwriteTest(unittest.TestCase):
+    """F1.7: package and serial never replace edited output without --force."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-timpa-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "T",
+                          "--author", "A"])[0] == 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _jalankan(self, *argv):
+        return novel.run(["--dir", str(self.proyek), *argv])
+
+    def test_package_tidak_menimpa_suntingan(self):
+        depan = self.proyek / "output" / "materi-depan.md"
+        depan.parent.mkdir(exist_ok=True)
+        depan.write_text("Suntingan penulis.\n", encoding="utf-8")
+        kode, keluar, galat = self._jalankan("package")
+        self.assertNotEqual(kode, 0)
+        self.assertIn("--force", keluar + galat)
+        self.assertEqual(depan.read_text(encoding="utf-8"), "Suntingan penulis.\n")
+
+    def test_package_force_menimpa(self):
+        depan = self.proyek / "output" / "materi-depan.md"
+        depan.parent.mkdir(exist_ok=True)
+        depan.write_text("Suntingan penulis.\n", encoding="utf-8")
+        kode, keluar, galat = self._jalankan("package", "--force")
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertNotEqual(depan.read_text(encoding="utf-8"), "Suntingan penulis.\n")
+
+    def test_package_isi_sama_tidak_galat(self):
+        kode, keluar, galat = self._jalankan("package")
+        self.assertEqual(kode, 0, keluar + galat)
+        kode, keluar, galat = self._jalankan("package")
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("tidak berubah", keluar)
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
+    def test_serial_tidak_menimpa_suntingan(self):
+        hasil = self.proyek / "output" / "serial" / "bab-01.html"
+        hasil.parent.mkdir(parents=True, exist_ok=True)
+        hasil.write_text("Suntingan penulis.\n", encoding="utf-8")
+        kode, keluar, galat = self._jalankan("serial", "1")
+        self.assertNotEqual(kode, 0, keluar + galat)
+        self.assertEqual(hasil.read_text(encoding="utf-8"), "Suntingan penulis.\n")
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
+    def test_serial_force_menimpa(self):
+        hasil = self.proyek / "output" / "serial" / "bab-01.html"
+        hasil.parent.mkdir(parents=True, exist_ok=True)
+        hasil.write_text("Suntingan penulis.\n", encoding="utf-8")
+        kode, keluar, galat = self._jalankan("serial", "1", "--force")
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("<!doctype html>", hasil.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

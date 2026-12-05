@@ -82,16 +82,20 @@ Cara utama tetap `./install.sh` atau menjalankan `novel.py` langsung. Pemasangan
 ## Mulai
 
 ```bash
-python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id
+novel init ./novel-baru --title "Judul" --author "Nama" --lang id
 cd novel-baru
-python3 novel.py doctor
+novel doctor
 ```
+
+Dari clone repo tanpa pemasangan, ganti `novel` dengan
+`python3 /path/ke/novel-co-writer/novel.py --dir .`. Kode tidak disalin ke proyek;
+`init --vendored` memilih proyek mandiri.
 
 Isi `bible/`, tulis `chapters/bab-01.md`, lalu:
 
 ```bash
-python3 novel.py check
-python3 novel.py build
+novel check
+novel build
 ```
 
 Hasil ada di `output/`.
@@ -102,7 +106,7 @@ Hasil ada di `output/`.
 |---|---|
 | `init` | Buat proyek baru |
 | `doctor` | Cek prasyarat |
-| `check` | Cek suara dan fakta |
+| `check` | Cek fakta dan ejaan; saran gaya terpisah |
 | `build` | Hasilkan md, docx, epub |
 | `compare` | Bandingkan dua versi |
 | `kit` | Kerangka kit menulis ulang |
@@ -114,11 +118,12 @@ Hasil ada di `output/`.
 | `pacing` | Pacing blueprint seluruh buku |
 | `context` | Paket konteks untuk menulis satu bab |
 | `pitch` | Logline, blurb, sinopsis, query |
-| `package` | Materi depan dan belakang |
+| `package` | Materi depan dan belakang (`--force` untuk menimpa) |
 | `report` | Laporan naskah |
 | `validate` | Validasi EPUB |
 | `pdf` | PDF cetak |
-| `serial` | Paket serial per bab (HTML bersih atau PDF A5) |
+| `serial` | Paket serial per bab (HTML bersih atau PDF A5; `--force` untuk menimpa) |
+| `promote` | Pindahkan draf ke `chapters/` setelah dicek |
 | `write` | Draf bab lewat LLM (opsional, ke `drafts/`) |
 
 ## Dokumentasi
@@ -134,7 +139,7 @@ Hasil ada di `output/`.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
 - `docs/riset.md`: ledger riset dan aturan sumber.
-- `docs/detect.md`: deteksi AI Pangram lewat API dan MCP (eksperimen; bahasa Indonesia belum didukung).
+- `docs/detect.md`: deteksi AI Pangram lewat API dan MCP. Eksperimen saja: bahasa Indonesia belum didukung, jadi skornya tidak dipakai sebagai putusan.
 - `docs/webui/serve.md`: endpoint Web UI, token, job (timeout/pembatalan), dan batasan.
 - `docs/webui/deploy.md`: mengekspos Web UI dengan aman (TLS/reverse-proxy, systemd, token).
 - `CONTRIBUTING.md`: aturan kontribusi dan cara menjalankan unit test + smoke test.

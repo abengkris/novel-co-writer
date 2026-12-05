@@ -591,6 +591,9 @@ class WebUITest(unittest.TestCase):
         self.assertEqual(status, 400)
 
     def test_folder_runtime_tidak_dibaca(self):
+        # Non-vendored projects do not ship data/, so make one to test the rule.
+        (self.proyek / "data").mkdir(exist_ok=True)
+        (self.proyek / "data" / "kbbi-wordlist.json").write_text("{}", encoding="utf-8")
         status, data = self.json_get("/api/file?path=data/kbbi-wordlist.json")
         self.assertEqual(status, 403)
 

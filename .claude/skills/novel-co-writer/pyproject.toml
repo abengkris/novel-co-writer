@@ -22,12 +22,13 @@ novel = "novel:main"
 novel-web = "webui:main"
 
 [tool.setuptools]
-py-modules = ["novel", "publishing", "detect", "webui", "writer"]
+py-modules = ["novel", "publishing", "detect", "webui", "writer", "messages"]
 
 [tool.setuptools.data-files]
 "share/novel-co-writer" = ["README.md", "LICENSE", "SKILL.md"]
 "share/novel-co-writer/webui_assets" = ["webui_assets/index.html"]
 "share/novel-co-writer/data" = ["data/*.json"]
+"share/novel-co-writer/data/messages" = ["data/messages/*.json"]
 "share/novel-co-writer/templates" = ["templates/*.json", "templates/*.txt"]
 "share/novel-co-writer/templates/assets" = ["templates/assets/*"]
 "share/novel-co-writer/templates/bible" = ["templates/bible/*.md"]

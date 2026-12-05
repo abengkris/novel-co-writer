@@ -34,6 +34,7 @@ from pathlib import Path
 import publishing
 import detect
 import writer
+import messages
 
 AKAR = Path(__file__).resolve().parent
 VERSI = "2.31.0"
@@ -94,8 +95,7 @@ def tulis(path, teks):
 def muat(project="."):
     p = Path(project) / "novel.json"
     if not p.exists():
-        sys.exit("novel.json tidak ditemukan. Jalankan dari akar proyek novel, "
-                 "atau `novel adopsi <folder>` bila folder itu sudah berisi naskah.")
+        sys.exit(messages.t("common.no_novel"))
     cfg = publishing.gabung(BAWAAN, publishing.muat_json(p))
     cfg["_akar"] = Path(project).resolve()
     return cfg
@@ -184,15 +184,11 @@ def cmd_init(args):
         TEMPLATE / "chapters" / "bab-01.md",
     ]
     if not all(p.exists() for p in wajib):
-        sys.exit(
-            f"Template tidak ditemukan di {TEMPLATE}.\n"
-            "Jalankan init dari clone repo atau instalasi yang menyertakan templates/.\n"
-            "Untuk pip, gunakan mode editable: pip install -e ."
-        )
+        sys.exit(messages.t("init.template_missing", path=TEMPLATE))
 
     dest = Path(args.folder).resolve()
     if dest.exists() and any(dest.iterdir()):
-        sys.exit(f"Folder {dest} sudah ada dan tidak kosong.")
+        sys.exit(messages.t("init.not_empty", path=dest))
 
     for sub in ("chapters", "bible/characters", "bible/world", "output",
                 "assets", "rewrite-kit", "drafts", "scenes"):
@@ -226,18 +222,21 @@ def cmd_init(args):
     tulis(dest / ".gitignore",
           "output/\ndrafts/\nrewrite/\nrevisions/\n"
           ".novel.lock\n.novel.lock.hold\n*.novel-tmp\n.novel-history/\n")
-    for nama in ("novel.py", "publishing.py", "detect.py", "writer.py"):
-        src = AKAR / nama
-        if src.exists():
-            shutil.copy2(src, dest / nama)
-    if (AKAR / "data").exists():
-        shutil.copytree(AKAR / "data", dest / "data", dirs_exist_ok=True)
-    print(f"Proyek dibuat di {dest}")
-    print("Langkah berikutnya:")
-    print("  1. Isi bible/index.md, timeline.md, canon-glossary.md, voice-penulis.md.")
-    print("  2. Tulis bab di chapters/.")
-    print("  3. python3 novel.py check")
-    print("  4. python3 novel.py build")
+    if args.vendored:
+        for nama in ("novel.py", "publishing.py", "detect.py", "writer.py",
+                     "messages.py"):
+            src = AKAR / nama
+            if src.exists():
+                shutil.copy2(src, dest / nama)
+        if (AKAR / "data").exists():
+            shutil.copytree(AKAR / "data", dest / "data", dirs_exist_ok=True)
+    print(messages.t("init.done", path=dest))
+    print(messages.t("init.next"))
+    perintah = f"{sys.executable} {AKAR / 'novel.py'}"
+    for i in range(1, 3):
+        print(messages.t(f"init.step{i}"))
+    for i in (3, 4):
+        print(messages.t(f"init.step{i}", perintah=perintah))
 
 
 def _deteksi_metadata(akar):
@@ -278,11 +277,11 @@ def _tambah_gitignore(akar):
 def cmd_adopsi(args):
     akar = Path(args.folder).expanduser().resolve()
     if not akar.is_dir():
-        sys.exit(f"Folder tidak ada: {akar}")
+        sys.exit(messages.t("adopsi.no_folder", path=akar))
     if (akar / "novel.json").exists():
-        sys.exit("novel.json sudah ada; folder ini sudah proyek. Tidak ada yang diubah.")
+        sys.exit(messages.t("adopsi.exists"))
     if not ((akar / "chapters").is_dir() or (akar / "bible").is_dir()):
-        sys.exit("Bukan folder proyek: chapters/ dan bible/ tidak ditemukan.")
+        sys.exit(messages.t("adopsi.not_project"))
 
     judul_ada, penulis_ada, uuid_ada = _deteksi_metadata(akar)
     cfg = dict(BAWAAN)
@@ -303,14 +302,16 @@ def cmd_adopsi(args):
     _tambah_gitignore(akar)
 
     bab = sorted((akar / "chapters").glob("bab-*.md"))
-    print(f"novel.json dibuat di {akar}")
-    print(f"  judul   : {cfg['title']}")
-    print(f"  penulis : {cfg['author']}")
-    print(f"  uuid    : {cfg['uuid']}" + (" (dari skrip build)" if uuid_ada else ""))
-    print(f"  bab     : {len(bab)}")
-    print("Naskah tidak diubah. Langkah berikutnya:")
-    print("  python3 novel.py check")
-    print("  python3 novel.py build")
+    print(messages.t("adopsi.done", path=akar))
+    print(messages.t("adopsi.title", nilai=cfg["title"]))
+    print(messages.t("adopsi.author", nilai=cfg["author"]))
+    print(f"  uuid    : {cfg['uuid']}"
+          + (messages.t("adopsi.uuid_src") if uuid_ada else ""))
+    print(messages.t("adopsi.chapters", jumlah=len(bab)))
+    print(messages.t("adopsi.next"))
+    perintah = f"{sys.executable} {AKAR / 'novel.py'}"
+    print(f"  {perintah} check")
+    print(f"  {perintah} build")
 
 
 # ---------------------------------------------------------------- build
@@ -674,7 +675,7 @@ def cmd_kit(args):
               "- Dialog disalin persis. Narasi bebas.",
               "- Jangan menyunting sambil menulis.", "",
               "## Setelah draf selesai", "",
-              f"1. Jalankan `python3 novel.py check`.",
+              f"1. Jalankan `novel check`.",
               "2. Saya cek fakta, dialog, dan kontinuitas.", ""]
     out = cfg["_akar"] / "rewrite-kit" / f"bab-{int(args.bab):02d}.md"
     if out.exists() and not args.force:
@@ -1856,14 +1857,14 @@ periksa_berkas = check_draft
 def cmd_check(args):
     cfg = muat(args.dir)
     if not DATA.exists():
-        print("Peringatan: data/kbbi-wordlist.json tidak ditemukan; pemeriksaan KBBI dilewati.")
+        print(messages.t("check.no_data"))
     total = 0
     dialog_pendek = 0
     semua = berkas_bab(cfg)
-    for nomor, nama in publishing.bab_kembar(semua):
-        print(f"== {nama[0]} | 1 masalah")
-        print(f"  - bab {nomor} dipakai lebih dari satu berkas: {', '.join(nama)}")
-        print(f"  tinjau: urutan memakai {nama[0]}; hapus atau ganti nomor berkas lain")
+    for nomor, nama in publishing.duplicate_chapters(semua):
+        print(messages.t("check.dup_heading", berkas=nama[0]))
+        print(messages.t("check.dup_line", nomor=nomor, daftar=", ".join(nama)))
+        print(messages.t("check.dup_note", pertama=nama[0]))
         total += 1
     for p in semua:
         hasil = check_draft(cfg, p)
@@ -1873,28 +1874,30 @@ def cmd_check(args):
             dialog_pendek += 1
         if args.ringkas and not gagal:
             continue
-        print(f"== {p.name} | {'OK' if not gagal else str(len(gagal)) + ' masalah'}")
+        status = messages.t("check.ok") if not gagal else messages.t(
+            "check.problems", jumlah=len(gagal))
+        print(messages.t("check.heading", berkas=p.name, status=status))
         for g in gagal:
             print(f"  - {g}")
         if not args.ringkas:
             for t in hasil["tinjau"]:
                 print(f"  tinjau: {t}")
-    bolong = publishing.bab_bolong(semua)
+    bolong = publishing.missing_chapters(semua)
     if not args.ringkas and bolong:
-        print(f"== Catatan\n  - nomor bab tidak berurutan, tidak ada: "
-              + ", ".join(f"bab-{n:02d}" for n in bolong))
+        print(messages.t("check.gap",
+                         daftar=", ".join(f"bab-{n:02d}" for n in bolong)))
 
     if not args.ringkas and dialog_pendek:
-        print(f"== Catatan\n  - dialog pendek di {dialog_pendek} bab (bukan kegagalan)")
+        print(messages.t("check.short_dialog", jumlah=dialog_pendek))
 
     if not args.ringkas:
         catatan = catatan_riset(cfg)
         if catatan:
-            print("== Riset")
+            print(messages.t("check.riset"))
             for x in catatan:
                 print(f"  - {x}")
 
-    print(f"\n{total} masalah.")
+    print("\n" + messages.t("check.total", jumlah=total))
     return 1 if total else 0
 
 
@@ -1903,24 +1906,23 @@ def cmd_promote(args):
     akar = cfg["_akar"]
     bab = int(args.bab)
     if not (1 <= bab <= 999):
-        sys.exit("Nomor bab harus 1-999.")
+        sys.exit(messages.t("promote.bad_range"))
     draf = akar / "drafts" / f"bab-{bab:02d}.md"
     if not draf.exists():
-        sys.exit(f"Belum ada draf: {draf}")
+        sys.exit(messages.t("promote.no_draft", path=draf))
 
     target = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
     kembar = sorted(p for p in publishing.berkas_bab(cfg)
                     if publishing.chapter_number(p) == bab and p != target)
     if kembar:
         nama = ", ".join(p.name for p in kembar)
-        sys.exit(f"Promote dibatalkan: bab {bab} sudah punya berkas lain ({nama}). "
-                 f"Gabungkan atau ganti nomornya dulu; urutan bab bisa tertukar.")
+        sys.exit(messages.t("promote.duplicate", nomor=bab, daftar=nama))
 
     try:
         hasil = check_draft(cfg, draf, nomor_bab=bab,
                             strict_voice=getattr(args, "strict_voice", False))
     except RuntimeError as e:
-        sys.exit(f"Gagal memvalidasi draf: {e}")
+        sys.exit(messages.t("promote.read_failed", pesan=e))
 
     print(f"== {draf.name} | {'OK' if hasil['ok'] else str(len(hasil['masalah'])) + ' masalah'}")
     for g in hasil["masalah"]:
@@ -1932,28 +1934,26 @@ def cmd_promote(args):
         print("  tinjau: dialog pendek (bukan kegagalan)")
 
     if not hasil["ok"] and not getattr(args, "force", False):
-        sys.exit(
-            f"Promote dibatalkan: ditemukan {len(hasil['masalah'])} masalah pada {draf.name}. "
-            "Perbaiki draf lebih dulu atau pakai --force."
-        )
+        sys.exit(messages.t("promote.cancelled", jumlah=len(hasil["masalah"]),
+                            berkas=draf.name))
 
     _, hash_kini, _ = publishing.baca_berkas(draf)
     if hash_kini != hasil["hash"]:
-        sys.exit("Promote dibatalkan: berkas draf berubah saat sedang divalidasi.")
+        sys.exit(messages.t("promote.changed"))
 
     try:
         cadangan = buat_snapshot(akar, "sebelum-promote")
         verifikasi_snapshot(akar, cadangan)
     except Exception as e:
-        sys.exit(f"Gagal membuat snapshot sebelum promote: {e}")
+        sys.exit(messages.t("promote.snapshot_failed", pesan=e))
 
     _, hash_akhir, _ = publishing.baca_berkas(draf)
     if hash_akhir != hasil["hash"]:
-        sys.exit("Promote dibatalkan: berkas draf berubah setelah validasi.")
+        sys.exit(messages.t("promote.changed_after"))
 
     tulis(target, hasil["isi"])
-    print(f"Dipromosikan ke {target.relative_to(akar)} ({hasil['kata']} kata). "
-          f"Snapshot: {cadangan.name}")
+    print(messages.t("promote.done", path=target.relative_to(akar),
+                     kata=hasil["kata"], snapshot=cadangan.name))
     return 0
 
 
@@ -2090,7 +2090,7 @@ def cmd_context(args):
         isi_rencana = "\n".join(baris) or "_Rencana ada tetapi kartunya kosong._"
     else:
         isi_rencana = (f"_Belum ada rencana untuk bab {bab}._ "
-                       f"Buat dengan `python3 novel.py cards {bab} --plan`.")
+                       f"Buat dengan `novel cards {bab} --plan`.")
 
     jejak = []
     for p in sebelum:
@@ -2136,7 +2136,7 @@ def cmd_context(args):
         "## Sebelum mulai", "",
         f"1. Tulis bab {bab} hanya dengan fakta di atas.",
         "2. Jangan mengubah ejaan nama, istilah, atau angka dari Kanon.",
-        "3. Setelah selesai: `python3 novel.py check` dan perbaiki sampai bersih.",
+        "3. Setelah selesai: `novel check` dan perbaiki sampai bersih.",
         "4. Kalau menemukan fakta baru, tambahkan ke bible dulu, baru dipakai di bab.",
         "",
     ]
@@ -2218,6 +2218,9 @@ PERINTAH_MENULIS = frozenset({
 def _jalankan(args):
     """Jalankan satu perintah yang sudah diparse, dengan lock bila perlu."""
     akar = Path(str(Path(getattr(args, "dir", ".")).resolve()))
+    # `init` and `adopsi` have their own --lang for the book, so only the
+    # global flag counts for terminal messages (stored as message_lang).
+    messages.select(getattr(args, "message_lang", None), messages.project_language(akar))
     nama = getattr(args, "cmd", "")
     pakai_lock = nama in PERINTAH_MENULIS and (akar / "novel.json").exists()
     if not pakai_lock:
@@ -2227,6 +2230,30 @@ def _jalankan(args):
     with publishing.kunci_proyek(akar, tunggu=tunggu):
         hasil = args.func(args)
     return hasil if isinstance(hasil, int) else 0
+
+
+def _lang_global(argumen):
+    """Read --lang only when it comes before the subcommand.
+
+    `init` and `adopsi` reuse the name for the book language, so a `--lang`
+    after the subcommand must not change terminal messages.
+    """
+    nilai = []
+    i = 0
+    while i < len(argumen):
+        a = argumen[i]
+        if a.startswith("--lang="):
+            nilai.append(a.split("=", 1)[1])
+        elif a == "--lang" and i + 1 < len(argumen):
+            nilai.append(argumen[i + 1])
+            i += 1
+        elif a.startswith("-"):
+            if a == "--dir" and i + 1 < len(argumen):
+                i += 1
+        else:
+            return nilai[0] if nilai else None
+        i += 1
+    return nilai[0] if nilai else None
 
 
 def main(argv=None):
@@ -2243,6 +2270,8 @@ def main(argv=None):
         ),
     )
     ap.add_argument("--dir", default=".", help="akar proyek novel (default: direktori saat ini)")
+    ap.add_argument("--lang", help="bahasa pesan terminal: id atau en "
+                                   "(default: NOVEL_LANG, lalu language di novel.json)")
     ap.add_argument("--version", action="version", version=f"novel-co-writer {VERSI}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -2258,6 +2287,8 @@ def main(argv=None):
     p.add_argument("--author", required=True, help="nama penulis")
     p.add_argument("--lang", default="id", help="kode bahasa (default: id)")
     p.add_argument("--date", default="2026-01-01", help="tanggal mulai atau terbit (YYYY-MM-DD)")
+    p.add_argument("--vendored", action="store_true",
+                   help="salin kode dan data ke proyek agar bisa jalan tanpa pemasangan")
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser(
@@ -2455,8 +2486,9 @@ def main(argv=None):
     writer.register(sub)
 
     args = ap.parse_args(argv)
+    args.message_lang = messages.begin(
+        _lang_global(sys.argv[1:] if argv is None else argv))
     return _jalankan(args)
-
 
 def run(argv=None):
     """Jalankan CLI di dalam proses, tanpa mematikan pemanggil.

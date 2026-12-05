@@ -31,14 +31,14 @@ rm -rf "$TMP/demo/output"
 export PANGRAM_BASE_URL="http://127.0.0.1:$PORT"
 export PANGRAM_API_KEY=dummy
 
-HASIL="$(python3 "$AKAR/novel.py" --dir "$TMP/demo" detect --chapter 1)"
+HASIL="$(python3 "$AKAR/novel.py" --dir "$TMP/demo" detect --chapter 1 --eksperimen)"
 echo "$HASIL" | grep -q 'bab-01'
 echo "$HASIL" | grep -q 'AI'
 
 KEYFILE="$(mktemp)"
 printf 'PANGRAM_API_KEY=dummy\n' > "$KEYFILE"
 unset PANGRAM_API_KEY
-HASIL2="$(python3 "$AKAR/novel.py" --dir "$TMP/demo" detect --chapter 1 --key-file "$KEYFILE")"
+HASIL2="$(python3 "$AKAR/novel.py" --dir "$TMP/demo" detect --chapter 1 --key-file "$KEYFILE" --eksperimen)"
 echo "$HASIL2" | grep -q 'bab-01'
 rm -f "$KEYFILE"
 

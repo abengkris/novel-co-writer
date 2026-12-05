@@ -6,6 +6,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 python3 "$AKAR/novel.py" init "$TMP/demo" --title "Planning Smoke" --author "Test" >/dev/null
+novel() { python3 "$AKAR/novel.py" --dir "$TMP/demo" "$@"; }
 cd "$TMP/demo"
 
 cat > chapters/bab-01.md <<'EOF'
@@ -36,28 +37,28 @@ EOF
 
 printf 'bab-01: 5\n' > bible/tension.md
 
-python3 novel.py cards 1 >/dev/null
+novel cards 1 >/dev/null
 test -s output/scene-cards/bab-01.md
 grep -q '3 adegan' output/scene-cards/bab-01.md
 grep -q 'Sari Puspita' output/scene-cards/bab-01.md
 grep -q 'Rangga Bayu Saputra' output/scene-cards/bab-01.md
 
-python3 novel.py cards 1 | grep -q 'Sudah ada'
-python3 novel.py cards 1 --force >/dev/null
+novel cards 1 | grep -q 'Sudah ada'
+novel cards 1 --force >/dev/null
 
-python3 novel.py cards --all --force >/dev/null
+novel cards --all --force >/dev/null
 test -s output/scene-cards/bab-01.md
 
 rm -f chapters/bab-02.md
-python3 novel.py cards 2 --plan --adegan 4 --judul "Rencana Dua" >/dev/null
+novel cards 2 --plan --adegan 4 --judul "Rencana Dua" >/dev/null
 test -s scenes/bab-02.md
 test "$(grep -c '^## Adegan' scenes/bab-02.md)" -eq 4
 grep -q 'Rencana Dua' scenes/bab-02.md
 
-python3 novel.py cards 2 --plan --adegan 4 | grep -q 'Sudah ada'
-python3 novel.py cards 2 --plan --adegan 2 --force >/dev/null
+novel cards 2 --plan --adegan 4 | grep -q 'Sudah ada'
+novel cards 2 --plan --adegan 2 --force >/dev/null
 test "$(grep -c '^## Adegan' scenes/bab-02.md)" -eq 2
-if python3 novel.py cards --all --plan >/dev/null 2>&1; then
+if novel cards --all --plan >/dev/null 2>&1; then
   echo "--all --plan seharusnya gagal"
   exit 1
 fi
@@ -104,7 +105,7 @@ assert t.count(blok) == 2
 p.write_text(t.replace(blok, isi1, 1).replace(blok, isi2, 1), encoding="utf-8")
 PYFILL
 
-python3 novel.py outline 2 >/dev/null
+novel outline 2 >/dev/null
 test -s output/outline/bab-02.md
 grep -q '2 adegan | target 2.400 kata' output/outline/bab-02.md
 grep -q 'tension 4 → 8' output/outline/bab-02.md
@@ -119,10 +120,10 @@ if grep -q 'Ingin ingin' output/outline/bab-02.md; then
   exit 1
 fi
 
-python3 novel.py outline --all >/dev/null
+novel outline --all >/dev/null
 test -s output/outline/bab-02.md
 
-python3 novel.py cards 3 --plan --adegan 1 --judul "Bab Tiga" >/dev/null
+novel cards 3 --plan --adegan 1 --judul "Bab Tiga" >/dev/null
 python3 - <<'PYTARGET'
 from pathlib import Path
 p = Path("scenes/bab-03.md")
@@ -131,26 +132,26 @@ t = t.replace("- Target kata:", "- Target kata: 1.000", 1)
 p.write_text(t, encoding="utf-8")
 PYTARGET
 
-python3 novel.py outline --book >/dev/null
+novel outline --book >/dev/null
 test -s output/outline/buku.md
 grep -q '2 bab | 3 adegan | target 3.400 kata' output/outline/buku.md
 grep -q 'Bab 3 — Bab Tiga' output/outline/buku.md
 grep -q 'Bab 2 — Adegan 2: konflik belum diisi' output/outline/buku.md
-if python3 novel.py outline --book --all >/dev/null 2>&1; then
+if novel outline --book --all >/dev/null 2>&1; then
   echo "--book --all seharusnya gagal"
   exit 1
 fi
 
-python3 novel.py snapshot --label rencana >/dev/null
+novel snapshot --label rencana >/dev/null
 find revisions -path '*/scenes/bab-02.md' | grep -q .
 
-python3 novel.py pacing >/dev/null
+novel pacing >/dev/null
 test -s output/pacing.md
 grep -q '| 1 |' output/pacing.md
 grep -q '| 5 |' output/pacing.md
 
 printf 'bab-01: 8\n' > bible/skor-lain.md
-python3 novel.py pacing --tension bible/skor-lain.md >/dev/null
+novel pacing --tension bible/skor-lain.md >/dev/null
 grep -q '| 8 |' output/pacing.md
 
 echo "planning smoke ok"

@@ -32,14 +32,20 @@ Agent adalah rekan penulis. Penulis adalah pemutus akhir. Jangan mengubah canon 
 ## Mulai cepat
 
 ```bash
-python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id
+novel init ./novel-baru --title "Judul" --author "Nama" --lang id
 cd novel-baru
-python3 novel.py doctor
-python3 novel.py check
-python3 novel.py build
+novel doctor
+novel check
+novel build
 ```
 
-`init` membuat struktur proyek, `novel.json`, template bible, dan salinan `assets/epub.css`.
+`init` membuat struktur proyek, `novel.json`, template bible, dan `assets/epub.css`.
+Kode program tidak lagi disalin ke proyek: pakai perintah `novel` dari pemasangan
+(atau `python3 /path/ke/novel.py --dir .`). `init --vendored` menyalin kode dan
+`data/` untuk proyek yang harus mandiri.
+
+Bahasa pesan mengikuti `--lang` sebelum perintah, lalu `NOVEL_LANG`, lalu
+`language` di `novel.json`, lalu `id`. `--lang` pada `init` mengatur bahasa buku.
 
 ## Perintah
 
@@ -60,12 +66,12 @@ python3 novel.py build
 | `pacing` | Pacing blueprint seluruh buku |
 | `context <N> [--maks-kata] [--cetak]` | Paket konteks untuk menulis bab N |
 | `pitch` | Logline, blurb, sinopsis, query |
-| `detect` | Deteksi AI lewat Pangram (opsional, butuh API key) |
-| `package` | Buat materi depan dan belakang |
+| `detect` | Deteksi AI lewat Pangram (**eksperimen**, bahasa Indonesia tidak didukung) |
+| `package [--force]` | Buat materi depan dan belakang |
 | `report` | Laporan naskah dan benang terbuka |
 | `validate` | Validasi EPUB dengan epubcheck |
 | `pdf` | PDF cetak dengan trim dan margin |
-| `serial <N> [--format html\|pdf]` | Paket serial per bab untuk platform |
+| `serial <N> [--format html\|pdf] [--force]` | Paket serial per bab untuk platform |
 | `write <N> [--target] [--maks-token] [--model]` | Draf bab lewat LLM ke `drafts/` (opsional) |
 
 Semua perintah dijalankan dari akar proyek (folder berisi `novel.json`). Gunakan `--dir` untuk menunjuk proyek lain.
@@ -303,15 +309,20 @@ python3 novel.py compare chapters/bab-06.md drafts/bab-06-baru.md --ketat
 
 Menampilkan perubahan jumlah kata, metrik, dialog yang hilang/bertambah/berubah. `--ketat` gagal bila dialog berubah atau panjang bergeser lebih dari 10%.
 
-### 9. Deteksi AI (opsional)
+### 9. Deteksi AI (eksperimen)
 
 ```bash
 export PANGRAM_API_KEY=...
-python3 novel.py detect --chapter 1
-python3 novel.py detect --all --estimate
+python3 novel.py detect --chapter 1 --estimate
+python3 novel.py detect --chapter 1 --eksperimen
 ```
 
-Memakai kredit Pangram. Tidak ada tier API gratis; minimum $5. Trial Individual tidak termasuk kredit API. Riset akademik bisa mengajukan kredit gratis. Hasil adalah sinyal editorial, bukan putusan. Jangan memakai hasil untuk mengecoh detektor. Bahasa Indonesia tidak ada dalam daftar bahasa yang didukung Pangram, jadi baca hasilnya dengan hati-hati.
+Memakai kredit Pangram. Tidak ada tier API gratis; minimum $5. Trial Individual
+tidak termasuk kredit API. Riset akademik bisa mengajukan kredit gratis. Hasil
+adalah sinyal editorial, bukan putusan. Jangan memakai hasil untuk mengecoh
+detektor. Bahasa Indonesia tidak ada dalam daftar bahasa yang didukung Pangram,
+jadi skornya tidak bermakna untuk prosa Indonesia. Perintah ini sengaja tidak
+dijadikan fitur utama; tanyakan penulis sebelum dipakai.
 
 MCP resmi tersedia di `https://www.pangram.com/mcp` lewat OAuth, dengan alat `check_for_ai`, `check_for_similarity`, dan `list_models`.
 
@@ -350,7 +361,7 @@ Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dial
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas, alur, cara menambah pemeriksaan.
 - `docs/riset.md`: ledger riset dan aturan sumber.
-- `docs/detect.md`: deteksi AI Pangram, biaya, API, dan MCP.
+- `docs/detect.md`: deteksi AI Pangram (eksperimen), biaya, API, dan MCP.
 - `CONTRIBUTING.md` dan `ATTRIBUTION.md`.
 
 ## Portabilitas

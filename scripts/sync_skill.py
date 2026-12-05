@@ -34,6 +34,7 @@ BERKAS = [
     "publishing.py",
     "detect.py",
     "writer.py",
+    "messages.py",
 ]
 
 FOLDER = [
