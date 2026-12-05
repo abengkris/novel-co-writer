@@ -28,6 +28,7 @@ Seluruh perintah berikut hanya butuh Python 3.9+ (dan `pandoc` untuk build/smoke
 python3 tests/test_novel.py
 python3 tests/test_webui.py
 python3 tests/test_writer.py
+python3 tests/test_roadmap.py
 
 # Smoke test
 bash tests/smoke.sh          # init, doctor, build, package, report, validate

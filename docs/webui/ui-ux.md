@@ -4,7 +4,8 @@ Prinsip rasa: **meja kerja penulis, bukan dashboard**. Tenang, banyak ruang, tek
 tokoh utama. Alat menampilkan keadaan berkas dengan jujur (tersimpan / belum), dan tidak
 pernah mengejutkan penulis dengan aksi destruktif.
 
-Dokumen pendamping: `docs/webui/roadmap.md`.
+Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
+`docs/roadmap.md` (arah produk).
 
 ## 1. Bentuk layar: tiga kolom
 
