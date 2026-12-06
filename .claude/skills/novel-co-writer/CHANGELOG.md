@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased — Web UI, Kelompok D1
+
+Three editor ergonomics that never touch a paid API: a typewriter mode, a
+revision-notes board backed by HTML comments, and an offline diction checker.
+
+- **`GET /api/notes`.** Scans `chapters/bab-*.md` in chapter order for
+  `<!-- ... -->` comments and returns `{chapter_id, chapter_title, line,
+  raw_match, text}`. Blank comments are skipped and the list is capped at 500.
+  `pandoc` already drops comments during export, so notes stay in the source
+  without leaking into DOCX/EPUB/PDF.
+- **Revision Notes board.** The Assistant & Check tab groups notes by chapter.
+  Clicking one loads that chapter and runs `jumpToQuote` on the raw comment, so
+  the editor selects it without marking the document dirty or writing a file.
+- **`crutch_words` in `novel.json`.** `PUT /api/codex` now also accepts
+  `crutch_words`; the server trims, drops blanks, dedupes case-insensitively,
+  and caps each word at 60 characters and the list at 100. A non-list value is
+  rejected with `crutch_tidak_valid` (400). Bootstrap exposes the normalized
+  list.
+- **Typewriter scroll.** `[data-testid="toggle-typewriter"]` in the typography
+  bar adds `50vh` bottom padding to `#editor-scroll-container` and keeps the
+  caret line at `50%` viewport height using the existing offscreen mirror. State
+  lives in `ncw.editor.typewriter`; `#editor-textarea` keeps its opaque
+  `var(--text-primary)` colour so the backdrop cannot ghost through.
+- **Offline diction check.** `[data-testid="toggle-diction-check"]` renders
+  dashed marks in `#editor-backdrop`: non-stopword echoes (≥ 4 letters) within a
+  100-word sliding window, plus every occurrence of a crutch word. The panel
+  lets the writer add and remove crutch words; each change persists through
+  `PUT /api/codex`. No network call is involved.
+- Tests: 7 in `tests/test_webui.py` (`CatatanRevisiTest`) and 3 Playwright tests
+  in `tests/test_vis_webui.py` (`ErgonomiD1Test`). The browser tests assert that
+  jumping to a note leaves the chapter bytes unchanged and that the diction
+  toggle actually renders marks.
+
 ## Unreleased — Web UI, Kelompok C
 
 The binder now goes three levels deep, and the inspector can audit a chapter

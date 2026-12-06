@@ -867,5 +867,138 @@ class PohonAdeganKontinuitasTest(unittest.TestCase):
                                   state="detached", timeout=3000)
         self.assertEqual(galat, [])
 
+
+def _manuskrip_d1():
+    baris = ["# Bab 1 — Hujan", "",
+             "Pagi itu hujan turun tipis. Arum membuka warung ibunya.", "",
+             "<!-- periksa ritme -->", ""]
+    for i in range(40):
+        baris.append("Paragraf %d: angin lewat, lampu berkedip, cerita berjalan pelan." % i)
+        baris.append("")
+    baris.append("Menjelang sore hujan berhenti. Arum menutup warung dan pulang.")
+    return "\n".join(baris)
+
+
+class ErgonomiD1Test(unittest.TestCase):
+    """Mesin tik, papan catatan revisi, dan cek diksi offline (Kelompok D1)."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not ada_chromium():
+            raise unittest.SkipTest("chromium untuk playwright belum terpasang")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-d1-"))
+        cls.proyek = cls.tmp / "buku"
+        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji D1",
+                                "--author", "Uji"])
+        assert kode == 0, kode
+        (cls.proyek / "chapters" / "bab-01.md").write_text(
+            _manuskrip_d1(), encoding="utf-8")
+        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg["crutch_words"] = []
+        (cls.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        cls.server = ServerUji(cls.proyek, token=TOKEN)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def buka(self):
+        konteks = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        konteks.set_extra_http_headers({"Authorization": "Bearer " + TOKEN})
+        halaman = konteks.new_page()
+        galat = []
+        halaman.on("pageerror", lambda e: galat.append(str(e)))
+        halaman.on("console", lambda m: m.type == "error" and galat.append(m.text))
+        halaman.goto("http://127.0.0.1:%d/" % self.server.port,
+                     wait_until="networkidle")
+        halaman.wait_for_function(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t && t.value.includes('hujan'); }", timeout=15000)
+        self.addCleanup(konteks.close)
+        return halaman, galat
+
+    def _isi_bab(self):
+        return (self.proyek / "chapters" / "bab-01.md").read_bytes()
+
+    def test_toggle_typewriter_menggeser_gulir(self):
+        halaman, galat = self.buka()
+        halaman.click("#btn-typography")
+        halaman.click('[data-testid="toggle-typewriter"]')
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-typewriter"),
+                         "true")
+        pad = halaman.eval_on_selector(
+            "#editor-scroll-container", "e => parseFloat(getComputedStyle(e).paddingBottom)")
+        self.assertGreater(pad, 200)
+        self.assertTrue(halaman.eval_on_selector(
+            "#editor-scroll-container", "e => e.scrollHeight > e.clientHeight"))
+
+        # Kursor ke akhir naskah panjang: baris aktif harus ikut tergulir.
+        halaman.click("#editor-textarea")
+        halaman.press("#editor-textarea", "Control+End")
+        halaman.wait_for_timeout(800)
+        self.assertGreater(halaman.eval_on_selector(
+            "#editor-scroll-container", "e => e.scrollTop"), 0)
+
+        halaman.click("#btn-typography")
+        halaman.click('[data-testid="toggle-typewriter"]')
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-typewriter"),
+                         "false")
+        pad2 = halaman.eval_on_selector(
+            "#editor-scroll-container", "e => parseFloat(getComputedStyle(e).paddingBottom)")
+        self.assertLess(pad2, 200)
+        self.assertEqual(galat, [])
+
+    def test_catatan_melompat_tanpa_ubah_berkas(self):
+        halaman, galat = self.buka()
+        halaman.click("#tab-assistant")
+        halaman.wait_for_selector('[data-testid="note-item"]', timeout=8000)
+        self.assertIn("periksa ritme", halaman.inner_text('[data-testid="notes-list"]'))
+
+        sebelum = self._isi_bab()
+        isi_awal = halaman.input_value("#editor-textarea")
+        halaman.click('[data-testid="note-item"]')
+        terpilih = halaman.evaluate(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t.value.slice(t.selectionStart, t.selectionEnd); }")
+        self.assertEqual(terpilih, "<!-- periksa ritme -->")
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"),
+                         "editor-textarea")
+        # Melompat tidak menandai kotor dan tidak menulis berkas.
+        halaman.wait_for_timeout(900)
+        self.assertEqual(halaman.input_value("#editor-textarea"), isi_awal)
+        self.assertEqual(sebelum, self._isi_bab())
+        self.assertEqual(galat, [])
+
+    def test_cek_diksi_menyorot_dan_kata_tongkat(self):
+        halaman, galat = self.buka()
+        halaman.click("#tab-assistant")
+        halaman.click('[data-testid="toggle-diction-check"]')
+        halaman.wait_for_selector("mark.diction-echo", timeout=5000)
+        self.assertGreater(halaman.locator("mark.diction-echo").count(), 0)
+
+        # Tambah kata tongkat lewat input; sorotan muncul dan tersimpan.
+        halaman.fill("#crutch-input", "warung")
+        halaman.click("#crutch-add")
+        halaman.wait_for_selector("mark.diction-crutch", timeout=5000)
+        self.assertGreater(halaman.locator("mark.diction-crutch").count(), 0)
+        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        self.assertEqual(simpan.get("crutch_words"), ["warung"])
+
+        # Hapus lagi; sorotan kata tongkat hilang.
+        halaman.click(".crutch-remove")
+        halaman.wait_for_function(
+            "() => document.querySelectorAll('mark.diction-crutch').length === 0",
+            timeout=5000)
+        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        self.assertEqual(simpan.get("crutch_words"), [])
+        self.assertEqual(galat, [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

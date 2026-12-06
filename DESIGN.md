@@ -194,6 +194,27 @@ The Inspector's **Assistant & Check** tab audits one chapter against the rest of
   - **`Lompat ke Kutipan` (`[data-testid="finding-jump"]`):** finds the quote in `#editor-textarea`, scrolls the manuscript to it, selects `[start, end]`, and focuses the textarea. It does **not** mark the document dirty and does **not** trigger a save; the file hash is unchanged. Disabled when `found` is false.
   - **`Abaikan`:** hides the finding locally. Ignored findings are stored in `localStorage` under `ncw.continuity.ignored`, scoped by project path and chapter id, so no new field is added to `novel.json`.
 
+### G. Typewriter Scroll (`ncw.editor.typewriter`)
+- **Toggle:** Button in the editor typography bar (`[data-testid="toggle-typewriter"]`), persisted in `localStorage`.
+- **Behavior:** Adds `50vh` bottom padding to `#editor-scroll-container` and smoothly centers the active cursor line vertically (`50%` viewport height) on input/navigation using the existing offscreen mirror `<div>`. Keep `#editor-textarea` text color opaque (`var(--text-primary)`) to avoid backdrop ghosting.
+
+### H. Inline Revision Notes Board (`<!-- ... -->`)
+- **Source:** `GET /api/notes` scans `chapters/bab-*.md` for HTML comments (`<!-- note -->`), which `pandoc` naturally strips during DOCX/EPUB/PDF export.
+- **UI (`Assistant & Check` Tab):** Lists all inline notes grouped by chapter. Clicking an item switches to that chapter and invokes `jumpToQuote` on the raw comment without mutating the file.
+
+### I. Offline Word Echoes & Crutch Words Detector
+- **Zero-API Execution:** Runs purely client-side in `webui_assets/index.html` when `[data-testid="toggle-diction-check"]` is enabled.
+- **Highlights:** Renders subtle dashed underlines in `#editor-backdrop` for repeated non-stopwords within a `100`-word sliding window and user-editable crutch phrases stored in `novel.json` (`crutch_words`).
+
+### J. Safe Cross-Chapter Entity Refactor
+- **Two-Step Workflow:**
+  1. `POST /api/refactor/preview` computes word-boundary (`\b`) match counts and line snippets across `chapters/bab-*.md` (and optional `scenes/` + `novel.json`) without writing files.
+  2. `POST /api/refactor/apply` writes pre-change backups to `.novel_history/` for every affected file before applying replacements atomically.
+
+### K. Character Presence Grid
+- **Endpoint:** `GET /api/analytics/presence` aggregates Codex `character` (and alias) counts per chapter alongside consecutive absence streaks (`max_gap`).
+- **UI:** Renders a compact `Character x Chapter` grid in the Inspector; clicking a cell loads the target chapter.
+
 ## 7. Keyboard Shortcuts
 - `Ctrl/Cmd + \` : Toggle Zen Mode
 - `Ctrl/Cmd + K` : Open Floating AI Selection Toolbar on active selection (or current paragraph if no text is selected)
@@ -203,3 +224,4 @@ The Inspector's **Assistant & Check** tab audits one chapter against the rest of
 ## 8. Testing & Verification Hooks
 - Attach deterministic `data-testid` attributes to core interactive controls (`toggle-left`, `toggle-right`, `toggle-zen`, `editor-textarea`, `codex-quick-peek`, `ai-floating-toolbar`, `ai-diff-card`, `typography-button`, `typography-popover`, `prose-size-minus`, `prose-size-plus`, `prose-size-label`, `export-modal`, `binder-toggle`, `scene-item`, `scene-beat-card`, `beat-fold`, `continuity-block`, `continuity-estimate`, `continuity-run`, `finding-card`, `finding-jump`) so Playwright browser tests in `tests/` remain locale-independent across `id` and `en`.
 - Ensure `webui_assets/index.html` is bundled cleanly via `MANIFEST.in` and verified with Python's `unittest` suite and `scripts/sync_skill.py`.
+- **(Group D additions)** Attach deterministic `data-testid` attributes for Playwright verification: `toggle-typewriter`, `notes-list`, `toggle-diction-check`, `refactor-preview-btn`, `refactor-apply-btn`, and `presence-grid`. The notes board also marks each row `note-item`, and the crutch-word control uses `crutch-input` / `crutch-add`.

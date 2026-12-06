@@ -3733,5 +3733,95 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class CatatanRevisiTest(unittest.TestCase):
+    """Catatan revisi (komentar HTML) dan kata tongkat Kelompok D1."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-catatan-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "C",
+                                    "--author", "A"])[0], 0)
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Hujan\n\n"
+            "Pagi itu hujan turun. <!-- periksa ritme -->\n\n"
+            "Arum menutup warung.\n\n"
+            "<!-- catatan\nmultibaris -->\n",
+            encoding="utf-8")
+        (self.proyek / "chapters" / "bab-02.md").write_text(
+            "# Bab 2 — Dapur\n\n"
+            "<!-- ingat cabai -->\n",
+            encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_api_notes_urut_dan_lengkap(self):
+        status, data, _ = self.server.get_json("/api/notes")
+        self.assertEqual(status, 200, data)
+        catatan = data["notes"]
+        self.assertEqual(len(catatan), 3)
+        pertama = catatan[0]
+        self.assertEqual(pertama["chapter_id"], "bab-01")
+        self.assertEqual(pertama["chapter_title"], "Bab 1 — Hujan")
+        self.assertEqual(pertama["line"], 3)
+        self.assertEqual(pertama["raw_match"], "<!-- periksa ritme -->")
+        self.assertEqual(pertama["text"], "periksa ritme")
+        self.assertEqual(catatan[1]["line"], 7)
+        self.assertEqual(catatan[1]["text"], "catatan\nmultibaris")
+        self.assertEqual(catatan[2]["chapter_id"], "bab-02")
+
+    def test_api_notes_tanpa_komentar(self):
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1\n\nTanpa catatan.\n", encoding="utf-8")
+        (self.proyek / "chapters" / "bab-02.md").write_text(
+            "# Bab 2\n\nJuga tanpa catatan.\n", encoding="utf-8")
+        status, data, _ = self.server.get_json("/api/notes")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["notes"], [])
+
+    def test_komentar_kosong_diabaikan(self):
+        (self.proyek / "chapters" / "bab-02.md").write_text(
+            "# Bab 2\n\n<!--   -->\n", encoding="utf-8")
+        status, data, _ = self.server.get_json("/api/notes")
+        self.assertEqual(status, 200, data)
+        self.assertEqual([n["chapter_id"] for n in data["notes"]],
+                         ["bab-01", "bab-01"])
+
+    def test_crutch_words_disimpan_dinormalkan(self):
+        status, data = self.server.kirim("PUT", "/api/codex", {
+            "crutch_words": [" sangat ", "Sangat", "", "kata panjang", 5],
+        })
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["crutch_words"], ["sangat", "kata panjang"])
+        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        self.assertEqual(simpan["crutch_words"], ["sangat", "kata panjang"])
+        status, boot, _ = self.server.get_json("/api/bootstrap")
+        self.assertEqual(status, 200, boot)
+        self.assertEqual(boot["crutch_words"], ["sangat", "kata panjang"])
+
+    def test_crutch_words_bawaan_kosong(self):
+        status, boot, _ = self.server.get_json("/api/bootstrap")
+        self.assertEqual(status, 200, boot)
+        self.assertEqual(boot["crutch_words"], [])
+
+    def test_crutch_words_bukan_daftar_ditolak(self):
+        status, data = self.server.kirim("PUT", "/api/codex",
+                                         {"crutch_words": "hujan"})
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "crutch_tidak_valid")
+        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        self.assertNotIn("crutch_words", simpan)
+
+    def test_html_ergonomi_d1_ada(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ("toggle-typewriter", "notes-list", "toggle-diction-check",
+                      "note-item", "crutch-input", "crutch-add",
+                      "centerCaret", "dictionRanges", "loadNotes"):
+            self.assertIn(tanda, html)
+        self.assertIn("/api/notes", html)
+        self.assertIn("diction-echo", html)
+        self.assertIn("diction-crutch", html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

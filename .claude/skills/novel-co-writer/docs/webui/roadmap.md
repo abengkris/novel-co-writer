@@ -124,6 +124,24 @@ yang sudah ada:
   memilih dan menggulirkan editor; **Abaikan** disimpan di `localStorage` per
   proyek dan bab, tanpa field baru di `novel.json`.
 
+**Kelompok D1 (ergonomi editor & audit lokal).** Tiga penambahan, semuanya
+tanpa API berbayar:
+
+- **Mesin tik.** Tombol di bar tipografi (`ncw.editor.typewriter`) menambah
+  `50vh` ruang bawah pada kontainer gulir dan memusatkan baris kursor di `50%`
+  tinggi viewport memakai cermin offscreen yang sudah ada. Warna teks
+  `#editor-textarea` tetap opak supaya lapis bayangan tidak memantul.
+- **Papan catatan revisi.** `GET /api/notes` memindai `chapters/bab-*.md` urut
+  nomor untuk komentar `<!-- ... -->` (komentar kosong dilewati, batas 500).
+  Daftar di tab Asisten dikelompokkan per bab; klik memuat bab lalu memanggil
+  `jumpToQuote` pada komentar mentah tanpa menandai kotor atau menulis berkas.
+- **Cek diksi offline.** `[data-testid="toggle-diction-check"]` menyorot
+  pengulangan kata non-stopword (≥ 4 huruf) dalam jendela 100 kata dan kata
+  tongkat dari `novel.json["crutch_words"]` sebagai garis putus-putus di
+  `#editor-backdrop`. Daftar kata tongkat bisa ditambah/dihapus dari UI; server
+  menormalkan (trim, dedupe tanpa peduli huruf besar, maksimum 100 kata) dan
+  menolak nilai yang bukan daftar.
+
 ## Keputusan yang sudah dikunci
 
 | # | Keputusan | Alasan | Konsekuensi |

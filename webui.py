@@ -843,6 +843,28 @@ def _normalise_codex(items):
     return hasil
 
 
+def _normalise_crutch(nilai):
+    """Trim, drop blanks, and dedupe case-insensitively. Cap count and length."""
+    if not isinstance(nilai, list):
+        return []
+    hasil = []
+    terlihat = set()
+    for item in nilai:
+        if not isinstance(item, str):
+            continue
+        teks = " ".join(item.split())[:60].strip()
+        if not teks:
+            continue
+        kunci = teks.lower()
+        if kunci in terlihat:
+            continue
+        terlihat.add(kunci)
+        hasil.append(teks)
+        if len(hasil) >= 100:
+            break
+    return hasil
+
+
 def _write_novel(akar, updates):
     data = _novel_raw(akar)
     if "codex" in updates:
@@ -857,6 +879,11 @@ def _write_novel(akar, updates):
         data["daily_word_target"] = max(0, min(target, 100000))
     if "pdf_font" in updates:
         data["pdf_font"] = str(updates.get("pdf_font") or "")[:120]
+    if "crutch_words" in updates:
+        if not isinstance(updates.get("crutch_words"), list):
+            raise GalatAPI(400, "crutch_tidak_valid",
+                           "crutch_words wajib berupa daftar kata.")
+        data["crutch_words"] = _normalise_crutch(updates.get("crutch_words"))
     publishing.tulis(akar / "novel.json",
                      json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return data
@@ -882,6 +909,7 @@ def _bootstrap(akar):
         "voice_guide": voice,
         "voice_source": voice_sumber,
         "pdf_font": str(data.get("pdf_font") or ""),
+        "crutch_words": _normalise_crutch(data.get("crutch_words")),
         "daily_word_target": int(target or 0),
         "target_kata": int(data.get("target_kata") or 0),
         "chapters": _chapters(akar),
@@ -1012,6 +1040,40 @@ def _scenes_for(akar, cid):
     except (OSError, UnicodeDecodeError):
         teks = ""
     return parse_scene_cards(teks, int(cid.split("-")[1]) if "-" in cid else 0)
+
+
+NOTE_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
+NOTE_MAX = 500
+
+
+def _notes_for(akar):
+    """Inline revision notes: HTML comments in every chapter, in chapter order.
+
+    ``pandoc`` drops comments during export, so they are safe to leave in the
+    manuscript. Only non-blank comments become entries; a bare ``<!-- -->`` is
+    noise, not a note.
+    """
+    catatan = []
+    for entri in _chapters(akar):
+        p = akar / "chapters" / entri["filename"]
+        try:
+            teks = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for m in NOTE_RE.finditer(teks):
+            isi = m.group(1).strip()
+            if not isi:
+                continue
+            catatan.append({
+                "chapter_id": entri["id"],
+                "chapter_title": entri["title"],
+                "line": teks.count("\n", 0, m.start()) + 1,
+                "raw_match": m.group(0),
+                "text": isi,
+            })
+            if len(catatan) >= NOTE_MAX:
+                return catatan
+    return catatan
 
 
 def _continuity_bahan(akar, payload):
@@ -1963,6 +2025,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid", "maks_kata harus 200-8000.")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/notes":
+                return self._json(200, {"notes": _notes_for(self.akar)})
 
             if jalur == "/api/check":
                 # Full check: notes now carry lines the panel can jump to, and

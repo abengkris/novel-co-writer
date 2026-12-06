@@ -197,6 +197,37 @@ mark.codex-underline {
 mark.codex-underline[data-type="location"] { border-bottom-color: var(--codex-location); }
 mark.codex-underline[data-type="lore"] { border-bottom-color: var(--codex-lore); }
 
+mark.diction-echo {
+  background: transparent; color: transparent;
+  border-bottom: 1.5px dashed var(--accent-primary);
+}
+mark.diction-crutch {
+  background: transparent; color: transparent;
+  border-bottom: 1.5px dashed #c2410c;
+}
+
+#app-shell[data-typewriter="true"] #editor-scroll-container { padding-bottom: 50vh; }
+#app-shell[data-typewriter="true"] #editor-column { padding-bottom: 0; }
+
+#notes-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.note-group { font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--text-muted); margin-top: 6px; }
+.note-item {
+  text-align: left; border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px;
+}
+.note-item:hover { background: var(--bg-hover); }
+.note-meta { font-size: 10px; color: var(--text-muted); text-transform: uppercase;
+  letter-spacing: .05em; }
+.note-text { font-size: 12px; color: var(--text-primary); white-space: pre-wrap; }
+#crutch-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.crutch-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px;
+  border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  border-radius: 999px; padding: 2px 4px 2px 9px; }
+.crutch-chip .crutch-remove { border: 0; background: transparent; color: var(--text-muted);
+  cursor: pointer; font-size: 14px; line-height: 1; padding: 0 3px; }
+.crutch-chip .crutch-remove:hover { color: var(--accent-primary); }
+
 #inspector {
   border-left: 1px solid var(--border-subtle); background: var(--bg-sidebar);
   display: flex; flex-direction: column; min-height: 0;
@@ -395,6 +426,11 @@ textarea { resize: vertical; }
               <button data-measure="72ch">72</button>
             </div>
           </div>
+          <div class="pop-row">
+            <span id="typewriter-label">Mesin Tik</span>
+            <button class="ghost small" id="toggle-typewriter" data-testid="toggle-typewriter"
+                    aria-pressed="false" title="Mesin Tik">Mati</button>
+          </div>
         </div>
       </div>
       <div class="seg" id="font-switch" role="group" aria-label="Font">
@@ -516,6 +552,28 @@ textarea { resize: vertical; }
           </div>
           <div class="muted" id="continuity-status"></div>
           <div id="continuity-findings" data-testid="continuity-findings"></div>
+        </section>
+        <section class="block" id="notes-block">
+          <h3 id="notes-title">Catatan Revisi</h3>
+          <div class="muted" id="notes-hint"></div>
+          <div class="muted" id="notes-count"></div>
+          <div id="notes-list" data-testid="notes-list"></div>
+        </section>
+        <section class="block" id="diction-block">
+          <h3 id="diction-title">Cek Diksi</h3>
+          <div class="muted" id="diction-hint"></div>
+          <div class="form-actions">
+            <button class="ghost small" id="toggle-diction-check"
+                    data-testid="toggle-diction-check" aria-pressed="false">Cek Diksi</button>
+          </div>
+          <div class="muted" id="diction-status"></div>
+          <label><span id="crutch-title">Kata tongkat</span>
+            <input type="text" id="crutch-input" autocomplete="off">
+          </label>
+          <div class="form-actions">
+            <button class="ghost small" id="crutch-add">Tambah</button>
+          </div>
+          <div id="crutch-list"></div>
         </section>
         <section class="block" id="llm-block">
           <h3 id="llm-title">Pengaturan LLM (BYOK)</h3>
@@ -652,6 +710,11 @@ textarea { resize: vertical; }
     scene: '',
     beatFolded: false,
     continuity: { chapter: '', model: '', estimate: null, findings: [], running: false },
+    notes: [],
+    typewriter: false,
+    diction: false,
+    dictionStats: { echo: 0, crutch: 0 },
+    crutchWords: [],
     proseSize: 18,
     proseLeading: '1.85',
     proseMeasure: '68ch'
@@ -713,6 +776,7 @@ textarea { resize: vertical; }
     api('/api/bootstrap').then(function (data) {
       state.boot = data;
       state.codex = data.codex || [];
+      state.crutchWords = data.crutch_words || [];
       state.locale = restored('locale', data.locale || 'id');
       applyPreferences();
       applyTranslations();
@@ -720,6 +784,8 @@ textarea { resize: vertical; }
       state.scene = restored('binder.scene', '');
       renderChapterList();
       renderContinuityChapters();
+      renderCrutchWords();
+      loadNotes();
       renderCodex();
       renderSnapshots(data.snapshots || []);
       $('novel-title').textContent = data.title || t('ui.app.title');
@@ -1034,6 +1100,7 @@ textarea { resize: vertical; }
       var c = (state.boot.chapters || []).filter(function (x) { return x.id === data.id; })[0];
       if (c) { c.words = data.words; renderChapterList(); }
       updateStats();
+      scheduleNotes();
     }).catch(function (e) {
       state.saving = false;
       if (e.status === 409) {
@@ -1071,32 +1138,50 @@ textarea { resize: vertical; }
     var ranges = [];
     if (items.length) {
       items.forEach(function (it) {
-        var pat = new RegExp('(?<!\\w)' + it.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)', 'gi');
+        var pat = new RegExp('(?<!\\w)' + escapeRegex(it.term) + '(?!\\w)', 'gi');
         var m;
         while ((m = pat.exec(teks)) !== null) {
-          ranges.push({ s: m.index, e: m.index + m[0].length, entry: it.entry });
+          ranges.push({ s: m.index, e: m.index + m[0].length, kind: 'codex',
+            priority: 3, entry: it.entry });
           if (m.index === pat.lastIndex) pat.lastIndex++;
         }
       });
     }
-    ranges.sort(function (a, b) { return a.s - b.s || b.e - a.e; });
+    var stats = { echo: 0, crutch: 0 };
+    dictionRanges(teks).forEach(function (r) { ranges.push(r); });
+    ranges.sort(function (a, b) {
+      return a.s - b.s || a.priority - b.priority || (b.e - b.s) - (a.e - a.s);
+    });
     var clean = [];
     var lastEnd = -1;
     ranges.forEach(function (r) {
-      if (r.s >= lastEnd) { clean.push(r); lastEnd = r.e; }
+      if (r.s >= lastEnd) {
+        clean.push(r);
+        lastEnd = r.e;
+        if (r.kind === 'echo') stats.echo++;
+        else if (r.kind === 'crutch') stats.crutch++;
+      }
     });
+    state.dictionStats = stats;
     var out = '';
     var pos = 0;
     clean.forEach(function (r) {
       out += escapeHtml(teks.slice(pos, r.s));
-      out += '<mark class="codex-underline" data-type="' + escapeHtml(r.entry.type) +
-        '" data-codex="' + escapeHtml(r.entry.id) + '">' +
-        escapeHtml(teks.slice(r.s, r.e)) + '</mark>';
+      var isi = escapeHtml(teks.slice(r.s, r.e));
+      if (r.kind === 'codex') {
+        out += '<mark class="codex-underline" data-type="' + escapeHtml(r.entry.type) +
+          '" data-codex="' + escapeHtml(r.entry.id) + '">' + isi + '</mark>';
+      } else if (r.kind === 'crutch') {
+        out += '<mark class="diction-crutch">' + isi + '</mark>';
+      } else {
+        out += '<mark class="diction-echo">' + isi + '</mark>';
+      }
       pos = r.e;
     });
     out += escapeHtml(teks.slice(pos));
     $('editor-backdrop').innerHTML = out;
-    state.codexRanges = clean;
+    state.codexRanges = clean.filter(function (r) { return r.kind === 'codex'; });
+    updateDictionStatus();
     syncPeekTargets();
   }
 
@@ -1884,6 +1969,10 @@ textarea { resize: vertical; }
     markActive('font-switch', 'font', font);
     markActive('locale-switch', 'locale', state.locale);
     applyProse();
+    state.typewriter = restored('editor.typewriter', '0') === '1';
+    state.diction = restored('editor.diction', '0') === '1';
+    applyTypewriter();
+    applyDiction();
   }
 
   var PROSE_DEFAULT = { size: 18, leading: '1.85', measure: '68ch' };
@@ -1929,6 +2018,230 @@ textarea { resize: vertical; }
     if (PROSE_MEASURE.indexOf(nilai) < 0) return;
     persist('prose_measure', nilai);
     applyProse();
+  }
+
+  // ---------------------------------------------------- typewriter scroll
+  function applyTypewriter() {
+    var on = !!state.typewriter;
+    $('app-shell').setAttribute('data-typewriter', on ? 'true' : 'false');
+    var b = $('toggle-typewriter');
+    if (b) {
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.textContent = on ? t('ui.typewriter.state_on') : t('ui.typewriter.state_off');
+      b.title = on ? t('ui.typewriter.on') : t('ui.typewriter.off');
+    }
+    if (on) centerCaret();
+  }
+
+  function centerCaret() {
+    if (!state.typewriter) return;
+    var ta = $('editor-textarea');
+    if (!ta || document.activeElement !== ta) return;
+    var pos = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+    var m = mirrorRect(pos, pos);
+    var scroll = $('editor-scroll-container');
+    var lh = parseFloat(getComputedStyle(ta).lineHeight) || 33;
+    var taTop = ta.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+      + scroll.scrollTop;
+    var target = taTop + m.top - (scroll.clientHeight / 2 - lh / 2);
+    if (scroll.scrollTo) {
+      scroll.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
+    } else {
+      scroll.scrollTop = Math.max(0, target);
+    }
+  }
+
+  // ------------------------------------------------------ revision notes
+  var notesTimer = null;
+
+  function loadNotes() {
+    return api('/api/notes').then(function (data) {
+      state.notes = data.notes || [];
+      renderNotes();
+    }).catch(function () { /* daftar catatan tidak boleh memblokir menulis */ });
+  }
+
+  function scheduleNotes() {
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(loadNotes, 1200);
+  }
+
+  function renderNotes() {
+    var box = $('notes-list');
+    if (!box) return;
+    box.innerHTML = '';
+    var daftar = state.notes || [];
+    $('notes-count').textContent = daftar.length
+      ? t('ui.notes.count', { n: daftar.length }) : '';
+    if (!daftar.length) {
+      box.textContent = t('ui.notes.empty');
+      return;
+    }
+    var grup = {};
+    var urut = [];
+    daftar.forEach(function (n) {
+      if (!grup[n.chapter_id]) { grup[n.chapter_id] = []; urut.push(n.chapter_id); }
+      grup[n.chapter_id].push(n);
+    });
+    urut.forEach(function (cid) {
+      var judul = document.createElement('div');
+      judul.className = 'note-group';
+      judul.textContent = grup[cid][0].chapter_title || cid;
+      box.appendChild(judul);
+      grup[cid].forEach(function (n) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'note-item';
+        b.setAttribute('data-testid', 'note-item');
+        b.setAttribute('data-chapter', n.chapter_id);
+        b.setAttribute('data-quote', n.raw_match);
+        var meta = document.createElement('span');
+        meta.className = 'note-meta';
+        meta.textContent = t('ui.notes.line', { n: n.line });
+        var teks = document.createElement('span');
+        teks.className = 'note-text';
+        teks.textContent = n.text;
+        b.appendChild(meta);
+        b.appendChild(teks);
+        b.addEventListener('click', function () { openNote(n); });
+        box.appendChild(b);
+      });
+    });
+  }
+
+  function openNote(n) {
+    var lompat = function () {
+      if (!jumpToQuote(n.raw_match)) toast(t('ui.notes.missing'), 4000);
+    };
+    if (state.chapter && state.chapter.id === n.chapter_id) lompat();
+    else loadChapter(n.chapter_id).then(lompat);
+  }
+
+  // ------------------------------------------------- diction / crutch words
+  function applyDiction() {
+    var on = !!state.diction;
+    var b = $('toggle-diction-check');
+    if (b) {
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.title = on ? t('ui.diction.on') : t('ui.diction.off');
+    }
+    renderBackdrop();
+  }
+
+  function renderCrutchWords() {
+    var box = $('crutch-list');
+    if (!box) return;
+    box.innerHTML = '';
+    var daftar = state.crutchWords || [];
+    if (!daftar.length) {
+      box.textContent = t('ui.diction.empty');
+      return;
+    }
+    daftar.forEach(function (kata) {
+      var chip = document.createElement('span');
+      chip.className = 'crutch-chip';
+      var label = document.createElement('span');
+      label.textContent = kata;
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'crutch-remove';
+      del.setAttribute('aria-label', t('ui.diction.remove', { kata: kata }));
+      del.title = t('ui.diction.remove', { kata: kata });
+      del.textContent = '\u00d7';
+      del.addEventListener('click', function () { removeCrutch(kata); });
+      chip.appendChild(label);
+      chip.appendChild(del);
+      box.appendChild(chip);
+    });
+  }
+
+  function saveCrutch(next, selesai) {
+    api('/api/codex', { method: 'PUT', body: { crutch_words: next } })
+      .then(function (data) {
+        state.boot = data;
+        state.crutchWords = data.crutch_words || [];
+        renderCrutchWords();
+        renderBackdrop();
+        toast(t('ui.diction.saved'));
+        if (selesai) selesai();
+      })
+      .catch(function (e) { toast(e.message, 5000); });
+  }
+
+  function addCrutch() {
+    var input = $('crutch-input');
+    var kata = (input.value || '').trim();
+    if (!kata) return;
+    var next = (state.crutchWords || []).slice();
+    var ada = next.some(function (k) { return k.toLowerCase() === kata.toLowerCase(); });
+    if (!ada) next.push(kata);
+    saveCrutch(next, function () { input.value = ''; });
+  }
+
+  function removeCrutch(kata) {
+    var next = (state.crutchWords || []).filter(function (k) {
+      return k.toLowerCase() !== String(kata).toLowerCase();
+    });
+    saveCrutch(next);
+  }
+
+  function updateDictionStatus() {
+    var s = state.dictionStats || { echo: 0, crutch: 0 };
+    var el = $('diction-status');
+    if (!el) return;
+    el.textContent = state.diction
+      ? t('ui.diction.echoes', { n: s.echo }) + ' \u00b7 ' +
+        t('ui.diction.crutch_count', { n: s.crutch })
+      : '';
+  }
+
+  function escapeRegex(teks) {
+    return String(teks).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  var STOPWORDS = {};
+  ('dan atau yang dengan untuk dalam tidak sudah akan juga bisa dari pada adalah itu ini ' +
+   'karena saat ketika seperti lebih hanya masih saja telah oleh para setelah sebelum ' +
+   'saya kami kita mereka dia kamu anda tetapi namun namun kalau jika agar supaya ' +
+   'the and that with this from have were they there their what when which would could ' +
+   'should about into than then them these those been being your will shall very just ' +
+   'some such only also more most much many over under after before between because ' +
+   'while where here').split(/\s+/).forEach(function (w) {
+    if (w) STOPWORDS[w] = true;
+  });
+  var WORD_RE = /[A-Za-z\u00C0-\u024F]+/g;
+
+  function dictionRanges(teks) {
+    var ranges = [];
+    if (!state.diction) return ranges;
+    (state.crutchWords || []).forEach(function (kata) {
+      if (!kata) return;
+      var pola = new RegExp('(?<!\\w)' + escapeRegex(kata) + '(?!\\w)', 'gi');
+      var m;
+      while ((m = pola.exec(teks)) !== null) {
+        ranges.push({ s: m.index, e: m.index + m[0].length, kind: 'crutch', priority: 0 });
+        if (m.index === pola.lastIndex) pola.lastIndex++;
+      }
+    });
+    var toks = [];
+    var m;
+    WORD_RE.lastIndex = 0;
+    while ((m = WORD_RE.exec(teks)) !== null) {
+      toks.push({ s: m.index, e: m.index + m[0].length, w: m[0].toLowerCase() });
+    }
+    var terakhir = {};
+    for (var i = 0; i < toks.length; i++) {
+      var tok = toks[i];
+      if (tok.w.length < 4 || STOPWORDS[tok.w]) continue;
+      var prev = terakhir[tok.w];
+      if (prev != null && i - prev <= 100) {
+        ranges.push({ s: tok.s, e: tok.e, kind: 'echo', priority: 1 });
+      }
+      terakhir[tok.w] = i;
+    }
+    return ranges;
   }
 
   function toggleTypography(force) {
@@ -2003,6 +2316,20 @@ textarea { resize: vertical; }
     $('continuity-run').textContent = t('ui.continuity.run');
     $('beat-heading').textContent = t('ui.beat.title');
     renderBeatCard();
+    $('typewriter-label').textContent = t('ui.typewriter.title');
+    $('typewriter-label').title = t('ui.typewriter.hint');
+    applyTypewriter();
+    $('notes-title').textContent = t('ui.notes.title');
+    $('notes-hint').textContent = t('ui.notes.hint');
+    renderNotes();
+    $('diction-title').textContent = t('ui.diction.title');
+    $('diction-hint').textContent = t('ui.diction.hint');
+    $('toggle-diction-check').textContent = t('ui.diction.toggle');
+    $('crutch-title').textContent = t('ui.diction.crutch_title');
+    $('crutch-input').placeholder = t('ui.diction.crutch_placeholder');
+    $('crutch-add').textContent = t('ui.diction.add');
+    applyDiction();
+    renderCrutchWords();
     if (state.continuity.estimate) renderEstimate(state.continuity.estimate);
     renderFindings();
     var modes = $('ai-toolbar').querySelectorAll('button');
@@ -2106,6 +2433,7 @@ textarea { resize: vertical; }
     var sel = $('continuity-chapter');
     if (sel && id) sel.value = id;
     scheduleEstimate();
+    loadNotes();
   }
 
   var estimateTimer = null;
@@ -2327,14 +2655,19 @@ textarea { resize: vertical; }
     var ta = $('editor-textarea');
     ta.addEventListener('input', function () {
       renderBackdrop(); autosize(); updateStats(); scheduleSave();
+      if (state.typewriter) centerCaret();
     });
     ta.addEventListener('scroll', function () {
       syncPeekTargets();
     });
     ta.addEventListener('mouseup', function () { setTimeout(positionToolbar, 0); });
-    ta.addEventListener('click', function () { setTimeout(peekAtCaret, 0); });
+    ta.addEventListener('click', function () {
+      setTimeout(peekAtCaret, 0);
+      if (state.typewriter) centerCaret();
+    });
     ta.addEventListener('keyup', function (e) {
       if (e.shiftKey || e.key === 'Escape') setTimeout(positionToolbar, 0);
+      if (state.typewriter) centerCaret();
     });
     ta.addEventListener('blur', function () { saveChapter(true); });
 
@@ -2373,6 +2706,20 @@ textarea { resize: vertical; }
       renderBackdrop();
     });
     $('btn-typography').addEventListener('click', function () { toggleTypography(); });
+    $('toggle-typewriter').addEventListener('click', function () {
+      state.typewriter = !state.typewriter;
+      persist('editor.typewriter', state.typewriter ? '1' : '0');
+      applyTypewriter();
+    });
+    $('toggle-diction-check').addEventListener('click', function () {
+      state.diction = !state.diction;
+      persist('editor.diction', state.diction ? '1' : '0');
+      applyDiction();
+    });
+    $('crutch-add').addEventListener('click', addCrutch);
+    $('crutch-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); addCrutch(); }
+    });
     $('btn-font-dec').addEventListener('click', function () { setProseSize(-1); });
     $('btn-font-inc').addEventListener('click', function () { setProseSize(1); });
     $('leading-switch').addEventListener('click', function (e) {

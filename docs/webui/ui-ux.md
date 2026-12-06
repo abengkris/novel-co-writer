@@ -44,16 +44,24 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 >   read-only di atas naskah (POV, keinginan, konflik, hasil, target kata). Kartu itu
 >   hanya tampilan: isi `chapters/` tidak pernah disentuh. Tombol lipat per bab aktif
 >   tanpa membuka bab lain, dan keadaan pohon disimpan di `localStorage`.
-> - **Pemeriksa Kontinuitas AI** di tab Asisten memilih bab dan model audit opsional.
+> - **Pemeriksa Kontinuitas AI** di tab Asisten memilih bab serta model audit opsional.
 >   Prakiraan karakter, token, dan biaya muncul otomatis (tanpa memanggil API); model
 >   yang tak ada di tabel harga tampil `harga tidak diketahui`. Setelah diperiksa,
 >   temuan tampil read-only dengan tombol **Lompat ke Kutipan** (memilih kalimat di
 >   editor tanpa menyimpan) dan **Abaikan** (disimpan per proyek dan bab di
 >   `localStorage`).
+> - **Mesin Tik** di bar tipografi menambah `50vh` ruang gulir dan memusatkan baris
+>   aktif di tengah layar. Keadaan disimpan di `ncw.editor.typewriter`; warna teks
+>   editor tidak diubah, jadi lapis bayangan tetap bersih.
+> - **Catatan Revisi** di tab Asisten mendaftar komentar `<!-- ... -->` dari seluruh
+>   bab. Klik satu catatan memuat babnya lalu memilih komentar itu di editor tanpa
+>   menyimpan. **Cek Diksi** menyorot pengulangan kata dan kata tongkat
+>   (`crutch_words` di `novel.json`) sepenuhnya offline; daftar kata tongkat bisa
+>   ditambah/dihapus langsung dari panel.
 > - Endpoint: `GET /api/bootstrap`, `GET/PUT /api/chapters/<id>`, `POST /api/chapters`,
 >   `PUT /api/codex`, `POST /api/codex/import`, `POST /api/snapshots[/restore]`,
 >   `POST /api/ai/transform` (SSE), `POST /api/continuity/estimate`,
->   `POST /api/continuity/check`, `GET /api/settings`, `POST /api/settings/llm`,
+>   `POST /api/continuity/check`, `GET /api/notes`, `GET /api/settings`, `POST /api/settings/llm`,
 >   `POST /api/settings/test`, `POST /api/publish`, `POST /api/detect`.
 
 
