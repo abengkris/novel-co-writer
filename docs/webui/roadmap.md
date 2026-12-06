@@ -32,7 +32,7 @@ Panduan menjalankan server Fase 1: `docs/webui/serve.md`.
 `webui_assets/index.html` tanpa framework sesuai `DESIGN.md`: shell 100vh (48/256/340/32),
 naskah 68ch 18px/1.85, tema dan font via `data-theme`/`data-font`, editor textarea +
 lapis codex, toolbar AI mengambang, kartu diff, codex/panduan suara/snapshot di inspector,
-ekspor lewat `POST /api/publish`, dan Mode Zen. Endpoint baru: `GET /api/bootstrap`,
+ekspor lewat `POST /api/publish`, serta Mode Zen. Endpoint baru: `GET /api/bootstrap`,
 `GET/PUT /api/chapters/<id>`, `POST /api/chapters`, `PUT /api/codex`,
 `POST /api/snapshots[/restore]`, `POST /api/ai/transform` (SSE), `POST /api/publish`,
 `POST /api/detect`. Snapshot UI disimpan di `.novel_history/`; direktori lama
