@@ -7,13 +7,14 @@ This UI runs inside a zero-dependency Python 3.9+ standard library application (
 - **Lossless Markdown Persistence:** Chapters are stored as plain Markdown files (`chapters/bab-NN.md`). The editor MUST never inject raw HTML tags into saved chapter files.
 - **Bilingual Support:** All static UI labels must resolve through dynamic translation keys loaded from `data/messages/{id,en}.json` via `messages.py` (English values below represent the `en` catalog defaults).
 
-## 2. UX Principles & Anti-Patterns
+## 2. UX Principles & Anti-Patterns (Updated)
 - **Writer Sovereignty:** AI never auto-completes while typing. AI triggers only when the writer explicitly selects text or invokes a targeted scene action.
 - **Flow Preservation:** Sidebars and status bars collapse cleanly into Zen Mode (`Ctrl+\`).
 - **Strict Anti-Patterns (DO NOT IMPLEMENT):**
   - Do NOT use `contentEditable` with raw HTML mutations that corrupt `chapters/bab-NN.md`.
   - Do NOT use generic purple/blue SaaS gradients or permanent floating chat bubbles covering the manuscript.
-  - Do NOT exceed `68ch` line width on the writing canvas.
+  - Do NOT exceed `72ch` maximum line width on the writing canvas (allowed presets: `64ch`, `68ch`, `72ch`).
+  - Do NOT expose full-chapter auto-generation (`novel write`) inside the Web UI; generative drafting must flow through selection-scoped `Expand` + Inline Diff Review.
   - Do NOT overwrite text in `chapters/bab-NN.md` with AI output without explicit confirmation in the Inline Diff Review Card and creating a backup snapshot first.
 
 ## 3. Design Tokens (CSS Custom Properties)
@@ -88,27 +89,31 @@ Switch themes via `data-theme="sepia" | "dark" | "light"` on the `<html>` root e
 }
 ```
 
-## 4. Typography & Editorial Measure
+## 4. Typography & Editorial Measure (Updated)
 Switch fonts dynamically via `data-font="serif" | "sans" | "mono"` on `#workspace`:
 - **Serif (Default):** `'Lora', 'Liberation Serif', 'Noto Serif', Georgia, serif`
 - **Sans:** `'Inter', 'Liberation Sans', 'Noto Sans', system-ui, sans-serif`
 - **Mono:** `'JetBrains Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace`
-- **Prose Metrics:**
-  - Base font size: `18px` (adjustable between `16px` and `22px` via `-` / `+` controls).
-  - Line height: `1.85` for comfortable multi-hour writing sessions.
-  - Line measure: `max-width: 68ch`, horizontally centered inside `#editor-scroll-container`.
 
-## 5. Application Shell Layout (`100vh`)
+**Customizable Prose Controls (persisted in `localStorage`):**
+- Font family (`data-font`): `serif` (default) | `sans` | `mono`
+- Font size (`--prose-size`): `16px` to `22px` via `A-` / `A+` controls (default `18px`)
+- Line height (`--prose-leading`): `1.6` | `1.85` (default) | `2.0`
+- Column measure (`--prose-measure`): `64ch` | `68ch` (default) | `72ch`
+
+The measure is applied as `max-width: var(--prose-measure)` on the centered column inside `#editor-scroll-container`; `72ch` is a hard ceiling. Zen Mode MUST respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measure`.
+
+## 5. Application Shell Layout (`100vh`) (Updated Additions)
 - **Top Header (`height: 48px`, `border-bottom: 1px solid var(--border-subtle)`):**
   - **Left:** Toggle Left Binder button (`[data-testid="toggle-left"]`), Novel Title (loaded from `novel.json`), active `bab-NN.md` filename badge.
-  - **Center:** Font switcher (`Serif | Sans | Mono`), Theme switcher (`Sepia | Dark | Light`).
+  - **Center:** Compact typography popover/controls (`A-`/`A+`, line-height toggle, measure toggle) alongside Font and Theme switchers (`Serif | Sans | Mono`, `Sepia | Dark | Light`).
   - **Right:** Locale switcher (`ID | EN`), `Export` button (opens `publishing.py` modal), Zen Mode toggle (`Ctrl+\`, `[data-testid="toggle-zen"]`), Toggle Right Inspector (`[data-testid="toggle-right"]`).
 - **3-Column Main Workspace (`height: calc(100vh - 80px)`):**
   - **Left Binder (`width: 256px`, collapsible):**
     - Lists all `chapters/bab-NN.md` files sorted numerically, displaying chapter title (parsed from the leading `# Heading` or `novel.json`) and live word count.
     - `+ New Chapter` button creates the next sequential `chapters/bab-NN.md` file.
   - **Center Editor Canvas (`flex: 1`):**
-    - Centered `68ch` wrapper housing a synchronized **Transparent Backdrop + Textarea Stack**:
+    - Centered column (`max-width: var(--prose-measure)`, default `68ch`) housing a synchronized **Transparent Backdrop + Textarea Stack**:
       - `#editor-backdrop`: `pointer-events: none`, `color: transparent`, mirrors exact whitespace/wrapping and renders `<mark class="codex-underline" data-type="character|location|lore">` (`border-bottom: 1.5px dotted`) beneath matched Codex terms.
       - `#editor-textarea`: `background: transparent`, `color: var(--text-primary)`, `caret-color: var(--accent-primary)`, `resize: none`, auto-expanding height inside the outer scroll container so both layers never desync on scroll.
   - **Right Inspector (`width: 340px`, collapsible):**
@@ -116,13 +121,14 @@ Switch fonts dynamically via `data-font="serif" | "sans" | "mono"` on `#workspac
       1. **`Codex`:** Category filter (`All`, `Characters`, `Locations`, `Lore`), search input, `+ New Entry` form, and entity cards persisted to `novel.json`.
       2. **`Assistant & Check`:**
          - *Voice & Style Guide* editor (persisted in `novel.json` under `voice_guide`).
+         - **LLM Settings (BYOK)** card bound to `/api/settings/llm`: API key status (masked/configured), Base URL input, Model selector/input, and a `Test Connection` button (`POST /api/settings/test`).
          - *AI Detection (Pangram)* trigger button (`POST /api/detect` via `detect.py`) displaying human vs. AI probability score.
          - *Snapshot History* list enabling one-click rollback from `.novel_history/`.
 - **Bottom Status Bar (`height: 32px`):**
   - **Left:** Auto-save status (`Saved` / `Saving...` / `Save failed`) synced with `PUT /api/chapters/<id>`.
   - **Right:** Live word count, character count, estimated reading time (`words / 200` min), and daily word goal progress bar.
 
-## 6. Interactive Components Specification
+## 6. Interactive Components Specification (Updated Additions)
 
 ### A. Codex Quick-Peek Popover (`[data-testid="codex-quick-peek"]`)
 - **Trigger:** Clicking inside `#editor-textarea` when `selectionStart` falls within a matched Codex entity's character span.
@@ -136,9 +142,10 @@ Switch fonts dynamically via `data-font="serif" | "sans" | "mono"` on `#workspac
   2. `🎭 Show, Don't Tell` (`mode: "show"`)
   3. `🔄 3 Rhythm Variants` (`mode: "variants"`)
   4. `✏️ Custom Prompt` (toggles an inline `<input>` for ad-hoc instructions)
+  5. `📝 Expand Beat` (`mode: "expand"`), which reads matching scene cards from `scenes/bab-NN.md` + active Codex entries to draft prose from outline beats inside the Inline Diff Review Card.
 
 ### C. Inline Diff Review Card (`[data-testid="ai-diff-card"]`)
-- **Behavior:** Opens directly below the active paragraph or anchored at the bottom of the `68ch` reading column when an AI micro-action runs. Streams SSE tokens from `POST /api/ai/transform` (`writer.py` via `urllib.request`).
+- **Behavior:** Opens directly below the active paragraph or anchored at the bottom of the reading column (`max-width: var(--prose-measure)`) when an AI micro-action runs. Streams SSE tokens from `POST /api/ai/transform` (`writer.py` via `urllib.request`).
 - **Display:**
   - Original selected excerpt styled with `--diff-remove-bg`.
   - Streamed AI proposal styled with `--diff-add-bg` (with `Variant 1 / 2 / 3` switcher tabs when `mode === "variants"`).
@@ -150,7 +157,8 @@ Switch fonts dynamically via `data-font="serif" | "sans" | "mono"` on `#workspac
 
 ### D. Export / Publishing Modal (`publishing.py` Integration)
 - **Trigger:** `Export` button in the Top Header.
-- **Controls:** Output format selector (`DOCX`, `EPUB`, `Print PDF`, `A5 Mini PDF`, `HTML`), system font selector populated from `fc-list`, optional `epubcheck` validation toggle, and `Generate File` button invoking `POST /api/publish`.
+- **Controls:** Output format selector (`DOCX`, `EPUB`, `Print PDF`, `A5 Mini PDF`, `HTML`, `Markdown (.md)`), system font selector populated from `fc-list`, optional `epubcheck` validation toggle, and `Generate File` button invoking `POST /api/publish`.
+- **Markdown (`.md`) export:** supports both **Single Active Chapter** (`bab-NN.md`) and **Merged Full Manuscript** (via the existing `build` pipeline).
 
 ### E. Zen Mode (Focus Mode)
 - **Trigger:** `Ctrl+\` (`Cmd+\` on macOS) or the Top Header Zen button.
