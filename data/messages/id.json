@@ -54,5 +54,8 @@
   "serial.pdf_failed": "Gagal membuat PDF mini. Log: {path}",
   "serial.pdf_saved": "PDF mini: {path} ({ukuran} byte, A5)",
   "serial.title_too_long": "Judul {jumlah} karakter; batas {platform} {batas} karakter. Pendekkan judul di kolom platform.",
-  "serial.unknown_profile": "Profil serial '{nama}' tidak dikenal. Profil tersedia: {daftar}."
+  "serial.unknown_profile": "Profil serial '{nama}' tidak dikenal. Profil tersedia: {daftar}.",
+  "sinopsis.pancingan": "Pancingan per bab: {path}",
+  "sinopsis.saved": "Sinopsis {profil}: {path}",
+  "sinopsis.skeleton": "bible/blurb.md belum diisi. Hasil ini kerangka, bukan blurb."
 }

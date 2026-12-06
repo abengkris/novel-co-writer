@@ -815,10 +815,19 @@ def cmd_serial(args):
     index_path = profile_dir / "index.json"
     index = _update_serial_index(index_path, profile_name, profile, entry)
     index_text = json.dumps(index, indent=2, ensure_ascii=False) + "\n"
+    # Advice covers every draft, not only the chapters packaged so far, because
+    # the writer decides free or paid for the whole book at once.
+    advice_entries = []
+    for draft in berkas_bab(cfg):
+        draft_text = draft.read_text(encoding="utf-8")
+        advice_entries.append({"nomor": chapter_number(draft),
+                               "kata_bab": metrik(draft_text)["kata"]})
     files = {
         f"bab-{bab:02d}.md": clean,
         f"bab-{bab:02d}.html": html_result.stdout.rstrip() + "\n",
         f"bab-{bab:02d}.txt": plain_result.stdout.rstrip() + "\n",
+        "saran-bab.md": _advice_markdown(profile, profile_name, advice_entries,
+                                         _tension_map(cfg)),
     }
     force = getattr(args, "force", False)
     backup_state = {}
@@ -862,6 +871,284 @@ def cmd_serial(args):
         print(line)
     return 0
 
+
+# ---------------------------------------------------------------- sinopsis
+
+SPOILER_WORDS = (
+    "ternyata", "akhirnya", "meninggal", "tewas", "pembunuhnya", "rahasianya",
+    "menikah", "hamil", "selamat dari",
+)
+HOOK_MAX_CHARS = 220
+BLURB_MIN_WORDS = 150
+BLURB_MAX_WORDS = 200
+
+
+def _drop_placeholder(text):
+    """Return an empty string for template filler such as '[Tulis blurb ...]'."""
+    text = (text or "").strip()
+    if text.startswith("[") and text.endswith("]") and "\n" not in text:
+        return ""
+    return text
+
+
+def _plain_prose(text):
+    """Turn Markdown prose into paste-ready text for a platform field."""
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", text or "")
+    text = re.sub(r"[*_`]{1,3}", "", text)
+    text = re.sub(r"^#+\s*", "", text, flags=re.M)
+    text = re.sub(r"^\s*[-*+]\s+", "", text, flags=re.M)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def _cut_at_sentence(text, limit):
+    """Cut at a sentence boundary at or below `limit` characters."""
+    text = text.strip()
+    if not limit or len(text) <= limit:
+        return text, False
+    head = text[:limit]
+    stop = max(head.rfind(". "), head.rfind("? "), head.rfind("! "))
+    if stop >= limit // 3:
+        return head[:stop + 1].strip(), True
+    space = head.rfind(" ")
+    return (head[:space] if space > 0 else head).strip(), True
+
+
+def _chapter_hook(text, limit=HOOK_MAX_CHARS):
+    """Quote the closing sentences of one chapter, never the next chapter."""
+    body = re.sub(r"^#\s+.*\n?", "", text or "", count=1, flags=re.M)
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
+    if not paragraphs:
+        return ""
+    tail = re.sub(r"\s+", " ", paragraphs[-1]).strip()
+    tail = re.sub(r"^>\s*", "", tail)
+    if len(tail) <= limit:
+        return tail
+    sentences = re.split(r"(?<=[.!?\u2026])\s+", tail)
+    hook = ""
+    for sentence in reversed(sentences):
+        candidate = (sentence + " " + hook).strip()
+        if len(candidate) > limit:
+            break
+        hook = candidate
+    return hook or _cut_at_sentence(tail, limit)[0]
+
+
+def _tension_map(cfg):
+    """Read `bab-NN: score` pairs from bible/tension.md."""
+    path = cfg["_akar"] / "bible" / "tension.md"
+    scores = {}
+    if not path.exists():
+        return scores
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\s*#?\s*bab[-_ ]?(\d+)\s*[:=]\s*(\d+(?:[.,]\d+)?)", line,
+                     re.IGNORECASE)
+        if m:
+            scores[int(m.group(1))] = float(m.group(2).replace(",", "."))
+    return scores
+
+
+def _spoiler_warnings(blurb, cfg):
+    """Deterministic spoiler lint: a prompt to check, not a verdict."""
+    warnings = []
+    text = (blurb or "").lower()
+    for word in SPOILER_WORDS:
+        if word in text:
+            warnings.append(
+                f"Kata '{word}' sering muncul di bagian akhir cerita. "
+                "Pastikan kalimatnya tidak membocorkan hasil.")
+    threads = cfg["_akar"] / "bible" / "plot-threads.md"
+    if threads.exists():
+        for line in threads.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) < 4:
+                continue
+            status = cells[-1].lower()
+            thread = cells[0].strip("* ")
+            if not thread or thread.lower().startswith("benang"):
+                continue
+            if status in {"selesai", "tertutup", "ditutup"} and thread.lower() in text:
+                warnings.append(
+                    f"Benang '{thread}' sudah ditutup; jangan sebut hasilnya di blurb.")
+    return warnings
+
+
+def _blurb_sources(cfg):
+    """Read the writer's blurb and logline; never invent either one.
+
+    Returns (blurb, logline, had_links). Links are stripped from the blurb but
+    reported, because Wattpad and RoyalRoad reject them in a description.
+    """
+    def read(key, default):
+        path = cfg["_akar"] / cfg.get(key, default)
+        return path.read_text(encoding="utf-8").strip() if path.exists() else ""
+
+    raw = _drop_placeholder(read("blurb", "bible/blurb.md"))
+    had_links = bool(re.search(r"https?://|www\.|\]\([^)]+\)", raw, re.IGNORECASE))
+    blurb = _plain_prose(raw)
+    logline = _plain_prose(_drop_placeholder(read("logline", "bible/logline.md")))
+    if not logline and blurb:
+        first = re.search(r"^(.+?[.!?])\s", blurb)
+        logline = first.group(1).strip() if first else blurb.split("\n")[0]
+    return blurb, logline, had_links
+
+
+def _advice_row(profile, entry, tension, premium_start):
+    """Decide free or paid for one chapter, with a one-line reason."""
+    model = str(profile.get("monetisasi") or "")
+    number = _as_int(entry.get("nomor"))
+    words = _as_int(entry.get("kata_bab")) or _as_int(entry.get("kata"))
+    score = tension.get(number)
+    score_text = f"{score:g}" if score is not None else "-"
+    if model == "undangan":
+        return score_text, "gratis", "Wattpad tidak punya kunci bab; uang lewat program undangan."
+    if model == "donasi":
+        return score_text, "gratis", "RoyalRoad tidak menjual bab; dukungan lewat donasi."
+    if model == "satuan-paket":
+        if number <= 3:
+            return score_text, "gratis", "Tiga bab pertama jadi contoh gratis."
+        return score_text, "berbayar", "Jual satuan atau paket per arc setelah bab 3."
+    if model == "premium":
+        if premium_start is None:
+            return score_text, "gratis", "Belum 30 bab; tahan gratis dulu."
+        if number < premium_start:
+            return score_text, "gratis", f"Gratis sampai bab {premium_start - 1} agar pembaca terikat."
+        coins = max(1, (words + 199) // 200)
+        return score_text, f"premium ({coins} koin)", f"{words} kata, dihitung per 200 kata."
+    return score_text, "gratis", "Profil ini belum menentukan model monetisasi."
+
+
+def _premium_start(entries, tension):
+    """First paid chapter for WebNovel, or None while the free block is short.
+
+    Community practice keeps 30 to 50 chapters free so readers are invested
+    before the first premium chapter, which cannot be moved afterwards.
+    """
+    if not entries:
+        return None
+    numbers = sorted(_as_int(e.get("nomor")) for e in entries)
+    if numbers[-1] < 30:
+        return None
+    weighted = [(n, tension.get(n)) for n in numbers if n >= 30
+                and tension.get(n) is not None]
+    if not weighted:
+        return 30
+    peak = max(score for _, score in weighted)
+    return min(n for n, score in weighted if score == peak)
+
+
+def _advice_markdown(profile, profile_name, entries, tension):
+    """Free and paid advice per chapter, derived from data the writer owns."""
+    platform = profile.get("nama") or profile_name
+    model = str(profile.get("monetisasi") or "belum ditentukan")
+    start = _premium_start(entries, tension) if model == "premium" else 0
+    lines = [
+        f"# Saran gratis dan berbayar: {platform}",
+        "",
+        f"Model monetisasi profil: {model}.",
+        "Dasar: skor tension dari `bible/tension.md`, panjang bab, dan aturan "
+        "platform. Saran ini bahan keputusan penulis, bukan janji pendapatan.",
+        "",
+        "| Bab | Kata | Tension | Keputusan | Alasan |",
+        "|---|---|---|---|---|",
+    ]
+    for entry in sorted(entries, key=lambda e: _as_int(e.get("nomor"))):
+        score_text, verdict, reason = _advice_row(profile, entry, tension, start)
+        lines.append(f"| {_as_int(entry.get('nomor'))} | "
+                     f"{_as_int(entry.get('kata_bab'))} | {score_text} | "
+                     f"{verdict} | {reason} |")
+    if model == "premium":
+        if start is None:
+            lines += ["", "Belum 30 bab. Biarkan semua gratis sampai blok gratis "
+                          "cukup panjang; bab premium pertama tidak bisa dipindah "
+                          "setelah ditetapkan."]
+        else:
+            lines += ["", f"Premium pertama disarankan di bab {start}: bab dengan "
+                          "tension tertinggi setelah bab 30. Bab premium pertama "
+                          "tidak bisa dipindah setelah ditetapkan."]
+    if not tension:
+        lines += ["", "Catatan: `bible/tension.md` belum berisi skor. Saran "
+                       "memakai urutan bab saja; isi skor tension agar alasannya kuat."]
+    return "\n".join(lines) + "\n"
+
+
+def cmd_sinopsis(args):
+    """Write per-platform public blurbs and a per-chapter hook list."""
+    cfg = muat_cfg(args.dir)
+    blurb, logline, had_links = _blurb_sources(cfg)
+    hooks = []
+    for path in berkas_bab(cfg):
+        raw = path.read_text(encoding="utf-8")
+        hook = _chapter_hook(raw)
+        if hook:
+            hooks.append((chapter_number(path), _serial_title(raw), hook))
+    hook_lines = ["# Pancingan per bab", "",
+                  "Satu sampai dua kalimat penutup bab, dipotong agar tidak "
+                  "membocorkan bab berikutnya.", ""]
+    for number, title, hook in hooks:
+        hook_lines += [f"## Bab {number} — {title}", "", f"> {hook}", ""]
+    out = cfg["_akar"] / cfg["output"] / "sinopsis"
+    hook_path = out / "pancingan.md"
+    _write_safe(hook_path, "\n".join(hook_lines).rstrip() + "\n",
+                getattr(args, "force", False))
+    print(messages.t("sinopsis.pancingan", path=hook_path))
+
+    name = (getattr(args, "profil", "") or "").strip()
+    names = [name] if name else serial_profile_names(cfg)
+    common = []
+    if not blurb:
+        common.append("`bible/blurb.md` belum diisi. Berkas ini kerangka, bukan blurb.")
+    if not logline:
+        common.append("`bible/logline.md` belum diisi. Logline diambil dari "
+                      "kalimat pertama blurb bila ada.")
+    if not hooks:
+        common.append("Belum ada bab di `chapters/`.")
+
+    for profile_name in names:
+        profile = _serial_profile(cfg, profile_name)
+        platform = profile.get("nama") or profile_name
+        limit = _as_int(profile.get("batas_sinopsis"))
+        minimum = _as_int(profile.get("sinopsis_min"))
+        public, cut = _cut_at_sentence(blurb, limit)
+        length = len(public)
+        lines = [f"# Sinopsis publik: {platform}", ""]
+        if limit:
+            lines.append(f"Batas deskripsi platform: {limit} karakter. "
+                         f"Blurb publik {length} karakter"
+                         f"{' (dipotong)' if cut else ''}.")
+        else:
+            lines.append("Platform tidak mempublikasikan batas karakter. "
+                         f"Blurb publik {length} karakter.")
+        if minimum:
+            lines.append(f"Panjang minimum sinopsis platform: {minimum} karakter.")
+        lines += ["", "## Logline", "",
+                  logline or "[Isi satu kalimat: tokoh, keinginan, hambatan.]",
+                  "", "## Blurb publik (siap tempel)", "",
+                  public or "[Isi blurb 2 sampai 3 paragraf di bible/blurb.md.]",
+                  ""]
+        words = len(public.split())
+        enough = BLURB_MIN_WORDS <= words <= BLURB_MAX_WORDS
+        lines += ["## Catatan panjang", "",
+                  f"{words} kata. Sasaran {BLURB_MIN_WORDS} sampai "
+                  f"{BLURB_MAX_WORDS} kata untuk blurb platform serial: "
+                  f"{'cukup' if enough else 'periksa'}.", ""]
+        warnings = list(common)
+        if had_links and profile.get("tanpa_tautan"):
+            warnings.append("Blurb memuat tautan dan sudah dibuang dari versi "
+                            "tempel. Platform ini menolak tautan di deskripsi.")
+        if minimum and length < minimum:
+            warnings.append(f"Blurb {length} karakter, di bawah minimum {minimum}.")
+        warnings += _spoiler_warnings(blurb, cfg)
+        lines += ["## Peringatan", ""]
+        lines += [f"- {w}" for w in warnings] or ["- Tidak ada peringatan."]
+        target = out / f"{profile_name}.md"
+        _write_safe(target, "\n".join(lines).rstrip() + "\n",
+                    getattr(args, "force", False))
+        print(messages.t("sinopsis.saved", profil=profile_name, path=target))
+    if not blurb:
+        print(messages.t("sinopsis.skeleton"))
+    return 0
 
 def cek(cfg):
     pub = muat_pub(cfg)
@@ -1168,6 +1455,28 @@ Hormat saya,
 
 
 def register(sub):
+    p = sub.add_parser(
+        "sinopsis",
+        help="blurb publik per platform dan pancingan per bab",
+        description=(
+            "Membuat output/sinopsis/<profil>.md berisi logline, blurb publik "
+            "yang dipangkas ke batas platform, dan peringatan spoiler, serta "
+            "output/sinopsis/pancingan.md berisi kutipan penutup tiap bab."
+        ),
+        epilog=(
+            "Contoh: novel sinopsis\n"
+            "        novel sinopsis --profil wattpad\n\n"
+            "Blurb diambil dari bible/blurb.md. Perintah ini tidak mengarang "
+            "sinopsis; bila berkas itu kosong, hasilnya kerangka."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--profil", default="",
+                   help="nama profil serial; kosong berarti semua profil bawaan")
+    p.add_argument("--force", action="store_true",
+                   help="timpa berkas sinopsis yang isinya berbeda")
+    p.set_defaults(func=cmd_sinopsis)
+
     p = sub.add_parser(
         "pitch",
         help="paket pitching: logline, blurb, sinopsis, query",

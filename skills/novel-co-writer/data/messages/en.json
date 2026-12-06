@@ -54,5 +54,8 @@
   "serial.pdf_failed": "Could not build the mini PDF. Log: {path}",
   "serial.pdf_saved": "Mini PDF: {path} ({ukuran} bytes, A5)",
   "serial.title_too_long": "Title is {jumlah} characters; {platform} allows {batas}. Shorten it in the platform field.",
-  "serial.unknown_profile": "Unknown serial profile '{nama}'. Available profiles: {daftar}."
+  "serial.unknown_profile": "Unknown serial profile '{nama}'. Available profiles: {daftar}.",
+  "sinopsis.pancingan": "Per-chapter hooks: {path}",
+  "sinopsis.saved": "Synopsis {profil}: {path}",
+  "sinopsis.skeleton": "bible/blurb.md is empty. This output is a skeleton, not a blurb."
 }

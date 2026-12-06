@@ -1650,5 +1650,144 @@ class SerialPaketTest(unittest.TestCase):
         self.assertIn("Tidak ada", keluar + galat)
 
 
+class SinopsisSaranTest(unittest.TestCase):
+    """F3.6-F3.8: blurb publik per platform dan saran gratis atau berbayar."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-sinopsis-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "T",
+                          "--author", "A"])[0] == 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _blurb(self, teks):
+        (self.proyek / "bible" / "blurb.md").write_text(teks, encoding="utf-8")
+
+    def _bab(self, nomor, isi):
+        (self.proyek / "chapters" / f"bab-{nomor:02d}.md").write_text(
+            f"# Bab {nomor} — Uji\n\n{isi}\n", encoding="utf-8")
+
+    def test_profil_sesuai_dokumen_platform(self):
+        cfg = publishing.muat_cfg(str(self.proyek))
+        wattpad = publishing._serial_profile(cfg, "wattpad")
+        self.assertEqual(wattpad["batas_judul"], 80)
+        self.assertEqual(wattpad["batas_sinopsis"], 2000)
+        self.assertEqual(wattpad["monetisasi"], "undangan")
+        self.assertTrue(wattpad["tanpa_tautan"])
+        webnovel = publishing._serial_profile(cfg, "webnovel")
+        self.assertEqual(webnovel["panjang_ideal"], [1500, 2000])
+        self.assertEqual(webnovel["monetisasi"], "premium")
+        royalroad = publishing._serial_profile(cfg, "royalroad")
+        self.assertEqual(royalroad["sinopsis_min"], 50)
+        self.assertEqual(royalroad["monetisasi"], "donasi")
+
+    def test_sinopsis_menulis_semua_profil(self):
+        self._blurb("Arum kembali ke warung ayahnya dan menemukan buku "
+                    "catatan yang belum selesai. Ia harus memilih antara "
+                    "menjaga cerita lama atau membongkarnya.")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "sinopsis"])
+        self.assertEqual(kode, 0, keluar + galat)
+        out = self.proyek / "output" / "sinopsis"
+        for nama in ("wattpad", "karyakarsa", "webnovel", "royalroad"):
+            self.assertTrue((out / f"{nama}.md").exists(), nama)
+        teks = (out / "wattpad.md").read_text(encoding="utf-8")
+        self.assertIn("Blurb publik", teks)
+        self.assertIn("Arum kembali", teks)
+        self.assertIn("2000 karakter", teks)
+
+    def test_blurb_dipangkas_dan_tautan_dibuang(self):
+        kalimat = "Arum membuka warung dan menghitung uang logam. "
+        self._blurb(kalimat * 60 + "\n\nLihat [catatan](https://contoh.id/x).")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "sinopsis",
+                                        "--profil", "wattpad"])
+        self.assertEqual(kode, 0, keluar + galat)
+        teks = (self.proyek / "output" / "sinopsis" / "wattpad.md").read_text(
+            encoding="utf-8")
+        badan = teks.split("## Blurb publik (siap tempel)", 1)[1].split("##", 1)[0]
+        self.assertNotIn("https://", badan)
+        self.assertNotIn("contoh.id", badan)
+        self.assertIn("dipotong", teks)
+        self.assertIn("tautan", teks)
+
+    def test_blurb_kosong_menjadi_kerangka(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "sinopsis",
+                                        "--profil", "wattpad"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("kerangka", keluar)
+        teks = (self.proyek / "output" / "sinopsis" / "wattpad.md").read_text(
+            encoding="utf-8")
+        self.assertIn("bible/blurb.md", teks)
+        self.assertIn("kerangka, bukan blurb", teks)
+
+    def test_peringatan_spoiler_dan_pancingan(self):
+        self._blurb("Arum kembali ke warung. Ia mencari jawaban atas utang "
+                    "lama keluarganya.\n\nTernyata ayahnya bukan siapa-siapa.")
+        self._bab(1, "Hujan turun. Arum menutup warung lebih awal.\n\n"
+                     "Di tepi kali, seorang perempuan tua menyebut nama ayahnya "
+                     "dan bertanya apakah ia sudah siap mendengar jawabannya.")
+        self._bab(2, "Pagi berikutnya Arum membuka buku catatan.\n\n"
+                     "Halaman terakhir hanya berisi satu kalimat yang belum "
+                     "selesai.")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "sinopsis",
+                                        "--profil", "wattpad"])
+        self.assertEqual(kode, 0, keluar + galat)
+        teks = (self.proyek / "output" / "sinopsis" / "wattpad.md").read_text(
+            encoding="utf-8")
+        self.assertIn("'ternyata'", teks)
+        pancingan = (self.proyek / "output" / "sinopsis" / "pancingan.md").read_text(
+            encoding="utf-8")
+        self.assertIn("## Bab 1", pancingan)
+        self.assertIn("## Bab 2", pancingan)
+        self.assertIn("apakah ia sudah siap", pancingan)
+        self.assertNotIn("Pagi berikutnya", pancingan.split("## Bab 1")[1].split("## Bab 2")[0])
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
+    def test_saran_bab_karyakarsa_gratis_tiga_bab(self):
+        for nomor in range(1, 5):
+            self._bab(nomor, "Hujan berhenti. Karim membuka terpal dan menghitung "
+                             "uang logam yang tersisa di meja.")
+        (self.proyek / "bible" / "tension.md").write_text(
+            "bab-01: 3\nbab-02: 5\nbab-03: 6\nbab-04: 8\n", encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "serial", "4",
+                                         "--profil", "karyakarsa"])
+        self.assertEqual(kode, 0, keluar + galat)
+        teks = (self.proyek / "output" / "serial" / "karyakarsa"
+                / "saran-bab.md").read_text(encoding="utf-8")
+        baris = [b for b in teks.splitlines() if b.startswith("| ")]
+        self.assertEqual(len(baris), 5)          # header, pemisah, empat bab
+        self.assertIn("| 1 |", teks)
+        self.assertRegex(teks, r"\| 1 \| \d+ \| 3 \| gratis \|")
+        self.assertRegex(teks, r"\| 4 \| \d+ \| 8 \| berbayar \|")
+
+    def test_saran_webnovel_koin_dan_batas_gratis(self):
+        profil = {"nama": "WebNovel", "monetisasi": "premium"}
+        skor, putusan, alasan = publishing._advice_row(
+            profil, {"nomor": 12, "kata_bab": 1500}, {12: 5}, 31)
+        self.assertEqual(putusan, "gratis")
+        self.assertIn("bab 30", alasan)
+        skor, putusan, alasan = publishing._advice_row(
+            profil, {"nomor": 31, "kata_bab": 1201}, {31: 9}, 31)
+        self.assertEqual(putusan, "premium (7 koin)")
+        self.assertIsNone(publishing._premium_start(
+            [{"nomor": 1}, {"nomor": 2}], {}))
+        self.assertEqual(publishing._premium_start(
+            [{"nomor": 30}, {"nomor": 31}, {"nomor": 32}],
+            {30: 4, 31: 8, 32: 6}), 31)
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
+    def test_saran_wattpad_selalu_gratis(self):
+        self._bab(1, "Hujan berhenti. Karim membuka terpal dan menghitung uang.")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "serial", "1",
+                                         "--profil", "wattpad"])
+        self.assertEqual(kode, 0, keluar + galat)
+        teks = (self.proyek / "output" / "serial" / "wattpad"
+                / "saran-bab.md").read_text(encoding="utf-8")
+        self.assertIn("| gratis |", teks)
+        self.assertNotIn("| berbayar |", teks)
+        self.assertIn("program undangan", teks)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

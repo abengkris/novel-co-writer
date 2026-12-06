@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.33.1 — 2026-12-06
+
+F3 follow-up: platform rules taken from public documentation, plus the blurb and
+free-or-paid pieces the roadmap left open.
+
+- The four bundled profiles now carry documented platform limits. Wattpad gets
+  an 80-character title limit, a 2,000-character description limit, and no links
+  in the description. WebNovel narrows the comfortable range to 1,500-2,000
+  words. RoyalRoad records its 50-character synopsis minimum. Each profile also
+  declares `monetisasi`, `batas_sinopsis`, `sinopsis_min`, and `tanpa_tautan`.
+  A `batas_judul` of 0 now means "the platform does not publish a limit", not
+  "no limit exists".
+- New `sinopsis` command: writes `output/sinopsis/<profile>.md` with a logline,
+  a public blurb trimmed to the platform character limit at a sentence
+  boundary, the word count, and warnings, plus `output/sinopsis/pancingan.md`
+  with one hook per chapter built from that chapter's closing sentences (220
+  characters at most). It never invents a blurb: an empty `bible/blurb.md`
+  produces a skeleton and says so. Links are stripped from the paste version
+  and reported, because Wattpad and RoyalRoad reject them.
+- Spoiler lint: flags words that usually appear near the end of a story and
+  plot threads already closed in `bible/plot-threads.md` that are still named in
+  the blurb. It is a prompt to check, not a verdict.
+- `serial` now writes `saran-bab.md` next to the package: one row per chapter
+  with word count, tension score, free or paid, and a one-line reason. Rules per
+  model: Wattpad (`undangan`) and RoyalRoad (`donasi`) are always free because
+  neither sells chapters; Karyakarsa (`satuan-paket`) keeps the first three
+  chapters free; WebNovel (`premium`) stays free until chapter 30 and then
+  starts at the highest-tension chapter, with coin cost per 200 words. The
+  advice is deterministic and reads only the writer's own data.
+- `docs/serial.md` now carries the platform requirements with their sources, and
+  states that the paste steps were never run against real accounts.
+- Docs and tests updated. Version is 2.33.1.
+
 ## 2.33.0 — 2026-12-06
 
 Phase 3 of `docs/roadmap.md`: paste-ready serial packages for Wattpad,

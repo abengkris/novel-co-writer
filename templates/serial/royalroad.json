@@ -3,7 +3,14 @@
   "dengan_judul": false,
   "pemisah": "***",
   "format_judul": "{judul}",
-  "batas_judul": 120,
-  "panjang_ideal": [2000, 5000],
-  "catatan": "RoyalRoad memakai editor teks. Tempel teks polos atau HTML, lalu periksa pemisah adegan dan paragraf di pratinjau."
+  "batas_judul": 0,
+  "panjang_ideal": [
+    2000,
+    5000
+  ],
+  "monetisasi": "donasi",
+  "batas_sinopsis": 0,
+  "sinopsis_min": 50,
+  "tanpa_tautan": true,
+  "catatan": "RoyalRoad memakai editor teks. Bab minimal 500 karakter dan disarankan di bawah 10000 kata. Sinopsis minimal 50 karakter dan tidak boleh berisi tautan; maksimal 4 genre. Tidak ada bab berbayar; dukungan lewat PayPal atau Patreon."
 }

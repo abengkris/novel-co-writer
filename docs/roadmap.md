@@ -214,20 +214,23 @@ Karyakarsa, WebNovel, RoyalRoad. Ini fase yang paling mengubah posisi pasar.
 | 3.3 | Pemeriksaan per platform: batas karakter judul, jumlah bab terbit vs draf, peringatan bila satu bab > 5.000 kata (Wattpad nyaman ~1.500–2.500) | `publishing.py`, `novel.py` | Penulis tidak menemukan masalahnya di platform |
 | 3.4 | Draf cadangan sebelum menimpa paket serial: paket lama dipindah ke `output/serial/_lama/<cap>` | `publishing.py` | Menimpa tidak lagi menghapus suntingan siap tayang |
 | 3.5 | `--format pdf`: font dan bahasa eksplisit, pemisah adegan tidak hilang, log LaTeX disimpan ke `output/serial/bab-NN.latex.log` saat gagal | `publishing.py:490-512` | Kegagalan bisa didiagnosis penulis |
-| 3.6 | Dokumentasi "tempel ke platform" per platform, termasuk tangkapan layar alur Karyakarsa dan Wattpad | `docs/serial.md` (baru) | Onboarding nyata |
+| 3.6 | Dokumentasi "tempel ke platform" per platform, termasuk batas karakter judul, deskripsi, tag, serta model monetisasi | `docs/serial.md` (baru) | Onboarding nyata, disusun dari dokumentasi publik platform |
+| 3.7 | `sinopsis` menulis blurb publik per platform: dipangkas ke batas karakter, tanpa tautan, plus pancingan per bab dari kalimat penutup bab itu | `publishing.py`, `templates/serial/*.json` | Sinopsis siap tempel tanpa mengarang premis atau membocorkan bab berikutnya |
+| 3.8 | `saran-bab.md` di tiap paket: keputusan gratis atau berbayar dari skor tension, panjang bab, serta model monetisasi platform | `publishing.py` | Penulis tahu bab mana yang dikunci, lengkap dengan alasan yang bisa diperiksa |
 
 **Kriteria selesai F3**
 
 - Paket Wattpad dan Karyakarsa dibuka di peramban: tidak ada markup mentah.
 - `index.json` cocok dengan jumlah kata `metrik()`.
 - Uji: menimpa paket lama menghasilkan folder `_lama/`, isi lama utuh.
-- Panduan tempel memuat langkah yang diuji di platform asli (bukan dugaan).
+- Panduan tempel memuat batas dan langkah dari dokumentasi publik platform. Unggahan ke akun asli belum diuji (keputusan 2026-12-06: tidak memakai akun asli).
 
 Selesai: 3.1 (paket per profil), 3.2 (empat profil bawaan), 3.3 (pemeriksaan
-judul dan panjang), 3.4 (cadangan `_lama/`), 3.5 (PDF font dan log LaTeX). 3.6
-(`docs/serial.md`) baru sebagian: panduan ada, tetapi langkah tempel belum diuji
-pada akun platform asli. Fase ini berstatus jalan sampai pengujian nyata itu
-ada; bagian lain dirilis di 2.33.0.
+judul dan panjang), 3.4 (cadangan `_lama/`), 3.5 (PDF font dan log LaTeX), 3.6
+(panduan tempel dari dokumentasi publik platform), 3.7 (sinopsis publik dan
+pancingan per bab), 3.8 (saran gratis atau berbayar). Fase ini tetap berstatus
+jalan karena unggahan ke akun platform belum pernah dijalankan; antarmuka
+platform bisa berubah dan panduan perlu diperiksa ulang saat itu terjadi.
 
 Ukuran: M. Risiko: platform mengubah aturannya. Profil harus berupa data, bukan kode.
 

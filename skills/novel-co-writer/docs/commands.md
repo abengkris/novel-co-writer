@@ -446,7 +446,8 @@ python3 novel.py serial 3 --profil webnovel --force
 ```
 
 Hasil di `output/serial/<profil>/`: `bab-03.md`, `bab-03.html` (fragmen tanpa
-`<head>`), `bab-03.txt`, dan `index.json`. Format `pdf` menambah `bab-03.pdf`.
+`<head>`), `bab-03.txt`, `index.json`, dan `saran-bab.md` (saran gratis atau
+berbayar per bab). Format `pdf` menambah `bab-03.pdf`.
 Profil bawaan berasal dari `templates/serial/*.json`; proyek bisa menambah atau
 menimpa lewat `serial/<nama>.json`. Panduan tempel lengkap ada di
 `docs/serial.md`.
@@ -463,8 +464,42 @@ menggantinya. Dengan `--force`, paket lama dipindah ke
   `output/serial/<profil>/bab-NN.latex.log`.
 - Pemeriksaan: batas karakter judul, peringatan bab di atas 5.000 kata, dan
   selisih jumlah paket dengan draf. Peringatan tidak menggagalkan perintah.
+- `saran-bab.md`: keputusan gratis atau berbayar per bab dari skor tension
+  `bible/tension.md`, panjang bab, dan `monetisasi` profil. Wattpad dan
+  RoyalRoad selalu gratis karena tidak punya kunci bab; Karyakarsa gratis 3 bab
+  pertama; WebNovel premium setelah 30 bab dengan biaya koin per 200 kata.
 
 Kode keluar: 0 berhasil, 1 pandoc/LaTeX gagal, 2 pandoc atau mesin PDF tidak ada.
+
+## `sinopsis`
+
+Blurb publik per platform dan pancingan per bab.
+
+```bash
+python3 novel.py sinopsis
+python3 novel.py sinopsis --profil wattpad
+python3 novel.py sinopsis --force
+```
+
+Menghasilkan `output/sinopsis/<profil>.md` untuk tiap profil (`wattpad`,
+`karyakarsa`, `webnovel`, `royalroad`) dan `output/sinopsis/pancingan.md`.
+
+Bahan diambil dari `bible/blurb.md` dan `bible/logline.md`; perintah tidak
+mengarang sinopsis. Bila blurb masih placeholder, hasilnya kerangka dan
+peringatan menyebutkannya.
+
+- Blurb dipangkas ke `batas_sinopsis` profil pada batas kalimat. Wattpad 2.000
+  karakter; platform lain tidak mempublikasikan batas.
+- Tautan dibuang dari versi tempel dan dilaporkan, karena Wattpad dan RoyalRoad
+  menolaknya di deskripsi.
+- Peringatan spoiler menandai kata yang sering muncul di akhir cerita dan benang
+  `bible/plot-threads.md` yang sudah ditutup. Ini lint, bukan putusan.
+- `pancingan.md` memakai kalimat penutup tiap bab, dipotong paling banyak 220
+  karakter, sehingga tidak membocorkan bab berikutnya.
+
+Berkas lama tidak ditimpa tanpa `--force`.
+
+Kode keluar: 0 berhasil, 1 profil tidak dikenal.
 
 ## `adopsi`
 

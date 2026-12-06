@@ -37,7 +37,7 @@ import writer
 import messages
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.33.0"
+VERSI = "2.33.1"
 
 
 def _aset(nama):
@@ -2211,7 +2211,7 @@ PERINTAH_MENULIS = frozenset({
     # membuat context (yang juga mengunci bila berdiri sendiri) aman di dalamnya.
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
     "pacing", "pdf", "pitch", "promote", "report", "review", "riset", "serial",
-    "snapshot", "write",
+    "sinopsis", "snapshot", "write",
 })
 
 
