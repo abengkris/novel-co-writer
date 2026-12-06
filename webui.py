@@ -681,7 +681,9 @@ def _chapters(akar):
     if folder.is_dir():
         for p in folder.glob("bab-*.md"):
             if p.is_file():
-                hasil.append(_chapter_entry(p))
+                entri = _chapter_entry(p)
+                entri["scenes"] = _scenes_for(akar, entri["id"])["scenes"]
+                hasil.append(entri)
     hasil.sort(key=lambda x: (x["number"], x["filename"]))
     return hasil
 
@@ -872,6 +874,7 @@ def _bootstrap(akar):
     return {
         "title": cfg.get("title", ""),
         "author": cfg.get("author", ""),
+        "akar": str(akar),
         "language": cfg.get("language", "id"),
         "locale": messages.active(),
         "codex": codex,
@@ -914,6 +917,170 @@ MODE_INSTRUKSI = {mode: writer.instruksi_mode(mode)
 SISTEM_AI = ("Kamu editor novel berbahasa Indonesia. Kamu hanya mengembalikan teks "
              "pengganti untuk pilihan yang diberikan. Patuhi voice guide dan codex. "
              "Jangan menambah penjelasan, judul, atau pagar kode.")
+
+# Scene cards (scenes/bab-NN.md) feed the 3-tier binder and the beat card.
+SCENE_MAX_CARDS = 60
+SCENE_MAX_VALUE = 400
+_SCENE_FIELDS = (
+    ("pov", ("pov",)),
+    ("goal", ("keinginan", "tujuan", "goal")),
+    ("conflict", ("konflik", "conflict")),
+    ("outcome", ("hasil", "outcome")),
+    ("hook", ("hook",)),
+)
+_SCENE_PREFIX_FIELDS = (
+    ("location", "lokasi"),
+    ("opening", "pembuka"),
+    ("tension", "tension"),
+    ("target_words", "target"),
+)
+
+
+def _scene_value(nilai):
+    nilai = " ".join(str(nilai or "").split())
+    if len(nilai) > SCENE_MAX_VALUE:
+        return nilai[:SCENE_MAX_VALUE - 1].rstrip() + "…"
+    return nilai
+
+
+def _scene_number(nilai):
+    """Last number in the value: "sekitar 1.200 kata" -> 1200."""
+    angka = re.findall(r"\d+", str(nilai or "").replace(".", "").replace(",", ""))
+    return int(angka[-1]) if angka else 0
+
+
+def parse_scene_cards(teks, bab):
+    """Parse ``scenes/bab-NN.md`` into the scene list the binder renders.
+
+    Returns ``{"ada", "number", "judul", "status", "scenes"}``. A heading pair
+    with no fields still becomes a row so an unfinished plan keeps its shape.
+    """
+    teks = teks or ""
+    hasil = {"ada": bool(teks.strip()), "number": int(bab or 0), "judul": "",
+             "status": "", "scenes": []}
+    m = re.search(r"^#\s*Rencana Adegan\s*—\s*Bab\s+\d+\s*—\s*(.+)$", teks, re.M)
+    if m:
+        hasil["judul"] = m.group(1).strip()
+    m = re.search(r"^Status:[ \t]*(.*)$", teks, re.M)
+    if m:
+        hasil["status"] = m.group(1).strip()
+    potongan = re.split(r"^##\s*Adegan\s+(\d+)\s*$", teks, flags=re.M)
+    for i in range(1, len(potongan), 2):
+        if len(hasil["scenes"]) >= SCENE_MAX_CARDS:
+            break
+        nomor = int(potongan[i])
+        isi = re.split(r"^##\s", potongan[i + 1], maxsplit=1, flags=re.M)[0]
+        kartu = {"number": nomor, "title": "Adegan %d" % nomor,
+                 "pov": "", "goal": "", "conflict": "", "outcome": "",
+                 "target_words": 0, "hook": "", "location": "", "opening": "",
+                 "tension": 0, "notes": ""}
+        for baris in isi.splitlines():
+            m = re.match(r"^-\s*([^:]+):\s*(.*)$", baris)
+            if not m:
+                continue
+            kunci = m.group(1).strip().lower()
+            nilai = m.group(2).strip()
+            cocok = False
+            for medan, kunci_kunci in _SCENE_FIELDS:
+                if any(kunci.startswith(k) for k in kunci_kunci):
+                    kartu[medan] = _scene_value(nilai)
+                    cocok = True
+                    break
+            if cocok:
+                continue
+            for medan, awalan in _SCENE_PREFIX_FIELDS:
+                if not kunci.startswith(awalan):
+                    continue
+                if medan in ("tension", "target_words"):
+                    kartu[medan] = _scene_number(nilai)
+                else:
+                    kartu[medan] = _scene_value(nilai)
+                break
+        m = re.search(r"^Catatan:[ \t]*(.*)$", isi, re.M)
+        if m:
+            sisa = isi[m.end():].strip()
+            kartu["notes"] = _scene_value(" ".join(
+                x for x in (m.group(1).strip(), sisa) if x))
+        hasil["scenes"].append(kartu)
+    return hasil
+
+
+def _scenes_for(akar, cid):
+    p = akar / "scenes" / (cid + ".md")
+    try:
+        teks = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        teks = ""
+    return parse_scene_cards(teks, int(cid.split("-")[1]) if "-" in cid else 0)
+
+
+def _continuity_bahan(akar, payload):
+    """Resolve chapter, configuration, and audit context for a continuity call."""
+    cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
+    bab = int(publishing.chapter_number(p) or cid.split("-")[1])
+    data = _novel_raw(akar)
+    cfg = publishing.gabung(publishing.BAWAAN_PROYEK, data)
+    codex, _ = _effective_codex(akar, data)
+    teks, rincian = writer.kumpulkan_konteks_audit(akar, cfg, bab, codex)
+    naskah = p.read_text(encoding="utf-8")
+    return {"cid": cid, "bab": bab, "cfg": cfg, "ctx": teks,
+            "rincian": rincian, "naskah": naskah,
+            "judul": _chapter_title(naskah, p)}
+
+
+def _continuity_estimate(akar, payload):
+    """Character/token/cost estimate. Never calls the LLM endpoint."""
+    bahan = _continuity_bahan(akar, payload)
+    if not bahan["naskah"].strip():
+        raise GalatAPI(400, "audit_kosong", "Bab ini masih kosong; tidak ada yang diaudit.")
+    konf = writer.konfigurasi(akar, sertakan_proyek=False)
+    model = str(payload.get("model") or "").strip() or konf["model"]
+    masuk = writer.perkiraan_token(bahan["ctx"])
+    keluar = writer.perkiraan_token(writer.instruksi_audit(bahan["bab"])) + \
+        writer.AUDIT_MAKS_TOKEN // 4
+    harga = writer.harga_model(model)
+    biaya = writer.perkiraan_biaya(masuk, keluar, harga)
+    return {
+        "chapter": bahan["cid"],
+        "title": bahan["judul"],
+        "model": model,
+        "price_known": harga is not None,
+        "chars": len(bahan["ctx"]),
+        "input_tokens": masuk,
+        "output_tokens": keluar,
+        "sections": bahan["rincian"],
+        "price": None if biaya is None else {
+            "input_usd": masuk * harga[0] / 1_000_000,
+            "output_usd": keluar * harga[1] / 1_000_000,
+            "total_usd": biaya,
+            "currency": "USD",
+        },
+    }
+
+
+def _continuity_check(akar, payload):
+    """Single-shot continuity audit returning structured findings."""
+    bahan = _continuity_bahan(akar, payload)
+    if not bahan["naskah"].strip():
+        raise GalatAPI(400, "audit_kosong", "Bab ini masih kosong; tidak ada yang diaudit.")
+    konf = writer.konfigurasi(akar, sertakan_proyek=False)
+    if not konf["key"]:
+        raise GalatAPI(400, "kunci_llm", "LLM_API_KEY belum diisi di server.")
+    model = str(payload.get("model") or "").strip()
+    if model:
+        konf["model"] = model
+    prompt = bahan["ctx"] + "\n\n" + writer.instruksi_audit(bahan["bab"])
+    chat = {"model": konf["model"], "temperature": 0.2,
+            "max_tokens": writer.AUDIT_MAKS_TOKEN,
+            "messages": [{"role": "system", "content": writer.SISTEM_AUDIT},
+                         {"role": "user", "content": prompt}]}
+    try:
+        jawaban = writer.panggil_aman(chat, konf)
+    except RuntimeError as e:
+        raise GalatAPI(502, "audit_gagal", str(e)) from e
+    return {"chapter": bahan["cid"], "title": bahan["judul"],
+            "model": konf["model"],
+            "findings": writer.parse_temuan(jawaban, bahan["naskah"])}
 
 
 def _ai_chat(akar, payload):
@@ -1753,6 +1920,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     "hash": hash_,
                     "mtime": mtime,
                     "words": len((isi or "").split()),
+                    "scenes": _scenes_for(self.akar, cid)["scenes"],
                 })
 
             if jalur == "/api/bible":
@@ -2026,6 +2194,10 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     return self._json(200, hasil)
                 if jalur == "/api/detect":
                     return self._json(200, _detect(self.akar, self._badan()))
+                if jalur == "/api/continuity/estimate":
+                    return self._json(200, _continuity_estimate(self.akar, self._badan()))
+                if jalur == "/api/continuity/check":
+                    return self._json(200, _continuity_check(self.akar, self._badan()))
                 if jalur == "/api/open":
                     data = self._badan()
                     tujuan = str(data.get("path") or "").strip()

@@ -103,6 +103,27 @@ yang sudah ada:
   `## Profil Codex yang relevan` (peran, penampilan, cara bicara, relasi) dengan
   batas 3.000 karakter.
 
+**Kelompok C (pohon tiga tingkat + pemeriksa kontinuitas).** Dua penambahan:
+
+- **Pohon navigasi dan kartu adegan.** `webui.parse_scene_cards` membaca
+  `scenes/bab-NN.md` (kunci field dicocokkan per awalan, karena template menulis
+  `- Hasil (ya, tapi / tidak, dan):`). `GET /api/bootstrap` dan
+  `GET /api/chapters/<id>` membawa `scenes`, dan binder kiri menjadi tiga tingkat
+  (`Novel → Bab → Adegan`) dengan tombol lipat per bab. Klik adegan memuat babnya
+  lalu membuka Kartu Adegan read-only di atas naskah; tidak ada teks yang
+  disuntik ke `chapters/`.
+- **Pemeriksa kontinuitas.** `writer.kumpulkan_konteks_audit` merakit naskah,
+  blok Codex relevan, timeline sampai bab itu, tabel Plot Threads, dan ringkasan
+  bab sebelumnya. `writer.klasifikasi_benang` memisahkan benang terbuka,
+  tertutup, dan **campuran** — baris seperti `Tertutup — dialihkan` tetap
+  dipertahankan karena masih menjadi rujukan. `POST /api/continuity/estimate`
+  menghitung token dan biaya dari tabel `writer.HARGA_MODEL` tanpa memanggil
+  API (model tak dikenal menghasilkan `price: null`), sedangkan
+  `POST /api/continuity/check` memanggil model aktif atau model audit pilihan
+  dan mengembalikan temuan terstruktur. Tombol **Lompat ke Kutipan** hanya
+  memilih dan menggulirkan editor; **Abaikan** disimpan di `localStorage` per
+  proyek dan bab, tanpa field baru di `novel.json`.
+
 ## Keputusan yang sudah dikunci
 
 | # | Keputusan | Alasan | Konsekuensi |

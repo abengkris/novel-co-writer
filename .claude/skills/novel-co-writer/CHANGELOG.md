@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased — Web UI, Kelompok C
+
+The binder now goes three levels deep, and the inspector can audit a chapter
+against the story's own notes before the writer spends money on a model.
+
+- **Scene parser.** `webui.parse_scene_cards` reads `scenes/bab-NN.md` into
+  `{number, title, pov, goal, conflict, outcome, target_words, hook, location,
+  opening, tension, notes}`. Field keys match on prefix, because the template
+  writes `- Hasil (ya, tapi / tidak, dan):` and `- Target kata: sekitar 1.200
+  kata`. A heading with no fields still becomes a row. `GET /api/bootstrap` and
+  `GET /api/chapters/<id>` now carry `scenes`, so the tree never lags behind
+  `novel cards`.
+- **3-tier Left Binder.** `Novel → Bab → Adegan`, with a per-chapter fold toggle
+  (`[data-testid="binder-toggle"]`, `aria-expanded`) that does not open the
+  chapter. Tree and selected scene persist in `ncw.binder.collapsed` and
+  `ncw.binder.scene`.
+- **Scene Beat Card.** A read-only, foldable strip above the manuscript shows the
+  selected scene's POV, goal, conflict, outcome, and target words. It is
+  presentation only: the chapter file is never touched, and the Playwright test
+  compares the file bytes before and after.
+- **Continuity audit context.** `writer.kumpulkan_konteks_audit` assembles the
+  chapter text, the relevant Codex block, the timeline up to that chapter, the
+  plot-thread table, and earlier-chapter summaries, and returns per-section
+  sizes so the estimate and the request cannot disagree.
+- **Mixed plot threads.** `writer.klasifikasi_benang` sorts rows into open,
+  closed, and **mixed**. `Tertutup — dialihkan` is kept, because a transferred
+  thread is still a live reference. Only the "opened in" column filters
+  future chapters; "must close by" may point forward.
+- **Estimate without an API call.** `POST /api/continuity/estimate` returns
+  characters, input/output tokens (1 token per 4 characters), and USD cost from
+  `writer.HARGA_MODEL`, matched by longest model-name substring. Unknown models
+  return `price: null`, which the card shows as `harga tidak diketahui` — never
+  a zero.
+- **Structured audit.** `POST /api/continuity/check` sends the context at
+  `temperature: 0.2` with an optional cheaper audit model and returns
+  `{findings: [{category, severity, quote, issue, reference, found}]}`. A quote
+  that is not an exact substring of the chapter is flagged `found: false` and
+  cannot be jumped to.
+- **`writer.panggil_aman`.** Like `panggil`, but raises `RuntimeError` instead of
+  `sys.exit`, so a provider error becomes HTTP 502 rather than killing the
+  request thread.
+- **Finding cards.** Severity badge, quote, issue, reference, plus **Lompat ke
+  Kutipan** (finds, selects, and scrolls `#editor-textarea` without dirtying the
+  document or saving) and **Abaikan** (stored in `localStorage` under
+  `ncw.continuity.ignored`, scoped by project and chapter; no new field in
+  `novel.json`).
+- Tests: 8 in `tests/test_writer.py` (`AuditKontinuitasTest`), 12 in
+  `tests/test_webui.py` (`ParserAdeganTest`, `KontinuitasAITest`, including an
+  estimate that asserts no network call and an audit against a mock provider
+  that refuses to answer unless the mixed-thread block is present), and 3
+  Playwright tests in `tests/test_vis_webui.py`.
+
 ## Unreleased — Web UI, Kelompok B
 
 The AI selection actions now know which Codex entries they are actually about,

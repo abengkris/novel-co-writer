@@ -673,5 +673,199 @@ class CodexBibleVisTest(unittest.TestCase):
         self.assertTrue(halaman.is_hidden("#codex-source"))
         self.assertEqual(galat, [])
 
+SCENES1 = """# Rencana Adegan — Bab 1 — Hujan
+
+Status: rencana
+
+## Adegan 1
+
+- POV: Arum
+- Keinginan: Menjual semua ayam
+- Konflik: Pelanggan menawar terlalu rendah
+- Target kata: 900
+
+## Adegan 2
+
+- POV: Arum
+- Keinginan: Pulang sebelum gelap
+- Konflik: Hujan memutus jalan
+- Hasil: Ya, tapi ia kehilangan keranjang
+- Target kata: 1100
+"""
+
+
+class PohonAdeganKontinuitasTest(unittest.TestCase):
+    """Pohon 3 tingkat, kartu adegan, dan pemeriksa kontinuitas (Kelompok C)."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not ada_chromium():
+            raise unittest.SkipTest("chromium untuk playwright belum terpasang")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis3-"))
+        cls.proyek = cls.tmp / "buku"
+        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Pohon",
+                                "--author", "Uji"])
+        assert kode == 0, kode
+        (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
+        (cls.proyek / "chapters" / "bab-02.md").write_text(ISIBAB2, encoding="utf-8")
+        (cls.proyek / "scenes" / "bab-01.md").write_text(SCENES1, encoding="utf-8")
+        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg["codex"] = [
+            {"id": "arum", "name": "Arum", "type": "character",
+             "summary": "Penjual ayam yang ingin menulis lagi.", "aliases": []},
+        ]
+        (cls.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        cls.server = ServerUji(cls.proyek, token=TOKEN)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def buka(self, siapkan=None):
+        konteks = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        konteks.set_extra_http_headers({"Authorization": "Bearer " + TOKEN})
+        halaman = konteks.new_page()
+        if siapkan:
+            siapkan(halaman)
+        galat = []
+        halaman.on("pageerror", lambda e: galat.append(str(e)))
+        halaman.on("console", lambda m: m.type == "error" and galat.append(m.text))
+        halaman.goto("http://127.0.0.1:%d/" % self.server.port,
+                     wait_until="networkidle")
+        halaman.wait_for_function(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t && t.value.includes('Arum'); }", timeout=15000)
+        self.addCleanup(konteks.close)
+        return halaman, galat
+
+    def _isi_bab(self):
+        return (self.proyek / "chapters" / "bab-01.md").read_bytes()
+
+    def test_binder_pohon_tiga_tingkat(self):
+        halaman, galat = self.buka()
+        self.assertTrue(halaman.is_visible('[data-testid="binder-root"]'))
+        self.assertIn("uji pohon",
+                      halaman.inner_text('[data-testid="binder-root"]').lower())
+        bab = halaman.locator('[data-testid="chapter-item"]')
+        self.assertEqual(bab.count(), 2)
+        # Bab 1 punya dua adegan; bab 2 tidak punya kartu.
+        adegan = halaman.locator('[data-scene][data-chapter="bab-01"]')
+        self.assertEqual(adegan.count(), 2)
+        judul = halaman.locator('[data-scene][data-chapter="bab-01"] .s-title')
+        self.assertEqual(judul.nth(1).inner_text(), "Adegan 2")
+
+        daftar = halaman.locator('[data-testid="scene-list"][data-id="bab-01"]')
+        self.assertTrue(daftar.is_visible())
+        halaman.click('[data-testid="binder-toggle"][data-id="bab-01"]')
+        halaman.wait_for_selector('[data-testid="scene-list"][data-id="bab-01"]',
+                                  state="hidden", timeout=3000)
+        # Melipat tidak membuka bab lain.
+        self.assertEqual(halaman.locator('[data-testid="chapter-item"].active').count(),
+                         1)
+        self.assertEqual(halaman.eval_on_selector(
+            "#editor-textarea", "t => t.value.includes('Daftar Dapur')"), False)
+        halaman.click('[data-testid="binder-toggle"][data-id="bab-01"]')
+        halaman.wait_for_selector('[data-testid="scene-list"][data-id="bab-01"]',
+                                  state="visible", timeout=3000)
+        self.assertEqual(galat, [])
+
+    def test_kartu_adegan_saat_diklik(self):
+        halaman, galat = self.buka()
+        sebelum = self._isi_bab()
+        kartu = halaman.locator('[data-testid="scene-beat-card"]')
+        self.assertFalse(kartu.is_visible())
+
+        halaman.click('[data-scene="2"][data-chapter="bab-01"]')
+        halaman.wait_for_selector('[data-testid="scene-beat-card"]',
+                                  state="visible", timeout=5000)
+        isi = halaman.inner_text('[data-testid="scene-beat-card"]')
+        self.assertIn("Adegan 2", isi)
+        self.assertIn("Pulang sebelum gelap", isi)
+        self.assertIn("Hujan memutus jalan", isi)
+        self.assertIn("1100", isi)
+        # Bab tetap sama dan berkas tidak berubah.
+        self.assertIn("Arum", halaman.input_value("#editor-textarea"))
+        self.assertEqual(sebelum, self._isi_bab())
+        self.assertEqual(halaman.input_value("#editor-textarea").encode("utf-8"),
+                         sebelum)
+
+        # Kartu bisa dilipat.
+        halaman.click('[data-testid="beat-fold"]')
+        halaman.wait_for_selector("#beat-fields", state="hidden", timeout=3000)
+        halaman.click('[data-testid="beat-fold"]')
+        halaman.wait_for_selector("#beat-fields", state="visible", timeout=3000)
+        self.assertEqual(galat, [])
+
+    def test_estimasi_dan_lompat_ke_kutipan(self):
+        kutip = "Arum berdiri di ambang pintu warung ibunya."
+
+        def siapkan(halaman):
+            halaman.route(
+                lambda url: "/api/continuity/estimate" in url,
+                lambda route: route.fulfill(
+                    status=200, content_type="application/json",
+                    body=json.dumps({"chapter": "bab-01", "title": "Bab 1 — Hujan",
+                                     "model": "gpt-4.1-mini", "price_known": True,
+                                     "chars": 4200, "input_tokens": 1050,
+                                     "output_tokens": 540, "sections": {},
+                                     "price": {"input_usd": 0.00042,
+                                               "output_usd": 0.000864,
+                                               "total_usd": 0.001284,
+                                               "currency": "USD"}})))
+            halaman.route(
+                lambda url: "/api/continuity/check" in url,
+                lambda route: route.fulfill(
+                    status=200, content_type="application/json",
+                    body=json.dumps({"chapter": "bab-01", "model": "gpt-4.1-mini",
+                                     "findings": [{
+                                         "category": "timeline",
+                                         "severity": "high",
+                                         "quote": kutip,
+                                         "issue": "Waktu tidak cocok dengan timeline.",
+                                         "reference": "bible/timeline.md",
+                                         "found": True}]})))
+
+        halaman, galat = self.buka(siapkan)
+        # Estimasi tampil otomatis tanpa menekan tombol.
+        halaman.click("#tab-assistant")
+        halaman.wait_for_function(
+            "() => { const e = document.querySelector('#continuity-estimate');"
+            " return e && e.innerText.includes('$0.0013'); }", timeout=15000)
+        estimasi = halaman.inner_text("#continuity-estimate")
+        self.assertIn("1050", estimasi)
+        self.assertIn("540", estimasi)
+
+        halaman.click('[data-testid="continuity-run"]')
+        halaman.wait_for_selector('[data-testid="finding-card"]', timeout=5000)
+        teks_kartu = halaman.inner_text('[data-testid="finding-card"]')
+        self.assertIn("Waktu tidak cocok", teks_kartu)
+        self.assertIn("tinggi", teks_kartu.lower())
+
+        sebelum = self._isi_bab()
+        isi_awal = halaman.input_value("#editor-textarea")
+        halaman.click('[data-testid="finding-jump"]')
+        terpilih = halaman.evaluate(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t.value.slice(t.selectionStart, t.selectionEnd); }")
+        self.assertEqual(terpilih, kutip)
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"),
+                         "editor-textarea")
+        # Melompat tidak menandai kotor dan tidak menulis berkas.
+        halaman.wait_for_timeout(800)
+        self.assertEqual(halaman.input_value("#editor-textarea"), isi_awal)
+        self.assertEqual(sebelum, self._isi_bab())
+
+        # Abaikan menghilangkan kartu.
+        halaman.click('[data-testid="finding-ignore"]')
+        halaman.wait_for_selector('[data-testid="finding-card"]',
+                                  state="detached", timeout=3000)
+        self.assertEqual(galat, [])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

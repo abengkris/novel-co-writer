@@ -39,9 +39,21 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 > - Bila codex/panduan suara belum tersimpan, inspector menampilkan catatan
 >   "dibaca dari Bible" dan tombol `data-testid="import-bible"` untuk menyimpannya.
 > - Pintasan: `Ctrl+\` Zen, `Ctrl+K` toolbar AI, `Ctrl+Shift+C` entri codex, `Esc` tutup.
+> - Binder kiri tiga tingkat (`Novel → Bab → Adegan`). Adegan dibaca dari
+>   `scenes/bab-NN.md`; klik adegan memuat babnya lalu membuka **Kartu Adegan**
+>   read-only di atas naskah (POV, keinginan, konflik, hasil, target kata). Kartu itu
+>   hanya tampilan: isi `chapters/` tidak pernah disentuh. Tombol lipat per bab aktif
+>   tanpa membuka bab lain, dan keadaan pohon disimpan di `localStorage`.
+> - **Pemeriksa Kontinuitas AI** di tab Asisten memilih bab dan model audit opsional.
+>   Prakiraan karakter, token, dan biaya muncul otomatis (tanpa memanggil API); model
+>   yang tak ada di tabel harga tampil `harga tidak diketahui`. Setelah diperiksa,
+>   temuan tampil read-only dengan tombol **Lompat ke Kutipan** (memilih kalimat di
+>   editor tanpa menyimpan) dan **Abaikan** (disimpan per proyek dan bab di
+>   `localStorage`).
 > - Endpoint: `GET /api/bootstrap`, `GET/PUT /api/chapters/<id>`, `POST /api/chapters`,
 >   `PUT /api/codex`, `POST /api/codex/import`, `POST /api/snapshots[/restore]`,
->   `POST /api/ai/transform` (SSE), `GET /api/settings`, `POST /api/settings/llm`,
+>   `POST /api/ai/transform` (SSE), `POST /api/continuity/estimate`,
+>   `POST /api/continuity/check`, `GET /api/settings`, `POST /api/settings/llm`,
 >   `POST /api/settings/test`, `POST /api/publish`, `POST /api/detect`.
 
 

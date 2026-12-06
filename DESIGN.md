@@ -116,10 +116,14 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
   - **Center:** Compact typography popover/controls (`A-`/`A+`, line-height toggle, measure toggle) alongside Font and Theme switchers (`Serif | Sans | Mono`, `Sepia | Dark | Light`).
   - **Right:** Locale switcher (`ID | EN`), `Export` button (opens `publishing.py` modal), Zen Mode toggle (`Ctrl+\`, `[data-testid="toggle-zen"]`), Toggle Right Inspector (`[data-testid="toggle-right"]`).
 - **3-Column Main Workspace (`height: calc(100vh - 80px)`):**
-  - **Left Binder (`width: 256px`, collapsible):**
-    - Lists all `chapters/bab-NN.md` files sorted numerically, displaying chapter title (parsed from the leading `# Heading` or `novel.json`) and live word count.
+  - **Left Binder (`width: 256px`, collapsible) — 3-tier navigation tree (Updated for Group C):**
+    - **Tier 1 — Novel:** a single root row showing the project title from `novel.json`, always expanded.
+    - **Tier 2 — Bab:** every `chapters/bab-NN.md` sorted numerically, with chapter title (leading `# Heading` or `novel.json`), filename badge, and live word count. Each chapter row carries a collapse toggle (`[data-testid="binder-toggle"]`, `aria-expanded`) that hides or shows its scenes **without opening another chapter**.
+    - **Tier 3 — Adegan:** scene rows parsed from `scenes/bab-NN.md` (`## Adegan N` headings). Clicking one loads that chapter and opens its **Scene Beat Card**; clicking the chapter row loads the chapter without opening a scene.
     - `+ New Chapter` button creates the next sequential `chapters/bab-NN.md` file.
+    - Tree state (`ncw.binder.collapsed`) and the selected scene (`ncw.binder.scene`) persist in `localStorage`, so a reload returns to the same beat.
   - **Center Editor Canvas (`flex: 1`):**
+    - **Scene Beat Card (`[data-testid="scene-beat-card"]`, `Updated for Group C`):** a read-only strip above the manuscript column, rendered only while a binder scene is selected. Shows the scene heading, POV, goal, conflict, outcome, and target words from `scenes/bab-NN.md`, with a fold control (`[data-testid="beat-fold"]`). It is presentation only: selecting a scene never injects text into `chapters/bab-NN.md`, and the editor textarea stays byte-identical.
     - Centered column (`max-width: var(--prose-measure)`, default `68ch`) housing a synchronized **Transparent Backdrop + Textarea Stack**:
       - `#editor-backdrop`: `pointer-events: none`, `color: transparent`, mirrors exact whitespace/wrapping and renders `<mark class="codex-underline" data-type="character|location|lore">` (`border-bottom: 1.5px dotted`) beneath matched Codex terms.
       - `#editor-textarea`: `background: transparent`, `color: var(--text-primary)`, `caret-color: var(--accent-primary)`, `resize: none`, auto-expanding height inside the outer scroll container so both layers never desync on scroll.
@@ -130,6 +134,7 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
          - *Voice & Style Guide* editor (persisted in `novel.json` under `voice_guide`).
          - **LLM Settings (BYOK)** card bound to `/api/settings/llm`: API key status (masked/configured), Base URL input, Model selector/input, and a `Test Connection` button (`POST /api/settings/test`).
          - *AI Detection (Pangram)* trigger button (`POST /api/detect` via `detect.py`) displaying human vs. AI probability score.
+         - **AI Continuity Checker (`[data-testid="continuity-block"]`, `Updated for Group C`):** chapter scope picker, optional cheaper audit model, an auto-updating token and cost estimate, and a read-only findings list with `Jump to Quote` and `Ignore`.
          - *Snapshot History* list enabling one-click rollback from `.novel_history/`.
 - **Bottom Status Bar (`height: 32px`):**
   - **Left:** Auto-save status (`Saved` / `Saving...` / `Save failed`) synced with `PUT /api/chapters/<id>`.
@@ -175,6 +180,20 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
 - **Trigger:** `Ctrl+\` (`Cmd+\` on macOS) or the Top Header Zen button.
 - **Behavior:** Sets `data-zen="true"` on `#app-shell`, hiding Left Binder, Right Inspector, and Bottom Status Bar (`transition: 180ms ease`). Top Header fades to `opacity: 0` and reveals on pointer hover within `24px` of the top viewport edge, displaying an `Exit Zen Mode (Esc)` pill.
 
+### F. AI Continuity Checker (`[data-testid="continuity-block"]`) (New in Group C)
+
+The Inspector's **Assistant & Check** tab audits one chapter against the rest of the story. It reads; it never writes to `chapters/` or `novel.json`.
+
+- **Audit context (`writer.kumpulkan_konteks_audit`):** the full `chapters/bab-NN.md` text, the relevant Codex profiles resolved from that text, `bible/timeline.md` up to and including this chapter, the `bible/plot-threads.md` table, and the opening/closing sentences of earlier chapters. Plot-thread rows are split by status: open rows and *mixed* rows such as `Tertutup — dialihkan` are kept, because a transferred thread is still a live reference even though its own column says closed.
+
+- **Estimate before spending (`POST /api/continuity/estimate`):** takes `chapter` and an optional `model`. Returns characters, input tokens, an output-token estimate, and USD cost from a per-million-token price table matched by longest substring on the model name. It makes **no network call**, so it is safe to recompute while the writer types. When the model is not in the table the response carries `price: null` and the card shows `harga tidak diketahui`, never a fake zero. The card debounces roughly 400 ms and cancels any in-flight estimate.
+
+- **Run the audit (`POST /api/continuity/check`):** sends the assembled context with `temperature: 0.2` through `urllib.request` using the active model unless the writer picked a lighter audit model. Returns `{findings: [{category, severity, quote, issue, reference}]}`. A `quote` that is not an exact substring of the chapter is kept but flagged `found: false`, because a paraphrased quote cannot be jumped to.
+
+- **Finding card (read-only):** severity badge, quoted line in `--diff-add-bg`-adjacent styling, the issue, and the reference to canon. Two actions:
+  - **`Lompat ke Kutipan` (`[data-testid="finding-jump"]`):** finds the quote in `#editor-textarea`, scrolls the manuscript to it, selects `[start, end]`, and focuses the textarea. It does **not** mark the document dirty and does **not** trigger a save; the file hash is unchanged. Disabled when `found` is false.
+  - **`Abaikan`:** hides the finding locally. Ignored findings are stored in `localStorage` under `ncw.continuity.ignored`, scoped by project path and chapter id, so no new field is added to `novel.json`.
+
 ## 7. Keyboard Shortcuts
 - `Ctrl/Cmd + \` : Toggle Zen Mode
 - `Ctrl/Cmd + K` : Open Floating AI Selection Toolbar on active selection (or current paragraph if no text is selected)
@@ -182,5 +201,5 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
 - `Escape` : Dismiss Inline Diff Review Card, Codex Quick-Peek Popover, Export Modal, or exit Zen Mode
 
 ## 8. Testing & Verification Hooks
-- Attach deterministic `data-testid` attributes to core interactive controls (`toggle-left`, `toggle-right`, `toggle-zen`, `editor-textarea`, `codex-quick-peek`, `ai-floating-toolbar`, `ai-diff-card`, `typography-button`, `typography-popover`, `prose-size-minus`, `prose-size-plus`, `prose-size-label`, `export-modal`) so Playwright browser tests in `tests/` remain locale-independent across `id` and `en`.
+- Attach deterministic `data-testid` attributes to core interactive controls (`toggle-left`, `toggle-right`, `toggle-zen`, `editor-textarea`, `codex-quick-peek`, `ai-floating-toolbar`, `ai-diff-card`, `typography-button`, `typography-popover`, `prose-size-minus`, `prose-size-plus`, `prose-size-label`, `export-modal`, `binder-toggle`, `scene-item`, `scene-beat-card`, `beat-fold`, `continuity-block`, `continuity-estimate`, `continuity-run`, `finding-card`, `finding-jump`) so Playwright browser tests in `tests/` remain locale-independent across `id` and `en`.
 - Ensure `webui_assets/index.html` is bundled cleanly via `MANIFEST.in` and verified with Python's `unittest` suite and `scripts/sync_skill.py`.

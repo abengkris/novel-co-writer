@@ -3499,5 +3499,239 @@ class OriginStrictnessTest(unittest.TestCase):
             self.assertEqual(status, 403, origin)
 
 
+class ParserAdeganTest(unittest.TestCase):
+    """scene parser: kartu adegan dari scenes/bab-NN.md ke bootstrap dan bab."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-adegan-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "S",
+                                    "--author", "A"])[0], 0)
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Hujan\n\nArum menutup warung.\n", encoding="utf-8")
+        (self.proyek / "scenes" / "bab-01.md").write_text(
+            "# Rencana Adegan — Bab 1 — Hujan\n\n"
+            "Status: rencana\n\n"
+            "## Adegan 1\n\n"
+            "- POV: Arum\n"
+            "- Lokasi dan waktu: Warung, pagi\n"
+            "- Keinginan: Menjual semua ayam\n"
+            "- Konflik: Pelanggan menawar terlalu rendah\n"
+            "- Hasil (ya, tapi / tidak, dan): Tukar: dapat uang, utang bertambah\n"
+            "- Target kata: sekitar 1.200 kata\n"
+            "- Hook ke adegan berikut: Seorang perempuan datang.\n\n"
+            "Catatan: jaga keheningan pagi.\n\n"
+            "## Adegan 2\n\n"
+            "- POV:\n"
+            "## Adegan 3\n\n"
+            "- POV: Arum\n- Konflik: Pasar tutup\n",
+            encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def tearDown(self):
+        pass
+
+    def test_parser_mengisi_medan(self):
+        teks = (self.proyek / "scenes" / "bab-01.md").read_text(encoding="utf-8")
+        hasil = webui.parse_scene_cards(teks, 1)
+        self.assertTrue(hasil["ada"])
+        self.assertEqual(hasil["judul"], "Hujan")
+        self.assertEqual(hasil["status"], "rencana")
+        self.assertEqual([s["number"] for s in hasil["scenes"]], [1, 2, 3])
+        satu = hasil["scenes"][0]
+        self.assertEqual(satu["pov"], "Arum")
+        self.assertEqual(satu["goal"], "Menjual semua ayam")
+        self.assertEqual(satu["conflict"], "Pelanggan menawar terlalu rendah")
+        self.assertTrue(satu["outcome"].startswith("Tukar:"))
+        self.assertEqual(satu["target_words"], 1200)
+        self.assertEqual(satu["hook"], "Seorang perempuan datang.")
+        self.assertEqual(satu["notes"], "jaga keheningan pagi.")
+        # Kartu kosong tetap ada supaya baris pohon tidak hilang.
+        self.assertEqual(hasil["scenes"][1]["pov"], "")
+        self.assertEqual(hasil["scenes"][1]["title"], "Adegan 2")
+
+    def test_parser_tanpa_berkas(self):
+        hasil = webui.parse_scene_cards("", 2)
+        self.assertFalse(hasil["ada"])
+        self.assertEqual(hasil["scenes"], [])
+
+    def test_bootstrap_memuat_adegan(self):
+        status, data, _ = self.server.get_json("/api/bootstrap")
+        self.assertEqual(status, 200, data)
+        bab = [c for c in data["chapters"] if c["id"] == "bab-01"][0]
+        self.assertEqual(len(bab["scenes"]), 3)
+        self.assertEqual(bab["scenes"][0]["pov"], "Arum")
+        self.assertIn("akar", data)
+
+    def test_bab_detail_memuat_adegan(self):
+        status, data, _ = self.server.get_json("/api/chapters/bab-01")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(len(data["scenes"]), 3)
+        self.assertIn("Arum menutup warung", data["isi"])
+
+    def test_html_pohon_dan_kartu_adegan(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ("scene-beat-card", "binder-toggle", "scene-item",
+                      "renderBeatCard", "selectScene", "beat-fold"):
+            self.assertIn(tanda, html)
+        self.assertNotIn("chapters/bab-", html.split("function renderBeatCard")[1][:2000])
+
+
+class KontinuitasAITest(unittest.TestCase):
+    """Pemeriksa kontinuitas: estimasi tanpa API, lalu audit terstruktur."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-kontinuitas-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "K",
+                                    "--author", "A"])[0], 0)
+        self.isi = ("# Bab 1 — Hujan\n\nArum membeli cabai di Pasar Sari. "
+                    "Hujan turun tipis sepanjang pagi.\n")
+        (self.proyek / "chapters" / "bab-01.md").write_text(self.isi, encoding="utf-8")
+        (self.proyek / "bible" / "plot-threads.md").write_text(
+            "# Plot Threads\n\n| Benang | Dibuka | Harus ditutup | Status |\n"
+            "| --- | --- | --- | --- |\n"
+            "| Hutang ibu | Bab 1 | Bab 5 | terbuka |\n"
+            "| Bayangan | Bab 1 | Bab 2 | Tertutup — dialihkan |\n",
+            encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+        self._env = {k: _ENV.get(k) for k in ("LLM_API_KEY", "LLM_BASE_URL",
+                                              "LLM_MODEL", "LLM_THINKING",
+                                              "NOVEL_CONFIG_DIR")}
+        for k in self._env:
+            _ENV.pop(k, None)
+        # Jangan pernah menyentuh env pengguna asli: kredensial server asli
+        # akan dipakai dan panggilan sungguhan bisa membebani biaya.
+        _ENV["NOVEL_CONFIG_DIR"] = str(self.tmp / "cfg")
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                _ENV.pop(k, None)
+            else:
+                _ENV[k] = v
+
+    def test_estimasi_tanpa_panggilan_api(self):
+        asli = urllib.request.urlopen
+
+        def terlarang(req, *a, **kw):
+            url = getattr(req, "full_url", str(req))
+            if "127.0.0.1" in url or "localhost" in url:
+                return asli(req, *a, **kw)
+            raise AssertionError("estimasi tidak boleh memanggil jaringan: " + url)
+
+        with mock.patch("urllib.request.urlopen", side_effect=terlarang):
+            status, data = self.server.kirim("POST", "/api/continuity/estimate",
+                                             {"chapter": "bab-01",
+                                              "model": "gpt-4.1-mini"})
+        self.assertEqual(status, 200, data)
+        self.assertGreater(data["chars"], 0)
+        self.assertGreater(data["input_tokens"], 0)
+        self.assertGreater(data["output_tokens"], 0)
+        self.assertTrue(data["price_known"])
+        self.assertEqual(set(data["sections"]),
+                         {"naskah", "codex", "timeline", "threads", "summary"})
+        harga = webui.writer.harga_model("gpt-4.1-mini")
+        harap = (data["input_tokens"] * harga[0] / 1_000_000
+                 + data["output_tokens"] * harga[1] / 1_000_000)
+        self.assertAlmostEqual(data["price"]["total_usd"], harap)
+        self.assertAlmostEqual(data["price"]["total_usd"],
+                               data["price"]["input_usd"] + data["price"]["output_usd"])
+
+    def test_estimasi_model_tak_dikenal_harga_null(self):
+        status, data = self.server.kirim("POST", "/api/continuity/estimate",
+                                         {"chapter": "bab-01",
+                                          "model": "model-lokal-xyz"})
+        self.assertEqual(status, 200, data)
+        self.assertFalse(data["price_known"])
+        self.assertIsNone(data["price"])
+
+    def test_estimasi_bab_tidak_ada(self):
+        status, data = self.server.kirim("POST", "/api/continuity/estimate",
+                                         {"chapter": "bab-09"})
+        self.assertEqual(status, 404, data)
+
+    def test_estimasi_bab_kosong(self):
+        (self.proyek / "chapters" / "bab-02.md").write_text("", encoding="utf-8")
+        status, data = self.server.kirim("POST", "/api/continuity/estimate",
+                                         {"chapter": "bab-02"})
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "audit_kosong")
+
+    def test_check_tanpa_kunci_ditolak(self):
+        status, data = self.server.kirim("POST", "/api/continuity/check",
+                                         {"chapter": "bab-01"})
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "kunci_llm")
+
+    def test_check_memanggil_penyedia_dan_menstrukturkan(self):
+        class MockAudit(BaseHTTPRequestHandler):
+            terakhir = {}
+
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(n) or b"{}")
+                MockAudit.terakhir = data
+                isi = "\n".join(m.get("content", "") for m in data.get("messages", []))
+                if "Status campuran" not in isi:
+                    jawaban = "Konteks tidak lengkap."
+                else:
+                    jawaban = json.dumps({"findings": [
+                        {"category": "plot", "severity": "high",
+                         "quote": "Hujan turun tipis sepanjang pagi.",
+                         "issue": "Benang 'Bayangan' dialihkan ke bab ini.",
+                         "reference": "bible/plot-threads.md"},
+                        {"category": "detail", "severity": "low",
+                         "quote": "Kalimat yang tidak ada.",
+                         "issue": "Kutipan karangan.", "reference": ""}]})
+                b = json.dumps({"choices": [{"message": {
+                    "role": "assistant", "content": jawaban}}]}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+        srv = HTTPServer(("127.0.0.1", 0), MockAudit)
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(thread.join, 5)
+        _ENV["LLM_API_KEY"] = "sk-uji-123456789"
+        _ENV["LLM_BASE_URL"] = "http://127.0.0.1:%d/v1" % srv.server_address[1]
+        _ENV["LLM_MODEL"] = "gpt-4.1"
+        status, data = self.server.kirim("POST", "/api/continuity/check",
+                                         {"chapter": "bab-01",
+                                          "model": "gpt-4.1-mini"})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["model"], "gpt-4.1-mini")
+        self.assertEqual(MockAudit.terakhir["model"], "gpt-4.1-mini")
+        self.assertEqual(MockAudit.terakhir["temperature"], 0.2)
+        temuan = data["findings"]
+        self.assertEqual(len(temuan), 2)
+        self.assertEqual(temuan[0]["category"], "plot")
+        self.assertEqual(temuan[0]["severity"], "high")
+        self.assertTrue(temuan[0]["found"])
+        self.assertFalse(temuan[1]["found"])
+
+    def test_html_kontinuitas_ada(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ("continuity-block", "continuity-estimate", "continuity-run",
+                      "finding-jump", "finding-ignore", "jumpToQuote",
+                      "renderFindings"):
+            self.assertIn(tanda, html)
+        self.assertIn("/api/continuity/estimate", html)
+        self.assertIn("/api/continuity/check", html)
+        self.assertIn("ncw.continuity.ignored", html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -127,6 +127,45 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .chapter-item.active { background: var(--bg-elevated); border-color: var(--border-subtle); }
 .chapter-item .c-title { font-size: 13px; font-weight: 600; }
 .chapter-item .c-meta { font-size: 11px; color: var(--text-muted); }
+.chapter-row { display: flex; align-items: stretch; gap: 2px; }
+.chapter-row .chapter-item { flex: 1; min-width: 0; }
+.tree-toggle {
+  flex: 0 0 24px; min-height: 32px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-muted); font-size: 10px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.tree-toggle:hover { background: var(--bg-hover); color: var(--text-primary); }
+.tree-toggle[aria-expanded="false"] { transform: none; }
+.scene-list { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 20px; }
+.scene-list[hidden] { display: none; }
+.scene-item {
+  border: 1px solid transparent; background: transparent; border-radius: 6px;
+  padding: 6px 8px; min-height: 32px; text-align: left; display: flex;
+  flex-direction: column; gap: 1px; color: var(--text-secondary);
+}
+.scene-item:hover { background: var(--bg-hover); }
+.scene-item.active { background: var(--bg-elevated); border-color: var(--border-subtle); color: var(--text-primary); }
+.scene-item .s-title { font-size: 12px; font-weight: 500; }
+.scene-item .s-meta { font-size: 10px; color: var(--text-muted); }
+.scene-empty { font-size: 11px; color: var(--text-muted); padding: 4px 8px; }
+.novel-root { font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text-muted); font-weight: 600; padding: 4px 8px 6px; }
+#scene-beat-card {
+  border: 1px solid var(--border-subtle); border-radius: 10px;
+  background: var(--bg-elevated); margin: 0 0 24px; padding: 12px 14px;
+  font-family: var(--font-ui, system-ui, sans-serif); font-size: 12px;
+  line-height: 1.5; color: var(--text-secondary);
+}
+#scene-beat-card[hidden], #beat-fields[hidden] { display: none; }
+.beat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.beat-head strong { font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text-muted); font-weight: 600; }
+.beat-title { font-size: 14px; font-weight: 600; color: var(--text-primary); margin: 2px 0 8px; }
+#beat-fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+#beat-fields dt { color: var(--text-muted); font-size: 11px; text-transform: uppercase;
+  letter-spacing: .04em; }
+#beat-fields dd { margin: 0; color: var(--text-primary); }
+.beat-note { margin-top: 8px; font-size: 11px; color: var(--text-muted); }
 .empty { color: var(--text-muted); font-size: 13px; padding: 12px; }
 #editor-scroll-container { min-width: 0; overflow: auto; background: var(--bg-canvas); padding: 0 24px; }
 #editor-column {
@@ -244,6 +283,31 @@ textarea { resize: vertical; }
 #diff-proposal { width: 100%; min-height: 96px; border: 1px solid transparent; font-family: inherit; resize: vertical; }
 #diff-proposal:focus { outline: none; border-color: var(--accent-primary); }
 .diff-hint { font-size: 10px; color: var(--text-muted); margin-top: 6px; }
+.estimate-rows { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0; font-size: 12px; }
+.estimate-rows dt { color: var(--text-muted); }
+.estimate-rows dd { margin: 0; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.finding-card {
+  border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 10px;
+  margin: 8px 0; background: var(--bg-elevated); font-size: 12px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.finding-head { display: flex; gap: 8px; align-items: center; }
+.finding-sev {
+  font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  padding: 2px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-primary);
+}
+.finding-card[data-severity="high"] .finding-sev,
+.finding-card[data-severity="tinggi"] .finding-sev { background: var(--diff-remove-bg); color: var(--diff-remove-text); }
+.finding-card[data-severity="low"] .finding-sev,
+.finding-card[data-severity="rendah"] .finding-sev { background: var(--diff-add-bg); color: var(--diff-add-text); }
+.finding-cat { font-size: 11px; color: var(--text-muted); }
+.finding-quote {
+  margin: 0; padding: 6px 8px; border-left: 2px solid var(--border-subtle);
+  background: var(--bg-hover); color: var(--text-primary); border-radius: 0 4px 4px 0;
+}
+.finding-issue { margin: 0; color: var(--text-secondary); }
+.finding-ref { font-size: 11px; color: var(--text-muted); }
+.finding-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .variant-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
 .variant-tabs button { font-size: 11px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); border-radius: 6px; padding: 2px 8px; }
 .variant-tabs button.active { background: var(--accent-soft); color: var(--accent-primary); }
@@ -369,6 +433,15 @@ textarea { resize: vertical; }
 
     <section id="editor-scroll-container" data-testid="editor-scroll">
       <div id="editor-column">
+        <section id="scene-beat-card" data-testid="scene-beat-card" hidden>
+          <div class="beat-head">
+            <strong id="beat-heading">Kartu Adegan</strong>
+            <button class="ghost small" id="beat-fold" data-testid="beat-fold"></button>
+          </div>
+          <div class="beat-title" id="beat-title"></div>
+          <dl id="beat-fields"></dl>
+          <div class="beat-note" id="beat-note"></div>
+        </section>
         <div id="editor-stack">
           <div id="editor-backdrop" aria-hidden="true"></div>
           <textarea id="editor-textarea" data-testid="editor-textarea"
@@ -426,6 +499,23 @@ textarea { resize: vertical; }
           <div class="bible-note" id="voice-source" hidden><span id="voice-source-text"></span></div>
           <textarea id="voice-guide" placeholder="Aturan yang harus dipatuhi AI..."></textarea>
           <div style="margin-top:8px"><button class="primary small" id="btn-save-voice">Simpan Voice Guide</button></div>
+        </section>
+        <section class="block" id="continuity-block" data-testid="continuity-block">
+          <h3 id="continuity-title">Pemeriksa Kontinuitas AI</h3>
+          <div class="muted" id="continuity-hint"></div>
+          <label><span id="continuity-chapter-label">Bab yang diperiksa</span>
+            <select id="continuity-chapter" data-testid="continuity-chapter"></select>
+          </label>
+          <label><span id="continuity-model-label">Model audit opsional</span>
+            <input type="text" id="continuity-model" autocomplete="off">
+          </label>
+          <div class="muted" id="continuity-model-hint"></div>
+          <div id="continuity-estimate" data-testid="continuity-estimate"></div>
+          <div class="form-actions">
+            <button class="primary small" id="continuity-run" data-testid="continuity-run">Periksa Kontinuitas</button>
+          </div>
+          <div class="muted" id="continuity-status"></div>
+          <div id="continuity-findings" data-testid="continuity-findings"></div>
         </section>
         <section class="block" id="llm-block">
           <h3 id="llm-title">Pengaturan LLM (BYOK)</h3>
@@ -558,6 +648,10 @@ textarea { resize: vertical; }
     selection: null,
     ai: null,
     zen: false,
+    binderCollapsed: {},
+    scene: '',
+    beatFolded: false,
+    continuity: { chapter: '', model: '', estimate: null, findings: [], running: false },
     proseSize: 18,
     proseLeading: '1.85',
     proseMeasure: '68ch'
@@ -622,7 +716,10 @@ textarea { resize: vertical; }
       state.locale = restored('locale', data.locale || 'id');
       applyPreferences();
       applyTranslations();
+      state.binderCollapsed = readJSON('binder.collapsed', {}) || {};
+      state.scene = restored('binder.scene', '');
       renderChapterList();
+      renderContinuityChapters();
       renderCodex();
       renderSnapshots(data.snapshots || []);
       $('novel-title').textContent = data.title || t('ui.app.title');
@@ -632,8 +729,14 @@ textarea { resize: vertical; }
       var saved = restored('chapter', '');
       var pilih = null;
       (data.chapters || []).forEach(function (c) { if (c.id === saved) pilih = c; });
+      if (state.scene) {
+        var bagian = state.scene.split('#');
+        (data.chapters || []).forEach(function (c) {
+          if (c.id === bagian[0]) pilih = c;
+        });
+      }
       if (!pilih && data.chapters && data.chapters.length) pilih = data.chapters[0];
-      if (pilih) loadChapter(pilih.id);
+      if (pilih) loadChapter(pilih.id).then(function () { scheduleEstimate(); });
       else setStatus('saved');
     }).catch(function (e) {
       state.offline = true;
@@ -677,6 +780,36 @@ textarea { resize: vertical; }
   }
 
   // --------------------------------------------------------- chapter list
+  function readJSON(key, fallback) {
+    try {
+      var raw = LS.getItem('ncw.' + key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+
+  function writeJSON(key, value) {
+    try { LS.setItem('ncw.' + key, JSON.stringify(value)); } catch (e) {}
+  }
+
+  function chapterById(id) {
+    var bab = (state.boot && state.boot.chapters) || [];
+    for (var i = 0; i < bab.length; i++) if (bab[i].id === id) return bab[i];
+    return null;
+  }
+
+  function sceneKey(id, nomor) { return id + '#' + nomor; }
+
+  function activeScene() {
+    if (!state.scene) return null;
+    var bagian = state.scene.split('#');
+    var c = chapterById(bagian[0]);
+    if (!c) return null;
+    var nomor = parseInt(bagian[1], 10);
+    var daftar = c.scenes || [];
+    for (var i = 0; i < daftar.length; i++) if (daftar[i].number === nomor) return daftar[i];
+    return null;
+  }
+
   function renderChapterList() {
     var list = $('chapter-list');
     list.innerHTML = '';
@@ -688,7 +821,28 @@ textarea { resize: vertical; }
       list.appendChild(kosong);
       return;
     }
+    var akar = document.createElement('div');
+    akar.className = 'novel-root';
+    akar.setAttribute('data-testid', 'binder-root');
+    akar.textContent = (state.boot && state.boot.title) || t('ui.binder.novel');
+    list.appendChild(akar);
+
     bab.forEach(function (c) {
+      var row = document.createElement('div');
+      row.className = 'chapter-row';
+      row.setAttribute('data-testid', 'chapter-row');
+
+      var lipat = document.createElement('button');
+      lipat.className = 'tree-toggle';
+      lipat.type = 'button';
+      lipat.setAttribute('data-testid', 'binder-toggle');
+      lipat.setAttribute('data-id', c.id);
+      var buka = !state.binderCollapsed[c.id];
+      lipat.setAttribute('aria-expanded', buka ? 'true' : 'false');
+      lipat.textContent = buka ? '▾' : '▸';
+      lipat.title = buka ? t('ui.binder.collapse_chapter') : t('ui.binder.expand_chapter');
+      lipat.setAttribute('aria-label', lipat.title);
+
       var b = document.createElement('button');
       b.className = 'chapter-item' + (state.chapter && state.chapter.id === c.id ? ' active' : '');
       b.setAttribute('data-testid', 'chapter-item');
@@ -698,23 +852,129 @@ textarea { resize: vertical; }
       t1.textContent = c.title || c.id;
       var t2 = document.createElement('span');
       t2.className = 'c-meta';
-      t2.textContent = c.id + '.md · ' + t('ui.binder.words', { n: c.words });
+      var nAdegan = (c.scenes || []).length;
+      t2.textContent = c.id + '.md · ' + t('ui.binder.words', { n: c.words }) +
+        (nAdegan ? ' · ' + t('ui.binder.scenes', { n: nAdegan }) : '');
       b.appendChild(t1); b.appendChild(t2);
-      b.addEventListener('click', function () { loadChapter(c.id); });
-      list.appendChild(b);
+      b.addEventListener('click', function () {
+        if (state.scene && state.scene.split('#')[0] !== c.id) {
+          state.scene = '';
+          persist('binder.scene', '');
+        }
+        loadChapter(c.id);
+      });
+
+      lipat.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var sekarang = !state.binderCollapsed[c.id];
+        if (sekarang) state.binderCollapsed[c.id] = true;
+        else delete state.binderCollapsed[c.id];
+        writeJSON('binder.collapsed', state.binderCollapsed);
+        renderChapterList();
+      });
+
+      row.appendChild(lipat);
+      row.appendChild(b);
+      list.appendChild(row);
+
+      var scenes = document.createElement('div');
+      scenes.className = 'scene-list';
+      scenes.setAttribute('data-testid', 'scene-list');
+      scenes.setAttribute('data-id', c.id);
+      if (!buka) scenes.hidden = true;
+      var daftar = c.scenes || [];
+      if (!daftar.length) {
+        var kosongScene = document.createElement('div');
+        kosongScene.className = 'scene-empty';
+        kosongScene.textContent = t('ui.binder.no_scenes');
+        scenes.appendChild(kosongScene);
+      }
+      daftar.forEach(function (s) {
+        var tombol = document.createElement('button');
+        tombol.type = 'button';
+        tombol.className = 'scene-item' +
+          (state.scene === sceneKey(c.id, s.number) ? ' active' : '');
+        tombol.setAttribute('data-testid', 'scene-item');
+        tombol.setAttribute('data-chapter', c.id);
+        tombol.setAttribute('data-scene', String(s.number));
+        var st = document.createElement('span');
+        st.className = 's-title';
+        st.textContent = s.title || ('Adegan ' + s.number);
+        var sm = document.createElement('span');
+        sm.className = 's-meta';
+        sm.textContent = [s.pov, s.target_words ? t('ui.beat.target') + ' ' + s.target_words : '']
+          .filter(Boolean).join(' · ') || ('Adegan ' + s.number);
+        tombol.appendChild(st); tombol.appendChild(sm);
+        tombol.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          selectScene(c.id, s.number);
+        });
+        scenes.appendChild(tombol);
+      });
+      list.appendChild(scenes);
     });
+  }
+
+  function selectScene(id, nomor) {
+    state.scene = sceneKey(id, nomor);
+    persist('binder.scene', state.scene);
+    delete state.binderCollapsed[id];
+    writeJSON('binder.collapsed', state.binderCollapsed);
+    var selesai = loadChapter(id);
+    renderChapterList();
+    renderBeatCard();
+    return selesai;
+  }
+
+  function renderBeatCard() {
+    var kartu = $('scene-beat-card');
+    var s = activeScene();
+    if (!s || !state.chapter || state.scene.split('#')[0] !== state.chapter.id) {
+      kartu.hidden = true;
+      return;
+    }
+    kartu.hidden = false;
+    $('beat-heading').textContent = t('ui.beat.title');
+    $('beat-fold').textContent = state.beatFolded ? t('ui.beat.unfold') : t('ui.beat.fold');
+    $('beat-fold').setAttribute('aria-expanded', state.beatFolded ? 'false' : 'true');
+    $('beat-title').textContent = s.title || ('Adegan ' + s.number);
+    var dl = $('beat-fields');
+    dl.innerHTML = '';
+    dl.hidden = state.beatFolded;
+    var baris = [
+      ['ui.beat.pov', s.pov], ['ui.beat.goal', s.goal],
+      ['ui.beat.conflict', s.conflict], ['ui.beat.outcome', s.outcome],
+      ['ui.beat.target', s.target_words ? String(s.target_words) : ''],
+      ['ui.beat.hook', s.hook]
+    ];
+    var ada = false;
+    baris.forEach(function (r) {
+      if (!r[1]) return;
+      ada = true;
+      var dt = document.createElement('dt');
+      dt.textContent = t(r[0]);
+      var dd = document.createElement('dd');
+      dd.textContent = r[1];
+      dl.appendChild(dt); dl.appendChild(dd);
+    });
+    var catatan = $('beat-note');
+    if (!ada) catatan.textContent = t('ui.beat.empty', { id: state.chapter.id });
+    else catatan.textContent = t('ui.beat.source', { id: state.chapter.id });
+    if (state.beatFolded) catatan.hidden = true; else catatan.hidden = false;
   }
 
   // ------------------------------------------------------------- chapter
   function loadChapter(id) {
     if (state.dirty) saveChapter(true);
-    api('/api/chapters/' + encodeURIComponent(id)).then(function (data) {
+    return api('/api/chapters/' + encodeURIComponent(id)).then(function (data) {
       state.chapter = data;
       state.dirty = false;
       $('editor-textarea').value = data.isi || '';
       $('active-badge').textContent = id + '.md';
       persist('chapter', id);
       renderChapterList();
+      renderBeatCard();
+      onChapterChanged(id);
       renderBackdrop();
       autosize();
       updateStats();
@@ -1734,6 +1994,17 @@ textarea { resize: vertical; }
     $('btn-detect').textContent = t('ui.detect.button');
     $('snapshots-title').textContent = t('ui.snapshots.title');
     $('btn-snapshot').textContent = t('ui.snapshots.create');
+    $('continuity-title').textContent = t('ui.continuity.title');
+    $('continuity-hint').textContent = t('ui.continuity.hint');
+    $('continuity-chapter-label').textContent = t('ui.continuity.chapter');
+    $('continuity-model-label').textContent = t('ui.continuity.model');
+    $('continuity-model').placeholder = t('ui.continuity.model_placeholder');
+    $('continuity-model-hint').textContent = t('ui.continuity.model_hint');
+    $('continuity-run').textContent = t('ui.continuity.run');
+    $('beat-heading').textContent = t('ui.beat.title');
+    renderBeatCard();
+    if (state.continuity.estimate) renderEstimate(state.continuity.estimate);
+    renderFindings();
     var modes = $('ai-toolbar').querySelectorAll('button');
     var mkeys = ['ui.ai.sensory', 'ui.ai.show', 'ui.ai.variants', 'ui.ai.expand', 'ui.ai.custom'];
     Array.prototype.forEach.call(modes, function (b, i) { if (mkeys[i]) b.textContent = t(mkeys[i]); });
@@ -1784,11 +2055,260 @@ textarea { resize: vertical; }
     $('app-shell').setAttribute('data-zen', on ? 'true' : 'false');
   }
 
+  // ------------------------------------------------------------ continuity
+  var CONTINUITY_IGNORED_KEY = 'ncw.continuity.ignored';
+  function ignoredKey() {
+    var akar = (state.boot && state.boot.akar) || '';
+    return CONTINUITY_IGNORED_KEY + ':' + akar + ':' + (state.continuity.chapter || '');
+  }
+
+  function ignoredSet() {
+    var daftar = readJSON(ignoredKey(), []);
+    return Array.isArray(daftar) ? daftar : [];
+  }
+
+  function findingId(f) {
+    return [f.category, f.severity, f.quote, f.issue].join('\u0001');
+  }
+
+  function ignoreFinding(f) {
+    var daftar = ignoredSet();
+    var id = findingId(f);
+    if (daftar.indexOf(id) < 0) daftar.push(id);
+    writeJSON(ignoredKey(), daftar);
+    renderFindings();
+  }
+
+  function renderContinuityChapters() {
+    var sel = $('continuity-chapter');
+    var lama = state.continuity.chapter || sel.value;
+    sel.innerHTML = '';
+    var bab = (state.boot && state.boot.chapters) || [];
+    bab.forEach(function (c) {
+      var o = document.createElement('option');
+      o.value = c.id;
+      o.textContent = (c.title || c.id) + ' · ' + c.id;
+      sel.appendChild(o);
+    });
+    if (lama && bab.some(function (c) { return c.id === lama; })) sel.value = lama;
+    else if (state.chapter) sel.value = state.chapter.id;
+    state.continuity.chapter = sel.value || '';
+  }
+
+  function formatUSD(n) {
+    if (typeof n !== 'number' || !isFinite(n)) return '—';
+    if (n > 0 && n < 0.01) return '$' + n.toFixed(4);
+    return '$' + n.toFixed(2);
+  }
+
+  function onChapterChanged(id) {
+    state.continuity.chapter = id;
+    var sel = $('continuity-chapter');
+    if (sel && id) sel.value = id;
+    scheduleEstimate();
+  }
+
+  var estimateTimer = null;
+  var estimateSeq = 0;
+
+  function scheduleEstimate() {
+    if (estimateTimer) clearTimeout(estimateTimer);
+    estimateTimer = setTimeout(requestEstimate, 400);
+  }
+
+  function requestEstimate() {
+    estimateTimer = null;
+    var bab = state.continuity.chapter;
+    if (!bab) return;
+    var seq = ++estimateSeq;
+    var model = ($('continuity-model').value || '').trim();
+    $('continuity-estimate').textContent = t('ui.continuity.estimating');
+    api('/api/continuity/estimate', { method: 'POST', body: { chapter: bab, model: model } })
+      .then(function (data) {
+        if (seq !== estimateSeq) return;
+        state.continuity.estimate = data;
+        renderEstimate(data);
+      })
+      .catch(function (e) {
+        if (seq !== estimateSeq) return;
+        state.continuity.estimate = null;
+        $('continuity-estimate').textContent = t('ui.continuity.error', { pesan: e.message });
+      });
+  }
+
+  function renderEstimate(data) {
+    var box = $('continuity-estimate');
+    box.innerHTML = '';
+    var judul = document.createElement('div');
+    judul.className = 'muted';
+    judul.textContent = t('ui.continuity.estimate_title');
+    box.appendChild(judul);
+    var baris = [
+      ['ui.continuity.chars', String(data.chars || 0)],
+      ['ui.continuity.tokens_in', String(data.input_tokens || 0)],
+      ['ui.continuity.tokens_out', String(data.output_tokens || 0)],
+      ['ui.continuity.cost', data.price
+        ? formatUSD(data.price.total_usd) + ' (' + t('ui.continuity.estimate_label') + ')'
+        : t('ui.continuity.unknown_price')]
+    ];
+    var dl = document.createElement('dl');
+    dl.className = 'estimate-rows';
+    baris.forEach(function (r) {
+      var dt = document.createElement('dt');
+      dt.textContent = t(r[0]);
+      var dd = document.createElement('dd');
+      dd.setAttribute('data-field', r[0]);
+      dd.textContent = r[1];
+      dl.appendChild(dt); dl.appendChild(dd);
+    });
+    box.appendChild(dl);
+    if (data.model) {
+      var model = document.createElement('div');
+      model.className = 'muted';
+      model.textContent = data.model;
+      box.appendChild(model);
+    }
+  }
+
+  function copyWithoutShifts(teks) {
+    return String(teks || '').replace(/\u00a0/g, ' ');
+  }
+
+  function jumpToQuote(teks) {
+    if (!teks) return false;
+    var ta = $('editor-textarea');
+    var isi = copyWithoutShifts(ta.value);
+    var idx = isi.indexOf(teks);
+    if (idx < 0) idx = isi.toLowerCase().indexOf(teks.toLowerCase());
+    if (idx < 0) return false;
+    var akhir = idx + teks.length;
+    // Hitung tinggi baris sebelum seleksi tanpa mengubah isi berkas.
+    var sebelum = ta.value.slice(0, idx);
+    var baris = sebelum.split('\n').length - 1;
+    var kira = baris * (parseFloat(getComputedStyle(ta).lineHeight) || 33);
+    $('editor-scroll-container').scrollTop = Math.max(0, kira - 48);
+    ta.focus();
+    ta.setSelectionRange(idx, akhir);
+    return true;
+  }
+
+  function severityLabel(s) {
+    if (s === 'high' || s === 'tinggi') return t('ui.continuity.severity_high');
+    if (s === 'low' || s === 'rendah') return t('ui.continuity.severity_low');
+    return t('ui.continuity.severity_medium');
+  }
+
+  function renderFindings() {
+    var box = $('continuity-findings');
+    box.innerHTML = '';
+    var daftar = state.continuity.findings || [];
+    if (!daftar.length) {
+      box.textContent = state.continuity.ran ? t('ui.continuity.clean') : t('ui.continuity.empty');
+      return;
+    }
+    var diabaikan = ignoredSet();
+    var tampil = 0;
+    daftar.forEach(function (f) {
+      if (diabaikan.indexOf(findingId(f)) >= 0) return;
+      tampil++;
+      var kartu = document.createElement('article');
+      kartu.className = 'finding-card';
+      kartu.setAttribute('data-testid', 'finding-card');
+      kartu.setAttribute('data-severity', f.severity || 'medium');
+
+      var kepala = document.createElement('div');
+      kepala.className = 'finding-head';
+      var sev = document.createElement('span');
+      sev.className = 'finding-sev';
+      sev.textContent = severityLabel(f.severity);
+      var kat = document.createElement('span');
+      kat.className = 'finding-cat';
+      kat.textContent = f.category || '';
+      kepala.appendChild(sev); kepala.appendChild(kat);
+      kartu.appendChild(kepala);
+
+      if (f.quote) {
+        var kutip = document.createElement('blockquote');
+        kutip.className = 'finding-quote';
+        kutip.textContent = f.quote;
+        kartu.appendChild(kutip);
+      }
+      var isu = document.createElement('p');
+      isu.className = 'finding-issue';
+      isu.textContent = f.issue || '';
+      kartu.appendChild(isu);
+      if (f.reference) {
+        var ref = document.createElement('div');
+        ref.className = 'finding-ref';
+        ref.textContent = t('ui.continuity.reference') + ': ' + f.reference;
+        kartu.appendChild(ref);
+      }
+      var aksi = document.createElement('div');
+      aksi.className = 'finding-actions';
+      var lompat = document.createElement('button');
+      lompat.className = 'ghost small';
+      lompat.type = 'button';
+      lompat.setAttribute('data-testid', 'finding-jump');
+      lompat.textContent = t('ui.continuity.jump');
+      if (f.found === false) {
+        lompat.disabled = true;
+        lompat.title = t('ui.continuity.quote_missing');
+      }
+      lompat.addEventListener('click', function () {
+        if (!jumpToQuote(f.quote)) toast(t('ui.continuity.quote_missing'), 4000);
+      });
+      var abai = document.createElement('button');
+      abai.className = 'ghost small';
+      abai.type = 'button';
+      abai.setAttribute('data-testid', 'finding-ignore');
+      abai.textContent = t('ui.continuity.ignore');
+      abai.addEventListener('click', function () { ignoreFinding(f); });
+      aksi.appendChild(lompat); aksi.appendChild(abai);
+      kartu.appendChild(aksi);
+      box.appendChild(kartu);
+    });
+    var jumlah = document.createElement('div');
+    jumlah.className = 'muted';
+    jumlah.textContent = t('ui.continuity.count', { n: tampil });
+    if (tampil !== daftar.length) {
+      jumlah.textContent += ' · ' + t('ui.continuity.ignored', { n: daftar.length - tampil });
+    }
+    box.insertBefore(jumlah, box.firstChild);
+  }
+
+  function runContinuity() {
+    var bab = state.continuity.chapter || (state.chapter && state.chapter.id);
+    if (!bab || state.continuity.running) return;
+    state.continuity.running = true;
+    $('continuity-run').disabled = true;
+    $('continuity-status').textContent = t('ui.continuity.running');
+    $('continuity-findings').innerHTML = '';
+    var model = ($('continuity-model').value || '').trim();
+    api('/api/continuity/check', { method: 'POST', body: { chapter: bab, model: model } })
+      .then(function (data) {
+        state.continuity.findings = data.findings || [];
+        state.continuity.ran = true;
+        $('continuity-status').textContent = '';
+        renderFindings();
+      })
+      .catch(function (e) {
+        state.continuity.findings = [];
+        state.continuity.ran = false;
+        $('continuity-status').textContent = t('ui.continuity.error', { pesan: e.message });
+        renderFindings();
+      })
+      .then(function () {
+        state.continuity.running = false;
+        $('continuity-run').disabled = false;
+      });
+  }
+
   function refreshChapters() {
     api('/api/bootstrap').then(function (data) {
       state.boot.chapters = data.chapters || [];
       state.boot.snapshots = data.snapshots || [];
       renderChapterList();
+      renderContinuityChapters();
     });
   }
 
@@ -1900,6 +2420,19 @@ textarea { resize: vertical; }
     $('btn-save-voice').addEventListener('click', saveVoice);
     $('btn-snapshot').addEventListener('click', createSnapshot);
     $('btn-detect').addEventListener('click', runDetect);
+    $('continuity-run').addEventListener('click', runContinuity);
+    $('continuity-chapter').addEventListener('change', function () {
+      state.continuity.chapter = $('continuity-chapter').value;
+      state.continuity.findings = [];
+      state.continuity.ran = false;
+      renderFindings();
+      requestEstimate();
+    });
+    $('continuity-model').addEventListener('input', scheduleEstimate);
+    $('beat-fold').addEventListener('click', function () {
+      state.beatFolded = !state.beatFolded;
+      renderBeatCard();
+    });
 
     $('ai-toolbar').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;

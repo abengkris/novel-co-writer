@@ -787,6 +787,307 @@ def cmd_write(args):
     return 0
 
 
+# ---------------------------------------------------- audit kontinuitas
+
+ESTIMASI_KARAKTER_PER_TOKEN = 4
+AUDIT_MAKS_TOKEN = 1600
+AUDIT_MAKS_KUTIPAN = 300
+AUDIT_MAKS_MASALAH = 400
+AUDIT_MAKS_RUJUKAN = 200
+AUDIT_MAKS_TEMUAN = 60
+
+# USD per 1 juta token, (masukan, keluaran). Matched by longest name substring,
+# so a dated snapshot such as "gpt-4.1-mini-2025-04-14" resolves to its family.
+HARGA_MODEL = (
+    ("gpt-4.1-nano", (0.10, 0.40)),
+    ("gpt-4.1-mini", (0.40, 1.60)),
+    ("gpt-4.1", (2.00, 8.00)),
+    ("gpt-4o-mini", (0.15, 0.60)),
+    ("gpt-4o", (2.50, 10.00)),
+    ("o4-mini", (1.10, 4.40)),
+    ("o3-mini", (1.10, 4.40)),
+    ("claude-haiku", (0.80, 4.00)),
+    ("claude-sonnet", (3.00, 15.00)),
+    ("claude-opus", (15.00, 75.00)),
+    ("gemini-flash", (0.10, 0.40)),
+    ("gemini-pro", (1.25, 5.00)),
+    ("deepseek", (0.27, 1.10)),
+)
+
+_SEVERITY = {
+    "high": "high", "tinggi": "high", "kritis": "high", "critical": "high",
+    "medium": "medium", "sedang": "medium", "menengah": "medium", "moderate": "medium",
+    "low": "low", "rendah": "low", "minor": "low", "info": "low",
+}
+
+
+def perkiraan_token(teks):
+    """Rough token count: one token per 4 characters, never below 1 for text."""
+    jumlah = len(str(teks or ""))
+    if jumlah <= 0:
+        return 0
+    return max(1, (jumlah + ESTIMASI_KARAKTER_PER_TOKEN - 1) // ESTIMASI_KARAKTER_PER_TOKEN)
+
+
+def harga_model(nama):
+    """``(masukan, keluaran)`` USD per 1M tokens, or None when unknown."""
+    nama = str(nama or "").strip().lower()
+    if not nama:
+        return None
+    terbaik = None
+    for kunci, harga in HARGA_MODEL:
+        if kunci in nama and (terbaik is None or len(kunci) > len(terbaik[0])):
+            terbaik = (kunci, harga)
+    return terbaik[1] if terbaik else None
+
+
+def perkiraan_biaya(tokens_in, tokens_out, harga):
+    """USD cost for the given token counts, or None when the price is unknown."""
+    if not harga:
+        return None
+    masuk, keluar = harga
+    return tokens_in * masuk / 1_000_000 + tokens_out * keluar / 1_000_000
+
+
+def _baris_tabel(teks):
+    """Markdown table rows as lists of cells; separator rows are skipped."""
+    hasil = []
+    for baris in str(teks or "").splitlines():
+        b = baris.strip()
+        if not b.startswith("|"):
+            continue
+        sel = [x.strip() for x in b.strip("|").split("|")]
+        if not sel or all(set(x) <= set("-: ") for x in sel):
+            continue
+        hasil.append(sel)
+    return hasil
+
+
+_STATUS_CAMPURAN = ("dialihkan", "sebagian", "partial", "sebagian besar",
+                    "alih", "delegasi")
+
+
+def _status_benang(status):
+    """Classify a plot-thread status: ``open``, ``closed``, or ``mixed``.
+
+    "Tertutup — dialihkan" must not be dropped: the thread's own column is
+    closed, but it still points at a live reference elsewhere.
+    """
+    s = str(status or "").strip().lower()
+    if any(k in s for k in _STATUS_CAMPURAN):
+        return "mixed"
+    if any(k in s for k in ("tutup", "selesai", "closed", "done", "beres")):
+        return "closed"
+    return "open"
+
+
+def klasifikasi_benang(teks, bab=None):
+    """Split the plot-thread table into open/closed/mixed buckets.
+
+    Rows whose "Bab N" reference is later than the audited chapter are skipped.
+    """
+    total = _baris_tabel(teks)
+    if not total:
+        return {"open": [], "closed": [], "mixed": [], "header": []}
+    kepala, isi = total[0], total[1:]
+    hasil = {"open": [], "closed": [], "mixed": [], "header": kepala}
+    for sel in isi:
+        if bab is not None:
+            # Only the "opened in" column decides whether the thread exists yet;
+            # its "must close by" column legitimately points forward.
+            m = re.search(r"\bBab\s+(\d+)\b", sel[1] if len(sel) > 1 else "")
+            if m and int(m.group(1)) > int(bab):
+                continue
+        hasil[_status_benang(sel[-1])].append(sel)
+    return hasil
+
+
+def _format_tabel(kepala, baris):
+    if not baris:
+        return ""
+    keluar = ["| " + " | ".join(kepala) + " |",
+              "|" + "|".join(["---"] * len(kepala)) + "|"]
+    for sel in baris:
+        keluar.append("| " + " | ".join(sel) + " |")
+    return "\n".join(keluar)
+
+
+def _timeline_sampai(teks, bab):
+    """Timeline lines for chapters <= bab, keeping the 'Sebelum Bab 1' section."""
+    hasil = []
+    for baris in str(teks or "").splitlines():
+        m = re.search(r"\bBab\s+(\d+)\b", baris)
+        if m and int(m.group(1)) > int(bab):
+            continue
+        hasil.append(baris)
+    return "\n".join(hasil).strip()
+
+
+def kumpulkan_konteks_audit(akar, cfg, bab, codex):
+    """Everything the continuity audit needs, plus per-section sizes.
+
+    Returns ``(teks, rincian)``; ``teks`` is the exact prompt context so the
+    estimate endpoint and the audit call can never disagree about the numbers.
+    """
+    akar = Path(akar)
+    bab = int(bab)
+    cfg = cfg if isinstance(cfg, dict) else {}
+    bagian = []
+
+    bab_p = akar / cfg.get("chapters", "chapters") / ("bab-%02d.md" % bab)
+    naskah = _baca_aman(bab_p)
+    bagian.append(("naskah", "NASKAH BAB %d:\n%s" % (bab, naskah or "(kosong)")))
+
+    ctx = extract_codex_context(codex, naskah, 0, len(naskah)) if naskah else []
+    blok = format_codex_context(ctx)
+    bagian.append(("codex", blok or "KONTEKS CODEX: (tidak ada entitas yang disebut)"))
+
+    tim = _baca_aman(akar / "bible" / "timeline.md")
+    bagian.append(("timeline", "TIMELINE SAMPAI BAB %d:\n%s"
+                   % (bab, _timeline_sampai(tim, bab) or "(tidak ada catatan)")))
+
+    threads = _baca_aman(akar / "bible" / "plot-threads.md")
+    kls = klasifikasi_benang(threads, bab)
+    kepala = kls.get("header") or ["Benang", "Dibuka", "Harus ditutup", "Status"]
+    blok_thread = []
+    if kls["open"]:
+        blok_thread.append("Masih terbuka:\n" + _format_tabel(kepala, kls["open"]))
+    if kls["mixed"]:
+        blok_thread.append("Status campuran (masih jadi rujukan):\n"
+                           + _format_tabel(kepala, kls["mixed"]))
+    if kls["closed"]:
+        blok_thread.append("Sudah tertutup:\n" + _format_tabel(kepala, kls["closed"]))
+    bagian.append(("threads", "BENANG PLOT:\n" + ("\n\n".join(blok_thread)
+                                                  or "(tidak ada tabel)")))
+
+    lalu = []
+    folder = akar / cfg.get("chapters", "chapters")
+    for p in sorted(folder.glob("bab-*.md")):
+        m = re.search(r"bab-(\d+)", p.stem)
+        if not m or int(m.group(1)) >= bab:
+            continue
+        ringkas = _ringkas_bab_lalu(p)
+        if ringkas:
+            lalu.append("- Bab %d: %s" % (int(m.group(1)), ringkas))
+    bagian.append(("summary", "RINGKASAN BAB SEBELUMNYA:\n" + ("\n".join(lalu)
+                                                               or "(bab pertama)")))
+
+    teks = "\n\n".join(x[1] for x in bagian)
+    return teks, {nama: len(isi) for nama, isi in bagian}
+
+
+def instruksi_audit(bab):
+    return (
+        "Periksa kontinuitas Bab %d terhadap konteks di atas.\n"
+        "- Bandingkan fakta naskah dengan Codex, timeline, dan benang plot.\n"
+        "- Anggap benang berstatus campuran (mis. 'Tertutup — dialihkan') masih berlaku.\n"
+        "- Setiap 'quote' harus salinan persis satu kalimat dari NASKAH BAB %d.\n"
+        "- severity salah satu dari: high, medium, low.\n"
+        "- category singkat, mis. codex, timeline, plot, detail, konsistensi.\n"
+        '- Balas HANYA JSON: {"findings": [{"category": "...", "severity": "...", '
+        '"quote": "...", "issue": "...", "reference": "..."}]}.\n'
+        "- Bila tidak ada masalah, balas {\"findings\": []}."
+    ) % (bab, bab)
+
+
+SISTEM_AUDIT = (
+    "Kamu editor kontinuitas novel berbahasa Indonesia. Tugasmu hanya menemukan "
+    "pertentangan fakta antara naskah dan catatan kanon, bukan menilai gaya. "
+    "Kembalikan HANYA JSON, tanpa penjelasan dan tanpa pagar kode."
+)
+
+
+def _potong(teks, maks):
+    teks = " ".join(str(teks or "").split())
+    return teks[:maks].rstrip() if len(teks) > maks else teks
+
+
+def _ekstrak_json(jawaban):
+    """First JSON object in the reply, tolerating code fences and prose."""
+    teks = str(jawaban or "").strip()
+    teks = re.sub(r"^```(?:json)?\s*", "", teks)
+    teks = re.sub(r"\s*```$", "", teks).strip()
+    try:
+        data = json.loads(teks)
+    except ValueError:
+        mulai = teks.find("{")
+        akhir = teks.rfind("}")
+        if mulai < 0 or akhir <= mulai:
+            return None
+        try:
+            data = json.loads(teks[mulai:akhir + 1])
+        except ValueError:
+            return None
+    return data
+
+
+def parse_temuan(jawaban, naskah):
+    """Structured findings from a model reply, with quote verification."""
+    data = _ekstrak_json(jawaban)
+    if data is None:
+        return []
+    if isinstance(data, dict):
+        daftar = data.get("findings")
+        if daftar is None:
+            daftar = data.get("temuan")
+        if daftar is None and any(k in data for k in ("quote", "issue", "kategori")):
+            daftar = [data]
+    else:
+        daftar = data
+    if not isinstance(daftar, list):
+        return []
+    naskah = str(naskah or "")
+    hasil = []
+    for item in daftar:
+        if len(hasil) >= AUDIT_MAKS_TEMUAN:
+            break
+        if not isinstance(item, dict):
+            continue
+        kutip = _potong(item.get("quote") or item.get("kutipan") or "", AUDIT_MAKS_KUTIPAN)
+        isu = _potong(item.get("issue") or item.get("masalah") or "", AUDIT_MAKS_MASALAH)
+        if not isu:
+            continue
+        sev = str(item.get("severity") or item.get("tingkat") or "").strip().lower()
+        hasil.append({
+            "category": _potong(item.get("category") or item.get("kategori") or "", 60),
+            "severity": _SEVERITY.get(sev, "medium"),
+            "quote": kutip,
+            "issue": isu,
+            "reference": _potong(item.get("reference") or item.get("rujukan") or "",
+                                 AUDIT_MAKS_RUJUKAN),
+            "found": bool(kutip) and kutip in naskah,
+        })
+    return hasil
+
+
+def panggil_aman(chat, konf, timeout=None):
+    """Like :func:`panggil` but raises RuntimeError instead of exiting.
+
+    ``sys.exit`` inside a request handler would tear down the server thread,
+    so the Web UI needs an exception it can turn into an HTTP error.
+    """
+    url = konf["base"] + "/chat/completions"
+    badan = json.dumps(chat).encode("utf-8")
+    try:
+        with urllib.request.urlopen(_permintaan(url, konf, badan),
+                                    timeout=timeout or konf["timeout"]) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_pesan_http(e, url, konf=konf)) from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
+    except (OSError, ValueError) as e:
+        raise RuntimeError(_sensor("Balasan LLM tidak bisa dibaca: %s" % e, konf)) from e
+    try:
+        pesan = data["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError("Balasan LLM tidak berisi choices[0].message.content.")
+    isi = pesan.get("content") if isinstance(pesan, dict) else None
+    if isinstance(isi, str) and isi.strip():
+        return isi
+    raise RuntimeError(_sensor(_pesan_tanpa_isi(data, pesan, konf), konf))
+
+
 def register(sub):
     p = sub.add_parser(
         "write",

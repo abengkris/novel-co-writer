@@ -854,6 +854,125 @@ class ProfilWriteTest(unittest.TestCase):
         self.assertIn("penjual ayam", ProfilMockLanjutan.terakhir)
         self.assertIn("kalimat pendek", ProfilMockLanjutan.terakhir)
 
+class AuditKontinuitasTest(unittest.TestCase):
+    """Konteks audit, klasifikasi benang, estimasi, dan parsing temuan."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-audit-"))
+        self.proyek = self.tmp / "buku"
+        self._lama = os.environ.get("XDG_CONFIG_HOME")
+        os.environ["XDG_CONFIG_HOME"] = str(self.tmp / "cfg")
+        assert novel.run(["init", str(self.proyek), "--title", "A", "--author", "B"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Hujan\n\nArum menutup warung. Hujan turun tipis.\n",
+            encoding="utf-8")
+        (self.proyek / "chapters" / "bab-02.md").write_text(
+            "# Bab 2 — Pasar\n\nArum membeli cabai. Uangnya tinggal sedikit.\n",
+            encoding="utf-8")
+        (self.proyek / "bible" / "timeline.md").write_text(
+            "# Timeline\n\n## Sebelum Bab 1\n- Tahun 1998 — kebakaran pasar.\n\n"
+            "## Per Bab\n- Bab 1 — Senin pagi.\n- Bab 3 — Kamis sore.\n",
+            encoding="utf-8")
+        (self.proyek / "bible" / "plot-threads.md").write_text(
+            "# Plot Threads\n\n| Benang | Dibuka | Harus ditutup | Status |\n"
+            "|---|---|---|---|\n"
+            "| Hutang ibu | Bab 1 | Bab 5 | terbuka |\n"
+            "| Surat lama | Bab 1 | Bab 2 | tertutup |\n"
+            "| Bayangan Arum | Bab 1 | Bab 2 | Tertutup — dialihkan |\n"
+            "| Nanti saja | Bab 4 | Bab 8 | terbuka |\n",
+            encoding="utf-8")
+
+    def tearDown(self):
+        if self._lama is None:
+            os.environ.pop("XDG_CONFIG_HOME", None)
+        else:
+            os.environ["XDG_CONFIG_HOME"] = self._lama
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_status_campuran_dipertahankan(self):
+        teks = (self.proyek / "bible" / "plot-threads.md").read_text(encoding="utf-8")
+        kls = writer.klasifikasi_benang(teks, 2)
+        campuran = [sel[0] for sel in kls["mixed"]]
+        terbuka = [sel[0] for sel in kls["open"]]
+        tertutup = [sel[0] for sel in kls["closed"]]
+        self.assertEqual(campuran, ["Bayangan Arum"])
+        self.assertEqual(terbuka, ["Hutang ibu"])
+        self.assertEqual(tertutup, ["Surat lama"])
+        # Bab 4 belum terjadi: baris itu tidak ikut dinilai.
+        self.assertNotIn("Nanti saja", terbuka + tertutup + campuran)
+
+    def test_konteks_audit_memuat_semua_bagian(self):
+        cfg = publishing.muat_cfg(self.proyek)
+        codex = [{"id": "arum", "name": "Arum", "type": "character",
+                  "summary": "Penjual ayam.", "aliases": []}]
+        teks, rincian = writer.kumpulkan_konteks_audit(self.proyek, cfg, 2, codex)
+        self.assertIn("NASKAH BAB 2", teks)
+        self.assertIn("Arum membeli cabai", teks)
+        self.assertIn("LANGSUNG DISEBUT DI SELEKSI", teks)
+        self.assertIn("Status campuran", teks)
+        self.assertIn("Bayangan Arum", teks)
+        self.assertIn("Bab 1 — Senin pagi.", teks)
+        self.assertNotIn("Bab 3 — Kamis sore.", teks)
+        self.assertIn("RINGKASAN BAB SEBELUMNYA", teks)
+        self.assertIn("Hujan turun tipis", teks)
+        self.assertEqual(set(rincian), {"naskah", "codex", "timeline", "threads", "summary"})
+
+    def test_konteks_audit_bab_pertama(self):
+        cfg = publishing.muat_cfg(self.proyek)
+        teks, _ = writer.kumpulkan_konteks_audit(self.proyek, cfg, 1, [])
+        self.assertIn("(bab pertama)", teks)
+        self.assertNotIn("Arum membeli cabai", teks)
+
+    def test_perkiraan_token_dan_harga(self):
+        self.assertEqual(writer.perkiraan_token(""), 0)
+        self.assertEqual(writer.perkiraan_token("abc"), 1)
+        self.assertEqual(writer.perkiraan_token("a" * 400), 100)
+        self.assertEqual(writer.harga_model("gpt-4.1-mini-2025-04-14"), (0.40, 1.60))
+        self.assertEqual(writer.harga_model("gpt-4.1"), (2.00, 8.00))
+        self.assertIsNone(writer.harga_model("model-lokal-xyz"))
+        self.assertIsNone(writer.harga_model(""))
+        self.assertIsNone(writer.perkiraan_biaya(10, 10, None))
+        self.assertAlmostEqual(writer.perkiraan_biaya(1_000_000, 1_000_000, (2.0, 8.0)), 10.0)
+
+    def test_parse_temuan_json_berpagar(self):
+        naskah = "Arum menutup warung. Hujan turun tipis."
+        jawaban = ('```json\n{"findings": [{"category": "codex", "severity": "TINGGI",'
+                   ' "quote": "Hujan turun tipis.", "issue": "Waktu tidak cocok.",'
+                   ' "reference": "timeline Bab 1"}]}\n```')
+        hasil = writer.parse_temuan(jawaban, naskah)
+        self.assertEqual(len(hasil), 1)
+        self.assertEqual(hasil[0]["severity"], "high")
+        self.assertTrue(hasil[0]["found"])
+        self.assertEqual(hasil[0]["reference"], "timeline Bab 1")
+
+    def test_parse_temuan_kutipan_hilang_ditandai(self):
+        naskah = "Arum menutup warung."
+        jawaban = json.dumps({"findings": [
+            {"category": "plot", "severity": "rendah", "quote": "Kalimat karangan.",
+             "issue": "Rujukan benang tertutup."}]})
+        hasil = writer.parse_temuan(jawaban, naskah)
+        self.assertEqual(len(hasil), 1)
+        self.assertFalse(hasil[0]["found"])
+        self.assertEqual(hasil[0]["severity"], "low")
+        self.assertEqual(hasil[0]["reference"], "")
+
+    def test_parse_temuan_bukan_json_dan_kosong(self):
+        self.assertEqual(writer.parse_temuan("Maaf, saya tidak bisa.", "x"), [])
+        self.assertEqual(writer.parse_temuan('{"findings": []}', "x"), [])
+        # Temuan tanpa issue dibuang.
+        self.assertEqual(writer.parse_temuan(
+            '{"findings": [{"quote": "x"}]}', "x"), [])
+
+    def test_panggil_aman_melempar_bukan_keluar(self):
+        srv, base = mulai_mock(Mock401Stream)
+        try:
+            konf = {"key": "rahasia-123", "base": base, "model": "model-a", "timeout": 5}
+            with self.assertRaises(RuntimeError) as cukup:
+                writer.panggil_aman({"messages": [{"role": "user", "content": "x"}]}, konf)
+            self.assertNotIn("rahasia-123", str(cukup.exception))
+        finally:
+            srv.shutdown(); srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
