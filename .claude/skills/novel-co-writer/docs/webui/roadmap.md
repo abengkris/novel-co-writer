@@ -51,6 +51,27 @@ memakai fallback yang sama, jadi konteks AI ikut mengenal tokoh dari Bible.
 Panel snapshot juga membaca format lama `.novel-history/chapters/<bab>/<cap>.md`
 (`source: "legacy"`) dan bisa memulihkannya tanpa memindahkan berkas.
 
+**Kelompok A (DESIGN.md terbaru).** Empat celah yang diwajibkan spesifikasi kini
+tertutup:
+
+- **Kontrol tipografi.** Popover `Aa` di header memberi `A-`/`A+` (16-22 px),
+  spasi baris 1.6/1.85/2.0, dan lebar 64/68/72ch. Nilai disimpan di
+  `localStorage` lalu dipasang sebagai `--prose-size`, `--prose-leading`, dan
+  `--prose-measure` di `#workspace`, sehingga lapis codex dan textarea selalu
+  memakai ukuran yang sama, termasuk di Mode Zen.
+- **Kembangkan Adegan (`expand`).** Aksi seleksi kelima membaca
+  `scenes/bab-NN.md` (atau field `scenes` dari permintaan), lalu menyusun prompt
+  berisi kartu adegan + codex + kerangka di editor. Tanpa kartu adegan endpoint
+  menjawab 404 `adegan_kosong` dengan petunjuk `novel cards N --plan`. Hasilnya
+  tetap masuk kartu diff; naskah hanya berubah setelah penulis menekan tombol.
+- **Pengaturan LLM (BYOK).** Kartu di inspector memakai `GET /api/settings`,
+  `POST /api/settings/llm` (base URL, model, kunci opsional, hapus kunci), dan
+  `POST /api/settings/test`. Kunci hanya pernah dikirim ke server, tidak pernah
+  dikembalikan ke browser.
+- **Ekspor Markdown.** Opsi `md` pada `POST /api/publish`: `scope: "chapter"`
+  menyalin `chapters/bab-NN.md` ke `output/<basename>-bab-NN.md` tanpa pandoc,
+  sedangkan `scope: "book"` memakai `novel build` yang sudah ada.
+
 ## Keputusan yang sudah dikunci
 
 | # | Keputusan | Alasan | Konsekuensi |

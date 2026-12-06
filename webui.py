@@ -916,6 +916,9 @@ MODE_INSTRUKSI = {
              "dan detail konkret, bukan penjelasan emosi."),
     "variants": ("Tulis tiga variasi ritme dari pilihan ini. Pertahankan makna. "
                  "Pisahkan tiap variasi dengan baris berisi ---VARIANT--- saja."),
+    "expand": ("Kembangkan kerangka adegan pada pilihan ini menjadi draf prosa. "
+               "Ikuti urutan beat, jangan menambah peristiwa di luar kartu adegan, "
+               "dan pertahankan suara penulis."),
     "custom": "",
 }
 SISTEM_AI = ("Kamu editor novel berbahasa Indonesia. Kamu hanya mengembalikan teks "
@@ -945,6 +948,19 @@ def _ai_chat(akar, payload):
     instruksi = MODE_INSTRUKSI[mode] or str(payload.get("instruction") or "").strip()
     if mode == "custom" and not instruksi:
         raise GalatAPI(400, "instruksi_kosong", "Tulis instruksi untuk mode custom.")
+    kartu_adegan = ""
+    if mode == "expand":
+        dari_kartu = str(payload.get("scenes") or "").strip()
+        if dari_kartu:
+            kartu_adegan = dari_kartu[:AI_MAX_PROMPT_CHARS]
+        else:
+            scene_p = akar / "scenes" / (cid + ".md")
+            if scene_p.is_file():
+                kartu_adegan = scene_p.read_text(encoding="utf-8")[:8000]
+            else:
+                raise GalatAPI(404, "adegan_kosong",
+                               "Belum ada scenes/%s.md. Buat dengan "
+                               "`novel cards %d --plan`." % (cid, int(cid.split("-")[1])))
     bagian = []
     if voice.strip():
         bagian.append("VOICE & STYLE GUIDE:\n" + voice.strip())
@@ -953,9 +969,16 @@ def _ai_chat(akar, payload):
         for e in hits:
             baris.append("- %s (%s): %s" % (e["name"], e["type"], e["summary"]))
         bagian.append("\n".join(baris))
-    bagian.append("KONTEKS SEBELUM:\n" + before)
-    bagian.append("PILIHAN YANG DIUBAH:\n" + selected)
-    bagian.append("KONTEKS SESUDAH:\n" + after)
+    if kartu_adegan:
+        bagian.append("KARTU ADEGAN:\n" + kartu_adegan)
+    if mode == "expand":
+        bagian.append("KERANGKA DI EDITOR:\n" + selected)
+        bagian.append("KONTEKS SEBELUM:\n" + before)
+        bagian.append("KONTEKS SESUDAH:\n" + after)
+    else:
+        bagian.append("KONTEKS SEBELUM:\n" + before)
+        bagian.append("PILIHAN YANG DIUBAH:\n" + selected)
+        bagian.append("KONTEKS SESUDAH:\n" + after)
     bagian.append("INSTRUKSI:\n" + instruksi)
     bagian.append("Balas HANYA teks pengganti.")
     prompt = "\n\n".join(bagian)[:AI_MAX_PROMPT_CHARS]
@@ -970,15 +993,21 @@ def _ai_chat(akar, payload):
 
 def _publish(akar, payload):
     fmt = str(payload.get("format") or "docx").lower()
+    scope = str(payload.get("scope") or "book").lower()
     try:
         chapter = int(payload.get("chapter") or 1)
     except (TypeError, ValueError):
         chapter = 1
     validate = bool(payload.get("validate"))
     font = str(payload.get("font") or "").strip()[:120]
-    if fmt not in ("docx", "epub", "pdf", "a5", "html"):
+    if fmt not in ("docx", "epub", "pdf", "a5", "html", "md"):
         raise GalatAPI(400, "format_tidak_valid", "Format export tidak dikenal.")
-    if not shutil.which("pandoc"):
+    if fmt == "md" and scope not in ("chapter", "book"):
+        raise GalatAPI(400, "scope_tidak_valid", "Scope Markdown harus chapter atau book.")
+    # A single-chapter Markdown copy is a plain file write; every other format
+    # (and the merged manuscript) goes through pandoc-backed `novel build`.
+    butuh_pandoc = fmt != "md" or scope == "book"
+    if butuh_pandoc and not shutil.which("pandoc"):
         raise GalatAPI(400, "pandoc_tidak_ada", "pandoc belum terpasang.")
     if font and fmt in ("pdf", "a5"):
         _write_novel(akar, {"pdf_font": font})
@@ -987,7 +1016,20 @@ def _publish(akar, payload):
     cfg = publishing.muat_cfg(akar)
     out = akar / cfg.get("output", "output")
     nama = cfg.get("basename", "buku")
-    if fmt in ("docx", "epub", "html"):
+    if fmt == "md":
+        out.mkdir(parents=True, exist_ok=True)
+        if scope == "chapter":
+            cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
+            dest = out / ("%s-%s.md" % (nama, cid))
+            publishing.tulis(dest, p.read_text(encoding="utf-8"))
+            files.append(dest)
+        else:
+            kode, keluar, galat = novel.run(["--dir", str(akar), "build"])
+            logs.append(keluar + galat)
+            if kode != 0:
+                raise GalatAPI(500, "build_gagal", (keluar + galat).strip()[:2000])
+            files.append(out / (nama + ".md"))
+    elif fmt in ("docx", "epub", "html"):
         kode, keluar, galat = novel.run(["--dir", str(akar), "build"])
         logs.append(keluar + galat)
         if kode != 0:

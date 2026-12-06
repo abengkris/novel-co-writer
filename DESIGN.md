@@ -101,7 +101,14 @@ Switch fonts dynamically via `data-font="serif" | "sans" | "mono"` on `#workspac
 - Line height (`--prose-leading`): `1.6` | `1.85` (default) | `2.0`
 - Column measure (`--prose-measure`): `64ch` | `68ch` (default) | `72ch`
 
-The measure is applied as `max-width: var(--prose-measure)` on the centered column inside `#editor-scroll-container`; `72ch` is a hard ceiling. Zen Mode MUST respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measure`.
+These three values are written as inline custom properties on `#workspace`
+(`style="--prose-size: 18px; --prose-leading: 1.85; --prose-measure: 68ch"`) and
+persisted under the `localStorage` keys `ncw.prose_size`, `ncw.prose_leading`, and
+`ncw.prose_measure`. `#editor-column`, `#editor-backdrop`, and `#editor-textarea`
+all read the same properties, so the Codex underline layer never desyncs from the
+textarea. The measure is applied as `max-width: var(--prose-measure)` on the centered
+column inside `#editor-scroll-container`; `72ch` is a hard ceiling. Zen Mode MUST
+respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measure`.
 
 ## 5. Application Shell Layout (`100vh`) (Updated Additions)
 - **Top Header (`height: 48px`, `border-bottom: 1px solid var(--border-subtle)`):**
@@ -171,5 +178,5 @@ The measure is applied as `max-width: var(--prose-measure)` on the centered colu
 - `Escape` : Dismiss Inline Diff Review Card, Codex Quick-Peek Popover, Export Modal, or exit Zen Mode
 
 ## 8. Testing & Verification Hooks
-- Attach deterministic `data-testid` attributes to core interactive controls (`toggle-left`, `toggle-right`, `toggle-zen`, `editor-textarea`, `codex-quick-peek`, `ai-floating-toolbar`, `ai-diff-card`) so Playwright browser tests in `tests/` remain locale-independent across `id` and `en`.
+- Attach deterministic `data-testid` attributes to core interactive controls (`toggle-left`, `toggle-right`, `toggle-zen`, `editor-textarea`, `codex-quick-peek`, `ai-floating-toolbar`, `ai-diff-card`, `typography-button`, `typography-popover`, `prose-size-minus`, `prose-size-plus`, `prose-size-label`, `export-modal`) so Playwright browser tests in `tests/` remain locale-independent across `id` and `en`.
 - Ensure `webui_assets/index.html` is bundled cleanly via `MANIFEST.in` and verified with Python's `unittest` suite and `scripts/sync_skill.py`.

@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased — Web UI, Kelompok A
+
+The Web UI now closes the four gaps that `DESIGN.md` had already approved, in
+the order the spec lists them. No command-line behaviour changed.
+
+- **Markdown export.** `POST /api/publish` accepts `format: "md"` with
+  `scope: "chapter"` or `"book"`. A single chapter is copied to
+  `output/<basename>-bab-NN.md` without needing pandoc; the merged manuscript
+  reuses `novel build`, so the `.md` it already writes is the export. The export
+  modal shows the scope selector only for Markdown.
+- **Typography controls.** The header gains an `Aa` popover with `A-`/`A+`
+  (16-22 px), line height (1.6 / 1.85 / 2.0), and measure (64ch / 68ch / 72ch,
+  hard ceiling 72ch). Values persist in `localStorage` as `ncw.prose_size`,
+  `ncw.prose_leading`, and `ncw.prose_measure`, and are applied as CSS custom
+  properties on `#workspace` so `#editor-column`, `#editor-backdrop`, and
+  `#editor-textarea` share one source of truth. Zen Mode keeps them.
+- **LLM settings (BYOK).** The Assistant tab gains a card bound to
+  `GET /api/settings`, `POST /api/settings/llm`, and `POST /api/settings/test`:
+  masked key status, base URL, model, save, test connection, and remove key.
+  The key travels one way only; the server never returns it.
+- **Expand Beat.** The floating AI toolbar gains a fifth action,
+  `mode: "expand"`, which reads `scenes/bab-NN.md` for the active chapter and
+  drafts prose from the selected outline beats plus the Codex. A missing scene
+  card answers `404 adegan_kosong` with the `novel cards N --plan` hint. The
+  result still goes through the Inline Diff Review Card and its pre-AI snapshot.
+- Tests: four `EksporMarkdownTest` cases and two `expand` prompt cases in
+  `tests/test_webui.py`, plus `test_desktop_kontrol_tipografi_sinkron` and
+  `test_desktop_llm_dan_ekspor_markdown` in `tests/test_vis_webui.py`, which
+  measure the backdrop and textarea together in and out of Zen Mode.
+- Catalogs hold 182 keys per language; 25 new `ui.llm.*`, `ui.export.*`,
+  `ui.typography.*`, and `ui.ai.expand` strings.
+
 ## 2.33.1 — 2026-12-06
 
 F3 follow-up: platform rules taken from public documentation, plus the blurb and

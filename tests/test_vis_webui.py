@@ -193,6 +193,94 @@ class TataLetakBaruTest(unittest.TestCase):
             "() => getComputedStyle(document.querySelector('#editor-textarea')).fontFamily")
         self.assertIn("mono", fam.lower())
 
+    def _gaya_prosa(self, halaman):
+        return halaman.evaluate(
+            "() => { const g = (s) => { const c = getComputedStyle(s);"
+            " return {size: c.fontSize, lh: c.lineHeight, ff: c.fontFamily}; };"
+            " const col = getComputedStyle(document.querySelector('#editor-column'));"
+            " return {ta: g(document.querySelector('#editor-textarea')),"
+            " bd: g(document.querySelector('#editor-backdrop')),"
+            " col: {wh: col.width, lh: col.lineHeight, size: col.fontSize},"
+            " measure: getComputedStyle(document.querySelector('#workspace'))"
+            ".getPropertyValue('--prose-measure').trim(),"
+            " label: document.querySelector('#prose-size-label').textContent}; }")
+
+    def test_desktop_kontrol_tipografi_sinkron(self):
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        awal = self._gaya_prosa(halaman)
+        self.assertEqual(awal["ta"]["size"], "18px")
+        self.assertEqual(awal["ta"]["size"], awal["bd"]["size"])
+        lebar_68 = self.kotak(halaman, "#editor-column")["w"]
+
+        halaman.click('[data-testid="typography-button"]')
+        self.assertFalse(halaman.is_hidden('[data-testid="typography-popover"]'))
+        for _ in range(4):
+            halaman.click('[data-testid="prose-size-plus"]')
+        self.assertEqual(self._gaya_prosa(halaman)["ta"]["size"], "22px")
+        for _ in range(10):
+            halaman.click('[data-testid="prose-size-minus"]')
+        plafon_bawah = self._gaya_prosa(halaman)
+        self.assertEqual(plafon_bawah["ta"]["size"], "16px")
+        self.assertEqual(plafon_bawah["ta"]["size"], plafon_bawah["bd"]["size"])
+        self.assertEqual(halaman.evaluate("() => localStorage.getItem('ncw.prose_size')"), "16")
+        for _ in range(2):
+            halaman.click('[data-testid="prose-size-plus"]')
+
+        halaman.click('#leading-switch button[data-leading="2.0"]')
+        spasi = self._gaya_prosa(halaman)
+        self.assertAlmostEqual(float(spasi["ta"]["lh"].rstrip("px")), 18 * 2.0, delta=0.6)
+        self.assertEqual(spasi["ta"]["lh"], spasi["bd"]["lh"])
+        self.assertEqual(spasi["col"]["lh"], spasi["ta"]["lh"])
+
+        halaman.click('#measure-switch button[data-measure="72ch"]')
+        lebar_72 = self.kotak(halaman, "#editor-column")["w"]
+        self.assertEqual(self._gaya_prosa(halaman)["measure"], "72ch")
+        self.assertGreater(lebar_72, lebar_68 + 10)
+        self.assertLessEqual(halaman.evaluate(
+            "() => document.documentElement.scrollWidth"), 1280)
+
+        halaman.click("#btn-zen")
+        zen = self._gaya_prosa(halaman)
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-zen"), "true")
+        self.assertEqual(zen["ta"]["size"], "18px")
+        self.assertEqual(zen["ta"]["size"], zen["bd"]["size"])
+        self.assertEqual(zen["ta"]["lh"], zen["bd"]["lh"])
+        self.assertEqual(zen["ta"]["ff"], zen["bd"]["ff"])
+        self.assertEqual(zen["measure"], "72ch")
+        self.assertGreaterEqual(self.kotak(halaman, "#editor-column")["w"], lebar_72 - 1)
+
+        halaman.keyboard.press("Escape")
+        halaman.wait_for_function(
+            "() => document.querySelector('#app-shell')"
+            ".getAttribute('data-zen') === 'false'", timeout=5000)
+        halaman.reload(wait_until="networkidle")
+        halaman.wait_for_function(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t && t.value.includes('Arum'); }", timeout=15000)
+        pulih = self._gaya_prosa(halaman)
+        self.assertEqual(pulih["ta"]["lh"], zen["ta"]["lh"])
+        self.assertEqual(pulih["measure"], "72ch")
+        self.assertEqual(galat, [])
+
+    def test_desktop_llm_dan_ekspor_markdown(self):
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        halaman.click("#tab-assistant")
+        self.assertFalse(halaman.is_hidden("#llm-block"))
+        halaman.fill("#llm-model", "model-uji")
+        self.assertEqual(halaman.get_attribute("#llm-key", "type"), "password")
+        halaman.click('[data-testid="toggle-right"]')
+        halaman.wait_for_function(
+            "() => document.querySelector('#inspector').hidden", timeout=5000)
+        halaman.click("#btn-export")
+        self.assertFalse(halaman.is_hidden('[data-testid="export-modal"]'))
+        self.assertTrue(halaman.is_hidden("#export-scope-row"))
+        halaman.select_option("#export-format", "md")
+        self.assertFalse(halaman.is_hidden("#export-scope-row"))
+        nilai = halaman.eval_on_selector_all(
+            "#export-scope option", "els => els.map(e => e.value)")
+        self.assertEqual(nilai, ["book", "chapter"])
+        self.assertEqual(galat, [])
+
     def test_desktop_pindah_bab_dan_simpan(self):
         halaman, galat = self.buka({"width": 1280, "height": 900})
         self.assertEqual(halaman.locator('[data-testid="chapter-item"]').count(), 2)

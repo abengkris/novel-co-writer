@@ -16,20 +16,28 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 >
 > - Satu berkas `webui_assets/index.html` tanpa CDN, tanpa framework, tanpa Node.
 > - Shell `100vh`: header 48 px, binder 256 px, inspector 340 px, status bar 32 px.
-> - Naskah 18 px (16-22 px lewat `-`/`+`), `line-height: 1.85`, lebar `68ch`.
+> - Naskah 18 px (16-22 px lewat `A-`/`A+` di popover `Aa`), `line-height` 1.6/1.85/2.0,
+>   lebar 64/68/72ch (maksimum 72ch). Ketiganya disimpan di `localStorage`
+>   (`ncw.prose_size`, `ncw.prose_leading`, `ncw.prose_measure`) dan tetap berlaku di Zen.
 >   Tema lewat `data-theme="sepia|dark|light"`, font lewat `data-font="serif|sans|mono"`.
 > - Editor = `<textarea>` transparan di atas lapis bayangan `<mark class="codex-underline">`.
 >   Tidak ada `contentEditable`; Markdown tersimpan apa adanya.
 > - AI hanya berjalan saat penulis memilih teks (`Ctrl+K` atau klik seleksi), lewat
 >   toolbar mengambang, dengan kartu diff sebaris dan snapshot sebelum mengganti teks.
-> - Codex (tokoh/lokasi/lore), panduan suara, deteksi Pangram, dan riwayat snapshot di
->   inspector kanan; ekspor (DOCX/EPUB/PDF/A5/HTML) memakai `POST /api/publish`.
+>   Aksi seleksi: sensorik, show-don't-tell, tiga variasi ritme, **Kembangkan Adegan**
+>   (`expand`, membaca `scenes/bab-NN.md`), dan prompt khusus. Tidak ada generasi bab
+>   penuh dari UI (`novel write` tetap di CLI).
+> - Codex (tokoh/lokasi/lore), panduan suara, **pengaturan LLM (BYOK)**, deteksi Pangram,
+>   dan riwayat snapshot di inspector kanan; ekspor (DOCX/EPUB/PDF/A5/HTML/Markdown)
+>   memakai `POST /api/publish`. Markdown punya cakupan `chapter` (satu bab, tanpa pandoc)
+>   atau `book` (gabungan lewat `novel build`).
 > - Bila codex/panduan suara belum tersimpan, inspector menampilkan catatan
 >   "dibaca dari Bible" dan tombol `data-testid="import-bible"` untuk menyimpannya.
 > - Pintasan: `Ctrl+\` Zen, `Ctrl+K` toolbar AI, `Ctrl+Shift+C` entri codex, `Esc` tutup.
 > - Endpoint: `GET /api/bootstrap`, `GET/PUT /api/chapters/<id>`, `POST /api/chapters`,
 >   `PUT /api/codex`, `POST /api/codex/import`, `POST /api/snapshots[/restore]`,
->   `POST /api/ai/transform` (SSE), `POST /api/publish`, `POST /api/detect`.
+>   `POST /api/ai/transform` (SSE), `GET /api/settings`, `POST /api/settings/llm`,
+>   `POST /api/settings/test`, `POST /api/publish`, `POST /api/detect`.
 
 
 ## 1. Bentuk layar: tiga kolom

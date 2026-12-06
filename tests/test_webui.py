@@ -1318,9 +1318,9 @@ class DesainShellTest(unittest.TestCase):
         self.assertIn("flex:0032px", self.padat)
 
     def test_ukuran_naskah(self):
-        self.assertIn("max-width:68ch", self.padat)
+        self.assertIn("max-width:var(--prose-measure,68ch)", self.padat)
         self.assertIn("font-size:var(--prose-size,18px)", self.padat)
-        self.assertIn("line-height:1.85", self.padat)
+        self.assertIn("line-height:var(--prose-leading,1.85)", self.padat)
 
     def test_tema_dan_font(self):
         for tema in ('[data-theme="sepia"]', '[data-theme="dark"]', '[data-theme="light"]'):
@@ -1364,6 +1364,21 @@ class DesainKomponenTest(unittest.TestCase):
                       'id="export-font"', 'id="export-validate"'):
             self.assertIn(tanda, self.html)
         self.assertIn("/api/publish", self.html)
+        self.assertIn('value="md"', self.html)
+        self.assertIn('id="export-scope"', self.html)
+
+    def test_kontrol_tipografi_byok_dan_expand(self):
+        for tanda in ('id="btn-font-dec"', 'id="btn-font-inc"',
+                      'id="leading-switch"', 'id="measure-switch"',
+                      'id="prose-size-label"',
+                      'data-testid="prose-size-minus"',
+                      'data-testid="prose-size-plus"'):
+            self.assertIn(tanda, self.html)
+        self.assertIn('data-mode="expand"', self.html)
+        for tanda in ('id="llm-base"', 'id="llm-model"', 'id="llm-key"',
+                      'id="btn-test-llm"', '/api/settings/llm',
+                      '/api/settings/test'):
+            self.assertIn(tanda, self.html)
 
     def test_snapshot_dan_pemulihan(self):
         self.assertIn("/api/snapshots", self.html)
@@ -1564,6 +1579,32 @@ class KonteksAITest(unittest.TestCase):
             webui._ai_chat(self.proyek, payload)
         self.assertEqual(cukup.exception.kode, "instruksi_kosong")
 
+    def test_ai_chat_expand_membaca_kartu_adegan(self):
+        (self.proyek / "scenes").mkdir(exist_ok=True)
+        (self.proyek / "scenes" / "bab-01.md").write_text(
+            "# Rencana Adegan — Bab 1\n\n## Adegan 1\n- Keinginan: membuka warung\n",
+            encoding="utf-8")
+        tengah = self.isi.index("Hujan turun")
+        payload = {"chapter": "bab-01", "start": tengah, "end": tengah + 11,
+                   "selected": "Hujan turun", "mode": "expand"}
+        konf = {"key": "x", "base": "http://x", "model": "m", "timeout": 5}
+        with mock.patch.object(webui.writer, "konfigurasi", return_value=konf):
+            chat, _ = webui._ai_chat(self.proyek, payload)
+        prompt = chat["messages"][1]["content"]
+        self.assertIn("KARTU ADEGAN", prompt)
+        self.assertIn("membuka warung", prompt)
+        self.assertIn("KERANGKA DI EDITOR", prompt)
+        self.assertIn("Kembangkan kerangka adegan", prompt)
+        self.assertIn("Hujan turun", prompt)
+
+    def test_ai_chat_expand_tanpa_kartu_ditolak(self):
+        tengah = self.isi.index("Hujan turun")
+        payload = {"chapter": "bab-01", "start": tengah, "end": tengah + 11,
+                   "selected": "Hujan turun", "mode": "expand"}
+        with self.assertRaises(webui.GalatAPI) as kosong:
+            webui._ai_chat(self.proyek, payload)
+        self.assertEqual(kosong.exception.kode, "adegan_kosong")
+
 
     def test_aset_dan_katalog_terdaftar_di_paket(self):
         """novel-web butuh index.html dan data/messages; keduanya wajib terkirim."""
@@ -1593,6 +1634,53 @@ class KonteksAITest(unittest.TestCase):
                                  .read_text(encoding="utf-8"))
             hilang = sorted(k for k in dipakai if k not in katalog)
             self.assertEqual(hilang, [], kode)
+
+
+class EksporMarkdownTest(unittest.TestCase):
+    """Ekspor .md: satu bab tanpa pandoc, gabungan lewat `novel build`."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-md-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "B",
+                                    "--author", "A"])[0], 0)
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nIsi bab satu.\n", encoding="utf-8")
+        (self.proyek / "chapters" / "bab-02.md").write_text(
+            "# Bab 2 — Lanjut\n\nIsi bab dua.\n", encoding="utf-8")
+
+    def test_bab_tunggal_tanpa_pandoc(self):
+        with mock.patch.object(webui.shutil, "which", return_value=None):
+            hasil = webui._publish(self.proyek, {"format": "md", "scope": "chapter",
+                                                 "chapter": 2})
+        self.assertEqual(hasil["format"], "md")
+        self.assertEqual(len(hasil["files"]), 1)
+        tujuan = self.proyek / hasil["files"][0]["path"]
+        self.assertTrue(tujuan.is_file())
+        isi = tujuan.read_text(encoding="utf-8")
+        self.assertIn("Isi bab dua", isi)
+        self.assertNotIn("Isi bab satu", isi)
+
+    def test_gabungan_memakai_build(self):
+        with mock.patch.object(webui.shutil, "which", return_value="/usr/bin/pandoc"):
+            with mock.patch.object(webui.novel, "run",
+                                   return_value=(0, "ok", "")) as jalan:
+                hasil = webui._publish(self.proyek, {"format": "md", "scope": "book"})
+        jalan.assert_called_once()
+        self.assertIn("build", jalan.call_args[0][0])
+        self.assertEqual(hasil["format"], "md")
+
+    def test_scope_markdown_tidak_dikenal(self):
+        with self.assertRaises(webui.GalatAPI) as salah:
+            webui._publish(self.proyek, {"format": "md", "scope": "semua"})
+        self.assertEqual(salah.exception.kode, "scope_tidak_valid")
+
+    def test_bab_hilang_ditolak(self):
+        with self.assertRaises(webui.GalatAPI) as hilang:
+            webui._publish(self.proyek, {"format": "md", "scope": "chapter",
+                                         "chapter": 9})
+        self.assertEqual(hilang.exception.kode, "bab_tidak_ada")
 
 
 class CodexBibleTest(unittest.TestCase):

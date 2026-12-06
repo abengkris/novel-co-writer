@@ -89,6 +89,16 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 }
 .seg button + button { border-left: 1px solid var(--border-subtle); }
 .seg button.active { background: var(--accent-soft); color: var(--accent-primary); font-weight: 600; }
+.popover-wrap { position: relative; }
+#typography-popover {
+  position: absolute; top: 38px; left: 0; z-index: 40;
+  background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+  border-radius: 10px; box-shadow: var(--shadow-popover); padding: 10px 12px;
+  width: 232px; display: flex; flex-direction: column; gap: 10px;
+}
+.pop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.pop-row .seg button { height: 24px; padding: 0 7px; font-size: 11px; }
+#prose-size-label { min-width: 30px; text-align: center; font-size: 12px; color: var(--text-primary); }
 
 #workspace {
   flex: 1 1 auto; min-height: 0; display: grid;
@@ -120,13 +130,14 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .empty { color: var(--text-muted); font-size: 13px; padding: 12px; }
 #editor-scroll-container { min-width: 0; overflow: auto; background: var(--bg-canvas); padding: 0 24px; }
 #editor-column {
-  max-width: 68ch; margin: 0 auto; padding: 48px 0 40vh;
+  max-width: var(--prose-measure, 68ch); margin: 0 auto; padding: 48px 0 40vh;
   font-family: var(--prose-font); font-size: var(--prose-size, 18px);
+  line-height: var(--prose-leading, 1.85);
 }
 #editor-stack { position: relative; }
 #editor-backdrop, #editor-textarea {
   font-family: var(--prose-font); font-size: var(--prose-size, 18px);
-  line-height: 1.85; white-space: pre-wrap; overflow-wrap: break-word;
+  line-height: var(--prose-leading, 1.85); white-space: pre-wrap; overflow-wrap: break-word;
   width: 100%; margin: 0; padding: 0; border: 0; letter-spacing: normal;
   tab-size: 4;
 }
@@ -156,6 +167,10 @@ mark.codex-underline[data-type="lore"] { border-bottom-color: var(--codex-lore);
 .panel { overflow: auto; padding: 0 12px 20px; min-height: 0; }
 .block { border-top: 1px solid var(--border-subtle); padding: 14px 0; }
 .block h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin-bottom: 8px; }
+#panel-assistant label {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 12px; color: var(--text-secondary); margin-bottom: 8px;
+}
 .codex-tools { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; }
 input[type="search"], input[type="text"], select, textarea {
   border: 1px solid var(--border-subtle); background: var(--bg-elevated);
@@ -210,7 +225,7 @@ textarea { resize: vertical; }
 #codex-peek .peek-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 #codex-peek .peek-name { font-weight: 600; }
 #codex-peek p { margin: 6px 0; font-size: 12px; color: var(--text-secondary); }
-#ai-toolbar { display: flex; align-items: center; gap: 6px; padding: 6px; }
+#ai-toolbar { display: flex; align-items: center; gap: 6px; padding: 6px; max-width: 96vw; flex-wrap: wrap; }
 #ai-toolbar button { height: 28px; font-size: 12px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); border-radius: 7px; padding: 0 8px; }
 #ai-toolbar button:hover { background: var(--bg-hover); }
 #ai-toolbar input { width: 180px; height: 28px; padding: 0 8px; }
@@ -279,6 +294,36 @@ textarea { resize: vertical; }
       </div>
     </div>
     <div class="header-center">
+      <div class="popover-wrap">
+        <button class="ghost small" id="btn-typography" data-testid="typography-button"
+                aria-haspopup="true" aria-expanded="false" title="Tipografi">Aa</button>
+        <div id="typography-popover" data-testid="typography-popover" hidden>
+          <div class="pop-row">
+            <span>Ukuran</span>
+            <div class="seg">
+              <button id="btn-font-dec" data-testid="prose-size-minus" aria-label="Perkecil teks">A−</button>
+              <span id="prose-size-label" data-testid="prose-size-label">18</span>
+              <button id="btn-font-inc" data-testid="prose-size-plus" aria-label="Perbesar teks">A+</button>
+            </div>
+          </div>
+          <div class="pop-row">
+            <span>Spasi</span>
+            <div class="seg" id="leading-switch">
+              <button data-leading="1.6">1.6</button>
+              <button data-leading="1.85" class="active">1.85</button>
+              <button data-leading="2.0">2.0</button>
+            </div>
+          </div>
+          <div class="pop-row">
+            <span>Lebar</span>
+            <div class="seg" id="measure-switch">
+              <button data-measure="64ch">64</button>
+              <button data-measure="68ch" class="active">68</button>
+              <button data-measure="72ch">72</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="seg" id="font-switch" role="group" aria-label="Font">
         <button data-font="serif" class="active">Serif</button>
         <button data-font="sans">Sans</button>
@@ -368,18 +413,37 @@ textarea { resize: vertical; }
 
       <div class="panel" id="panel-assistant" hidden>
         <section class="block">
-          <h3>Voice &amp; Style Guide</h3>
+          <h3 id="voice-title">Voice &amp; Style Guide</h3>
           <div class="bible-note" id="voice-source" hidden><span id="voice-source-text"></span></div>
           <textarea id="voice-guide" placeholder="Aturan yang harus dipatuhi AI..."></textarea>
           <div style="margin-top:8px"><button class="primary small" id="btn-save-voice">Simpan Voice Guide</button></div>
         </section>
+        <section class="block" id="llm-block">
+          <h3 id="llm-title">Pengaturan LLM (BYOK)</h3>
+          <div class="muted" id="llm-status"></div>
+          <label><span id="llm-base-label">Base URL</span>
+            <input type="text" id="llm-base" placeholder="https://api.openai.com/v1" autocomplete="off">
+          </label>
+          <label><span id="llm-model-label">Model</span>
+            <input type="text" id="llm-model" placeholder="gpt-4.1-mini" autocomplete="off">
+          </label>
+          <label><span id="llm-key-label">API Key</span>
+            <input type="password" id="llm-key" placeholder="Kosongkan untuk mempertahankan kunci" autocomplete="new-password">
+          </label>
+          <div class="form-actions">
+            <button class="primary small" id="btn-save-llm">Simpan</button>
+            <button class="ghost small" id="btn-test-llm">Tes Koneksi</button>
+            <button class="ghost small" id="btn-clear-llm">Hapus Kunci</button>
+          </div>
+          <div class="muted" id="llm-result"></div>
+        </section>
         <section class="block">
-          <h3>Deteksi AI (Pangram)</h3>
+          <h3 id="detect-title">Deteksi AI (Pangram)</h3>
           <button class="ghost small" id="btn-detect">Periksa bab ini</button>
           <div class="muted" id="detect-result"></div>
         </section>
         <section class="block">
-          <h3>Riwayat Snapshot</h3>
+          <h3 id="snapshots-title">Riwayat Snapshot</h3>
           <button class="ghost small" id="btn-snapshot">Buat snapshot</button>
           <div id="snapshot-list"></div>
         </section>
@@ -409,6 +473,7 @@ textarea { resize: vertical; }
   <button data-mode="sensory">✨ Detail Sensorik</button>
   <button data-mode="show">🎭 Show, Don't Tell</button>
   <button data-mode="variants">🔄 3 Variasi Ritme</button>
+  <button data-mode="expand">📝 Kembangkan Adegan</button>
   <button data-mode="custom">✏️ Prompt Khusus</button>
   <input id="ai-custom" type="text" placeholder="Instruksi..." hidden>
 </div>
@@ -434,17 +499,24 @@ textarea { resize: vertical; }
 <div id="export-modal" data-testid="export-modal" hidden>
   <div class="diff-head"><strong>Ekspor / Terbitkan</strong>
     <button class="icon-btn" id="export-close" aria-label="Tutup">×</button></div>
-  <label>Format
+  <label><span id="export-format-label">Format</span>
     <select id="export-format">
       <option value="docx">DOCX</option>
       <option value="epub">EPUB</option>
       <option value="pdf">PDF Cetak</option>
       <option value="a5">PDF Mini A5</option>
       <option value="html">HTML</option>
+      <option value="md">Markdown (.md)</option>
     </select>
   </label>
-  <label>Font sistem<select id="export-font"></select></label>
-  <label class="check"><input type="checkbox" id="export-validate"> Validasi EPUB dengan epubcheck</label>
+  <label id="export-scope-row" hidden><span id="export-scope-label">Cakupan</span>
+    <select id="export-scope">
+      <option value="book">Gabungan seluruh bab</option>
+      <option value="chapter">Bab aktif saja</option>
+    </select>
+  </label>
+  <label><span id="export-font-label">Font sistem</span><select id="export-font"></select></label>
+  <label class="check"><input type="checkbox" id="export-validate"><span id="export-validate-label">Validasi EPUB dengan epubcheck</span></label>
   <button class="primary" id="export-generate">Buat Berkas</button>
   <div id="export-result"></div>
 </div>
@@ -472,7 +544,10 @@ textarea { resize: vertical; }
     offline: false,
     selection: null,
     ai: null,
-    zen: false
+    zen: false,
+    proseSize: 18,
+    proseLeading: '1.85',
+    proseMeasure: '68ch'
   };
 
   function t(key, vars) {
@@ -1064,6 +1139,69 @@ textarea { resize: vertical; }
       .catch(function (e) { toast(e.message, 5000); });
   }
 
+  // ------------------------------------------------------------ LLM (BYOK)
+  function renderLLMSettings() {
+    api('/api/settings').then(function (data) {
+      var llm = data.llm || {};
+      if (!$('llm-base').value) $('llm-base').value = llm.base_url || '';
+      if (!$('llm-model').value) $('llm-model').value = llm.model || '';
+      var on = llm.key_set;
+      $('llm-status').textContent = on ? t('ui.llm.status_set') : t('ui.llm.status_unset');
+      $('llm-status').className = 'muted';
+      var clear = $('btn-clear-llm');
+      if (clear) clear.disabled = !on;
+    }).catch(function (e) {
+      $('llm-status').textContent = e.message;
+    });
+  }
+
+  function saveLLMSettings() {
+    var badan = {
+      base_url: $('llm-base').value.trim(),
+      model: $('llm-model').value.trim()
+    };
+    var kunci = $('llm-key').value.trim();
+    if (kunci) badan.api_key = kunci;
+    var out = $('llm-result');
+    out.textContent = t('ui.llm.running');
+    api('/api/settings/llm', { method: 'POST', body: badan })
+      .then(function (data) {
+        $('llm-key').value = '';
+        $('llm-base').value = data.base_url || $('llm-base').value;
+        $('llm-model').value = data.model || $('llm-model').value;
+        $('llm-status').textContent = data.key_set ? t('ui.llm.status_set') : t('ui.llm.status_unset');
+        out.textContent = t('ui.llm.saved');
+        $('btn-clear-llm').disabled = !data.key_set;
+      })
+      .catch(function (e) { out.textContent = t('ui.llm.error') + ': ' + e.message; });
+  }
+
+  function clearLLMKey() {
+    var out = $('llm-result');
+    out.textContent = t('ui.llm.running');
+    api('/api/settings/llm', { method: 'POST', body: { hapus_key: true } })
+      .then(function () {
+        $('llm-status').textContent = t('ui.llm.status_unset');
+        $('btn-clear-llm').disabled = true;
+        out.textContent = t('ui.llm.cleared');
+      })
+      .catch(function (e) { out.textContent = t('ui.llm.error') + ': ' + e.message; });
+  }
+
+  function testLLM() {
+    var out = $('llm-result');
+    out.textContent = t('ui.llm.running');
+    api('/api/settings/test', { method: 'POST', body: {} })
+      .then(function (data) {
+        if (data.ok) {
+          out.textContent = t('ui.llm.tested_ok', { n: data.jumlah || 0 });
+        } else {
+          out.textContent = t('ui.llm.tested_fail') + ': ' + (data.pesan || '');
+        }
+      })
+      .catch(function (e) { out.textContent = t('ui.llm.tested_fail') + ': ' + e.message; });
+  }
+
   function renderSnapshots(list) {
     state.snapshots = list || [];
     var box = $('snapshot-list');
@@ -1275,6 +1413,13 @@ textarea { resize: vertical; }
     $('export-backdrop').hidden = false;
     $('export-modal').hidden = false;
     $('export-result').textContent = '';
+    syncExportScope();
+  }
+
+  function syncExportScope() {
+    var md = $('export-format').value === 'md';
+    $('export-scope-row').hidden = !md;
+    $('export-validate').closest('label').hidden = md;
   }
 
   function closeExport() {
@@ -1291,6 +1436,7 @@ textarea { resize: vertical; }
       method: 'POST',
       body: {
         format: fmt,
+        scope: $('export-scope').value,
         font: $('export-font').value,
         chapter: state.chapter ? Number(state.chapter.id.replace(/\D+/g, '')) : 1,
         validate: $('export-validate').checked
@@ -1334,6 +1480,59 @@ textarea { resize: vertical; }
     markActive('theme-switch', 'theme', tema);
     markActive('font-switch', 'font', font);
     markActive('locale-switch', 'locale', state.locale);
+    applyProse();
+  }
+
+  var PROSE_DEFAULT = { size: 18, leading: '1.85', measure: '68ch' };
+  var PROSE_LEADING = ['1.6', '1.85', '2.0'];
+  var PROSE_MEASURE = ['64ch', '68ch', '72ch'];
+
+  function applyProse() {
+    var size = parseInt(restored('prose_size', String(PROSE_DEFAULT.size)), 10);
+    if (isNaN(size)) size = PROSE_DEFAULT.size;
+    size = Math.max(16, Math.min(22, size));
+    var leading = restored('prose_leading', PROSE_DEFAULT.leading);
+    var measure = restored('prose_measure', PROSE_DEFAULT.measure);
+    if (PROSE_LEADING.indexOf(leading) < 0) leading = PROSE_DEFAULT.leading;
+    if (PROSE_MEASURE.indexOf(measure) < 0) measure = PROSE_DEFAULT.measure;
+    state.proseSize = size;
+    state.proseLeading = leading;
+    state.proseMeasure = measure;
+    var ws = $('workspace');
+    ws.style.setProperty('--prose-size', size + 'px');
+    ws.style.setProperty('--prose-leading', leading);
+    ws.style.setProperty('--prose-measure', measure);
+    var label = $('prose-size-label');
+    if (label) label.textContent = size;
+    markActive('leading-switch', 'leading', leading);
+    markActive('measure-switch', 'measure', measure);
+    autosize();
+    renderBackdrop();
+  }
+
+  function setProseSize(delta) {
+    var size = Math.max(16, Math.min(22, state.proseSize + delta));
+    persist('prose_size', String(size));
+    applyProse();
+  }
+
+  function setProseLeading(nilai) {
+    if (PROSE_LEADING.indexOf(nilai) < 0) return;
+    persist('prose_leading', nilai);
+    applyProse();
+  }
+
+  function setProseMeasure(nilai) {
+    if (PROSE_MEASURE.indexOf(nilai) < 0) return;
+    persist('prose_measure', nilai);
+    applyProse();
+  }
+
+  function toggleTypography(force) {
+    var pop = $('typography-popover');
+    var buka = force === undefined ? pop.hidden : force;
+    pop.hidden = !buka;
+    $('btn-typography').setAttribute('aria-expanded', buka ? 'true' : 'false');
   }
 
   function markActive(groupId, attr, value) {
@@ -1377,16 +1576,28 @@ textarea { resize: vertical; }
     $('codex-aliases').placeholder = t('ui.codex.aliases');
     $('codex-form').querySelector('button[type="submit"]').textContent = t('ui.codex.save');
     $('btn-codex-cancel').textContent = t('ui.codex.cancel');
-    $('panel-assistant').querySelectorAll('h3')[0].textContent = t('ui.voice.title');
+    $('voice-title').textContent = t('ui.voice.title');
     $('voice-guide').placeholder = t('ui.voice.placeholder');
     $('btn-save-voice').textContent = t('ui.voice.save');
-    $('panel-assistant').querySelectorAll('h3')[1].textContent = t('ui.detect.title');
+    $('llm-title').textContent = t('ui.llm.title');
+    $('llm-base-label').textContent = t('ui.llm.base');
+    $('llm-model-label').textContent = t('ui.llm.model');
+    $('llm-key-label').textContent = t('ui.llm.key');
+    $('llm-key').placeholder = t('ui.llm.key_placeholder');
+    $('btn-save-llm').textContent = t('ui.llm.save');
+    $('btn-test-llm').textContent = t('ui.llm.test');
+    $('btn-clear-llm').textContent = t('ui.llm.clear');
+    $('detect-title').textContent = t('ui.detect.title');
     $('btn-detect').textContent = t('ui.detect.button');
-    $('panel-assistant').querySelectorAll('h3')[2].textContent = t('ui.snapshots.title');
+    $('snapshots-title').textContent = t('ui.snapshots.title');
     $('btn-snapshot').textContent = t('ui.snapshots.create');
     var modes = $('ai-toolbar').querySelectorAll('button');
-    var mkeys = ['ui.ai.sensory', 'ui.ai.show', 'ui.ai.variants', 'ui.ai.custom'];
+    var mkeys = ['ui.ai.sensory', 'ui.ai.show', 'ui.ai.variants', 'ui.ai.expand', 'ui.ai.custom'];
     Array.prototype.forEach.call(modes, function (b, i) { if (mkeys[i]) b.textContent = t(mkeys[i]); });
+    $('btn-typography').title = t('ui.typography.title');
+    var popRows = $('typography-popover').querySelectorAll('.pop-row > span');
+    var popKeys = ['ui.typography.size', 'ui.typography.leading', 'ui.typography.measure'];
+    Array.prototype.forEach.call(popRows, function (s, i) { if (popKeys[i]) s.textContent = t(popKeys[i]); });
     $('ai-custom').placeholder = t('ui.ai.custom_placeholder');
     $('diff-retry').textContent = t('ui.ai.retry');
     $('diff-insert').textContent = t('ui.ai.insert');
@@ -1396,20 +1607,19 @@ textarea { resize: vertical; }
     $('btn-zen-exit').textContent = t('ui.editor.zen_exit');
     var ex = $('export-modal');
     ex.querySelector('.diff-head strong').textContent = t('ui.export.title');
-    var exLabels = ex.querySelectorAll('label');
-    if (exLabels[0]) exLabels[0].childNodes[0].nodeValue = t('ui.export.format');
-    if (exLabels[1]) exLabels[1].childNodes[0].nodeValue = t('ui.export.font');
-    if (exLabels[2]) {
-      var cb = exLabels[2].querySelector('input');
-      exLabels[2].textContent = '';
-      exLabels[2].appendChild(cb);
-      exLabels[2].appendChild(document.createTextNode(' ' + t('ui.export.validate')));
-    }
+    $('export-format-label').textContent = t('ui.export.format');
+    $('export-scope-label').textContent = t('ui.export.scope');
+    $('export-font-label').textContent = t('ui.export.font');
+    $('export-validate-label').textContent = t('ui.export.validate');
     $('export-generate').textContent = t('ui.export.generate');
     $('export-close').title = t('ui.export.close');
     var opts = $('export-format').options;
-    var okeys = ['ui.export.docx', 'ui.export.epub', 'ui.export.pdf', 'ui.export.a5', 'ui.export.html'];
+    var okeys = ['ui.export.docx', 'ui.export.epub', 'ui.export.pdf', 'ui.export.a5', 'ui.export.html', 'ui.export.md'];
     Array.prototype.forEach.call(opts, function (o, i) { if (okeys[i]) o.textContent = t(okeys[i]); });
+    var scopeOpts = $('export-scope').options;
+    var skeys = ['ui.export.scope_book', 'ui.export.scope_chapter'];
+    Array.prototype.forEach.call(scopeOpts, function (o, i) { if (skeys[i]) o.textContent = t(skeys[i]); });
+    renderLLMSettings();
     setStatus(state.dirty ? 'saving' : 'saved');
     updateStats();
     renderChapterList();
@@ -1495,7 +1705,19 @@ textarea { resize: vertical; }
       var v = b.getAttribute('data-font');
       $('workspace').setAttribute('data-font', v);
       persist('font', v); markActive('font-switch', 'font', v);
+      autosize();
       renderBackdrop();
+    });
+    $('btn-typography').addEventListener('click', function () { toggleTypography(); });
+    $('btn-font-dec').addEventListener('click', function () { setProseSize(-1); });
+    $('btn-font-inc').addEventListener('click', function () { setProseSize(1); });
+    $('leading-switch').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      setProseLeading(b.getAttribute('data-leading'));
+    });
+    $('measure-switch').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      setProseMeasure(b.getAttribute('data-measure'));
     });
     $('locale-switch').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
@@ -1506,8 +1728,13 @@ textarea { resize: vertical; }
     });
 
     $('btn-export').addEventListener('click', openExport);
+    $('export-format').addEventListener('change', syncExportScope);
     $('export-close').addEventListener('click', closeExport);
     $('export-backdrop').addEventListener('click', closeExport);
+
+    $('btn-save-llm').addEventListener('click', saveLLMSettings);
+    $('btn-test-llm').addEventListener('click', testLLM);
+    $('btn-clear-llm').addEventListener('click', clearLLMKey);
     $('export-generate').addEventListener('click', runExport);
 
     $('btn-new-chapter').addEventListener('click', newChapter);
@@ -1548,6 +1775,7 @@ textarea { resize: vertical; }
       if (!e.target.closest('#ai-toolbar') && !e.target.closest('#ai-diff-card')) {
         if (document.activeElement !== ta) $('ai-toolbar').hidden = true;
       }
+      if (!e.target.closest('.popover-wrap')) toggleTypography(false);
     });
     document.addEventListener('keydown', function (e) {
       var mod = e.ctrlKey || e.metaKey;
@@ -1563,6 +1791,7 @@ textarea { resize: vertical; }
       }
       if (e.key === 'Escape') {
         if (!$('ai-diff-card').hidden) { closeAICard(); }
+        else if (!$('typography-popover').hidden) { toggleTypography(false); }
         else if (!$('export-modal').hidden) { closeExport(); }
         else if (!$('codex-peek').hidden) { $('codex-peek').hidden = true; }
         else if (state.zen) { setZen(false); }
