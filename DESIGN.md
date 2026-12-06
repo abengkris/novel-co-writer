@@ -208,12 +208,14 @@ The Inspector's **Assistant & Check** tab audits one chapter against the rest of
 
 ### J. Safe Cross-Chapter Entity Refactor
 - **Two-Step Workflow:**
-  1. `POST /api/refactor/preview` computes word-boundary (`\b`) match counts and line snippets across `chapters/bab-*.md` (and optional `scenes/` + `novel.json`) without writing files.
-  2. `POST /api/refactor/apply` writes pre-change backups to `.novel_history/` for every affected file before applying replacements atomically.
+  1. `POST /api/refactor/preview` accepts `{old_name, new_name, case_sensitive, include_scenes, include_codex}`, matches with word boundaries (`\b` semantics), and returns `{total, files: [{path, kind, count, lines: [{line, text}]}]}` without writing anything. Chapters are always in scope; scene cards and `novel.json` are optional.
+  2. `POST /api/refactor/apply` recomputes the same plan, writes a backup of every affected file to `.novel_history/refactor/<stamp>/<relative path>` **before** writing any change, then replaces atomically. `novel.json` is edited structurally (string values only) so JSON keys and syntax cannot be corrupted.
+- **Validation:** empty names, names longer than 120 characters, or `old_name == new_name` return `400`; a plan with no matches returns `400 refactor_kosong` and creates no backup directory.
 
 ### K. Character Presence Grid
-- **Endpoint:** `GET /api/analytics/presence` aggregates Codex `character` (and alias) counts per chapter alongside consecutive absence streaks (`max_gap`).
-- **UI:** Renders a compact `Character x Chapter` grid in the Inspector; clicking a cell loads the target chapter.
+- **Endpoint:** `GET /api/analytics/presence` counts each Codex `character` (and its aliases) per chapter, case-insensitively and on word boundaries. It returns `{chapters: [{id, number, title}], characters: [{id, name, aliases, counts, total, max_gap}]}`.
+- **`max_gap`:** the longest run of consecutive chapters with zero mentions, including leading and trailing runs; a character that never appears gets the chapter count.
+- **UI:** a compact `Character x Chapter` table in the Inspector. A subtle `!` marks rows whose `max_gap` is greater than 3. Clicking any cell loads that chapter.
 
 ## 7. Keyboard Shortcuts
 - `Ctrl/Cmd + \` : Toggle Zen Mode
@@ -224,4 +226,4 @@ The Inspector's **Assistant & Check** tab audits one chapter against the rest of
 ## 8. Testing & Verification Hooks
 - Attach deterministic `data-testid` attributes to core interactive controls (`toggle-left`, `toggle-right`, `toggle-zen`, `editor-textarea`, `codex-quick-peek`, `ai-floating-toolbar`, `ai-diff-card`, `typography-button`, `typography-popover`, `prose-size-minus`, `prose-size-plus`, `prose-size-label`, `export-modal`, `binder-toggle`, `scene-item`, `scene-beat-card`, `beat-fold`, `continuity-block`, `continuity-estimate`, `continuity-run`, `finding-card`, `finding-jump`) so Playwright browser tests in `tests/` remain locale-independent across `id` and `en`.
 - Ensure `webui_assets/index.html` is bundled cleanly via `MANIFEST.in` and verified with Python's `unittest` suite and `scripts/sync_skill.py`.
-- **(Group D additions)** Attach deterministic `data-testid` attributes for Playwright verification: `toggle-typewriter`, `notes-list`, `toggle-diction-check`, `refactor-preview-btn`, `refactor-apply-btn`, and `presence-grid`. The notes board also marks each row `note-item`, and the crutch-word control uses `crutch-input` / `crutch-add`.
+- **(Group D additions)** Attach deterministic `data-testid` attributes for Playwright verification: `toggle-typewriter`, `notes-list`, `toggle-diction-check`, `refactor-preview-btn`, `refactor-apply-btn`, and `presence-grid`. The notes board also marks each row `note-item`, and the crutch-word control uses `crutch-input` / `crutch-add`. The refactor preview container uses `refactor-preview`, and every presence cell uses `presence-cell` plus `data-chapter`.

@@ -1076,6 +1076,231 @@ def _notes_for(akar):
     return catatan
 
 
+REFACTOR_MAX_TEXT = 240
+REFACTOR_MAX_SNIPPETS = 20
+REFACTOR_MAX_NAME = 120
+
+
+def _refactor_pola(nama, case_sensitive):
+    """Word-boundary match that also works for names with punctuation."""
+    flags = 0 if case_sensitive else re.IGNORECASE
+    return re.compile(r"(?<!\w)" + re.escape(nama) + r"(?!\w)", flags)
+
+
+def _refactor_args(payload):
+    old = str(payload.get("old_name") or "").strip()
+    new = str(payload.get("new_name") or "").strip()
+    if not old or not new:
+        raise GalatAPI(400, "refactor_tidak_valid",
+                       "Nama lama dan nama baru wajib diisi.")
+    if len(old) > REFACTOR_MAX_NAME or len(new) > REFACTOR_MAX_NAME:
+        raise GalatAPI(400, "refactor_tidak_valid",
+                       "Nama maksimum %d karakter." % REFACTOR_MAX_NAME)
+    if old == new:
+        raise GalatAPI(400, "refactor_sama", "Nama lama dan baru sama.")
+    return {
+        "old": old,
+        "new": new,
+        "case_sensitive": bool(payload.get("case_sensitive")),
+        "include_scenes": payload.get("include_scenes", True) is not False,
+        "include_codex": payload.get("include_codex", True) is not False,
+    }
+
+
+def _refactor_berkas(akar, args):
+    hasil = []
+    folder = akar / "chapters"
+    if folder.is_dir():
+        for p in sorted(folder.glob("bab-*.md")):
+            if p.is_file():
+                hasil.append((p, "chapter"))
+    if args["include_scenes"]:
+        folder = akar / "scenes"
+        if folder.is_dir():
+            for p in sorted(folder.glob("bab-*.md")):
+                if p.is_file():
+                    hasil.append((p, "scene"))
+    if args["include_codex"]:
+        p = akar / "novel.json"
+        if p.is_file():
+            hasil.append((p, "codex"))
+    return hasil
+
+
+def _refactor_snippets(teks, pola):
+    hasil = []
+    for nomor, baris in enumerate(teks.splitlines(), 1):
+        if pola.search(baris):
+            hasil.append({"line": nomor, "text": baris.strip()[:REFACTOR_MAX_TEXT]})
+            if len(hasil) >= REFACTOR_MAX_SNIPPETS:
+                break
+    return hasil
+
+
+def _refactor_entry(akar, p, kind, teks, pola, count):
+    entri = {
+        "path": p.relative_to(akar).as_posix(),
+        "kind": kind,
+        "count": count,
+        "lines": _refactor_snippets(teks, pola),
+    }
+    if kind in ("chapter", "scene"):
+        entri["title"] = _chapter_title(teks, p)
+    return entri
+
+
+def _refactor_preview(akar, payload):
+    args = _refactor_args(payload)
+    pola = _refactor_pola(args["old"], args["case_sensitive"])
+    files = []
+    total = 0
+    for p, kind in _refactor_berkas(akar, args):
+        try:
+            teks = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        jumlah = len(pola.findall(teks))
+        if not jumlah:
+            continue
+        total += jumlah
+        files.append(_refactor_entry(akar, p, kind, teks, pola, jumlah))
+    return {
+        "old_name": args["old"],
+        "new_name": args["new"],
+        "case_sensitive": args["case_sensitive"],
+        "include_scenes": args["include_scenes"],
+        "include_codex": args["include_codex"],
+        "total": total,
+        "files": files,
+    }
+
+
+def _ganti_json(nilai, pola, baru):
+    """Replace matches inside JSON string values only, never keys or syntax."""
+    if isinstance(nilai, str):
+        return pola.sub(lambda m: baru, nilai), len(pola.findall(nilai))
+    if isinstance(nilai, list):
+        hasil, total = [], 0
+        for item in nilai:
+            baru_item, jumlah = _ganti_json(item, pola, baru)
+            hasil.append(baru_item)
+            total += jumlah
+        return hasil, total
+    if isinstance(nilai, dict):
+        hasil, total = {}, 0
+        for kunci, item in nilai.items():
+            baru_item, jumlah = _ganti_json(item, pola, baru)
+            hasil[kunci] = baru_item
+            total += jumlah
+        return hasil, total
+    return nilai, 0
+
+
+def _refactor_rencana(akar, args):
+    """Read every affected file and prepare its replacement without writing."""
+    pola = _refactor_pola(args["old"], args["case_sensitive"])
+    rencana = []
+    for p, kind in _refactor_berkas(akar, args):
+        try:
+            teks = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if kind == "codex":
+            try:
+                data = json.loads(teks)
+            except ValueError:
+                continue
+            baru, jumlah = _ganti_json(data, pola, args["new"])
+            if jumlah:
+                hasil = json.dumps(baru, indent=2, ensure_ascii=False) + "\n"
+                rencana.append((p, kind, teks, hasil, jumlah))
+            continue
+        hasil, jumlah = pola.subn(lambda m: args["new"], teks)
+        if jumlah:
+            rencana.append((p, kind, teks, hasil, jumlah))
+    return pola, rencana
+
+
+def _refactor_apply(akar, payload):
+    args = _refactor_args(payload)
+    with _kunci_tulis(akar):
+        pola, rencana = _refactor_rencana(akar, args)
+        if not rencana:
+            raise GalatAPI(400, "refactor_kosong",
+                           "Tidak ada kecocokan untuk diganti.")
+        stamp = _snapshot_stamp()
+        folder = akar / SNAPSHOT_DIR / "refactor" / stamp
+        urutan = 2
+        while folder.exists():
+            folder = akar / SNAPSHOT_DIR / "refactor" / (stamp + "-%d" % urutan)
+            urutan += 1
+        # Semua cadangan ditulis dan diverifikasi sebelum satu berkas diubah.
+        backups = []
+        for p, kind, lama, baru, jumlah in rencana:
+            tujuan = folder / p.relative_to(akar)
+            publishing.tulis(tujuan, lama)
+            if tujuan.read_text(encoding="utf-8") != lama:
+                raise RuntimeError("Cadangan refactor gagal diverifikasi: %s" % tujuan)
+            backups.append(tujuan.relative_to(akar).as_posix())
+        total = 0
+        files = []
+        for p, kind, lama, baru, jumlah in rencana:
+            publishing.tulis(p, baru)
+            total += jumlah
+            files.append(_refactor_entry(akar, p, kind, lama, pola, jumlah))
+    return {
+        "old_name": args["old"],
+        "new_name": args["new"],
+        "case_sensitive": args["case_sensitive"],
+        "total": total,
+        "files": files,
+        "backup_dir": folder.relative_to(akar).as_posix(),
+        "backups": backups,
+    }
+
+
+def _presence(akar):
+    data = _novel_raw(akar)
+    codex = _normalise_codex(data.get("codex") or [])
+    tokoh = [c for c in codex if c.get("type") == "character"]
+    chapters = _chapters(akar)
+    isi = []
+    for c in chapters:
+        try:
+            isi.append((akar / "chapters" / c["filename"]).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            isi.append("")
+    hasil = []
+    for c in tokoh:
+        istilah = []
+        for nama in [c["name"]] + list(c.get("aliases") or []):
+            nama = str(nama or "").strip()
+            if nama and nama.lower() not in [x.lower() for x in istilah]:
+                istilah.append(nama)
+        pola = [_refactor_pola(nama, False) for nama in istilah]
+        counts = [sum(len(p.findall(teks)) for p in pola) for teks in isi]
+        max_gap = run = 0
+        for n in counts:
+            if n == 0:
+                run += 1
+                max_gap = max(max_gap, run)
+            else:
+                run = 0
+        hasil.append({
+            "id": c["id"],
+            "name": c["name"],
+            "aliases": c.get("aliases") or [],
+            "counts": counts,
+            "total": sum(counts),
+            "max_gap": max_gap,
+        })
+    return {
+        "chapters": [{"id": c["id"], "number": c["number"], "title": c["title"]}
+                     for c in chapters],
+        "characters": hasil,
+    }
+
+
 def _continuity_bahan(akar, payload):
     """Resolve chapter, configuration, and audit context for a continuity call."""
     cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
@@ -2029,6 +2254,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             if jalur == "/api/notes":
                 return self._json(200, {"notes": _notes_for(self.akar)})
 
+            if jalur == "/api/analytics/presence":
+                return self._json(200, _presence(self.akar))
+
             if jalur == "/api/check":
                 # Full check: notes now carry lines the panel can jump to, and
                 # they no longer block, so --ringkas would hide them entirely.
@@ -2263,6 +2491,10 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     return self._json(200, _continuity_estimate(self.akar, self._badan()))
                 if jalur == "/api/continuity/check":
                     return self._json(200, _continuity_check(self.akar, self._badan()))
+                if jalur == "/api/refactor/preview":
+                    return self._json(200, _refactor_preview(self.akar, self._badan()))
+                if jalur == "/api/refactor/apply":
+                    return self._json(200, _refactor_apply(self.akar, self._badan()))
                 if jalur == "/api/open":
                     data = self._badan()
                     tujuan = str(data.get("path") or "").strip()

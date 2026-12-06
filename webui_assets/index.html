@@ -228,6 +228,31 @@ mark.diction-crutch {
   cursor: pointer; font-size: 14px; line-height: 1; padding: 0 3px; }
 .crutch-chip .crutch-remove:hover { color: var(--accent-primary); }
 
+.refactor-file { border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  border-radius: 8px; padding: 7px 9px; margin-top: 6px; }
+.refactor-file .rf-head { display: flex; align-items: baseline; justify-content: space-between;
+  gap: 8px; font-size: 12px; font-weight: 600; }
+.refactor-file .rf-count { font-size: 11px; color: var(--text-muted); font-weight: 400; }
+.refactor-line { font-family: var(--font-mono, monospace); font-size: 11px;
+  color: var(--text-secondary); white-space: pre-wrap; margin-top: 3px; }
+.refactor-line .rf-no { color: var(--text-muted); margin-right: 6px; }
+.refactor-more { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+
+.presence-wrap { overflow-x: auto; margin-top: 8px; }
+table.presence-table { border-collapse: collapse; font-size: 11px; }
+.presence-table th, .presence-table td { border: 1px solid var(--border-subtle);
+  padding: 2px 4px; text-align: center; white-space: nowrap; }
+.presence-table th.pc-name, .presence-table td.pc-name {
+  text-align: left; position: sticky; left: 0; background: var(--bg-sidebar);
+  min-width: 92px; max-width: 130px; overflow: hidden; text-overflow: ellipsis;
+}
+.presence-table th { color: var(--text-muted); font-weight: 600; }
+.presence-cell { border: 0; background: transparent; color: var(--text-primary);
+  cursor: pointer; min-width: 24px; padding: 2px 3px; border-radius: 4px; }
+.presence-cell:hover { background: var(--bg-hover); }
+.presence-cell[data-count="0"] { color: var(--text-muted); opacity: .45; }
+.presence-warn { color: #b45309; font-weight: 700; margin-left: 4px; cursor: help; }
+
 #inspector {
   border-left: 1px solid var(--border-subtle); background: var(--bg-sidebar);
   display: flex; flex-direction: column; min-height: 0;
@@ -575,6 +600,38 @@ textarea { resize: vertical; }
           </div>
           <div id="crutch-list"></div>
         </section>
+        <section class="block" id="refactor-block">
+          <h3 id="refactor-title">Refactor Nama Aman</h3>
+          <div class="muted" id="refactor-hint"></div>
+          <label><span id="refactor-old-label">Nama lama</span>
+            <input type="text" id="refactor-old" autocomplete="off">
+          </label>
+          <label><span id="refactor-new-label">Nama baru</span>
+            <input type="text" id="refactor-new" autocomplete="off">
+          </label>
+          <div class="muted" id="refactor-scope-label">Cakupan</div>
+          <label class="check"><input type="checkbox" id="refactor-scope-chapters"
+                 checked disabled><span id="refactor-scope-chapters-label">Bab</span></label>
+          <label class="check"><input type="checkbox" id="refactor-scope-scenes"
+                 checked><span id="refactor-scope-scenes-label">Kartu Adegan</span></label>
+          <label class="check"><input type="checkbox" id="refactor-scope-codex"
+                 checked><span id="refactor-scope-codex-label">Codex</span></label>
+          <label class="check"><input type="checkbox" id="refactor-case">
+            <span id="refactor-case-label">Bedakan huruf besar/kecil</span></label>
+          <div class="form-actions">
+            <button class="ghost small" id="refactor-preview-btn"
+                    data-testid="refactor-preview-btn">Pratinjau</button>
+            <button class="primary small" id="refactor-apply-btn"
+                    data-testid="refactor-apply-btn" disabled>Terapkan &amp; Buat Snapshot</button>
+          </div>
+          <div class="muted" id="refactor-status"></div>
+          <div id="refactor-preview" data-testid="refactor-preview"></div>
+        </section>
+        <section class="block" id="presence-block">
+          <h3 id="presence-title">Kehadiran Tokoh</h3>
+          <div class="muted" id="presence-hint"></div>
+          <div class="presence-wrap" id="presence-grid" data-testid="presence-grid"></div>
+        </section>
         <section class="block" id="llm-block">
           <h3 id="llm-title">Pengaturan LLM (BYOK)</h3>
           <div class="muted" id="llm-status"></div>
@@ -715,6 +772,8 @@ textarea { resize: vertical; }
     diction: false,
     dictionStats: { echo: 0, crutch: 0 },
     crutchWords: [],
+    refactor: { preview: null, signature: '', running: false },
+    presence: null,
     proseSize: 18,
     proseLeading: '1.85',
     proseMeasure: '68ch'
@@ -786,6 +845,7 @@ textarea { resize: vertical; }
       renderContinuityChapters();
       renderCrutchWords();
       loadNotes();
+      loadPresence();
       renderCodex();
       renderSnapshots(data.snapshots || []);
       $('novel-title').textContent = data.title || t('ui.app.title');
@@ -1031,8 +1091,14 @@ textarea { resize: vertical; }
 
   // ------------------------------------------------------------- chapter
   function loadChapter(id) {
-    if (state.dirty) saveChapter(true);
-    return api('/api/chapters/' + encodeURIComponent(id)).then(function (data) {
+    // Tunggu simpan selesai supaya ketikan yang belum tersimpan tidak hilang
+    // saat pindah bab dari daftar, catatan, atau matriks kehadiran.
+    var siap = state.dirty ? saveChapter(true) : Promise.resolve(true);
+    return siap.then(function (ok) {
+      if (!ok && state.dirty) return null;
+      return api('/api/chapters/' + encodeURIComponent(id));
+    }).then(function (data) {
+      if (!data) return;
       state.chapter = data;
       state.dirty = false;
       $('editor-textarea').value = data.isi || '';
@@ -1081,13 +1147,15 @@ textarea { resize: vertical; }
   }
 
   function saveChapter(immediate) {
-    if (!state.chapter || state.saving) return;
+    if (!state.chapter || state.saving) return Promise.resolve(false);
     if (immediate) clearTimeout(state.saveTimer);
     var isi = $('editor-textarea').value;
-    if (isi === state.chapter.isi) { state.dirty = false; setStatus('saved'); return; }
+    if (isi === state.chapter.isi) {
+      state.dirty = false; setStatus('saved'); return Promise.resolve(true);
+    }
     state.saving = true;
     setStatus('saving');
-    api('/api/chapters/' + encodeURIComponent(state.chapter.id), {
+    return api('/api/chapters/' + encodeURIComponent(state.chapter.id), {
       method: 'PUT',
       body: { isi: isi, if_match: state.chapter.hash }
     }).then(function (data) {
@@ -1101,6 +1169,8 @@ textarea { resize: vertical; }
       if (c) { c.words = data.words; renderChapterList(); }
       updateStats();
       scheduleNotes();
+      schedulePresence();
+      return true;
     }).catch(function (e) {
       state.saving = false;
       if (e.status === 409) {
@@ -1110,6 +1180,7 @@ textarea { resize: vertical; }
         setStatus('failed');
         toast(e.message, 6000);
       }
+      return false;
     });
   }
   // ------------------------------------------------------- codex backdrop
@@ -2115,7 +2186,9 @@ textarea { resize: vertical; }
       if (!jumpToQuote(n.raw_match)) toast(t('ui.notes.missing'), 4000);
     };
     if (state.chapter && state.chapter.id === n.chapter_id) lompat();
-    else loadChapter(n.chapter_id).then(lompat);
+    else loadChapter(n.chapter_id).then(function () {
+      if (state.chapter && state.chapter.id === n.chapter_id) lompat();
+    });
   }
 
   // ------------------------------------------------- diction / crutch words
@@ -2244,6 +2317,229 @@ textarea { resize: vertical; }
     return ranges;
   }
 
+  // ------------------------------------------------------- safe refactor
+  function refactorPayload() {
+    var lama = ($('refactor-old').value || '').trim();
+    var baru = ($('refactor-new').value || '').trim();
+    if (!lama || !baru) {
+      toast(t('ui.refactor.empty_old'), 4000);
+      return null;
+    }
+    return {
+      old_name: lama,
+      new_name: baru,
+      case_sensitive: $('refactor-case').checked,
+      include_scenes: $('refactor-scope-scenes').checked,
+      include_codex: $('refactor-scope-codex').checked
+    };
+  }
+
+  function refactorSignature(p) { return JSON.stringify(p); }
+
+  function setRefactorBusy(on) {
+    state.refactor.running = on;
+    $('refactor-preview-btn').disabled = on;
+    $('refactor-apply-btn').disabled = on || !(state.refactor.preview &&
+      state.refactor.preview.total);
+  }
+
+  function invalidateRefactor() {
+    state.refactor.preview = null;
+    state.refactor.signature = '';
+    $('refactor-apply-btn').disabled = true;
+  }
+
+  function renderRefactorPreview(data) {
+    var box = $('refactor-preview');
+    box.innerHTML = '';
+    if (!data || !data.total) {
+      box.textContent = t('ui.refactor.no_match');
+      return;
+    }
+    var ringkas = document.createElement('div');
+    ringkas.className = 'muted';
+    ringkas.textContent = t('ui.refactor.matches',
+      { n: data.total, files: data.files.length });
+    box.appendChild(ringkas);
+    data.files.forEach(function (f) {
+      var kartu = document.createElement('div');
+      kartu.className = 'refactor-file';
+      var head = document.createElement('div');
+      head.className = 'rf-head';
+      var nama = document.createElement('span');
+      nama.textContent = f.path;
+      var jml = document.createElement('span');
+      jml.className = 'rf-count';
+      jml.textContent = t('ui.refactor.file_count', { n: f.count });
+      head.appendChild(nama);
+      head.appendChild(jml);
+      kartu.appendChild(head);
+      (f.lines || []).forEach(function (l) {
+        var baris = document.createElement('div');
+        baris.className = 'refactor-line';
+        var no = document.createElement('span');
+        no.className = 'rf-no';
+        no.textContent = t('ui.refactor.line', { n: l.line });
+        var teks = document.createElement('span');
+        teks.textContent = l.text;
+        baris.appendChild(no);
+        baris.appendChild(teks);
+        kartu.appendChild(baris);
+      });
+      box.appendChild(kartu);
+    });
+  }
+
+  function previewRefactor() {
+    var p = refactorPayload();
+    if (!p) return;
+    setRefactorBusy(true);
+    $('refactor-status').textContent = t('ui.refactor.preview_title');
+    api('/api/refactor/preview', { method: 'POST', body: p }).then(function (data) {
+      state.refactor.preview = data;
+      state.refactor.signature = refactorSignature(p);
+      renderRefactorPreview(data);
+      $('refactor-status').textContent = data.total
+        ? t('ui.refactor.matches', { n: data.total, files: data.files.length })
+        : t('ui.refactor.no_match');
+    }).catch(function (e) {
+      $('refactor-status').textContent = t('ui.refactor.error', { pesan: e.message });
+      toast(e.message, 6000);
+    }).then(function () { setRefactorBusy(false); });
+  }
+
+  function refreshAfterRefactor() {
+    return api('/api/bootstrap').then(function (data) {
+      state.boot = data;
+      state.codex = data.codex || [];
+      state.crutchWords = data.crutch_words || [];
+      renderChapterList();
+      renderCodex();
+      renderCodexSource();
+      renderCrutchWords();
+      renderContinuityChapters();
+      if (state.chapter) return loadChapter(state.chapter.id);
+    }).then(function () {
+      loadNotes();
+      loadPresence();
+    });
+  }
+
+  function applyRefactor() {
+    var p = refactorPayload();
+    if (!p) return;
+    if (!state.refactor.preview ||
+        state.refactor.signature !== refactorSignature(p)) {
+      toast(t('ui.refactor.stale'), 5000);
+      return;
+    }
+    setRefactorBusy(true);
+    $('refactor-status').textContent = t('ui.refactor.applying');
+    saveChapter(true).then(function (ok) {
+      if (!ok && state.dirty) {
+        setRefactorBusy(false);
+        return;
+      }
+      return api('/api/refactor/apply', { method: 'POST', body: p })
+        .then(function (data) {
+          var ringkas = t('ui.refactor.applied',
+            { n: data.total, files: data.files.length });
+          $('refactor-status').textContent = ringkas + ' ' +
+            t('ui.refactor.snapshot', { path: data.backup_dir });
+          renderRefactorPreview(data);
+          state.refactor.preview = null;
+          state.refactor.signature = '';
+          toast(ringkas);
+          return refreshAfterRefactor();
+        })
+        .catch(function (e) {
+          $('refactor-status').textContent =
+            t('ui.refactor.error', { pesan: e.message });
+          toast(e.message, 6000);
+        });
+    }).then(function () { setRefactorBusy(false); });
+  }
+
+  // --------------------------------------------------- character presence
+  var presenceTimer = null;
+
+  function schedulePresence() {
+    clearTimeout(presenceTimer);
+    presenceTimer = setTimeout(loadPresence, 1500);
+  }
+
+  function loadPresence() {
+    return api('/api/analytics/presence').then(function (data) {
+      state.presence = data;
+      renderPresence(data);
+    }).catch(function (e) {
+      $('presence-grid').textContent =
+        t('ui.presence.error', { pesan: e.message });
+    });
+  }
+
+  function renderPresence(data) {
+    var box = $('presence-grid');
+    if (!box) return;
+    box.innerHTML = '';
+    var chapters = (data && data.chapters) || [];
+    var tokoh = (data && data.characters) || [];
+    if (!chapters.length) { box.textContent = t('ui.presence.no_chapters'); return; }
+    if (!tokoh.length) { box.textContent = t('ui.presence.empty'); return; }
+    var table = document.createElement('table');
+    table.className = 'presence-table';
+    var thead = document.createElement('thead');
+    var tr = document.createElement('tr');
+    var th = document.createElement('th');
+    th.className = 'pc-name';
+    th.textContent = t('ui.presence.character');
+    tr.appendChild(th);
+    chapters.forEach(function (c) {
+      var h = document.createElement('th');
+      h.textContent = String(c.number);
+      h.title = c.title || c.id;
+      tr.appendChild(h);
+    });
+    thead.appendChild(tr);
+    table.appendChild(thead);
+    var tbody = document.createElement('tbody');
+    tokoh.forEach(function (ch) {
+      var row = document.createElement('tr');
+      var nama = document.createElement('td');
+      nama.className = 'pc-name';
+      var label = document.createElement('span');
+      label.textContent = ch.name;
+      nama.appendChild(label);
+      if (ch.max_gap > 3) {
+        var warn = document.createElement('span');
+        warn.className = 'presence-warn';
+        warn.textContent = '!';
+        warn.title = t('ui.presence.gap', { n: ch.max_gap });
+        warn.setAttribute('data-gap', String(ch.max_gap));
+        nama.appendChild(warn);
+      }
+      nama.title = t('ui.presence.total', { n: ch.total });
+      row.appendChild(nama);
+      chapters.forEach(function (c, i) {
+        var td = document.createElement('td');
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'presence-cell';
+        b.setAttribute('data-testid', 'presence-cell');
+        b.setAttribute('data-chapter', c.id);
+        b.setAttribute('data-count', String(ch.counts[i] || 0));
+        b.textContent = ch.counts[i] ? String(ch.counts[i]) : '\u00b7';
+        b.title = t('ui.presence.chapter', { n: c.number });
+        b.addEventListener('click', function () { loadChapter(c.id); });
+        td.appendChild(b);
+        row.appendChild(td);
+      });
+      tbody.appendChild(row);
+    });
+    table.appendChild(tbody);
+    box.appendChild(table);
+  }
+
   function toggleTypography(force) {
     var pop = $('typography-popover');
     var buka = force === undefined ? pop.hidden : force;
@@ -2330,6 +2626,21 @@ textarea { resize: vertical; }
     $('crutch-add').textContent = t('ui.diction.add');
     applyDiction();
     renderCrutchWords();
+    $('refactor-title').textContent = t('ui.refactor.title');
+    $('refactor-hint').textContent = t('ui.refactor.hint');
+    $('refactor-old-label').textContent = t('ui.refactor.old');
+    $('refactor-new-label').textContent = t('ui.refactor.new');
+    $('refactor-scope-label').textContent = t('ui.refactor.scope');
+    $('refactor-scope-chapters-label').textContent = t('ui.refactor.chapters');
+    $('refactor-scope-scenes-label').textContent = t('ui.refactor.scenes');
+    $('refactor-scope-codex-label').textContent = t('ui.refactor.codex');
+    $('refactor-case-label').textContent = t('ui.refactor.case');
+    $('refactor-preview-btn').textContent = t('ui.refactor.preview');
+    $('refactor-apply-btn').textContent = t('ui.refactor.apply');
+    if (state.refactor.preview) renderRefactorPreview(state.refactor.preview);
+    $('presence-title').textContent = t('ui.presence.title');
+    $('presence-hint').textContent = t('ui.presence.hint');
+    if (state.presence) renderPresence(state.presence);
     if (state.continuity.estimate) renderEstimate(state.continuity.estimate);
     renderFindings();
     var modes = $('ai-toolbar').querySelectorAll('button');
@@ -2719,6 +3030,14 @@ textarea { resize: vertical; }
     $('crutch-add').addEventListener('click', addCrutch);
     $('crutch-input').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); addCrutch(); }
+    });
+    $('refactor-preview-btn').addEventListener('click', previewRefactor);
+    $('refactor-apply-btn').addEventListener('click', applyRefactor);
+    ['refactor-old', 'refactor-new', 'refactor-case',
+     'refactor-scope-scenes', 'refactor-scope-codex'].forEach(function (id) {
+      var el = $(id);
+      el.addEventListener('input', invalidateRefactor);
+      el.addEventListener('change', invalidateRefactor);
     });
     $('btn-font-dec').addEventListener('click', function () { setProseSize(-1); });
     $('btn-font-inc').addEventListener('click', function () { setProseSize(1); });

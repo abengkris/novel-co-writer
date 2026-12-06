@@ -58,10 +58,19 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 >   menyimpan. **Cek Diksi** menyorot pengulangan kata dan kata tongkat
 >   (`crutch_words` di `novel.json`) sepenuhnya offline; daftar kata tongkat bisa
 >   ditambah/dihapus langsung dari panel.
+> - **Refactor Nama Aman** memakai dua langkah: **Pratinjau** menampilkan jumlah
+>   dan cuplikan per berkas tanpa menulis, lalu **Terapkan & Buat Snapshot**
+>   menyalin berkas terdampak ke `.novel_history/refactor/` sebelum mengganti
+>   secara atomik. Cakupan: bab selalu, kartu adegan dan Codex opsional.
+> - **Kehadiran Tokoh** merender tabel `Karakter x Bab`; sel kosong redup,
+>   karakter yang absen lebih dari 3 bab berturut-turut diberi tanda `!`, dan
+>   klik sel membuka bab itu.
 > - Endpoint: `GET /api/bootstrap`, `GET/PUT /api/chapters/<id>`, `POST /api/chapters`,
 >   `PUT /api/codex`, `POST /api/codex/import`, `POST /api/snapshots[/restore]`,
 >   `POST /api/ai/transform` (SSE), `POST /api/continuity/estimate`,
->   `POST /api/continuity/check`, `GET /api/notes`, `GET /api/settings`, `POST /api/settings/llm`,
+>   `POST /api/continuity/check`, `GET /api/notes`, `GET /api/analytics/presence`,
+>   `POST /api/refactor/preview`, `POST /api/refactor/apply`,
+>   `GET /api/settings`, `POST /api/settings/llm`,
 >   `POST /api/settings/test`, `POST /api/publish`, `POST /api/detect`.
 
 

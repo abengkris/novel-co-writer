@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — Web UI, Kelompok D2
+
+A rename can now be previewed before it touches the book, and the Inspector
+shows how often each character actually appears.
+
+- **`POST /api/refactor/preview`.** Accepts `{old_name, new_name,
+  case_sensitive, include_scenes, include_codex}`, matches on word boundaries
+  (`\b` semantics), and returns `{total, files: [{path, kind, count, lines}]}`
+  without writing anything. Chapters are always scanned; scene cards and
+  `novel.json` are optional.
+- **`POST /api/refactor/apply`.** Recomputes the plan, writes every affected
+  file to `.novel_history/refactor/<stamp>/<relative path>` and verifies the
+  backup **before** replacing anything, then writes each file atomically.
+  `novel.json` is edited structurally, so only string values change and the
+  JSON syntax cannot be broken. Empty names, over-long names, identical names,
+  and empty plans return a clear 400.
+- **`GET /api/analytics/presence`.** Counts each Codex `character` and its
+  aliases per chapter, case-insensitively and on word boundaries, and reports
+  `counts`, `total`, and `max_gap` — the longest run of consecutive chapters
+  with zero mentions, including leading and trailing runs.
+- **Refactor panel.** Assistant & Check gains Old Name → New Name inputs,
+  scope checkboxes (chapters always on; scene cards and Codex optional), a
+  case-sensitivity toggle, **Preview**, and **Apply & Snapshot**. Preview lists
+  matches per file with line snippets; Apply is enabled only for a fresh
+  preview and refreshes the editor, Codex, notes, and presence afterwards.
+- **Presence grid.** A compact `Character x Chapter` table in the Inspector.
+  Cells with zero mentions stay dim, a subtle `!` marks a `max_gap` greater
+  than 3, and clicking any cell loads that chapter.
+- Tests: 9 in `tests/test_webui.py` (`RefactorAmanTest`) and 2 Playwright tests
+  in `tests/test_vis_webui.py` (`RefactorPresenceD2Test`). The unit tests assert
+  that preview leaves every byte alone, that apply backs up the original
+  content before changing it, that `Arumah` survives a rename of `Arum`, and
+  that presence counts and `max_gap` are exact.
+
 ## Unreleased — Web UI, Kelompok D1
 
 Three editor ergonomics that never touch a paid API: a typewriter mode, a

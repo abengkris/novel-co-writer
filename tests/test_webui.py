@@ -3823,5 +3823,168 @@ class CatatanRevisiTest(unittest.TestCase):
         self.assertIn("diction-crutch", html)
 
 
+class RefactorAmanTest(unittest.TestCase):
+    """Refactor lintas bab dan matriks kehadiran (Kelompok D2)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-refactor-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "R",
+                                    "--author", "A"])[0], 0)
+        isi = {
+            "bab-01": "# Bab 1 — Hujan\n\nArum pergi. Arumah tinggal. arum pulang.\n",
+            "bab-02": "# Bab 2 — Gang\n\nAr lewat.\n",
+            "bab-03": "# Bab 3 — Pasar\n\nArum kembali.\n",
+            "bab-04": "# Bab 4 — Sepi\n\nTidak ada tokoh.\n",
+            "bab-05": "# Bab 5 — Malam\n\nTidak ada tokoh.\n",
+            "bab-06": "# Bab 6 — Subuh\n\nTidak ada tokoh.\n",
+            "bab-07": "# Bab 7 — Pagi\n\nTidak ada tokoh.\n",
+        }
+        for cid, teks in isi.items():
+            (self.proyek / "chapters" / (cid + ".md")).write_text(teks,
+                                                                  encoding="utf-8")
+        (self.proyek / "scenes" / "bab-01.md").write_text(
+            "# Rencana Adegan — Bab 1\n\n- POV: Arum\n", encoding="utf-8")
+        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg["codex"] = [
+            {"name": "Arum", "type": "character",
+             "summary": "Arum tokoh utama.", "aliases": ["Ar"]},
+            {"name": "Sari", "type": "character",
+             "summary": "Sari tokoh kedua.", "aliases": []},
+        ]
+        (self.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def _berkas(self):
+        jalur = []
+        for pola in ("chapters/*.md", "scenes/*.md"):
+            jalur.extend(sorted(self.proyek.glob(pola)))
+        jalur.append(self.proyek / "novel.json")
+        return {p.relative_to(self.proyek).as_posix(): p.read_bytes()
+                for p in jalur}
+
+    def test_preview_tidak_mengubah_berkas(self):
+        sebelum = self._berkas()
+        status, data = self.server.kirim("POST", "/api/refactor/preview", {
+            "old_name": "Arum", "new_name": "Sari",
+            "case_sensitive": False, "include_scenes": True,
+            "include_codex": True,
+        })
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["total"], 6)
+        jalur = {f["path"] for f in data["files"]}
+        self.assertEqual(jalur, {"chapters/bab-01.md", "chapters/bab-03.md",
+                                 "scenes/bab-01.md", "novel.json"})
+        bab1 = [f for f in data["files"] if f["path"] == "chapters/bab-01.md"][0]
+        self.assertEqual(bab1["count"], 2)
+        self.assertEqual(bab1["lines"][0]["line"], 3)
+        self.assertIn("Arumah", bab1["lines"][0]["text"])
+        self.assertEqual(sebelum, self._berkas())
+
+    def test_preview_case_sensitive(self):
+        status, data = self.server.kirim("POST", "/api/refactor/preview", {
+            "old_name": "Arum", "new_name": "Sari", "case_sensitive": True,
+        })
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["total"], 5)
+        bab1 = [f for f in data["files"] if f["path"] == "chapters/bab-01.md"][0]
+        self.assertEqual(bab1["count"], 1)
+
+    def test_preview_cakupan_scenes_codex(self):
+        status, data = self.server.kirim("POST", "/api/refactor/preview", {
+            "old_name": "Arum", "new_name": "Sari",
+            "include_scenes": False, "include_codex": False,
+        })
+        self.assertEqual(status, 200, data)
+        self.assertEqual({f["path"] for f in data["files"]},
+                         {"chapters/bab-01.md", "chapters/bab-03.md"})
+        self.assertEqual(data["total"], 3)
+
+    def test_apply_membuat_cadangan_lalu_mengganti(self):
+        sebelum = self._berkas()
+        status, data = self.server.kirim("POST", "/api/refactor/apply", {
+            "old_name": "Arum", "new_name": "Sari",
+            "case_sensitive": False, "include_scenes": True,
+            "include_codex": True,
+        })
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["total"], 6)
+        self.assertTrue(data["backup_dir"].startswith(".novel_history/refactor/"))
+        self.assertEqual(len(data["backups"]), 4)
+        for rel in data["backups"]:
+            cadangan = self.proyek / rel
+            self.assertTrue(cadangan.is_file(), rel)
+            asal = rel.split("refactor/", 1)[1].split("/", 1)[1]
+            self.assertEqual(cadangan.read_bytes(), sebelum[asal])
+        self.assertEqual(
+            (self.proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8"),
+            "# Bab 1 — Hujan\n\nSari pergi. Arumah tinggal. Sari pulang.\n")
+        self.assertEqual(
+            (self.proyek / "chapters" / "bab-03.md").read_text(encoding="utf-8"),
+            "# Bab 3 — Pasar\n\nSari kembali.\n")
+        self.assertIn("POV: Sari",
+                      (self.proyek / "scenes" / "bab-01.md").read_text(encoding="utf-8"))
+        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["codex"][0]["name"], "Sari")
+        self.assertEqual(cfg["codex"][0]["summary"], "Sari tokoh utama.")
+        self.assertEqual(cfg["codex"][0]["aliases"], ["Ar"])
+
+    def test_apply_kosong_ditolak_tanpa_cadangan(self):
+        status, data = self.server.kirim("POST", "/api/refactor/apply", {
+            "old_name": "TidakAda", "new_name": "Siapa",
+        })
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "refactor_kosong")
+        self.assertFalse((self.proyek / ".novel_history" / "refactor").exists())
+
+    def test_apply_payload_tidak_valid(self):
+        status, data = self.server.kirim("POST", "/api/refactor/apply", {
+            "old_name": "Arum", "new_name": "",
+        })
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "refactor_tidak_valid")
+        status, data = self.server.kirim("POST", "/api/refactor/apply", {
+            "old_name": "Arum", "new_name": "Arum",
+        })
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "refactor_sama")
+
+    def test_presence_frekuensi_dan_max_gap(self):
+        status, data, _ = self.server.get_json("/api/analytics/presence")
+        self.assertEqual(status, 200, data)
+        self.assertEqual([c["id"] for c in data["chapters"]],
+                         ["bab-01", "bab-02", "bab-03", "bab-04",
+                          "bab-05", "bab-06", "bab-07"])
+        arum = [c for c in data["characters"] if c["name"] == "Arum"][0]
+        self.assertEqual(arum["counts"], [2, 1, 1, 0, 0, 0, 0])
+        self.assertEqual(arum["total"], 4)
+        self.assertEqual(arum["max_gap"], 4)
+        sari = [c for c in data["characters"] if c["name"] == "Sari"][0]
+        self.assertEqual(sari["counts"], [0, 0, 0, 0, 0, 0, 0])
+        self.assertEqual(sari["max_gap"], 7)
+
+    def test_presence_hanya_tokoh_character(self):
+        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg["codex"].append({"name": "Pasar Sari", "type": "location",
+                             "summary": "Lokasi.", "aliases": []})
+        (self.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        status, data, _ = self.server.get_json("/api/analytics/presence")
+        self.assertEqual(status, 200, data)
+        self.assertEqual([c["name"] for c in data["characters"]],
+                         ["Arum", "Sari"])
+
+    def test_html_refactor_dan_presence_ada(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ("refactor-preview-btn", "refactor-apply-btn", "presence-grid",
+                      "previewRefactor", "applyRefactor", "renderPresence",
+                      "/api/refactor/preview", "/api/refactor/apply",
+                      "/api/analytics/presence"):
+            self.assertIn(tanda, html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -142,6 +142,23 @@ tanpa API berbayar:
   menormalkan (trim, dedupe tanpa peduli huruf besar, maksimum 100 kata) dan
   menolak nilai yang bukan daftar.
 
+**Kelompok D2 (refactor aman + matriks kehadiran).** Dua penambahan:
+
+- **Refactor dua langkah.** `POST /api/refactor/preview` mencocokkan nama pada
+  batas kata (`\b`) di `chapters/`, opsional `scenes/` dan `novel.json`, lalu
+  mengembalikan jumlah serta cuplikan baris tanpa menulis. `POST
+  /api/refactor/apply` menghitung ulang rencana, menyalin setiap berkas
+  terdampak ke `.novel_history/refactor/<stamp>/<path relatif>` dan
+  memverifikasi cadangan **sebelum** menulis, lalu mengganti secara atomik.
+  `novel.json` diubah secara struktural supaya kunci dan sintaks JSON tidak
+  rusak. Nama kosong, terlalu panjang, sama, atau tanpa kecocokan ditolak 400.
+- **Matriks kehadiran.** `GET /api/analytics/presence` menghitung kemunculan
+  tiap tokoh Codex dan aliasnya per bab (tanpa peduli huruf besar, pada batas
+  kata), lalu melaporkan `counts`, `total`, dan `max_gap` — rentang bab
+  terpanjang tanpa kemunculan, termasuk awal dan akhir. Inspector merender
+  tabel `Character x Chapter`; sel kosong tetap redup, `max_gap > 3` diberi
+  tanda `!`, dan klik sel membuka bab tersebut.
+
 ## Keputusan yang sudah dikunci
 
 | # | Keputusan | Alasan | Konsekuensi |

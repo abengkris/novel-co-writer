@@ -1000,5 +1000,119 @@ class ErgonomiD1Test(unittest.TestCase):
         self.assertEqual(galat, [])
 
 
+class RefactorPresenceD2Test(unittest.TestCase):
+    """Refactor lintas bab dan klik matriks kehadiran (Kelompok D2)."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not ada_chromium():
+            raise unittest.SkipTest("chromium untuk playwright belum terpasang")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-d2-"))
+        cls.proyek = cls.tmp / "buku"
+        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji D2",
+                                "--author", "Uji"])
+        assert kode == 0, kode
+        isi = {
+            "bab-01": "# Bab 1 — Hujan\n\nArum pergi ke pasar.\n",
+            "bab-02": "# Bab 2 — Gang\n\nSari datang.\n",
+            "bab-03": "# Bab 3 — Pasar\n\nArum kembali.\n",
+            "bab-04": "# Bab 4 — Sepi\n\nTidak ada tokoh.\n",
+        }
+        for cid, teks in isi.items():
+            (cls.proyek / "chapters" / (cid + ".md")).write_text(
+                teks, encoding="utf-8")
+        (cls.proyek / "scenes" / "bab-01.md").write_text(
+            "# Rencana Adegan — Bab 1\n\n- POV: Arum\n", encoding="utf-8")
+        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg["codex"] = [
+            {"name": "Arum", "type": "character", "summary": "Tokoh utama.",
+             "aliases": ["Ar"]},
+            {"name": "Sari", "type": "character", "summary": "Tokoh kedua.",
+             "aliases": []},
+            {"name": "Jaka", "type": "character", "summary": "Tokoh yang hilang.",
+             "aliases": []},
+        ]
+        (cls.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        cls.server = ServerUji(cls.proyek, token=TOKEN)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def buka(self):
+        konteks = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        konteks.set_extra_http_headers({"Authorization": "Bearer " + TOKEN})
+        halaman = konteks.new_page()
+        galat = []
+        halaman.on("pageerror", lambda e: galat.append(str(e)))
+        halaman.on("console", lambda m: m.type == "error" and galat.append(m.text))
+        halaman.goto("http://127.0.0.1:%d/" % self.server.port,
+                     wait_until="networkidle")
+        halaman.wait_for_function(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t && t.value.length > 0; }", timeout=15000)
+        self.addCleanup(konteks.close)
+        return halaman, galat
+
+    def test_presence_grid_klik_sel(self):
+        halaman, galat = self.buka()
+        halaman.click("#tab-assistant")
+        halaman.wait_for_selector('[data-testid="presence-grid"] table.presence-table',
+                                  timeout=8000)
+        self.assertEqual(halaman.locator("table.presence-table th").count(), 5)
+        self.assertEqual(halaman.locator('[data-testid="presence-cell"]').count(), 12)
+        # Jaka tidak muncul di empat bab: peringatan absen > 3.
+        self.assertEqual(
+            halaman.get_attribute('.presence-warn[data-gap="4"]', "data-gap"), "4")
+
+        halaman.click('[data-testid="presence-cell"][data-chapter="bab-04"]')
+        halaman.wait_for_function(
+            "() => document.querySelector('#active-badge').textContent === 'bab-04.md'",
+            timeout=8000)
+        self.assertIn("Tidak ada tokoh", halaman.input_value("#editor-textarea"))
+        self.assertEqual(galat, [])
+
+    def test_pratinjau_lalu_terapkan_refactor(self):
+        halaman, galat = self.buka()
+        halaman.click("#tab-assistant")
+        halaman.fill("#refactor-old", "Arum")
+        halaman.fill("#refactor-new", "Aruna")
+        halaman.click('[data-testid="refactor-preview-btn"]')
+        halaman.wait_for_function(
+            "() => { const p = document.querySelector('#refactor-preview');"
+            " return p && p.innerText.includes('chapters/bab-01.md'); }",
+            timeout=8000)
+        self.assertIn("scenes/bab-01.md", halaman.inner_text("#refactor-preview"))
+        self.assertFalse(halaman.is_disabled('[data-testid="refactor-apply-btn"]'))
+
+        halaman.click('[data-testid="refactor-apply-btn"]')
+        halaman.wait_for_function(
+            "() => { const s = document.querySelector('#refactor-status');"
+            " return s && s.innerText.includes('Refactor selesai'); }",
+            timeout=10000)
+        halaman.wait_for_function(
+            "() => document.querySelector('#editor-textarea').value.includes('Aruna')",
+            timeout=8000)
+
+        self.assertIn("Aruna pergi",
+                      (self.proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8"))
+        self.assertIn("Aruna kembali",
+                      (self.proyek / "chapters" / "bab-03.md").read_text(encoding="utf-8"))
+        self.assertIn("POV: Aruna",
+                      (self.proyek / "scenes" / "bab-01.md").read_text(encoding="utf-8"))
+        folder = list((self.proyek / ".novel_history" / "refactor").iterdir())
+        self.assertEqual(len(folder), 1)
+        self.assertTrue((folder[0] / "chapters" / "bab-01.md").is_file())
+        self.assertIn("Arum pergi",
+                      (folder[0] / "chapters" / "bab-01.md").read_text(encoding="utf-8"))
+        self.assertEqual(galat, [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
