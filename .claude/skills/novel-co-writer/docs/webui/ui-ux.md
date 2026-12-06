@@ -7,6 +7,29 @@ pernah mengejutkan penulis dengan aksi destruktif.
 Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 `docs/roadmap.md` (arah produk).
 
+> **Penting:** Sejak versi ini Web UI dibangun ulang sesuai `DESIGN.md` di akar repo.
+> `DESIGN.md` adalah spesifikasi yang mengikat (token warna, ukuran shell, tipografi,
+> komponen, pintasan, dan hook uji). Bagian di bawah dokumen ini menggambarkan arah
+> lama tiga kolom berpohon; simpan sebagai catatan sejarah, bukan spesifikasi aktif.
+>
+> Ringkas isi `DESIGN.md` yang berlaku:
+>
+> - Satu berkas `webui_assets/index.html` tanpa CDN, tanpa framework, tanpa Node.
+> - Shell `100vh`: header 48 px, binder 256 px, inspector 340 px, status bar 32 px.
+> - Naskah 18 px (16-22 px lewat `-`/`+`), `line-height: 1.85`, lebar `68ch`.
+>   Tema lewat `data-theme="sepia|dark|light"`, font lewat `data-font="serif|sans|mono"`.
+> - Editor = `<textarea>` transparan di atas lapis bayangan `<mark class="codex-underline">`.
+>   Tidak ada `contentEditable`; Markdown tersimpan apa adanya.
+> - AI hanya berjalan saat penulis memilih teks (`Ctrl+K` atau klik seleksi), lewat
+>   toolbar mengambang, dengan kartu diff sebaris dan snapshot sebelum mengganti teks.
+> - Codex (tokoh/lokasi/lore), panduan suara, deteksi Pangram, dan riwayat snapshot di
+>   inspector kanan; ekspor (DOCX/EPUB/PDF/A5/HTML) memakai `POST /api/publish`.
+> - Pintasan: `Ctrl+\` Zen, `Ctrl+K` toolbar AI, `Ctrl+Shift+C` entri codex, `Esc` tutup.
+> - Endpoint: `GET /api/bootstrap`, `GET/PUT /api/chapters/<id>`, `POST /api/chapters`,
+>   `PUT /api/codex`, `POST /api/snapshots[/restore]`, `POST /api/ai/transform` (SSE),
+>   `POST /api/publish`, `POST /api/detect`.
+
+
 ## 1. Bentuk layar: tiga kolom
 
 ```

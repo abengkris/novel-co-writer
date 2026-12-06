@@ -15,4 +15,5 @@ dist/
 .novel.lock
 *.novel-tmp
 .novel-history/
+.novel_history/
 tests/.vis-fail/

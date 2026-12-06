@@ -328,6 +328,15 @@ def cmd_build(args):
         return 2
 
     pub = publishing.muat_pub(cfg)
+    gagal, saran = publishing.cek_gambar(cfg, pub)
+    for baris in saran:
+        print(baris)
+    if gagal:
+        for baris in gagal:
+            print("GAGAL:", baris)
+        print("Perbaiki gambar di atas; belum ada berkas output yang ditulis.")
+        return 1
+    bagian = publishing.susun_bagian(cfg, pub)
     isi = publishing.susun_isi(cfg, pub)
 
     out = akar / cfg["output"]
@@ -338,17 +347,24 @@ def cmd_build(args):
 
     cover = akar / pub.get("cover", "assets/cover.jpg")
     with tempfile.TemporaryDirectory() as tmp:
-        body = Path(tmp) / "isi.md"
-        body.write_text(isi, encoding="utf-8")
+        # One input file per chapter: pandoc splits the EPUB at every H1, so the
+        # navigation gets one entry per chapter instead of one giant document.
+        berkas_bagian = []
+        for urutan, (nama_berkas, teks) in enumerate(bagian):
+            path = Path(tmp) / f"{urutan:02d}-{nama_berkas}"
+            path.write_text(teks + "\n", encoding="utf-8")
+            berkas_bagian.append(str(path))
+        masukan = berkas_bagian or [str(Path(tmp) / "isi.md")]
 
-        docx_body = body
+        docx_masukan = masukan
         if cover.exists():
-            docx_body = Path(tmp) / "isi-docx.md"
-            docx_body.write_text(f"![]({cover}){{width=12cm}}\n\n" + isi, encoding="utf-8")
+            docx_tutup = Path(tmp) / "00-cover.md"
+            docx_tutup.write_text(f"![]({cover}){{width=12cm}}\n", encoding="utf-8")
+            docx_masukan = [str(docx_tutup)] + masukan
 
         docx = out / f"{nama}.docx"
         subprocess.run([
-            "pandoc", str(docx_body), "-o", str(docx),
+            "pandoc", *docx_masukan, "-o", str(docx),
             "--metadata", f"title={cfg['title']}",
             "--metadata", f"author={cfg['author']}",
             "--metadata", f"date={cfg['date']}",
@@ -363,7 +379,8 @@ def cmd_build(args):
             if bp.exists():
                 deskripsi = " ".join(bp.read_text(encoding="utf-8").split())
         cmd = [
-            "pandoc", str(body), "-o", str(epub),
+            "pandoc", *masukan, "-o", str(epub),
+            "--split-level=1",
             "--metadata", f"title={cfg['title']}",
             "--metadata", f"author={cfg['author']}",
             "--metadata", f"lang={cfg['language']}",
@@ -380,6 +397,16 @@ def cmd_build(args):
             cmd += ["--metadata", f"description={deskripsi}"]
         subprocess.run(cmd, check=True)
         publishing.tambah_metadata_epub(epub, pub)
+
+    valid, keluaran = publishing.validasi_epub(epub)
+    if valid is None:
+        print("epubcheck tidak ada; EPUB belum divalidasi.")
+    elif valid:
+        print("epubcheck: valid")
+    else:
+        print(keluaran[-2000:])
+        print("epubcheck: ada masalah. EPUB tidak ditandai selesai.")
+        return 1
 
     print(f"md   {md_path.stat().st_size:>7} byte")
     print(f"docx {docx.stat().st_size:>7} byte")

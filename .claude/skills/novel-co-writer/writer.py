@@ -299,6 +299,41 @@ def daftar_model(konf):
     return [m.get("id", "") for m in data.get("data", []) if m.get("id")]
 
 
+def stream_chat(chat, konf, timeout=None):
+    """Yield assistant text deltas from an OpenAI-compatible streaming response.
+
+    The Web UI forwards these deltas as Server-Sent Events. Errors are raised as
+    RuntimeError with the API key redacted; the caller decides the HTTP status.
+    """
+    url = konf["base"] + "/chat/completions"
+    badan = json.dumps(chat).encode("utf-8")
+    try:
+        resp = urllib.request.urlopen(_permintaan(url, konf, badan),
+                                      timeout=timeout or konf["timeout"])
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(_pesan_http(e, url, konf=konf)) from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(_pesan_url(e, konf["base"], konf=konf)) from e
+    with resp:
+        for mentah in resp:
+            baris = mentah.decode("utf-8", "replace").strip()
+            if not baris or not baris.startswith("data:"):
+                continue
+            data = baris[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                obj = json.loads(data)
+            except ValueError:
+                continue
+            pilihan = obj.get("choices") or []
+            if not pilihan:
+                continue
+            delta = pilihan[0].get("delta") or {}
+            isi = delta.get("content")
+            if isinstance(isi, str) and isi:
+                yield isi
+
 # ---------------------------------------------------------------- prompt
 
 SISTEM = (

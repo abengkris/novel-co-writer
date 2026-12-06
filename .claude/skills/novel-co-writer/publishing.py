@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -352,21 +353,33 @@ def metrik(teks):
     }
 
 
-def susun_isi(cfg, pub):
+def susun_bagian(cfg, pub):
+    """Split the manuscript into front matter, one part per chapter, back matter.
+
+    Pandoc needs a separate input per chapter, otherwise the EPUB ends up as one
+    giant document and the table of contents points into the middle of it.
+    """
     akar = cfg["_akar"]
-    blurb = ""
+    bagian = []
+    depan = materi_depan(cfg, pub).rstrip("\n")
+    if depan.strip():
+        bagian.append(("00-depan.md", depan))
     p = akar / cfg.get("blurb", "bible/blurb.md")
     if p.exists():
         blurb = p.read_text(encoding="utf-8").strip()
+        if blurb:
+            bagian.append(("01-sinopsis.md", "# Sinopsis\n\n" + blurb))
+    for berkas in berkas_bab(cfg):
+        bagian.append((berkas.name, berkas.read_text(encoding="utf-8").rstrip("\n")))
+    belakang = materi_belakang(cfg, pub).rstrip("\n")
+    if belakang.strip():
+        bagian.append(("99-belakang.md", belakang))
+    return bagian
 
-    isi = materi_depan(cfg, pub)
-    if blurb:
-        isi += "# Sinopsis\n\n" + blurb + "\n\n\n"
-    isi += "\n\n\n".join(x.read_text(encoding="utf-8").rstrip("\n") for x in berkas_bab(cfg))
-    belakang = materi_belakang(cfg, pub)
-    if belakang:
-        isi += "\n\n\n" + belakang
-    return isi
+
+def susun_isi(cfg, pub):
+    """One Markdown body for the .md and .docx outputs."""
+    return "\n\n\n".join(teks for _, teks in susun_bagian(cfg, pub))
 
 
 def _titik(teks):
@@ -413,6 +426,45 @@ def materi_belakang(cfg, pub):
     if pub.get("also_by"):
         baris += ["# Karya Lain", ""] + [f"- {x}" for x in pub["also_by"]] + [""]
     return "\n".join(baris)
+
+
+def _jenis_gambar(path):
+    """Return 'png', 'jpeg', or '' for a file that cannot go into an EPUB."""
+    try:
+        data = Path(path).read_bytes()[:8]
+    except OSError:
+        return ""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:2] == b"\xff\xd8":
+        return "jpeg"
+    return ""
+
+
+def cek_gambar(cfg, pub):
+    """Return (errors, warnings) for the cover and images used in chapters."""
+    gagal, saran = [], []
+    akar = cfg["_akar"]
+    cover = akar / pub.get("cover", "assets/cover.jpg")
+    if cover.exists():
+        jenis = _jenis_gambar(cover)
+        if not jenis:
+            gagal.append(f"Sampul {cover.name} bukan JPEG atau PNG; EPUB menolak "
+                         "format lain. Simpan ulang sebagai .jpg atau .png.")
+        else:
+            ukuran = ukuran_gambar(cover)
+            if ukuran and (ukuran[0] < 1200 or ukuran[1] < 1800):
+                saran.append(f"Sampul {ukuran[0]}x{ukuran[1]} px; minimal 1200x1800. "
+                             "Toko buku bisa menolak di bawah itu.")
+    for berkas in berkas_bab(cfg):
+        teks = berkas.read_text(encoding="utf-8")
+        for m in re.finditer(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", teks):
+            tujuan = m.group(1).strip()
+            if re.match(r"^[a-z]+://", tujuan, re.I):
+                continue
+            if not (akar / tujuan).exists():
+                gagal.append(f"{berkas.name}: gambar '{tujuan}' tidak ada di proyek.")
+    return gagal, saran
 
 
 def ukuran_gambar(path):
@@ -464,27 +516,55 @@ def cari_epubcheck():
     return None, None
 
 
+OPF_NS = "http://www.idpf.org/2007/opf"
+DC_NS = "http://purl.org/dc/elements/1.1/"
+
+
+def _metadata_baru(pub):
+    """Return (tag, text) pairs to add to the OPF metadata block."""
+    tambahan = []
+    if pub.get("publisher"):
+        tambahan.append((f"{{{DC_NS}}}publisher", str(pub["publisher"])))
+    if pub.get("isbn"):
+        tambahan.append((f"{{{DC_NS}}}identifier", "urn:isbn:" + str(pub["isbn"])))
+    for subjek in pub.get("bisac") or []:
+        tambahan.append((f"{{{DC_NS}}}subject", str(subjek)))
+    return tambahan
+
+
 def tambah_metadata_epub(path, pub):
-    if not (pub.get("isbn") or pub.get("publisher") or pub.get("bisac")):
+    """Insert publisher, ISBN, and subjects into EPUB/content.opf.
+
+    Parsed instead of string-matched: one whitespace change in the OPF used to
+    drop the ISBN and publisher without any error (F4.2).
+    """
+    tambahan = _metadata_baru(pub)
+    if not tambahan:
         return
-    from xml.sax.saxutils import escape
+    ET.register_namespace("", OPF_NS)
+    ET.register_namespace("dc", DC_NS)
+    opf = "EPUB/content.opf"
+    with zipfile.ZipFile(path) as zin:
+        if opf not in zin.namelist():
+            raise RuntimeError(f"EPUB tanpa {opf}")
+        akar = ET.fromstring(zin.read(opf).decode("utf-8"))
+    metadata = akar.find(f"{{{OPF_NS}}}metadata")
+    if metadata is None:
+        raise RuntimeError("content.opf tanpa blok metadata; ISBN tidak bisa disisipkan")
+    for tag, teks in tambahan:
+        el = ET.SubElement(metadata, tag)
+        el.text = teks
+        if tag.endswith("}identifier"):
+            el.set("id", "isbn")
+    baru = ET.tostring(akar, encoding="utf-8", xml_declaration=True)
+    ET.fromstring(baru)
     tmp = str(path) + ".tmp"
     with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w") as zout:
         for item in zin.infolist():
             data = zin.read(item.filename)
-            if item.filename == "EPUB/content.opf":
-                teks = data.decode("utf-8")
-                tambahan = ""
-                if pub.get("publisher"):
-                    tambahan += f"    <dc:publisher>{escape(pub['publisher'])}</dc:publisher>\n"
-                if pub.get("isbn"):
-                    tambahan += f'    <dc:identifier id="isbn">{escape("urn:isbn:" + pub["isbn"])}</dc:identifier>\n'
-                for subjek in pub.get("bisac", []):
-                    tambahan += f"    <dc:subject>{escape(subjek)}</dc:subject>\n"
-                teks = teks.replace("  </metadata>", tambahan + "  </metadata>", 1)
-                data = teks.encode("utf-8")
+            if item.filename == opf:
+                data = baru
             zout.writestr(item, data, compress_type=item.compress_type)
-    import os
     os.replace(tmp, path)
 
 
@@ -690,7 +770,7 @@ def _write_serial_text(out_root, profile_name, files, force, state):
     return written
 
 
-def _pdf_fonts():
+def _pdf_fonts(cfg=None):
     if not shutil.which("fc-list"):
         return "", ""
     try:
@@ -698,15 +778,19 @@ def _pdf_fonts():
                                  timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return "", ""
-    main = next((f for f in ("DejaVu Serif", "TeX Gyre Termes", "Liberation Serif")
-                 if f in listing), "")
+    dipilih = str((cfg or {}).get("pdf_font") or "").strip()
+    if dipilih and dipilih in listing:
+        main = dipilih
+    else:
+        main = next((f for f in ("DejaVu Serif", "TeX Gyre Termes", "Liberation Serif")
+                     if f in listing), "")
     mono = next((f for f in ("DejaVu Sans Mono", "TeX Gyre Cursor", "Liberation Mono")
                  if f in listing), "")
     return main, mono
 
 
 def _serial_pdf_command(cfg, title, target, engine):
-    main, mono = _pdf_fonts()
+    main, mono = _pdf_fonts(cfg)
     lang = str(cfg.get("language", "id") or "id")
     cmd = [
         "pandoc", "-f", "markdown", "-o", str(target),
@@ -1267,29 +1351,81 @@ def cmd_report(args):
     return 0
 
 
-def cmd_validate(args):
-    cfg = muat_cfg(args.dir)
-    nama = cfg.get("basename", "buku")
-    epub = cfg["_akar"] / cfg["output"] / f"{nama}.epub"
-    if not epub.exists():
-        sys.exit(f"Belum ada output/{nama}.epub. Jalankan build dulu.")
+def validasi_epub(epub):
+    """Run epubcheck on one file. Returns (status, output); status None if absent."""
     jenis, path = cari_epubcheck()
     if jenis == "jar":
         cmd = ["java", "-jar", path, str(epub)]
     elif jenis == "exe":
         cmd = [path, str(epub)]
     else:
+        return None, ""
+    hasil = subprocess.run(cmd, capture_output=True, text=True)
+    keluaran = (hasil.stdout or "") + (hasil.stderr or "")
+    ok = hasil.returncode == 0 and ("No errors" in keluaran or "0 errors" in keluaran)
+    return ok, keluaran
+
+
+def cmd_validate(args):
+    cfg = muat_cfg(args.dir)
+    nama = cfg.get("basename", "buku")
+    epub = cfg["_akar"] / cfg["output"] / f"{nama}.epub"
+    if not epub.exists():
+        sys.exit(f"Belum ada output/{nama}.epub. Jalankan build dulu.")
+    ok, keluaran = validasi_epub(epub)
+    if ok is None:
         print("epubcheck tidak ditemukan.")
         print("Pasang dari https://github.com/w3c/epubcheck lalu jalankan ulang,")
         print("atau set EPUBCHECK_JAR=/path/epubcheck.jar bila Java tersedia.")
         return 2
-
-    hasil = subprocess.run(cmd, capture_output=True, text=True)
-    keluaran = (hasil.stdout or "") + (hasil.stderr or "")
     print(keluaran[-4000:])
-    ok = hasil.returncode == 0 and ("No errors" in keluaran or "0 errors" in keluaran)
     print("STATUS:", "valid" if ok else "ada masalah")
     return 0 if ok else 1
+
+
+PDF_RUNNING_HEAD = r"""
+\widowpenalty=10000
+\clubpenalty=10000
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\thepage}
+\fancyhead[RE]{\nouppercase{\leftmark}}
+\fancyhead[LO]{\nouppercase{\rightmark}}
+\renewcommand{\headrulewidth}{0.4pt}
+"""
+
+PDF_CROP_PREAMBLE = r"""
+\usepackage{eso-pic}
+"""
+
+
+def _pdf_crop_marks(trim_w_cm, trim_h_cm, paper_w_cm=21.0, paper_h_cm=29.7):
+    """Draw four corner marks around the trim box on an A4 sheet.
+
+    The crop package keeps the PDF page at trim size, so printers get no marks.
+    Here the page stays A4 and the marks sit where the blade should cut.
+    """
+    w, h = trim_w_cm * 10, trim_h_cm * 10
+    left = (paper_w_cm * 10 - w) / 2
+    bottom = (paper_h_cm * 10 - h) / 2
+    top, right = bottom + h, left + w
+    garis = []
+    for x, arah in ((left, -1), (right, 1)):
+        for y, arah_y in ((bottom, -1), (top, 1)):
+            garis.append(f"\\put({x:.2f},{y:.2f}){{\\line({arah},0){{4}}}}")
+            garis.append(f"\\put({x:.2f},{y:.2f}){{\\line(0,{arah_y}){{4}}}}")
+    return ("\n\\AddToShipoutPictureBG{%\n"
+            " \\setlength{\\unitlength}{1mm}%\n"
+            " \\begin{picture}(0,0)\n  "
+            + "\n  ".join(garis)
+            + "\n \\end{picture}}\n")
+
+
+def _pdf_classoption(pub):
+    """Chapters open on a right page unless the project asks otherwise."""
+    mulai = str(pub.get("pdf_chapter_start") or "right").lower()
+    return "openany" if mulai in {"any", "kiri", "verso", "left"} else "openright"
 
 
 def cmd_pdf(args):
@@ -1304,45 +1440,78 @@ def cmd_pdf(args):
         return 2
 
     trim = pub.get("trim", {})
-    w = float(trim.get("width_cm", 13.0)) + 2 * float(pub.get("bleed_mm", 0)) / 10
-    h = float(trim.get("height_cm", 19.0)) + 2 * float(pub.get("bleed_mm", 0)) / 10
+    bleed = float(pub.get("bleed_mm", 0) or 0)
+    crop = bool(pub.get("crop_marks")) or bleed > 0
+    w = float(trim.get("width_cm", 13.0))
+    h = float(trim.get("height_cm", 19.0))
+    if not crop:
+        w += 2 * bleed / 10
+        h += 2 * bleed / 10
+    gutter = float(pub.get("gutter_mm", 0) or 0)
     isi = susun_isi(cfg, pub)
     out = cfg["_akar"] / cfg["output"]
     out.mkdir(exist_ok=True)
 
+    target = out / f"{cfg.get('basename', 'buku')}-cetak.pdf"
+    log_path = out / f"{cfg.get('basename', 'buku')}-cetak.latex.log"
     with tempfile.TemporaryDirectory() as tmp:
         body = Path(tmp) / "isi.md"
         body.write_text(isi, encoding="utf-8")
-        target = out / f"{cfg.get('basename', 'buku')}-cetak.pdf"
+        header = Path(tmp) / "kepala.tex"
+        kepala = PDF_RUNNING_HEAD
+        if crop:
+            kepala += PDF_CROP_PREAMBLE + _pdf_crop_marks(w, h)
+        header.write_text(kepala, encoding="utf-8")
+        if crop:
+            # A4 sheet, trim block centred, marks at the cut line.
+            geometry = (f"paperwidth=21cm,paperheight=29.7cm,"
+                        f"left={(21 - w) / 2:.3f}cm,right={(21 - w) / 2:.3f}cm,"
+                        f"top={(29.7 - h) / 2:.3f}cm,bottom={(29.7 - h) / 2:.3f}cm")
+        else:
+            geometry = (f"paperwidth={w}cm,paperheight={h}cm,"
+                        "top=2cm,bottom=2cm,inner=2cm,outer=1.5cm")
+        if gutter:
+            geometry += f",bindingoffset={gutter}mm"
         cmd = [
             "pandoc", str(body), "-o", str(target),
             "--pdf-engine", engine,
+            "-H", str(header),
             "--metadata", f"title={cfg['title']}",
             "--metadata", f"author={cfg['author']}",
-            "-V", f"geometry:paperwidth={w}cm,paperheight={h}cm,top=2cm,bottom=2cm,inner=2cm,outer=1.5cm",
+            "-V", f"geometry:{geometry}",
             "-V", "fontsize=11pt",
             "-V", "documentclass=book",
+            "-V", f"classoption={_pdf_classoption(pub)}",
         ]
-        mulai = str(pub.get("pdf_chapter_start", "any")).lower()
-        classoption = "openright" if mulai in {"right", "recto", "ganjil"} else "openany"
-        cmd += ["-V", f"classoption={classoption}"]
         font = None
+        dipilih = str(cfg.get("pdf_font") or "").strip()
         if shutil.which("fc-list"):
             daftar = subprocess.run(["fc-list"], capture_output=True, text=True).stdout
-            if "DejaVu Serif" in daftar:
+            if dipilih and dipilih in daftar:
+                font = dipilih
+            elif "DejaVu Serif" in daftar:
                 font = "DejaVu Serif"
         if font:
             cmd += ["-V", f"mainfont={font}", "-V", "monofont=DejaVu Sans Mono"]
-        try:
-            subprocess.run(cmd, check=True)
-        except subprocess.CalledProcessError:
+        hasil = subprocess.run(cmd, capture_output=True, text=True)
+        if hasil.returncode != 0 or not target.exists():
+            log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
+            log += (hasil.stdout or "") + "\n" + (hasil.stderr or "") + "\n"
+            tulis(log_path, log)
             print("Gagal membuat PDF. Mesin LaTeX ada, tetapi font atau template bermasalah.")
-            print("Coba pasang TeX Live lengkap atau gunakan tectonic.")
+            print(f"Log perintah dan keluaran LaTeX: {log_path}")
             return 1
+    log_path.unlink(missing_ok=True)
     print(f"PDF {target} ({target.stat().st_size} byte)")
-    if pub.get("bleed_mm"):
-        print("Bleed sudah masuk ukuran halaman. Tanda potong belum ditambahkan;")
-        print("minta percetakan menambahkan crop mark saat produksi.")
+    if crop:
+        print(f"Tanda potong A4, blok halaman {w:g}x{h:g} cm di tengah kertas.")
+        if bleed:
+            print(f"Bleed {bleed:g} mm disiapkan percetakan di luar blok halaman.")
+    else:
+        print("PDF baca, belum file cetak: tanpa tanda potong. Set trim atau bleed_mm")
+        print("di publishing.json untuk mendapatkan tanda potong A4.")
+    if gutter:
+        print(f"Gutter {gutter:g} mm dipindah ke sisi dalam.")
     return 0
 
 

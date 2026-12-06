@@ -1,2263 +1,1512 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="sepia">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Novel Co-Writer</title>
 <style>
-  :root{
-    /* Token mengikuti DESIGN.md. Nama variabel lama dipertahankan supaya
-       aturan CSS yang ada tetap berlaku; nilainya kini selaras dengan design. */
-    --kertas:#f7f4ee; --panel:#fffdf8; --tinta:#22201d; --samar:#4f4a43;
-    --garis:#e2dbcd; --aksi:#3f5d4b; --masalah:#8c3b2e; --sorot:#f3ead6;
-    --kertas-polos:#ffffff;  /* surface.paper: satu-satunya putih murni */
-    --serif: Iowan Old Style, Charter, Georgia, serif;
-    --sans: Inter, -apple-system, Segoe UI, Roboto, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-    --gerak-cepat:120ms; --gerak-masuk:160ms;
-    --kurva-masuk:cubic-bezier(.2,0,0,1);
-    /* Teks nonaktif di mode fokus. Sekitar 25-30% tinta: cukup terbaca
-       sebagai konteks, cukup jauh untuk tidak bersaing dengan kalimat aktif. */
-    --fokus-redup:rgba(34,32,29,.26);
-  }
-  @media (prefers-color-scheme: dark){
-    :root{ --kertas:#1b1a18; --panel:#232120; --kertas-polos:#201e1c;
-           --tinta:#f0eadd; --samar:#cfc8b8; --garis:#4a453d;
-           --aksi:#9dbfa5; --masalah:#e39c8a; --sorot:#322f29;
-           --fokus-redup:rgba(240,234,221,.30); }
-  }
-  *{box-sizing:border-box}
-  html{height:100%}
-  body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;
-       background:var(--kertas);color:var(--tinta);font-family:var(--sans);font-size:15px}
-  header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--garis)}
-  .merek{width:30px;height:30px;flex:0 0 auto;border-radius:9px;background:var(--aksi);
-         color:var(--panel);display:grid;place-items:center;font-family:var(--serif);
-         font-size:17px;font-weight:700;letter-spacing:.02em;user-select:none}
-  .identitas{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
-  .simpan-kepala{display:flex;align-items:center}
-  .lain{position:relative}
-  .lain summary{list-style:none;cursor:pointer;border:1px solid var(--garis);border-radius:999px;
-                padding:4px 11px;font-size:14px;color:var(--tinta);background:var(--panel);line-height:1.4}
-  .lain summary:hover{border-color:var(--aksi)}
-  .lain summary::-webkit-details-marker{display:none}
-  .lain-isi{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:196px;
-            background:var(--panel);border:1px solid var(--garis);border-radius:12px;
-            box-shadow:0 10px 28px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:2px}
-  .lain-isi button{border:0;background:transparent;border-radius:8px;text-align:left;
-                   padding:9px 10px;font-size:13px}
-  .lain-isi button:hover{background:var(--sorot)}
-  details.lain:not([open]) > .lain-isi{display:none}
-  header h1{font-size:15px;font-weight:600;margin:0}
-  header .meta{color:var(--samar);font-size:13px}
-  header .aksi{margin-left:auto;display:flex;gap:8px;align-items:center}
-  button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--garis);
-         background:var(--panel);color:var(--tinta);cursor:pointer}
-  select{cursor:pointer}
-  button:hover:not(:disabled){border-color:var(--aksi);background:var(--sorot)}
-  button:active:not(:disabled){transform:translateY(1px)}
-  button.utama{background:var(--aksi);color:var(--panel);border-color:var(--aksi)}
-  button.utama:hover:not(:disabled){filter:brightness(.94)}
-  button:disabled{opacity:.45;cursor:not-allowed}
-  button.kecil{padding:3px 8px;font-size:13px}
-  main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 330px;overflow:hidden}
-  .pohon-wadah{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--garis)}
-  .saring{margin:10px 12px 2px;padding:6px 11px;border:1px solid var(--garis);border-radius:999px;
-          background:var(--panel);color:var(--tinta);font:inherit;font-size:13px;min-height:34px}
-  .saring:focus{border-color:var(--aksi);outline:none}
-  nav{padding:8px 12px 12px;overflow:auto;min-height:0;flex:1}
-  #pohon details{margin:0}
-  #pohon summary{display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;
-                 padding:6px;border-radius:6px}
-  #pohon summary::-webkit-details-marker{display:none}
-  #pohon summary:hover{background:var(--panel)}
-  #pohon details.grup>summary{font-size:12px;text-transform:uppercase;letter-spacing:.08em;
-                              color:var(--samar);font-weight:600}
-  #pohon details.folder>summary{font-size:13.5px;color:var(--tinta)}
-  #pohon summary .caret{display:inline-block;transition:transform .15s;color:var(--samar);font-size:11px}
-  #pohon details[open]>summary .caret{transform:rotate(90deg)}
-  #pohon summary .jml{margin-left:auto;font-variant-numeric:tabular-nums;font-size:11.5px;
-                      color:var(--samar)}
-  #pohon .isi-grup{padding-left:12px}
-  #pohon details.grup>.isi-grup{padding-left:8px}
-  #pohon details.folder>.isi-grup{margin-left:9px;padding-left:12px;
-                                   border-left:1px solid var(--garis)}
-  #pohon a .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  nav h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--samar);margin:14px 0 6px}
-  nav a{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:6px;
-        color:var(--tinta);text-decoration:none;font-size:13.5px}
-  nav a:hover,nav a.aktif{background:var(--panel)}
-  nav a.aktif{box-shadow:inset 0 0 0 1px var(--garis)}
-  nav .kata{color:var(--samar);font-variant-numeric:tabular-nums}
-  section.editor{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
-  .baris-alat{display:flex;align-items:center;gap:12px;padding:10px 28px;border-bottom:1px solid var(--garis);font-size:13px}
-  .alat-format{display:flex;align-items:center;gap:2px;flex:0 0 auto}
-  .alat-format button{min-width:28px;min-height:28px;padding:2px 6px;border-radius:6px;
-    background:transparent;border-color:transparent;font-size:13px;line-height:1}
-  .alat-format button:hover:not(:disabled){border-color:var(--garis)}
-  .alat-format .tebal{font-weight:700}
-  .alat-format .miring{font-style:italic}
-  .kata-ponsel{display:none}
-  .baris-alat .path{color:var(--samar);font-family:var(--mono);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .baris-alat .kanan{margin-left:auto;display:flex;gap:12px;align-items:center;flex:0 0 auto}
-  /* Status di toolbar adalah satu-satunya status simpan (DESIGN.md). Footer
-     lama dihapus; jumlah kata ikut pindah ke sini dengan angka tabular. */
-  #status-kata{color:var(--samar);font-variant-numeric:tabular-nums}
-  #status-simpan{color:var(--samar);font-variant-numeric:tabular-nums}
-  #status-simpan.dirty{color:var(--masalah)}
-  /* 2.5: soft warning, not a blocker. It only appears above the threshold. */
-  .peringatan-panjang{margin:0;padding:7px 12px;font-size:12.5px;line-height:1.45;
-    color:var(--tinta);background:var(--sorot);border-bottom:1px solid var(--garis);
-    border-left:3px solid var(--aksi)}
-  .peringatan-panjang[hidden]{display:none}
-  body[data-fokus] .peringatan-panjang{display:none!important}
-  /* 2.6: part navigation for long files. */
-  .bagian{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:12px;
-    color:var(--samar);background:var(--panel);border-bottom:1px solid var(--garis)}
-  .bagian[hidden]{display:none}
-  #bagian-pilih{font:inherit;font-size:12px;padding:2px 6px;border:1px solid var(--garis);
-    border-radius:6px;background:var(--panel);color:var(--tinta);max-width:14em}
-  #bagian-pilih:hover{border-color:var(--aksi)}
-  #bagian-pilih:focus-visible{outline:2px solid var(--aksi);outline-offset:1px}
-  .bagian-petunjuk{margin-left:auto;font-size:11.5px;color:var(--samar)}
-  .wadah-naskah{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--kertas)}
-  /* Lembar adalah kotak acuan bagi lapis fokus dan kursor semu. Textarea
-     memakai margin:0 auto, jadi tepi kirinya bisa bergeser dari tepi
-     wadah saat kertas dipusatkan di 76ch. */
-  .lembar{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-  /* Kertas: satu-satunya elemen putih murni (DESIGN.md). Latar di luar kertas
-     abu hangat, tanpa bayangan; pemisahnya warna, bukan elevasi. */
-  textarea#tulis,div#pratinjau{background:var(--kertas-polos)}
-  textarea#tulis{border:0;outline:none;resize:none;flex:1;width:100%;color:var(--tinta);
-    font-family:var(--serif);font-size:18px;line-height:1.7;
-    padding:20px 28px 48px;max-width:76ch;margin:0 auto;tab-size:2}
-  div#pratinjau{overflow:auto;flex:1;padding:20px 28px 48px;
-    font-family:var(--serif);font-size:18px;line-height:1.7;max-width:76ch;margin:0 auto;width:100%;
-    overflow-wrap:break-word}
-  /* Semua ukuran pratinjau diturunkan dari --naskah: judul yang dipaku 26/21 px
-     jadi lebih kecil daripada naskah 24 px. Jarak blok memakai alur 1em yang sama. */
-  div#pratinjau h1,div#pratinjau h2,div#pratinjau h3,
-  div#pratinjau h4,div#pratinjau h5,div#pratinjau h6{
-    margin:1.4em 0 .5em;font-weight:600;line-height:1.3;text-wrap:balance}
-  div#pratinjau h1{font-size:calc(var(--naskah,18px) * 1.45)}
-  div#pratinjau h2{font-size:calc(var(--naskah,18px) * 1.2)}
-  div#pratinjau h3{font-size:calc(var(--naskah,18px) * 1.05)}
-  div#pratinjau h4,div#pratinjau h5,div#pratinjau h6{font-size:1em}
-  div#pratinjau p{margin:0 0 1em}
-  div#pratinjau ul,div#pratinjau ol{margin:0 0 1em;padding-left:1.4em}
-  div#pratinjau li{margin:0 0 .3em}
-  div#pratinjau li ul,div#pratinjau li ol{margin:.3em 0 0}
-  div#pratinjau li:last-child{margin-bottom:0}
-  div#pratinjau li > p{margin-bottom:.3em}
-  div#pratinjau blockquote{margin:0 0 1em;padding-left:14px;
-    border-left:3px solid var(--garis);color:var(--samar)}
-  div#pratinjau blockquote > :last-child{margin-bottom:0}
-  div#pratinjau em{color:inherit}
-  div#pratinjau strong{font-weight:600}
-  div#pratinjau hr{border:0;border-top:1px solid var(--garis);margin:1.5em 0}
-  /* Tautan memakai primary (DESIGN.md) dan selalu bergaris bawah, supaya
-     bukan warna saja yang menandainya. */
-  div#pratinjau a{color:var(--aksi);text-decoration:underline;
-    text-decoration-thickness:1px;text-underline-offset:.15em}
-  div#pratinjau a:focus-visible{outline:2px solid var(--aksi);outline-offset:2px}
-  /* Mono hanya untuk kode, ikut diskalakan bersama naskah; latarnya kertas luar,
-     bukan warna baru, supaya blok kode tidak menambah palet. */
-  div#pratinjau code{font-family:var(--mono);font-size:.78em;
-    background:var(--kertas);border-radius:4px;padding:1px 4px}
-  div#pratinjau pre{margin:0 0 1em;padding:12px 14px;background:var(--kertas);
-    border-radius:8px;overflow-x:auto}
-  div#pratinjau pre code{background:none;padding:0;line-height:1.55}
-  /* Tabel lebar menggulir sendiri, bukan mendorong halaman melebar. */
-  div#pratinjau table{display:block;overflow-x:auto;max-width:100%;
-    border-collapse:collapse;margin:0 0 1em;font-size:.95em;line-height:1.5}
-  div#pratinjau th,div#pratinjau td{border-bottom:1px solid var(--garis);
-    padding:6px 10px;text-align:left;vertical-align:top}
-  div#pratinjau th{font-weight:600}
-  div#pratinjau img{max-width:100%;height:auto}
-  div#pratinjau > :first-child{margin-top:0}
-  aside{border-left:1px solid var(--garis);display:flex;flex-direction:column;
-         min-height:0;min-width:0;background:var(--panel)}
-  .tab{display:flex;border-bottom:1px solid var(--garis)}
-  .tab button{border:0;border-radius:0;background:transparent;flex:1;padding:9px 6px;font-size:13px;color:var(--samar)}
-  .tab button.aktif{color:var(--tinta);box-shadow:inset 0 -2px 0 var(--aksi)}
-  .isi-panel{flex:1;overflow:auto;padding:12px;min-height:0}
-  #panel{font-family:var(--mono);font-size:13px;white-space:pre-wrap;line-height:1.55;margin:0}
-  .bibel{display:flex;flex-direction:column;gap:8px;min-height:0}
-  .bibel-alat{display:flex;align-items:center;gap:6px}
-  .bibel-alat .saring{flex:1;margin:0}
-  #daftar-bibel{display:flex;flex-direction:column;gap:1px;overflow:auto;min-height:0}
-  .grup-bibel{margin:6px 0 2px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;
-    color:var(--samar)}
-  .kartu-bibel{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;
-    text-align:left;background:transparent;border:0;border-radius:6px;padding:6px 8px;cursor:pointer}
-  .kartu-bibel:hover{background:var(--sorot)}
-  .kartu-bibel.aktif{background:var(--sorot);box-shadow:inset 2px 0 0 var(--aksi)}
-  .kartu-bibel .nama{font-size:13.5px;color:var(--tinta)}
-  .kartu-bibel .ringkas{font-size:11.5px;color:var(--samar);max-width:100%;overflow:hidden;
-    text-overflow:ellipsis;white-space:nowrap}
-  .bibel-kartu{border-top:1px solid var(--garis);padding-top:8px;display:flex;
-    flex-direction:column;gap:6px;min-height:0}
-  .bibel-kepala{display:flex;align-items:center;gap:8px}
-  .bibel-kepala strong{font-size:13.5px;flex:1}
-  #bibel-isi{font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;line-height:1.5;
-    margin:0;max-height:38vh;overflow:auto;background:var(--kertas-polos);
-    border:1px solid var(--garis);border-radius:6px;padding:8px}
-  .bibel-petunjuk{font-size:11.5px;color:var(--samar);margin:0}
-  .masalah-lis{list-style:none;margin:0;padding:0}
-  .masalah-lis li{padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px;line-height:1.45}
-  .masalah-lis li:hover{background:var(--sorot)}
-  .masalah-lis .ket{display:block;color:var(--samar);font-size:12px;margin-top:2px;
-                    overflow-wrap:anywhere}
-  .masalah-lis .no{color:var(--samar);font-family:var(--mono);font-size:12px;margin-right:6px}
-  .masalah-lis li.tinjau{color:var(--samar)}
-  .riwayat-lis{list-style:none;margin:0;padding:0;font-size:13px}
-  .riwayat-lis li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--garis)}
-  .riwayat-lis li.konfirmasi{flex-direction:column;align-items:flex-start;gap:8px}
-  .riwayat-lis .aksi{display:flex;gap:6px}
-  .riwayat-lis .tanya{color:var(--samar);font-size:12.5px}
-  /* "Cadangkan versi": panel versi berkas. Dialog native supaya fokus
-     terkurung dan Esc menutup tanpa kode tambahan. */
-  dialog#dialog-riwayat{border:1px solid var(--garis);border-radius:12px;background:var(--panel);
-                        color:var(--tinta);padding:0;width:min(460px,92vw);
-                        box-shadow:0 12px 40px rgba(0,0,0,.18)}
-  dialog#dialog-riwayat::backdrop{background:rgba(0,0,0,.45)}
-  .dialog-kepala{display:flex;align-items:center;gap:12px;padding:12px 16px;
-                 border-bottom:1px solid var(--garis)}
-  .dialog-kepala h2{font-size:14px;font-weight:600;margin:0}
-  .dialog-kepala button{margin-left:auto}
-  .dialog-isi{display:flex;flex-direction:column;gap:10px;padding:16px;max-height:60vh;overflow:auto}
-  #riwayat-status{margin:0;font-size:12.5px;overflow-wrap:anywhere}
-  #riwayat-status:empty{display:none}
-  .konflik{display:none;gap:10px;align-items:center;padding:8px 28px;background:var(--sorot);
-           border-bottom:1px solid var(--garis);font-size:13px}
-  .konflik.tampil{display:flex}
-  .konflik strong{color:var(--masalah)}
-  .job{border-top:1px solid var(--garis);background:var(--panel);max-height:38vh;display:flex;flex-direction:column}
-  .job-kepala{display:flex;align-items:center;gap:10px;padding:8px 20px;font-size:13px;border-bottom:1px solid var(--garis)}
-  .job-kepala .kanan{margin-left:auto;display:flex;gap:8px}
-  #job-log{margin:0;padding:10px 20px;overflow:auto;font-family:var(--mono);font-size:12.5px;white-space:pre-wrap}
-  .publish{display:flex;flex-direction:column;gap:10px}
-  .publish label{font-size:13px;color:var(--samar);display:flex;gap:8px;align-items:center}
-  .publish select,.publish input{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--garis);background:var(--kertas);color:var(--tinta)}
-  .pdf-bantuan{border:1px solid var(--garis);border-radius:10px;padding:10px;background:var(--kertas)}
-  #pdf-status{margin:0 0 6px;font-size:12.5px}
-  #pdf-perintah{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-  #pdf-perintah li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
-  #pdf-perintah .nama{grid-column:1/-1;font-size:12px;color:var(--samar);min-width:0;overflow-wrap:anywhere}
-  #pdf-perintah code{grid-column:1;min-width:0;font-family:var(--mono);font-size:12px;
-                     background:var(--sorot);padding:7px 9px;border-radius:6px;overflow-wrap:anywhere}
-  #pdf-perintah button{grid-column:2;min-height:38px;padding:6px 12px}
-  #pdf-bantuan #btn-pdf-cek{margin:2px 0 8px;min-height:38px}
-  .serial-aksi{display:flex;gap:8px;flex-wrap:wrap}
-  .biner{padding:24px 28px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
-  .biner .kosong{font-size:13px;margin:0;overflow-wrap:anywhere}
-  .serial-aksi button{min-height:38px}
-  #serial-pratinjau{border:1px solid var(--garis);border-radius:8px;padding:12px;max-height:38vh;overflow:auto;font-family:var(--serif);line-height:1.6}
-  /* Toast: notifikasi singkat, satu baris, tanpa ikon (DESIGN.md). */
-  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;
-         max-width:min(520px,92vw);padding:8px 14px;border-radius:8px;
-         background:var(--tinta);color:var(--kertas);font-size:13px;line-height:1.4;
-         box-shadow:0 10px 28px rgba(0,0,0,.18);pointer-events:none}
-  .toast[hidden]{display:none}
-  /* Mode fokus: hanya kertas dan satu baris tipis atas (DESIGN.md). */
-  body[data-fokus="kalimat"] header,body[data-fokus="kalimat"] .pohon-wadah,
-  body[data-fokus="kalimat"] aside,body[data-fokus="kalimat"] .layar-ponsel,
-  body[data-fokus="kalimat"] .konflik,
-  body[data-fokus="paragraf"] header,body[data-fokus="paragraf"] .pohon-wadah,
-  body[data-fokus="paragraf"] aside,body[data-fokus="paragraf"] .layar-ponsel,
-  body[data-fokus="paragraf"] .konflik,
-  body[data-fokus="layar"] header,body[data-fokus="layar"] .pohon-wadah,
-  body[data-fokus="layar"] aside,body[data-fokus="layar"] .layar-ponsel,
-  body[data-fokus="layar"] .konflik{display:none!important}
-  body[data-fokus] main{grid-template-columns:minmax(0,1fr)}
-  /* Mode fokus tanpa header: <main> harus mengisi sisa tinggi layar dan
-     boleh menyusut. Tanpa min-height:0, kolom mengambil tinggi minimum
-     textarea (beberapa baris default) yang bisa melebihi layar. Karena body
-     overflow:hidden dan header sudah sembunyi, kelebihan tinggi itu tidak
-     bisa digulir — isi editor terpotong di bawah. */
-  body[data-fokus] main{flex:1;min-height:0}
-  /* Di ponsel <main> ditimpa menjadi display:flex/overflow:visible dan
-     section.editor disembunyikan per tab (Naskah/Tulis/Alat). Mode fokus
-     mengembalikannya ke satu kolom penuh layar: tanpa ini seluruh main
-     menyusut ke tinggi isi, dan bila tab "Alat" yang aktif, editor tetap
-     display:none sehingga fokus tampil kosong (!important karena aturan tab
-     lebih spesifik). grid-template-columns dikosongkan karena kolom grid tetap
-     aktif walau display sudah block; display:block juga melepas section.editor
-     dari konteks flex, jadi ia diberi height:100%. */
-  body[data-fokus] main{display:block;overflow:hidden;grid-template-columns:none}
-  body[data-fokus] section.editor{display:flex!important;height:100%}
-  body[data-fokus] #btn-fokus{display:inline-flex}
-  #btn-fokus{display:none}
-  /* Mode kalimat/paragraf: teks tidak bisa diwarnai parsial di <textarea>,
-     jadi saat mode ini aktif satu lapis <pre> menampilkan naskah dalam tiga
-     span (sebelum, aktif, sesudah). Lapis berada persis di atas textarea dan
-     meniru tipografinya; geometry disalin oleh sejajarkanLapis(). */
-  .fokus-tutup{position:absolute;left:0;top:0;width:100%;pointer-events:none;
-    display:none;margin:0;
-    white-space:pre-wrap;overflow-wrap:break-word;word-wrap:break-word;
-    font-family:var(--serif);font-size:var(--naskah,18px);line-height:1.7;
-    padding:20px 28px 48px;tab-size:2;box-sizing:border-box;
-    color:var(--tinta);background:var(--kertas-polos);
-    overflow:hidden;z-index:0;will-change:transform}
-  .fokus-tutup .aktif{color:var(--tinta)}
-  .fokus-tutup .redup{color:var(--fokus-redup)}
-  body[data-fokus="kalimat"] .fokus-tutup,body[data-fokus="paragraf"] .fokus-tutup{display:block}
-  /* Textarea tetap menerima ketikan, tetapi transparan di belakang lapis.
-     Kursor aslinya disembunyikan: posisinya ditentukan isi teks, sedangkan
-     mode fokus hanya menulis di akhir kalimat aktif, jadi kursor semu lebih
-     akurat. */
-  body[data-fokus="kalimat"] textarea#tulis,body[data-fokus="paragraf"] textarea#tulis{
-    color:transparent;background:transparent;caret-color:transparent;
-    position:relative;z-index:1}
-  /* Kursor semu: menempel di ujung kalimat/paragraf aktif, ikut bergulir
-     bersama lapis, dan berkedip tanpa animasi yang membebani. */
-  .kursor-semu{position:absolute;width:2px;background:var(--tinta);
-    pointer-events:none;z-index:2;border-radius:1px;animation:kedip 1.06s step-end infinite}
-  @keyframes kedip{0%,49%{opacity:1}50%,100%{opacity:0}}
-  @media (prefers-reduced-motion: reduce){
-    .kursor-semu{animation:none}
-    .fokus-tutup,.kursor-semu{transition:none}
-  }
-  .dirty{color:var(--masalah)}
-  .kosong{color:var(--samar);font-style:italic}
-  #llm-status,#ai-info,#serial-info,#panel,.job-kepala{overflow-wrap:anywhere}
-  @media (max-width:1080px){ main{grid-template-columns:200px minmax(0,1fr) 280px} }
-  .layar-ponsel{display:none}
-  @media (max-width:880px){
-    body{height:auto;overflow:auto;padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px))}
-    header{position:sticky;top:0;z-index:6;background:var(--kertas);padding:8px 10px;
-           display:grid;grid-template-columns:auto minmax(0,1fr) auto;
-           grid-template-areas:"merek identitas simpan" "aksi aksi aksi";
-           align-items:center;column-gap:8px;row-gap:6px}
-    .merek{grid-area:merek;width:26px;height:26px;border-radius:8px;font-size:14px}
-    .identitas{grid-area:identitas;flex:none}
-    .simpan-kepala{grid-area:simpan}
-    header .aksi{grid-area:aksi;margin-left:0;width:100%;flex-wrap:wrap;gap:5px}
-    .judul-proyek{max-width:100%;min-width:0;overflow:hidden}
-    .judul-proyek #judul{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:100%;vertical-align:bottom}
-    header .meta{font-size:11px}
-    header .aksi button{flex:0 0 auto;min-height:40px;padding:7px 13px;font-size:13px;
-                        border-radius:999px;background:transparent}
-    header .aksi button.kecil{padding:7px 12px;font-size:12.5px}
-    .lain summary{min-height:40px;display:inline-flex;align-items:center;padding:0 13px;font-size:16px}
-    .lain .lain-isi button{min-height:44px;padding:10px 12px;font-size:13.5px;border-radius:8px;
-                           background:transparent;border:0}
-    .simpan-kepala button{min-height:40px;padding:7px 16px;font-size:13px;border-radius:999px}
-    .simpan-kepala button:disabled{background:transparent;color:var(--samar);border-color:var(--garis)}
-    .konflik{padding:8px 12px;flex-wrap:wrap}
-    main{display:flex;flex-direction:column;overflow:visible}
-    .pohon-wadah{border-right:0}
-    nav{max-height:none;padding:6px 12px}
-    nav a{padding:10px 8px;font-size:15px}
-    nav .kata{font-size:13px}
-    section.editor{min-height:62vh}
-    .baris-alat{padding:6px 10px;flex-wrap:nowrap;gap:6px;overflow:hidden}
-    .baris-alat .path{display:none}
-    .baris-alat .kanan{gap:8px;min-width:0}
-    .alat-format{order:0}
-    .alat-format button{min-width:44px;min-height:44px;padding:0 8px;font-size:15px;
-      border-color:var(--garis);border-radius:9px;background:var(--panel)}
-    #status-kata{display:none}
-    #status-simpan{display:none}
-    .kata-ponsel{display:block;flex:0 0 auto;padding:0 12px;font-size:12px;color:var(--samar);
-      font-variant-numeric:tabular-nums;align-self:center;white-space:nowrap}
-    textarea#tulis,div#pratinjau{padding:14px 16px 32px;max-width:100%}
-    /* Lapis fokus harus meniru padding/lebar naskah di ponsel juga. */
-    .fokus-tutup{padding:14px 16px 32px;max-width:100%}
-    aside{display:flex;border-left:0;min-height:calc(100vh - 120px)}
-    aside .isi-panel{max-height:none}
-    .layar-ponsel{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:7;
-                  padding-bottom:env(safe-area-inset-bottom, 0px);
-                  background:var(--panel);border-top:1px solid var(--garis)}
-    .layar-ponsel button{flex:1;border:0;border-radius:0;background:transparent;color:var(--samar);
-                         padding:14px 0;font-size:13.5px;min-height:48px}
-    .layar-ponsel button[aria-selected="true"]{color:var(--tinta);box-shadow:inset 0 2px 0 var(--aksi)}
-    body[data-layar="berkas"] section.editor,body[data-layar="berkas"] aside{display:none}
-    body[data-layar="berkas"]{overflow:hidden;padding-bottom:0}
-    body[data-layar="berkas"] #pohon{overflow:auto}
-    body[data-layar="berkas"] #saring{flex:0 0 auto}
-    body[data-layar="tulis"] .pohon-wadah,body[data-layar="tulis"] aside{display:none}
-    body[data-layar="panel"] .pohon-wadah,body[data-layar="panel"] section.editor{display:none}
-    header .identitas{flex:1 1 0}
-    header .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-    .tab button{padding:10px 4px;font-size:12.5px}
-    .kartu-bibel{min-height:44px}
-    .bibel-alat .saring{min-height:44px}
-    .bibel .kecil{min-height:44px;padding:8px 12px}
-    .bagian{padding:4px 10px}
-    .bagian .kecil{min-height:44px;padding:8px 12px}
-    #bagian-pilih{min-height:44px;max-width:12em}
-    .bagian-petunjuk{display:none}
-    #bibel-isi{max-height:none}
-    .job-kepala{padding:8px 12px;flex-wrap:wrap}
-    .job-kepala button{min-height:40px}
-    #job-log{padding:8px 12px}
-    .palet{padding-top:6vh}
-    .palet-kotak{width:calc(100% - 16px);border-radius:10px}
-    #palette-input{padding:12px 14px}
-    dialog#dialog-riwayat{width:calc(100% - 16px)}
-    .dialog-kepala button,.riwayat-lis li button{min-height:44px}
-  }
+:root,
+[data-theme="sepia"] {
+  --bg-canvas: #F6F1E7; --bg-sidebar: #EFE8D8; --bg-elevated: #FBF8F1;
+  --bg-hover: #E5DEC9; --text-primary: #2B2620; --text-secondary: #6E655A;
+  --text-muted: #9A8F80; --border-subtle: #DFD6C3; --accent-primary: #B45309;
+  --accent-primary-hover: #92400E; --accent-soft: rgba(180, 83, 9, 0.12);
+  --codex-character: #B45309; --codex-location: #0F766E; --codex-lore: #6D28D9;
+  --diff-remove-bg: rgba(220, 38, 38, 0.12); --diff-remove-text: #991B1B;
+  --diff-add-bg: rgba(22, 163, 74, 0.14); --diff-add-text: #166534;
+  --shadow-popover: 0 8px 24px rgba(43, 38, 32, 0.12);
+}
+[data-theme="dark"] {
+  --bg-canvas: #161618; --bg-sidebar: #111113; --bg-elevated: #1F1F23;
+  --bg-hover: #27272C; --text-primary: #E4E4E7; --text-secondary: #A1A1AA;
+  --text-muted: #71717A; --border-subtle: #27272A; --accent-primary: #D97706;
+  --accent-primary-hover: #F59E0B; --accent-soft: rgba(217, 119, 6, 0.16);
+  --codex-character: #F59E0B; --codex-location: #2DD4BF; --codex-lore: #A78BFA;
+  --diff-remove-bg: rgba(239, 68, 68, 0.18); --diff-remove-text: #FCA5A5;
+  --diff-add-bg: rgba(34, 197, 94, 0.18); --diff-add-text: #86EFAC;
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+[data-theme="light"] {
+  --bg-canvas: #FFFFFF; --bg-sidebar: #F8FAFC; --bg-elevated: #FFFFFF;
+  --bg-hover: #F1F5F9; --text-primary: #1E293B; --text-secondary: #64748B;
+  --text-muted: #94A3B8; --border-subtle: #E2E8F0; --accent-primary: #B45309;
+  --accent-primary-hover: #92400E; --accent-soft: rgba(180, 83, 9, 0.10);
+  --codex-character: #B45309; --codex-location: #0D9488; --codex-lore: #7C3AED;
+  --diff-remove-bg: #FEE2E2; --diff-remove-text: #991B1B;
+  --diff-add-bg: #DCFCE7; --diff-add-text: #166534;
+  --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.10);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg-canvas); color: var(--text-primary);
+  font-family: 'Inter', 'Liberation Sans', 'Noto Sans', system-ui, sans-serif;
+  font-size: 14px; overflow: hidden;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+h1, h2, h3 { margin: 0; font-weight: 600; }
+[hidden] { display: none !important; }
 
-  html[data-tema="gelap"]{ --kertas:#1b1a18; --panel:#232120; --kertas-polos:#201e1c;
-           --fokus-redup:rgba(240,234,221,.30);
-           --tinta:#f0eadd; --samar:#cfc8b8;
-           --garis:#4a453d; --aksi:#9dbfa5; --masalah:#e39c8a; --sorot:#322f29; }
-  html[data-tema="terang"]{ --kertas:#f7f4ee; --panel:#fffdf8; --kertas-polos:#ffffff;
-           --fokus-redup:rgba(34,32,29,.26);
-           --tinta:#22201d; --samar:#4f4a43;
-           --garis:#e2dbcd; --aksi:#3f5d4b; --masalah:#8c3b2e; --sorot:#f3ead6; }
-  body{font-size:calc(15px * var(--skala-ui,1))}
-  textarea#tulis,div#pratinjau{font-size:var(--naskah,18px)}
-  .lewati{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--tinta);
-          padding:8px 12px;z-index:50;border:1px solid var(--garis);border-radius:0 0 8px 0}
-  .lewati:focus{left:0}
-  .palet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;
-         justify-content:center;padding-top:12vh;z-index:40}
-  [hidden]{display:none!important}
-  .palet[hidden]{display:none}
-  .palet-kotak{width:min(620px,92vw);background:var(--panel);border:1px solid var(--garis);
-               border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.18);overflow:hidden}
-  #palette-input{width:100%;border:0;border-bottom:1px solid var(--garis);padding:14px 18px;
-                 font:inherit;background:transparent;color:var(--tinta);outline:none}
-  #palette-daftar{list-style:none;margin:0;padding:6px;max-height:50vh;overflow:auto}
-  #palette-daftar li{padding:9px 12px;border-radius:8px;font-size:14px;cursor:pointer;
-                     display:flex;justify-content:space-between;gap:12px}
-  #palette-daftar li[aria-selected="true"]{background:var(--sorot)}
-  #palette-daftar .ket{color:var(--samar);font-size:12px}
-  .judul-proyek{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;
-                padding:2px 0;color:var(--tinta);font:inherit;cursor:pointer}
-  .judul-proyek:hover,.judul-proyek:focus-visible{border-color:var(--aksi);outline:none}
-  #judul{font-size:19px;font-weight:600;font-family:var(--serif);letter-spacing:-.01em}
-  nav a .kata{color:var(--samar);font-size:12px;font-variant-numeric:tabular-nums}
-  nav a.aktif{border-left:3px solid var(--aksi);padding-left:7px}
-  ::placeholder{color:var(--samar);opacity:1}
-  #palette-daftar li[aria-selected="true"]{outline:1px solid var(--aksi)}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+#app-shell { display: flex; flex-direction: column; height: 100vh; }
+#top-header {
+  height: 48px; flex: 0 0 48px; display: flex; align-items: center; gap: 12px;
+  padding: 0 12px; border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-elevated); position: relative; z-index: 20;
+}
+.header-left, .header-center, .header-right { display: flex; align-items: center; gap: 8px; }
+.header-left { min-width: 0; flex: 1 1 auto; }
+.header-center { flex: 0 0 auto; }
+.header-right { flex: 0 0 auto; }
+.brand {
+  width: 26px; height: 26px; border-radius: 8px; background: var(--accent-primary);
+  color: #fff; display: grid; place-items: center; font-weight: 700;
+  font-family: 'Lora', Georgia, serif; flex: 0 0 auto;
+}
+.title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#novel-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge {
+  font-size: 11px; color: var(--text-secondary); background: var(--bg-hover);
+  border: 1px solid var(--border-subtle); border-radius: 999px; padding: 2px 8px;
+  white-space: nowrap;
+}
+.icon-btn, .ghost, .primary {
+  border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  border-radius: 8px; height: 32px; padding: 0 10px; color: var(--text-primary);
+}
+.icon-btn { width: 32px; padding: 0; display: grid; place-items: center; }
+.ghost:hover, .icon-btn:hover { background: var(--bg-hover); }
+.primary {
+  background: var(--accent-primary); border-color: var(--accent-primary);
+  color: #fff;
+}
+.primary:hover { background: var(--accent-primary-hover); }
+.small { height: 28px; font-size: 12px; padding: 0 8px; }
+.seg { display: inline-flex; border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; }
+.seg button {
+  border: 0; background: transparent; height: 30px; padding: 0 10px;
+  color: var(--text-secondary); font-size: 12px;
+}
+.seg button + button { border-left: 1px solid var(--border-subtle); }
+.seg button.active { background: var(--accent-soft); color: var(--accent-primary); font-weight: 600; }
+
+#workspace {
+  flex: 1 1 auto; min-height: 0; display: grid;
+  grid-template-columns: 256px minmax(0, 1fr) 340px;
+}
+#workspace[data-font="serif"] { --prose-font: 'Lora', 'Liberation Serif', 'Noto Serif', Georgia, serif; }
+#workspace[data-font="sans"] { --prose-font: 'Inter', 'Liberation Sans', 'Noto Sans', system-ui, sans-serif; }
+#workspace[data-font="mono"] { --prose-font: 'JetBrains Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace; }
+
+#binder {
+  border-right: 1px solid var(--border-subtle); background: var(--bg-sidebar);
+  display: flex; flex-direction: column; min-height: 0;
+}
+.binder-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px; border-bottom: 1px solid var(--border-subtle);
+  font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-muted); font-weight: 600;
+}
+#chapter-list { overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.chapter-item {
+  border: 1px solid transparent; background: transparent; border-radius: 8px;
+  padding: 8px 10px; text-align: left; display: flex; flex-direction: column; gap: 2px;
+}
+.chapter-item:hover { background: var(--bg-hover); }
+.chapter-item.active { background: var(--bg-elevated); border-color: var(--border-subtle); }
+.chapter-item .c-title { font-size: 13px; font-weight: 600; }
+.chapter-item .c-meta { font-size: 11px; color: var(--text-muted); }
+.empty { color: var(--text-muted); font-size: 13px; padding: 12px; }
+#editor-scroll-container { min-width: 0; overflow: auto; background: var(--bg-canvas); padding: 0 24px; }
+#editor-column {
+  max-width: 68ch; margin: 0 auto; padding: 48px 0 40vh;
+  font-family: var(--prose-font); font-size: var(--prose-size, 18px);
+}
+#editor-stack { position: relative; }
+#editor-backdrop, #editor-textarea {
+  font-family: var(--prose-font); font-size: var(--prose-size, 18px);
+  line-height: 1.85; white-space: pre-wrap; overflow-wrap: break-word;
+  width: 100%; margin: 0; padding: 0; border: 0; letter-spacing: normal;
+  tab-size: 4;
+}
+#editor-backdrop {
+  position: absolute; inset: 0; pointer-events: none; user-select: none;
+  color: transparent;
+}
+#editor-textarea {
+  position: relative; display: block; background: transparent;
+  color: var(--text-primary); caret-color: var(--accent-primary);
+  resize: none; outline: none; height: auto; min-height: 60vh;
+  overflow: hidden;
+}
+mark.codex-underline {
+  background: transparent; color: transparent;
+  border-bottom: 1.5px dotted var(--codex-character);
+}
+mark.codex-underline[data-type="location"] { border-bottom-color: var(--codex-location); }
+mark.codex-underline[data-type="lore"] { border-bottom-color: var(--codex-lore); }
+
+#inspector {
+  border-left: 1px solid var(--border-subtle); background: var(--bg-sidebar);
+  display: flex; flex-direction: column; min-height: 0;
+}
+.tabs { margin: 10px; flex: 0 0 auto; }
+.tabs button { flex: 1 1 0; }
+.panel { overflow: auto; padding: 0 12px 20px; min-height: 0; }
+.block { border-top: 1px solid var(--border-subtle); padding: 14px 0; }
+.block h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin-bottom: 8px; }
+.codex-tools { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; }
+input[type="search"], input[type="text"], select, textarea {
+  border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  border-radius: 8px; padding: 8px 10px; width: 100%;
+}
+textarea { resize: vertical; }
+.filters button { font-size: 11px; padding: 0 7px; }
+#codex-list { display: flex; flex-direction: column; gap: 6px; }
+.codex-card {
+  text-align: left; border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px;
+}
+.codex-card:hover { background: var(--bg-hover); }
+.codex-card .cc-head { display: flex; align-items: center; gap: 6px; }
+.codex-card .cc-name { font-weight: 600; font-size: 13px; }
+.codex-card .cc-summary { font-size: 12px; color: var(--text-secondary); }
+.tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; border-radius: 999px; padding: 1px 7px; background: var(--accent-soft); color: var(--accent-primary); }
+.tag[data-type="location"] { background: rgba(15, 118, 110, .12); color: var(--codex-location); }
+.tag[data-type="lore"] { background: rgba(109, 40, 217, .12); color: var(--codex-lore); }
+#codex-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.form-row { display: flex; gap: 8px; }
+.form-row > * { flex: 1 1 0; }
+.form-actions { display: flex; gap: 8px; }
+#voice-guide { min-height: 120px; }
+#snapshot-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.snapshot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding: 6px 0; border-bottom: 1px dashed var(--border-subtle); }
+.muted { color: var(--text-muted); font-size: 12px; margin-top: 6px; }
+
+#status-bar {
+  height: 32px; flex: 0 0 32px; display: flex; align-items: center; gap: 12px;
+  padding: 0 14px; border-top: 1px solid var(--border-subtle);
+  background: var(--bg-elevated); font-size: 11px; color: var(--text-secondary);
+}
+.save-status.saving { color: var(--accent-primary); }
+.save-status.failed { color: var(--diff-remove-text); }
+.status-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.goal { display: flex; align-items: center; gap: 6px; }
+.goal-bar { width: 80px; height: 6px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
+.goal-bar span { display: block; height: 100%; width: 0; background: var(--accent-primary); }
+#codex-peek, #ai-toolbar, #ai-diff-card, #export-modal {
+  position: fixed; z-index: 60; background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); border-radius: 10px;
+  box-shadow: var(--shadow-popover);
+}
+#codex-peek { max-width: 280px; padding: 10px 12px; }
+#codex-peek .peek-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+#codex-peek .peek-name { font-weight: 600; }
+#codex-peek p { margin: 6px 0; font-size: 12px; color: var(--text-secondary); }
+#ai-toolbar { display: flex; align-items: center; gap: 6px; padding: 6px; }
+#ai-toolbar button { height: 28px; font-size: 12px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); border-radius: 7px; padding: 0 8px; }
+#ai-toolbar button:hover { background: var(--bg-hover); }
+#ai-toolbar input { width: 180px; height: 28px; padding: 0 8px; }
+#ai-diff-card { left: 50%; transform: translateX(-50%); bottom: 48px; width: min(720px, 92vw); padding: 14px; }
+.diff-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.diff-box { border-radius: 8px; padding: 10px; font-size: 13px; line-height: 1.6; max-height: 30vh; overflow: auto; white-space: pre-wrap; }
+.diff-box.remove { background: var(--diff-remove-bg); color: var(--diff-remove-text); }
+.diff-box.add { background: var(--diff-add-bg); color: var(--diff-add-text); }
+.variant-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.variant-tabs button { font-size: 11px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); border-radius: 6px; padding: 2px 8px; }
+.variant-tabs button.active { background: var(--accent-soft); color: var(--accent-primary); }
+.diff-actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
+#export-modal { inset: 0; margin: auto; width: min(520px, 92vw); height: max-content; padding: 18px; }
+#export-modal::before { content: ""; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
+#export-modal label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; }
+#export-modal .check { flex-direction: row; align-items: center; gap: 8px; }
+#export-modal .check input { width: auto; }
+#export-result { font-size: 12px; margin-top: 10px; white-space: pre-wrap; }
+#toast { position: fixed; right: 18px; bottom: 44px; z-index: 80; background: var(--text-primary); color: var(--bg-canvas); border-radius: 8px; padding: 10px 14px; font-size: 12px; max-width: 360px; }
+
+#app-shell[data-zen="true"] #binder,
+#app-shell[data-zen="true"] #inspector,
+#app-shell[data-zen="true"] #status-bar { display: none; }
+#app-shell[data-zen="true"] #workspace { grid-template-columns: minmax(0, 1fr); }
+#app-shell[data-zen="true"] #top-header {
+  position: fixed; top: 0; left: 0; right: 0; opacity: 0;
+  transition: opacity 180ms ease; background: transparent; border-bottom: 0;
+}
+#app-shell[data-zen="true"] #top-header:hover { opacity: 1; background: var(--bg-elevated); }
+#app-shell[data-zen="true"] #editor-column { padding-top: 12vh; }
+#zen-exit { display: none; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; }
+#app-shell[data-zen="true"] #top-header:hover #zen-exit { display: block; }
+
+@media (max-width: 1000px) {
+  #workspace { grid-template-columns: 220px minmax(0, 1fr); }
+  #inspector { position: fixed; right: 0; top: 48px; bottom: 32px; width: 340px; z-index: 30; box-shadow: var(--shadow-popover); }
+  #app-shell[data-hide-right="true"] #inspector { display: none; }
+  .header-center { display: none; }
+}
+@media (max-width: 760px) {
+  #workspace { grid-template-columns: minmax(0, 1fr); }
+  #binder { position: fixed; left: 0; top: 48px; bottom: 32px; width: 256px; z-index: 30; box-shadow: var(--shadow-popover); }
+  #app-shell[data-hide-left="true"] #binder { display: none; }
+  #editor-scroll-container { padding: 0; }
+  #editor-column { padding: 24px 16px 40vh; }
+  .status-right #stat-chars, .status-right #stat-read { display: none; }
+  .goal-bar { width: 48px; }
+}
+
+
+
 </style>
 </head>
 <body>
-<a class="lewati" href="#tulis">Lewati ke editor</a>
-<nav class="layar-ponsel" id="layar-ponsel" aria-label="Tampilan ponsel">
-  <span class="kata-ponsel" id="status-kata-ponsel" aria-live="polite">0 kata</span>
-  <button data-layar="berkas" aria-selected="true">Naskah</button>
-  <button data-layar="tulis" aria-selected="false">Tulis</button>
-  <button data-layar="panel" aria-selected="false">Alat</button>
-</nav>
-
-<div class="palet" id="palette" hidden role="dialog" aria-modal="true" aria-label="Palet perintah">
-  <div class="palet-kotak">
-    <input id="palette-input" placeholder="Ketik perintah atau nama proyek…" aria-label="Cari perintah" autocomplete="off">
-    <ul id="palette-daftar" role="listbox" aria-label="Daftar perintah"></ul>
-  </div>
-</div>
-<dialog id="dialog-riwayat" aria-labelledby="judul-riwayat">
-  <div class="dialog-kepala">
-    <h2 id="judul-riwayat">Cadangkan versi</h2>
-    <button class="kecil" id="btn-tutup-riwayat" type="button">Tutup</button>
-  </div>
-  <div class="dialog-isi">
-    <div><button id="btn-cadang-sekarang" class="utama" type="button">Cadangkan sekarang</button></div>
-    <p class="kosong" id="riwayat-status" aria-live="polite"></p>
-    <ul class="riwayat-lis" id="daftar-riwayat"></ul>
-  </div>
-</dialog>
-<header>
-  <span class="merek" aria-hidden="true">N</span>
-  <div class="identitas">
-    <button id="btn-proyek" class="judul-proyek" aria-haspopup="dialog" title="Ganti proyek (Ctrl+K)">
-      <span id="judul">Memuat…</span> <span aria-hidden="true">▾</span>
-    </button>
-    <div class="meta" id="meta"></div>
-  </div>
-  <div class="aksi">
-    <button id="btn-mode" class="kecil" title="Tukar tulis/pratinjau">Pratinjau</button>
-    <button id="btn-cek" class="kecil" title="Periksa naskah (Ctrl+Enter)">Periksa</button>
-    <details class="lain" id="menu-lain">
-      <summary title="Aksi lain" aria-label="Aksi lain">⋯</summary>
-      <div class="lain-isi">
-        <button id="btn-build" type="button">Ekspor naskah</button>
-        <button id="btn-cadangan" type="button">Cadangkan versi</button>
-        <button id="btn-palet" type="button">Palet perintah · Ctrl+K</button>
-        <button id="btn-fokus-menu" type="button">Mode fokus · Ctrl+Shift+F</button>
-      </div>
-    </details>
-  </div>
-  <div class="simpan-kepala">
-    <button id="btn-simpan" class="utama" disabled>Simpan</button>
-  </div>
-</header>
-
-<div class="konflik" id="konflik">
-  <span><strong>Berkas berubah di tempat lain.</strong> Pilih cara menyelesaikan.</span>
-  <span style="margin-left:auto"></span>
-  <button class="kecil" id="btn-muat-ulang">Muat ulang</button>
-  <button class="kecil" id="btn-timpa">Timpa</button>
-  <button class="kecil" id="btn-salinan">Simpan salinan</button>
-</div>
-
-<main>
-  <div class="pohon-wadah">
-    <input id="saring" class="saring" type="search" placeholder="Saring berkas…"
-           aria-label="Saring berkas" autocomplete="off">
-    <nav id="pohon" aria-label="Berkas proyek"><p class="kosong">Memuat…</p></nav>
-  </div>
-
-  <section class="editor">
-    <div class="baris-alat">
-      <div class="alat-format" role="toolbar" aria-label="Format teks">
-        <button type="button" class="tebal" data-format="tebal" title="Tebal (Ctrl+B)" aria-label="Tebal">B</button>
-        <button type="button" class="miring" data-format="miring" title="Miring (Ctrl+I)" aria-label="Miring">I</button>
-        <button type="button" data-format="kutip" title="Kutip jadi blok kutipan" aria-label="Kutip">❝</button>
-        <button type="button" data-format="adegan" title="Sisipkan pemisah adegan ⁂" aria-label="Pemisah adegan">⁂</button>
-        <button type="button" data-format="tautan" title="Tautan Markdown" aria-label="Tautan">Tautan</button>
-      </div>
-      <span class="path" id="path-berkas">belum ada berkas</span>
-      <span class="kanan">
-        <button id="btn-fokus" class="kecil" title="Keluar dari mode fokus (Esc)">Keluar fokus</button>
-        <span id="status-simpan" aria-live="polite"></span>
-        <span id="status-kata">0 kata</span>
-      </span>
-    </div>
-    <p class="peringatan-panjang" id="peringatan-panjang" role="status" hidden></p>
-    <div class="bagian" id="bagian" hidden>
-      <button class="kecil" id="btn-bagian-sebelum" type="button"
-              aria-label="Bagian sebelumnya">‹</button>
-      <select id="bagian-pilih" aria-label="Pilih bagian"></select>
-      <button class="kecil" id="btn-bagian-sesudah" type="button"
-              aria-label="Bagian berikutnya">›</button>
-      <span class="sr" id="bagian-status" aria-live="polite"></span>
-      <span class="bagian-petunjuk">Berkas panjang disunting per bagian; simpan tetap satu berkas.</span>
-    </div>
-    <div class="wadah-naskah" id="wadah-naskah">
-      <div class="lembar" id="lembar">
-        <pre class="fokus-tutup" id="fokus-lapis" aria-hidden="true"></pre>
-        <textarea id="tulis" spellcheck="true" placeholder="Pilih berkas di kolom kiri untuk mulai menulis." aria-label="Editor naskah"></textarea>
-        <div id="pratinjau" hidden></div>
+<div id="app-shell" data-zen="false" data-hide-left="false" data-hide-right="false">
+  <header id="top-header">
+    <div class="header-left">
+      <button class="icon-btn" id="btn-toggle-left" data-testid="toggle-left"
+              title="Sembunyikan panel kiri" aria-label="Sembunyikan panel kiri">☰</button>
+      <span class="brand">N</span>
+      <div class="title-wrap">
+        <strong id="novel-title">Novel Co-Writer</strong>
+        <span class="badge" id="active-badge">bab-01.md</span>
       </div>
     </div>
-    <div class="biner" id="biner" hidden>
-      <p class="kosong" id="biner-info"></p>
-      <div class="serial-aksi">
-        <button class="kecil" id="btn-biner-lihat" type="button">Buka</button>
-        <button class="kecil" id="btn-biner-unduh" type="button">Unduh</button>
+    <div class="header-center">
+      <div class="seg" id="font-switch" role="group" aria-label="Font">
+        <button data-font="serif" class="active">Serif</button>
+        <button data-font="sans">Sans</button>
+        <button data-font="mono">Mono</button>
+      </div>
+      <div class="seg" id="theme-switch" role="group" aria-label="Tema">
+        <button data-theme="sepia" class="active">Sepia</button>
+        <button data-theme="dark">Gelap</button>
+        <button data-theme="light">Terang</button>
       </div>
     </div>
-  </section>
-
-  <aside>
-    <div class="tab" role="tablist">
-      <button id="tab-konteks" class="aktif" role="tab">Konteks</button>
-      <button id="tab-cek" role="tab">Check</button>
-      <button id="tab-publish" role="tab">Publish</button>
-      <button id="tab-bibel" role="tab">Bibel</button>
-      <button id="tab-ai" role="tab">AI</button>
+    <div class="header-right">
+      <div class="seg" id="locale-switch" role="group" aria-label="Bahasa">
+        <button data-locale="id" class="active">ID</button>
+        <button data-locale="en">EN</button>
+      </div>
+      <button class="ghost" id="btn-export" data-testid="export-button">Ekspor</button>
+      <button class="icon-btn" id="btn-zen" data-testid="toggle-zen"
+              title="Mode Zen" aria-label="Mode Zen">⛶</button>
+      <button class="icon-btn" id="btn-toggle-right" data-testid="toggle-right"
+              title="Sembunyikan inspector" aria-label="Sembunyikan inspector">⚙</button>
     </div>
-    <div class="isi-panel" id="isi-panel">
-      <pre id="panel" class="kosong">Pilih berkas bab untuk menyusun konteks.</pre>
-      <ul class="masalah-lis" id="daftar-cek" hidden></ul>
-      <div class="bibel" id="bibel" hidden>
-        <div class="bibel-alat">
-          <input id="bibel-saring" class="saring" type="search"
-                 placeholder="Saring tokoh, tempat, istilah…" aria-label="Saring bibel"
-                 autocomplete="off">
-          <button class="kecil" id="btn-bibel-muat" type="button">Muat ulang</button>
+  </header>
+  <div id="zen-exit"><button class="ghost" id="btn-zen-exit">Keluar Mode Zen (Esc)</button></div>
+
+  <main id="workspace" data-font="serif">
+    <aside id="binder">
+      <div class="binder-head">
+        <span id="binder-title">Bab</span>
+        <button class="ghost small" id="btn-new-chapter">+ Bab Baru</button>
+      </div>
+      <nav id="chapter-list" data-testid="chapter-list"></nav>
+    </aside>
+
+    <section id="editor-scroll-container" data-testid="editor-scroll">
+      <div id="editor-column">
+        <div id="editor-stack">
+          <div id="editor-backdrop" aria-hidden="true"></div>
+          <textarea id="editor-textarea" data-testid="editor-textarea"
+                    spellcheck="true" placeholder="Mulai menulis..." aria-label="Naskah bab"></textarea>
         </div>
-        <div id="daftar-bibel"><p class="kosong">Muat tab Bibel untuk melihat kartu.</p></div>
-        <div class="bibel-kartu" id="bibel-kartu" hidden>
-          <div class="bibel-kepala">
-            <strong id="bibel-nama"></strong>
-            <button class="kecil" id="btn-bibel-tutup" type="button">Tutup</button>
+      </div>
+    </section>
+
+    <aside id="inspector">
+      <div class="seg tabs" role="tablist">
+        <button id="tab-codex" class="active" data-tab="codex" role="tab">Codex</button>
+        <button id="tab-assistant" data-tab="assistant" role="tab">Asisten &amp; Periksa</button>
+      </div>
+
+      <div class="panel" id="panel-codex">
+        <div class="codex-tools">
+          <input id="codex-search" type="search" placeholder="Cari codex..." aria-label="Cari codex">
+          <div class="seg filters" id="codex-filters">
+            <button data-filter="all" class="active">Semua</button>
+            <button data-filter="character">Tokoh</button>
+            <button data-filter="location">Lokasi</button>
+            <button data-filter="lore">Lore</button>
           </div>
-          <pre id="bibel-isi"></pre>
-          <p class="bibel-petunjuk" id="bibel-asal"></p>
-          <div><button class="kecil" id="btn-bibel-buka" type="button">Buka berkas</button></div>
+          <button class="ghost small" id="btn-new-entry">+ Entri Baru</button>
         </div>
+        <div id="codex-list"></div>
+        <form id="codex-form" hidden>
+          <input type="hidden" id="codex-id">
+          <label>Nama<input type="text" id="codex-name" required></label>
+          <div class="form-row">
+            <label>Jenis
+              <select id="codex-type">
+                <option value="character">Tokoh</option>
+                <option value="location">Lokasi</option>
+                <option value="lore">Lore</option>
+              </select>
+            </label>
+          </div>
+          <label>Ringkasan<textarea id="codex-summary" rows="3"></textarea></label>
+          <label>Alias<input type="text" id="codex-aliases" placeholder="Alias, pisahkan dengan koma"></label>
+          <div class="form-actions">
+            <button type="submit" class="primary small">Simpan</button>
+            <button type="button" class="ghost small" id="btn-codex-cancel">Batal</button>
+          </div>
+        </form>
       </div>
 
-      <div class="publish" id="publish" hidden>
-        <label>Bab <select id="serial-bab"></select></label>
-        <label>Format <select id="serial-format"><option value="html">Paket tempel (MD + HTML + teks)</option><option value="pdf">Paket + PDF mini A5</option></select></label>
-        <label>Platform <input id="serial-profil" value="karyakarsa" size="12" list="serial-profil-pilihan"></label>
-        <datalist id="serial-profil-pilihan">
-          <option value="wattpad"></option>
-          <option value="karyakarsa"></option>
-          <option value="webnovel"></option>
-          <option value="royalroad"></option>
-        </datalist>
-        <div class="pdf-bantuan" id="pdf-bantuan" hidden>
-          <p class="kosong" id="pdf-status"></p>
-          <div><button class="kecil" id="btn-pdf-cek" type="button">Periksa ulang</button></div>
-          <ul id="pdf-perintah"></ul>
-        </div>
-        <div><button id="btn-serial" class="utama">Buat paket</button></div>
-        <div id="serial-pratinjau" class="kosong" hidden></div>
-        <div><button id="btn-salin" class="kecil" hidden>Salin rich text</button></div>
-        <div class="serial-aksi" id="serial-aksi" hidden>
-          <button class="kecil" id="btn-pdf-lihat" type="button">Buka PDF</button>
-          <button class="kecil" id="btn-pdf-unduh" type="button">Unduh PDF</button>
-        </div>
-        <p class="kosong" id="serial-info" style="font-size:12.5px">Paket per platform: Markdown, HTML, dan teks siap tempel. PDF A5 butuh mesin LaTeX.</p>
+      <div class="panel" id="panel-assistant" hidden>
+        <section class="block">
+          <h3>Voice &amp; Style Guide</h3>
+          <textarea id="voice-guide" placeholder="Aturan yang harus dipatuhi AI..."></textarea>
+          <div style="margin-top:8px"><button class="primary small" id="btn-save-voice">Simpan Voice Guide</button></div>
+        </section>
+        <section class="block">
+          <h3>Deteksi AI (Pangram)</h3>
+          <button class="ghost small" id="btn-detect">Periksa bab ini</button>
+          <div class="muted" id="detect-result"></div>
+        </section>
+        <section class="block">
+          <h3>Riwayat Snapshot</h3>
+          <button class="ghost small" id="btn-snapshot">Buat snapshot</button>
+          <div id="snapshot-list"></div>
+        </section>
       </div>
+    </aside>
+  </main>
 
-      <div class="publish" id="ai" hidden>
-        <label>Base URL <input id="llm-base" size="20"></label>
-        <label>Model <input id="llm-model" size="14"></label>
-        <label>API key <input id="llm-key" type="password" size="14" placeholder="••••"></label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="kecil" id="btn-simpan-llm">Simpan</button>
-          <button class="kecil" id="btn-hapus-key">Hapus key</button>
-          <button class="kecil" id="btn-tes-llm">Tes koneksi</button>
-        </div>
-        <p class="kosong" id="llm-status" style="font-size:12.5px">Memuat pengaturan…</p>
-        <hr style="border:0;border-top:1px solid var(--garis);margin:4px 0">
-        <label>Target kata <input id="ai-target" type="number" value="1500" style="width:80px"></label>
-        <div><button id="btn-tulis" class="utama">Tulis draf bab</button></div>
-        <p class="kosong" id="ai-info" style="font-size:12.5px">Draf ditulis ke drafts/, tidak pernah langsung ke chapters/.</p>
-        <pre id="ai-draf" hidden style="max-height:32vh;overflow:auto;border:1px solid var(--garis);border-radius:8px;padding:10px;font-size:12.5px;white-space:pre-wrap"></pre>
-        <div><button id="btn-promote" class="kecil" hidden>Promote ke chapters/</button></div>
-      </div>
+  <footer id="status-bar">
+    <span id="save-status" class="save-status">Tersimpan</span>
+    <span id="offline-note" class="muted" hidden>Mode offline: perubahan hanya tersimpan di peramban ini.</span>
+    <div class="status-right">
+      <span id="stat-words">0 kata</span>
+      <span id="stat-chars">0 karakter</span>
+      <span id="stat-read">0 menit baca</span>
+      <div class="goal"><div class="goal-bar"><span id="goal-fill"></span></div><span id="goal-text"></span></div>
     </div>
-  </aside>
-</main>
-
-<div class="job" id="job" hidden>
-  <div class="job-kepala">
-    <strong id="job-judul">Job</strong>
-    <span id="job-status" class="kosong"></span>
-    <span class="kanan">
-      <button class="kecil" id="job-batal">Batalkan</button>
-      <button class="kecil" id="job-tutup">Tutup</button>
-    </span>
-  </div>
-  <pre id="job-log"></pre>
+  </footer>
 </div>
 
-<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div id="codex-peek" data-testid="codex-quick-peek" hidden>
+  <div class="peek-head"><span class="peek-name" id="peek-name"></span><span class="tag" id="peek-type"></span></div>
+  <p id="peek-summary"></p>
+  <button class="ghost small" id="peek-edit">Edit di Codex</button>
+</div>
+
+<div id="ai-toolbar" data-testid="ai-floating-toolbar" hidden>
+  <button data-mode="sensory">✨ Detail Sensorik</button>
+  <button data-mode="show">🎭 Show, Don't Tell</button>
+  <button data-mode="variants">🔄 3 Variasi Ritme</button>
+  <button data-mode="custom">✏️ Prompt Khusus</button>
+  <input id="ai-custom" type="text" placeholder="Instruksi..." hidden>
+</div>
+
+<section id="ai-diff-card" data-testid="ai-diff-card" hidden>
+  <div class="diff-head">
+    <strong id="diff-title">Usulan AI</strong>
+    <button class="icon-btn" id="diff-close" title="Batal" aria-label="Batal">×</button>
+  </div>
+  <div class="variant-tabs" id="diff-variants" hidden></div>
+  <div class="diff-grid">
+    <div class="diff-box remove" id="diff-original"></div>
+    <div class="diff-box add" id="diff-proposal"></div>
+  </div>
+  <div class="diff-actions">
+    <button class="ghost small" id="diff-retry">Ulangi</button>
+    <button class="ghost small" id="diff-insert">Sisipkan di Bawah</button>
+    <button class="primary small" id="diff-replace">Ganti Teks</button>
+  </div>
+</section>
+
+<div class="modal-backdrop" id="export-backdrop" hidden></div>
+<div id="export-modal" data-testid="export-modal" hidden>
+  <div class="diff-head"><strong>Ekspor / Terbitkan</strong>
+    <button class="icon-btn" id="export-close" aria-label="Tutup">×</button></div>
+  <label>Format
+    <select id="export-format">
+      <option value="docx">DOCX</option>
+      <option value="epub">EPUB</option>
+      <option value="pdf">PDF Cetak</option>
+      <option value="a5">PDF Mini A5</option>
+      <option value="html">HTML</option>
+    </select>
+  </label>
+  <label>Font sistem<select id="export-font"></select></label>
+  <label class="check"><input type="checkbox" id="export-validate"> Validasi EPUB dengan epubcheck</label>
+  <button class="primary" id="export-generate">Buat Berkas</button>
+  <div id="export-result"></div>
+</div>
+
+<div id="toast" hidden></div>
 
 <script>
-const el = (id) => document.getElementById(id);
-/* Nama berkas/folder berasal dari server; jangan pernah masuk innerHTML. */
-function span(teks, kelas) {
-  const s = document.createElement("span");
-  if (kelas) s.className = kelas;
-  s.textContent = teks == null ? "" : String(teks);
-  return s;
-}
-function barisKosong(teks) {
-  const li = document.createElement("li");
-  li.className = "kosong";
-  li.textContent = teks;
-  return li;
-}
-function emptyMessage(text) {
-  const node = document.createElement("p");
-  node.className = "kosong";
-  node.textContent = text;
-  return node;
-}
-const ta = el("tulis");
-const LABEL = {chapters: "Bab", bible: "Bible", scenes: "Rencana", output: "Keluaran", akar: "Akar"};
-const state = {path: null, hash: "", dirty: false, timer: null, bab: null, tab: "konteks", mode: "tulis", konflik: null, target: 0, chapterWordLimit: 60000, segmentWordThreshold: 10000, partWordLimit: 1500, segments: null, kataTimer: null, bible: null, bibleFilter: "", biblePath: null, bibleLine: null};
+(function () {
+  'use strict';
 
-/* ---------------------------------------------------------------- util */
-async function api(jalur, opsi) {
-  const kepala = {"Accept": "application/json"};
-  if (opsi && opsi.body) kepala["Content-Type"] = "application/json";
-  const r = await fetch(jalur, {...(opsi || {}), headers: kepala});
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const e = new Error((data.error && data.error.pesan) || `HTTP ${r.status}`);
-    e.status = r.status; e.data = data; throw e;
-  }
-  return data;
-}
-const babDari = (p) => { const m = /bab-(\d+)\.md$/.exec(p || ""); return m ? Number(m[1]) : null; };
-const fmtWaktu = (detik) => new Date(detik * 1000).toLocaleString("id-ID", {dateStyle: "short", timeStyle: "short"});
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = window.localStorage;
 
-function statusSimpan(teks, dirty) {
-  el("status-simpan").textContent = teks;
-  el("status-simpan").className = dirty ? "dirty" : "";
-  el("btn-simpan").disabled = !dirty || !state.path;
-}
-
-/* 2.2: hitungan kata di toolbar, dibanding target bab dari novel.json.
-   Angka ditulis dengan pemisah ribuan Indonesia, sama seperti keluaran CLI. */
-function angkaKata(n) { return Number(n || 0).toLocaleString("id-ID"); }
-function aturKata(kata, baris) {
-  const n = Number(kata) || 0;
-  const teks = state.target
-    ? `${angkaKata(n)} / ${angkaKata(state.target)} kata`
-    : `${angkaKata(n)} kata`;
-  el("status-kata").textContent = teks;
-  el("status-kata-ponsel").textContent = teks;
-  el("status-kata").title = baris ? `${baris} baris` : "";
-  const batas = Number(state.chapterWordLimit) || 0;
-  const panjang = batas > 0 && n > batas;
-  el("peringatan-panjang").hidden = !panjang;
-  if (panjang) {
-    el("peringatan-panjang").textContent =
-      `Bab ini ${angkaKata(n)} kata, di atas ${angkaKata(batas)}. ` +
-      "Pertimbangkan memecahnya menjadi dua bab agar menulis dan " +
-      "menerbitkan tetap ringan.";
-  }
-}
-/* Python `split()` memotong semua whitespace dan mengabaikan tepi. */
-function hitungKata(teks) {
-  const t = (teks || "").trim();
-  return t ? t.split(/\s+/).length : 0;
-}
-function jadwalkanKata() {
-  clearTimeout(state.kataTimer);
-  state.kataTimer = setTimeout(() => aturKata(totalWords()), 120);
-}
-function kosongkanKata() {
-  el("status-kata").textContent = "0 kata";
-  el("status-kata").title = "";
-  el("status-kata-ponsel").textContent = "0 kata";
-  el("peringatan-panjang").hidden = true;
-  state.segments = null;
-  renderSegments();
-}
-
-/* 2.6: long files are edited in parts. Scene breaks ⁂ split first; a part
-   that is still too large is split at paragraph boundaries. Every original
-   separator is kept, so saving returns the file exactly. */
-function splitOn(text, pattern) {
-  const parts = [], separators = [];
-  let start = 0, match;
-  pattern.lastIndex = 0;
-  while ((match = pattern.exec(text))) {
-    parts.push(text.slice(start, match.index));
-    separators.push(match[0]);
-    start = match.index + match[0].length;
-  }
-  parts.push(text.slice(start));
-  return {parts, separators};
-}
-
-function groupParagraphs(text, limit) {
-  const {parts, separators} = splitOn(text, /\n{2,}/g);
-  if (parts.length <= 1) return {parts: [text], separators: []};
-  const chunks = [], chunkSeparators = [];
-  let current = parts[0], words = hitungKata(parts[0]);
-  for (let i = 1; i < parts.length; i++) {
-    const count = hitungKata(parts[i]);
-    if (words > 0 && words + count > limit) {
-      chunks.push(current);
-      chunkSeparators.push(separators[i - 1]);
-      current = parts[i];
-      words = count;
-    } else {
-      current += separators[i - 1] + parts[i];
-      words += count;
-    }
-  }
-  chunks.push(current);
-  return {parts: chunks, separators: chunkSeparators};
-}
-
-function splitParts(text, limit) {
-  const scenes = splitOn(text, /\n[ \t]*⁂[ \t]*\n/g);
-  const parts = [], separators = [];
-  for (let i = 0; i < scenes.parts.length; i++) {
-    const group = groupParagraphs(scenes.parts[i], limit);
-    for (let j = 0; j < group.parts.length; j++) {
-      parts.push(group.parts[j]);
-      if (j < group.separators.length) separators.push(group.separators[j]);
-    }
-    if (i < scenes.separators.length) separators.push(scenes.separators[i]);
-  }
-  return {parts, separators};
-}
-
-function installSegments(text, words) {
-  const {parts, separators} = splitParts(text, state.partWordLimit);
-  if (parts.length < 2) { state.segments = null; return false; }
-  state.segments = {parts, separators, active: 0,
-                    otherWords: Math.max(0, (Number(words) || 0) - hitungKata(parts[0]))};
-  return true;
-}
-
-function fileContent() {
-  const segments = state.segments;
-  if (!segments) return ta.value;
-  segments.parts[segments.active] = ta.value;
-  let text = segments.parts[0];
-  for (let i = 0; i < segments.separators.length; i++)
-    text += segments.separators[i] + segments.parts[i + 1];
-  return text;
-}
-
-function totalWords() {
-  const segments = state.segments;
-  return segments ? segments.otherWords + hitungKata(ta.value) : hitungKata(ta.value);
-}
-
-function renderSegments() {
-  const segments = state.segments;
-  el("bagian").hidden = !segments;
-  if (!segments) return;
-  const select = el("bagian-pilih");
-  if (select.options.length !== segments.parts.length) {
-    select.replaceChildren(...segments.parts.map((_, i) => {
-      const option = document.createElement("option");
-      option.value = String(i);
-      option.textContent = `Bagian ${i + 1} / ${segments.parts.length}`;
-      return option;
-    }));
-  }
-  select.value = String(segments.active);
-  el("bagian-status").textContent =
-    `Bagian ${segments.active + 1} / ${segments.parts.length}`;
-  el("btn-bagian-sebelum").disabled = segments.active === 0;
-  el("btn-bagian-sesudah").disabled =
-    segments.active === segments.parts.length - 1;
-}
-
-function goToPart(target) {
-  const segments = state.segments;
-  if (!segments) return;
-  if (target === segments.active || target < 0 || target >= segments.parts.length)
-    return;
-  segments.parts[segments.active] = ta.value;
-  segments.otherWords += hitungKata(segments.parts[segments.active]) -
-                         hitungKata(segments.parts[target]);
-  segments.active = target;
-  ta.value = segments.parts[target];
-  try { ta.setSelectionRange(0, 0); } catch (e) {}
-  renderSegments();
-  aturKata(totalWords());
-  gambarFokus();
-  if (state.mode === "pratinjau") muatPratinjau();
-  statusPesan(`Bagian ${target + 1} dari ${segments.parts.length}`, 1800);
-}
-
-function movePart(direction) {
-  if (state.segments) goToPart(state.segments.active + direction);
-}
-
-/* ---------------------------------------------------------------- fokus */
-/* Tiga mode fokus, mengikuti iA Writer: "kalimat" dan "paragraf" meredupkan
-   teks nonaktif, "layar" hanya menyembunyikan chrome.
-
-   <textarea> tidak bisa mewarnai sebagian teksnya. Jadi saat mode kalimat/
-   paragraf aktif, satu lapis <pre> dengan tipografi identik menampilkan naskah
-   sebagai tiga span (sebelum, aktif, sesudah). Naskah aslinya tetap ada di
-   <textarea> dan tetap menerima ketikan; warnanya dibuat transparan supaya
-   hanya lapis yang terlihat. */
-const MODE_FOKUS = ["kalimat", "paragraf", "layar"];
-// Penunda agar menahan tombol panah tidak memicu hitung ulang tiap ketukan.
-let fokusTimer = null;
-// Time of the last programmatic scroll (typewriter). During this pause the
-// scroll event does not need to redraw the overlay and the cursor just placed.
-let programmaticScroll = 0;
-
-function modeFokusTersimpan() {
-  const nilai = localStorage.getItem("ncw-fokus");
-  return MODE_FOKUS.includes(nilai) ? nilai : null;
-}
-
-/* Di layar sempit, memaksakan peredupan di atas <textarea> lebih rawan
-   meleset daripada manfaatnya (keyboard ponsel, orientasi, dan gulir
-   dokumen berbeda dari desktop). Mode yang tersedia di sana hanya "layar". */
-function ponsel() {
-  return window.matchMedia("(max-width: 880px)").matches;
-}
-
-function setFokus(nilai) {
-  let mode = MODE_FOKUS.includes(nilai) ? nilai : null;
-  if (ponsel() && (mode === "kalimat" || mode === "paragraf")) mode = "layar";
-  if (mode) document.body.dataset.fokus = mode;
-  else delete document.body.dataset.fokus;
-  try { localStorage.setItem("ncw-fokus", mode || "0"); } catch (e) {}
-  if (mode && state.mode !== "tulis") modeTulis();
-  // Kursor semu hanya ada di mode kalimat/paragraf; buat saat dibutuhkan.
-  if (mode === "kalimat" || mode === "paragraf") siapkanKursor();
-  gambarFokus();
-  // Setelah masuk/keluar, kertas harus menempati sisa tinggi layar.
-  aturTinggiBerkas();
-}
-
-/* Pintasan: putar kalimat -> paragraf -> layar -> keluar. */
-function putarFokus() {
-  const urutan = [null, "kalimat", "paragraf", "layar"];
-  const kini = document.body.dataset.fokus || null;
-  setFokus(urutan[(urutan.indexOf(kini) + 1) % urutan.length]);
-}
-
-/* Pecah teks menjadi rentang [awal, akhir] tempat posisinya dianggap kalimat.
-   Batas kalimat: tanda akhir (. ! ? …) diikuti spasi/baris baru/akhir teks,
-   atau dua baris baru (paragraf baru). Singkatan umum tidak dipakai menjadi
-   batas. Dipakai fungsi yang sama ke depan dan ke belakang, supaya konsisten. */
-const SINGKATAN = /(?:^|[\s(])(?:dll|dsb|dst|drs|dr|prof|no|hal|hlm|ttd|vs|sm|sd|thn|jil|a\.n)\.$/i;
-
-function akhirKalimatDi(teks, i) {
-  // Kembalikan posisi setelah tanda akhir kalimat bila i adalah batas sah.
-  if (i < 0 || i >= teks.length) return false;
-  if (teks[i] !== "." && teks[i] !== "!" && teks[i] !== "?" && teks[i] !== "…") return false;
-  let j = i + 1;
-  while (j < teks.length && (teks[j] === "." || teks[j] === "!" ||
-                             teks[j] === "?" || teks[j] === "…")) j++;
-  if (j < teks.length && teks[j] !== " " && teks[j] !== "\n") return false;
-  if (teks[i] === "." && SINGKATAN.test(teks.slice(Math.max(0, i - 10), i + 1))) return false;
-  return { akhir: j };
-}
-
-function batasKalimat(teks, pos) {
-  // Mundur: cari akhir kalimat terakhir sebelum pos.
-  let awal = 0;
-  for (let i = Math.min(pos, teks.length); i > 0; i--) {
-    if (teks[i - 1] === "\n" && (i - 2 < 0 || teks[i - 2] === "\n")) { awal = i; break; }
-    const r = akhirKalimatDi(teks, i - 1);
-    if (r && r.akhir < pos) { awal = spasiDepan(teks, r.akhir); break; }
-  }
-  // Maju: cari akhir kalimat pertama pada atau setelah pos.
-  let akhir = teks.length;
-  for (let i = Math.max(0, pos); i < teks.length; i++) {
-    if (teks[i] === "\n" && (teks[i + 1] === "\n" || i + 1 >= teks.length)) { akhir = i; break; }
-    const r = akhirKalimatDi(teks, i);
-    if (r && r.akhir >= pos) { akhir = r.akhir; break; }
-  }
-  if (akhir < awal) akhir = awal;
-  return [awal, akhir];
-}
-
-function spasiDepan(teks, i) {
-  while (i < teks.length && (teks[i] === " " || teks[i] === "\t" || teks[i] === "\n")) i++;
-  return i;
-}
-
-function batasParagraf(teks, pos) {
-  let awal = 0;
-  for (let i = Math.min(pos, teks.length); i > 0; i--) {
-    if (teks[i - 1] === "\n" && (i - 2 < 0 || teks[i - 2] === "\n")) { awal = i; break; }
-  }
-  const j = teks.indexOf("\n\n", pos);
-  return [awal, j === -1 ? teks.length : j];
-}
-
-/* Kotak acuan lapis fokus dan kursor semu: .lembar, induk keduanya. */
-function letakAcuan() {
-  const lembar = el("lembar") || el("wadah-naskah");
-  return lembar.getBoundingClientRect();
-}
-
-/* Kursor semu dibuat sekali, bukan per render, supaya animasi kedipnya tidak
-   ter-reset setiap ketukan. */
-function siapkanKursor() {
-  const w = el("lembar") || el("wadah-naskah");
-  if (!w || el("kursor-semu")) return;
-  const k = document.createElement("span");
-  k.id = "kursor-semu";
-  k.className = "kursor-semu";
-  k.setAttribute("aria-hidden", "true");
-  k.style.display = "none";
-  w.appendChild(k);
-}
-
-/* Gambar ulang setelah gulir/resize: lapis sudah diposisikan ulang, kursor
-   semu harus dihitung lagi dari batas yang sama tanpa memindah kursor textarea. */
-let kursorTerakhir = null;
-function taruhKursorUlang() {
-  if (!kursorTerakhir) return;
-  taruhKursor(kursorTerakhir[0], kursorTerakhir[1], true);
-}
-
-/* Lapis <pre> duduk persis di atas textarea. Geometry disalin dari textarea,
-   bukan ditebak CSS: lebar berbeda antara desktop dan ponsel, dan ukuran huruf
-   bisa berubah. Kotaknya tidak ikut bergeser saat naskah digulir: isinya yang
-   digulir (scrollTop), kalau tidak, bagian bawah textarea kehilangan lapis dan
-   naskah di sana tidak terlihat karena textarea transparan. */
-function sejajarkanLapis() {
-  const ta = el("tulis");
-  const lapis = el("fokus-lapis");
-  if (!ta || !lapis) return;
-  const mode = document.body.dataset.fokus;
-  if (mode !== "kalimat" && mode !== "paragraf") return;
-  const kotak = ta.getBoundingClientRect();
-  const induk = letakAcuan();
-  lapis.style.left = (kotak.left - induk.left) + "px";
-  lapis.style.top = (kotak.top - induk.top) + "px";
-  lapis.style.width = kotak.width + "px";
-  lapis.style.height = kotak.height + "px";
-  lapis.style.transform = "none";
-  lapis.scrollTop = ta.scrollTop;
-  lapis.scrollLeft = ta.scrollLeft;
-}
-
-/* Di mode kalimat/paragraf kursor asli disembunyikan. Kursor semu diletakkan
-   di akhir kalimat/paragraf aktif, lalu kalimat aktif dinormalkan: kursor
-   textarea dipindah ke ujung batas. Dengan begitu ketikan menyambung tepat di
-   tempat kursor semu berada, dan peredupan tetap mengikuti kalimat yang aktif.
-   Kecuali pengguna sedang memilih teks (seleksi dipertahankan). */
-function taruhKursor(awal, akhir, hanyaGambar) {
-  const ta = el("tulis");
-  const k = el("kursor-semu");
-  if (!ta) return;
-  if (!k) return; // dibuat sekali di siapkanKursor()
-  kursorTerakhir = null;
-  if (!hanyaGambar && ta.selectionStart === ta.selectionEnd &&
-      ta.selectionStart !== akhir) {
-    // Ketikan menyambung di ujung kalimat/paragraf aktif.
-    try { ta.setSelectionRange(akhir, akhir); } catch (e) {}
-  }
-
-  const teks = ta.value;
-  // Ukur posisi karakter ke-akhir dengan span tiruan bertipografi identik.
-  // Penanda berupa span anak di ujung teks, jadi posisinya pasti ikut wrapping.
-  const cs = getComputedStyle(ta);
-  const ukur = document.createElement("span");
-  ukur.style.cssText = "position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre-wrap;";
-  ["font-family", "font-size", "font-weight", "font-style", "line-height",
-   "letter-spacing", "word-spacing", "tab-size"].forEach((p) => {
-    ukur.style.setProperty(p, cs.getPropertyValue(p));
-  });
-  ukur.style.width = Math.max(0, ta.clientWidth -
-    parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) + "px";
-  ukur.textContent = teks.slice(0, akhir);
-  const penanda = document.createElement("span");
-  penanda.textContent = "\u200b";
-  ukur.appendChild(penanda);
-  document.body.appendChild(ukur);
-  const r = penanda.getBoundingClientRect();
-  const u = ukur.getBoundingClientRect();
-  ukur.remove();
-  const tinggiBaris = parseFloat(cs.lineHeight) || 26;
-  const kiri = parseFloat(cs.paddingLeft) + (r.left - u.left);
-  const atas = parseFloat(cs.paddingTop) + (r.top - u.top);
-  const kotak = ta.getBoundingClientRect();
-  const induk = letakAcuan();
-  // Typewriter: keep the active line in the upper third so the eye does not
-  // chase text that moves down on every new line. Only while typing or moving
-  // the cursor, not while the writer scrolls (hanyaGambar).
-  if (!hanyaGambar) {
-    const maks = Math.max(0, ta.scrollHeight - ta.clientHeight);
-    const tujuan = Math.min(maks, Math.max(0, atas - ta.clientHeight / 3));
-    if (Math.abs(tujuan - ta.scrollTop) > 0.5) {
-      programmaticScroll = performance.now();
-      ta.scrollTop = tujuan;
-      const lapis = el("fokus-lapis");
-      if (lapis) lapis.scrollTop = tujuan;
-    }
-  }
-  k.style.display = "block";
-  k.style.left = (kotak.left - induk.left + kiri - ta.scrollLeft) + "px";
-  k.style.top = (kotak.top - induk.top + atas - ta.scrollTop) + "px";
-  k.style.height = tinggiBaris + "px";
-  // Kursor di luar pandangan tidak perlu berkedip.
-  const rel = atas - ta.scrollTop;
-  k.style.opacity = rel >= -2 && rel <= ta.clientHeight ? "1" : "0";
-  kursorTerakhir = [awal, akhir];
-}
-
-/* Baca ulang batas kalimat/paragraf dari posisi kursor, gambar lapis, dan
-   letakkan kursor semu di ujung kalimat/paragraf aktif. */
-function gambarFokus() {
-  const mode = document.body.dataset.fokus;
-  const aktif = mode === "kalimat" || mode === "paragraf";
-  const ta = el("tulis");
-  const lapis = el("fokus-lapis");
-  const kursor = el("kursor-semu");
-  if (!lapis) return;
-  if (!aktif) {
-    lapis.replaceChildren();
-    if (kursor) kursor.style.display = "none";
-    return;
-  }
-  if (!ta) return;
-  const teks = ta.value;
-  const pos = Math.min(ta.selectionStart || 0, teks.length);
-  const [awal, akhir] = mode === "kalimat"
-    ? batasKalimat(teks, pos)
-    : batasParagraf(teks, pos);
-  const potong = (isi, kelas) => {
-    const s = document.createElement("span");
-    if (kelas) s.className = kelas;
-    s.textContent = isi;
-    return s;
+  var state = {
+    boot: null,
+    locale: 'id',
+    chapter: null,
+    codex: [],
+    codexFilter: 'all',
+    codexSearch: '',
+    editing: null,
+    dirty: false,
+    saving: false,
+    saveTimer: null,
+    offline: false,
+    selection: null,
+    ai: null,
+    zen: false
   };
-  lapis.replaceChildren(potong(teks.slice(0, awal), "redup"),
-                        potong(teks.slice(awal, akhir), "aktif"),
-                        potong(teks.slice(akhir), "redup"));
-  sejajarkanLapis();
-  taruhKursor(awal, akhir);
-}
 
-function muatFokus() {
-  const mode = modeFokusTersimpan();
-  if (!mode) return;
-  // setFokus menurunkan mode kalimat/paragraf ke "layar" di ponsel.
-  setFokus(mode);
-}
-
-let toastTimer = null;
-function statusPesan(teks, milidetik) {
-  const t = el("toast");
-  if (!teks) { t.hidden = true; clearTimeout(toastTimer); return; }
-  t.textContent = teks;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, milidetik || 4000);
-}
-
-/* ---------------------------------------------------------------- pohon */
-const KUNCI_POHON = "ncw-pohon";
-
-function muatBuka() {
-  try { return JSON.parse(localStorage.getItem(KUNCI_POHON) || "{}"); } catch (e) { return {}; }
-}
-
-function simpanBuka(buka) {
-  try { localStorage.setItem(KUNCI_POHON, JSON.stringify(buka)); } catch (e) { /* mode privat */ }
-}
-
-function itemBerkas(b, label) {
-  const a = document.createElement("a");
-  a.href = "#"; a.dataset.path = b.path;
-  const kanan = b.teks ? (b.kata || "") : String(b.jenis || "").toUpperCase();
-  a.append(span(label, "nm"), span(kanan, "kata"));
-  a.title = b.path;
-  a.onclick = (ev) => {
-    ev.preventDefault();
-    if (b.teks) bukaBerkas(b.path, a);
-    else bukaBiner(b.path, a, b.jenis);
-  };
-  return a;
-}
-
-function isiGrup(wadah, berkas, awalan, buka) {
-  const akarBerkas = [], folder = new Map();
-  for (const b of berkas) {
-    const rel = b.rel || b.nama || b.path;
-    const i = rel.indexOf("/");
-    if (i === -1) {
-      akarBerkas.push({ ...b, label: rel });
-    } else {
-      const nama = rel.slice(0, i);
-      if (!folder.has(nama)) folder.set(nama, []);
-      folder.get(nama).push({ ...b, rel: rel.slice(i + 1) });
+  function t(key, vars) {
+    var pack = (state.boot && state.boot.translations) || {};
+    var table = pack[state.locale] || pack.id || {};
+    var teks = table[key];
+    if (teks == null) teks = (pack.id || {})[key];
+    if (teks == null) teks = key;
+    if (vars) {
+      Object.keys(vars).forEach(function (k) {
+        teks = teks.split('{' + k + '}').join(String(vars[k]));
+      });
     }
+    return teks;
   }
-  for (const b of akarBerkas) wadah.appendChild(itemBerkas(b, b.label));
-  for (const [nama, isi] of folder) {
-    const kunci = awalan ? `${awalan}/${nama}` : nama;
-    const d = document.createElement("details");
-    d.className = "folder";
-    d.dataset.kunci = kunci;
-    d.open = !!buka[kunci];
-    const s = document.createElement("summary");
-    const caret = span("▸", "caret"); caret.setAttribute("aria-hidden", "true");
-    s.append(caret, span(nama), span(isi.length, "jml"));
-    d.appendChild(s);
-    const sub = document.createElement("div");
-    sub.className = "isi-grup";
-    isiGrup(sub, isi, kunci, buka);
-    d.appendChild(sub);
-    d.addEventListener("toggle", () => {
-      if (sedangSaring) return;
-      buka[kunci] = d.open; simpanBuka(buka);
-    });
-    wadah.appendChild(d);
-  }
-}
 
-function renderPohon(pohon) {
-  const wadah = el("pohon");
-  wadah.innerHTML = "";
-  const buka = muatBuka();
-  for (const [kelompok, berkas] of Object.entries(pohon)) {
-    if (!berkas.length) continue;
-    const g = document.createElement("details");
-    g.className = "grup";
-    g.dataset.kunci = kelompok;
-    g.open = kelompok in buka
-      ? !!buka[kelompok]
-      : (kelompok === "chapters" || kelompok === "bible"
-         || (kelompok === "output" && berkas.length <= 12));
-    const s = document.createElement("summary");
-    const caret = span("▸", "caret"); caret.setAttribute("aria-hidden", "true");
-    s.append(caret, span(LABEL[kelompok] || kelompok), span(berkas.length, "jml"));
-    g.appendChild(s);
-    const isi = document.createElement("div");
-    isi.className = "isi-grup";
-    isiGrup(isi, berkas, kelompok, buka);
-    g.appendChild(isi);
-    g.addEventListener("toggle", () => {
-      if (sedangSaring) return;
-      buka[kelompok] = g.open; simpanBuka(buka);
-    });
-    wadah.appendChild(g);
+  function toast(msg, ms) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.hidden = true; }, ms || 3200);
   }
-  if (!wadah.children.length) {
-    const p = document.createElement("p"); p.className = "kosong";
-    p.textContent = "Belum ada berkas."; wadah.replaceChildren(p);
-  }
-  tandaiAktif();
-  terapkanSaring();
-}
 
-function tandaiAktif() {
-  document.querySelectorAll("#pohon a").forEach((a) => {
-    a.classList.toggle("aktif", a.dataset.path === state.path);
-  });
-  const aktif = [...document.querySelectorAll("#pohon a")]
-    .find((a) => a.dataset.path === state.path);
-  if (!aktif) return;
-  for (let p = aktif.parentElement; p && p.id !== "pohon"; p = p.parentElement) {
-    if (p.tagName === "DETAILS") p.open = true;
-  }
-}
-
-let sedangSaring = false;
-
-function terapkanSaring() {
-  const q = (el("saring").value || "").trim().toLowerCase();
-  sedangSaring = !!q;
-  const semua = [...document.querySelectorAll("#pohon details")];
-  document.querySelectorAll("#pohon a").forEach((a) => {
-    a.hidden = !!q && !a.dataset.path.toLowerCase().includes(q);
-  });
-  if (!q) {
-    const buka = muatBuka();
-    semua.forEach((d) => {
-      d.hidden = false;
-      if (d.dataset.kunci in buka) d.open = !!buka[d.dataset.kunci];
-      else if (d.classList.contains("folder")) d.open = false;
-    });
-    return;
-  }
-  semua.forEach((d) => {
-    const ada = [...d.querySelectorAll("a")].some((a) => !a.hidden);
-    d.hidden = !ada;
-    if (ada) d.open = true;
-  });
-}
-
-async function bukaBerkas(path, tautan) {
-  if (state.dirty && !confirm("Ada perubahan belum disimpan. Tinggalkan berkas ini?")) return;
-  const data = await api("/api/file?path=" + encodeURIComponent(path));
-  document.querySelectorAll("nav a").forEach((x) => x.classList.remove("aktif"));
-  if (tautan) tautan.classList.add("aktif");
-  el("wadah-naskah").hidden = false;
-  el("biner").hidden = true;
-  state.path = data.path; state.hash = data.hash; state.dirty = false;
-  state.bab = babDari(data.path);
-  const besar = Number(data.kata) > (Number(state.segmentWordThreshold) || 0);
-  state.segments = null;
-  if (besar && installSegments(data.isi, data.kata)) {
-    ta.value = state.segments.parts[0];
-  } else {
-    ta.value = data.isi;
-  }
-  renderSegments();
-  el("path-berkas").textContent = data.path;
-  aturKata(data.kata, data.baris);
-  statusSimpan("tersimpan", false);
-  if (window.matchMedia("(max-width: 880px)").matches) setLayar("tulis");
-  if (state.mode === "pratinjau") muatPratinjau();
-  // Berkas berganti: lapis fokus harus menampilkan teks yang baru, bukan lama.
-  gambarFokus();
-}
-
-/* ---------------------------------------------------------------- simpan */
-async function simpan(ifMatch) {
-  if (!state.path) return;
-  const isi = fileContent();
-  try {
-    const d = await api("/api/file", {method: "PUT",
-      body: JSON.stringify({path: state.path, isi, if_match: ifMatch === undefined ? state.hash : ifMatch})});
-    state.hash = d.hash; state.dirty = false; state.konflik = null;
-    el("konflik").classList.remove("tampil");
-    statusSimpan("tersimpan", false);
-    if (state.segments) {
-      state.segments.parts[state.segments.active] = ta.value;
-      state.segments.otherWords =
-        Math.max(0, (Number(d.kata) || 0) - hitungKata(ta.value));
+  function api(path, opts) {
+    opts = opts || {};
+    var cfg = { method: opts.method || 'GET', headers: {} };
+    if (opts.body !== undefined) {
+      cfg.body = JSON.stringify(opts.body);
+      cfg.headers['Content-Type'] = 'application/json';
     }
-    aturKata(d.kata, d.baris);
-    statusPesan("check: jalankan lagi setelah menulis");
-    muatPohon();
-  } catch (e) {
-    if (e.status === 409) { tampilKonflik(e.data.sekarang); return; }
-    statusSimpan("gagal: " + e.message, true);
-  }
-}
-
-function tampilKonflik(sekarang) {
-  state.konflik = sekarang;
-  el("konflik").classList.add("tampil");
-  statusSimpan("konflik: berkas berubah", true);
-}
-
-async function timpa() {
-  if (!state.konflik) return;
-  await simpan(state.konflik.hash);
-}
-
-async function simpanSalinan() {
-  const salinan = "drafts/salinan-" + state.path.split("/").pop() + "-" + Date.now() + ".md";
-  try {
-    await api("/api/file", {method: "PUT", body: JSON.stringify({path: salinan, isi: fileContent(), if_match: ""})});
-    statusPesan("salinan disimpan: " + salinan);
-    el("konflik").classList.remove("tampil");
-  } catch (e) { statusPesan("gagal menyalin: " + e.message); }
-}
-
-/* ---------------------------------------------------------------- pratinjau */
-function sanitasi(html) {
-  const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-  tpl.content.querySelectorAll("script,iframe,object,embed,link,style,base,form").forEach((n) => n.remove());
-  tpl.content.querySelectorAll("*").forEach((n) => {
-    for (const at of [...n.attributes]) {
-      if (/^on/i.test(at.name) || /^\s*javascript:/i.test(at.value)) n.removeAttribute(at.name);
+    if (opts.method && opts.method !== 'GET') {
+      var tok = LS.getItem('ncw.token');
+      if (tok) cfg.headers['Authorization'] = 'Bearer ' + tok;
     }
-  });
-  return tpl.innerHTML;
-}
-
-async function muatPratinjau() {
-  if (!state.path) return;
-  el("btn-mode").disabled = true;
-  try {
-    await simpan();
-    const d = await api("/api/preview?path=" + encodeURIComponent(state.path));
-    const kotak = el("pratinjau");
-    kotak.hidden = false; ta.hidden = true;
-    kotak.innerHTML = d.mode === "html"
-      ? sanitasi(d.html)
-      : "<p class='kosong'>pandoc tidak terpasang, pratinjau dimatikan.</p>";
-  } catch (e) {
-    statusPesan("pratinjau gagal: " + e.message);
-  } finally { el("btn-mode").disabled = false; }
-}
-
-function modeTulis() {
-  el("pratinjau").hidden = true; ta.hidden = false;
-  el("wadah-naskah").hidden = false; el("biner").hidden = true;
-  el("btn-mode").textContent = "Pratinjau";
-  state.mode = "tulis";
-  gambarFokus();
-}
-
-/* ---------------------------------------------------------------- panel */
-function pilihTab(nama, picu = true) {
-  // Membuka tab dari mode fokus keluar dari fokus: tab hanya ada di luar.
-  if (document.body.dataset.fokus) setFokus(null);
-  const berubah = state.tab !== nama;
-  state.tab = nama;
-  for (const t of ["konteks", "cek", "publish", "bibel", "ai"]) el("tab-" + t).classList.toggle("aktif", t === nama);
-  el("panel").hidden = nama !== "konteks";
-  el("daftar-cek").hidden = nama !== "cek";
-  el("publish").hidden = nama !== "publish";
-  el("bibel").hidden = nama !== "bibel";
-  el("ai").hidden = nama !== "ai";
-  if (picu && berubah) {
-    if (nama === "cek") jalankanCek();
-    if (nama === "publish") { isiPilihanBab(state.pohon || {}); cekMesinPdf(); }
-    if (nama === "bibel") { if (state.bible === null) loadBible(); else renderBible(); }
-    if (nama === "ai") { isiPilihanBab(state.pohon || {}); muatPengaturan(); }
-  }
-}
-
-/* ---------------------------------------------------------------- bible */
-function bibleCard(card) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "kartu-bibel";
-  button.append(span(card.nama, "nama"), span(card.ringkas || card.path, "ringkas"));
-  if (state.biblePath === card.path && state.bibleLine === card.baris)
-    button.classList.add("aktif");
-  button.onclick = () => openBibleCard(card, button);
-  return button;
-}
-
-function renderBible() {
-  const list = el("daftar-bibel");
-  const query = (state.bibleFilter || "").trim().toLowerCase();
-  const groups = state.bible || [];
-  if (!groups.length) {
-    list.replaceChildren(emptyMessage(
-      "Belum ada kartu. Isi bible/characters, bible/world, atau canon-glossary.md."));
-    return;
-  }
-  let shown = 0;
-  const fragment = document.createDocumentFragment();
-  for (const group of groups) {
-    const cards = (group.kartu || []).filter((card) =>
-      !query || `${card.nama} ${card.ringkas || ""}`.toLowerCase().includes(query));
-    if (!cards.length) continue;
-    shown += cards.length;
-    const heading = document.createElement("p");
-    heading.className = "grup-bibel";
-    heading.textContent = group.judul;
-    fragment.appendChild(heading);
-    for (const card of cards) fragment.appendChild(bibleCard(card));
-  }
-  if (!shown) list.replaceChildren(emptyMessage("Tidak ada kartu yang cocok."));
-  else list.replaceChildren(fragment);
-}
-
-async function loadBible() {
-  state.biblePath = null; state.bibleLine = null;
-  el("bibel-kartu").hidden = true;
-  el("daftar-bibel").replaceChildren(emptyMessage("Memuat bibel…"));
-  try {
-    const data = await api("/api/bible");
-    state.bible = data.grup || [];
-    renderBible();
-  } catch (e) {
-    el("daftar-bibel").replaceChildren(emptyMessage("Gagal memuat bibel: " + e.message));
-  }
-}
-
-async function openBibleCard(card, button) {
-  document.querySelectorAll(".kartu-bibel.aktif").forEach((x) => x.classList.remove("aktif"));
-  if (button) button.classList.add("aktif");
-  state.biblePath = card.path;
-  state.bibleLine = card.baris;
-  el("bibel-kartu").hidden = false;
-  el("bibel-nama").textContent = card.nama;
-  el("bibel-isi").textContent = "Memuat…";
-  el("bibel-asal").textContent = card.path +
-    (card.baris ? ` · baris ${card.baris}` : "");
-  el("btn-bibel-buka").onclick = () => bukaBerkas(card.path);
-  try {
-    const data = await api("/api/file?path=" + encodeURIComponent(card.path));
-    let text = data.isi || "";
-    if (card.baris) text = text.split("\n")[card.baris - 1] || text;
-    el("bibel-isi").textContent = text || "(kosong)";
-  } catch (e) {
-    el("bibel-isi").textContent = "Gagal: " + e.message;
-  }
-}
-
-function closeBibleCard() {
-  state.biblePath = null; state.bibleLine = null;
-  el("bibel-kartu").hidden = true;
-  document.querySelectorAll(".kartu-bibel.aktif").forEach((x) => x.classList.remove("aktif"));
-}
-
-async function susunKonteks() {
-  if (!state.bab) { el("panel").textContent = "Berkas ini bukan bab; konteks tidak tersedia."; return; }
-  pilihTab("konteks", false);
-  el("panel").textContent = "Menyusun…";
-  try {
-    const d = await api(`/api/context?bab=${state.bab}&maks_kata=1200`);
-    el("panel").textContent = d.keluaran || "(kosong)";
-  } catch (e) { el("panel").textContent = "Gagal: " + e.message; }
-}
-
-async function jalankanCek() {
-  pilihTab("cek", false);
-  const ul = el("daftar-cek");
-  ul.innerHTML = '<li class="kosong">Menjalankan check…</li>';
-  try {
-    const d = await api("/api/check");
-    const rinci = d.rinci || {bab: [], total: null};
-    const nama = (state.path || "").split("/").pop();
-    const saya = rinci.bab.filter((b) => b.berkas === nama);
-    const lain = rinci.bab.filter((b) => b.berkas !== nama);
-    ul.innerHTML = "";
-    if (!rinci.bab.length) {
-      ul.innerHTML = '<li class="kosong">Tidak ada masalah.</li>';
-    }
-    for (const b of [...saya, ...lain]) {
-      const h = document.createElement("li");
-      h.style.cursor = "default"; h.style.fontWeight = "600";
-      h.textContent = `${b.berkas} — ${b.status}` + (b === saya[0] ? " (berkas ini)" : "");
-      ul.appendChild(h);
-      for (const m of b.masalah) {
-        const li = document.createElement("li");
-        if (m.tinjau) li.className = "tinjau";
-        const cocok = /^(.*?) — baris (\d+):\s*(.*)$/.exec(m.pesan);
-        const inti = cocok ? cocok[1] : m.pesan;
-        const detail = cocok ? `baris ${cocok[2]} · ${cocok[3]}` : "";
-        li.append(span(m.baris ? "~" + m.baris : "•", "no"), span(inti));
-        if (detail) li.append(span(detail, "ket"));
-        if (m.baris) {
-          li.style.cursor = "pointer";
-          li.title = "Klik untuk lompat ke baris " + m.baris;
-          li.onclick = () => lompatKe(b.berkas, m.baris);
+    return fetch(path, cfg).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) {
+          var pesan = (data.error && data.error.pesan) ||
+            (data.error && data.error.kode) || ('HTTP ' + r.status);
+          var err = new Error(pesan);
+          err.status = r.status;
+          err.data = data;
+          throw err;
         }
-        ul.appendChild(li);
+        return data;
+      });
+    });
+  }
+
+  function persist(k, v) { try { LS.setItem('ncw.' + k, v); } catch (e) {} }
+  function restored(k, d) { try { return LS.getItem('ncw.' + k) || d; } catch (e) { return d; } }
+
+  // ------------------------------------------------------------- bootstrap
+  function boot() {
+    api('/api/bootstrap').then(function (data) {
+      state.boot = data;
+      state.codex = data.codex || [];
+      state.locale = restored('locale', data.locale || 'id');
+      applyPreferences();
+      applyTranslations();
+      renderChapterList();
+      renderCodex();
+      renderSnapshots(data.snapshots || []);
+      $('novel-title').textContent = data.title || t('ui.app.title');
+      $('voice-guide').value = data.voice_guide || '';
+      populateFonts(data.fonts);
+      var saved = restored('chapter', '');
+      var pilih = null;
+      (data.chapters || []).forEach(function (c) { if (c.id === saved) pilih = c; });
+      if (!pilih && data.chapters && data.chapters.length) pilih = data.chapters[0];
+      if (pilih) loadChapter(pilih.id);
+      else setStatus('saved');
+    }).catch(function (e) {
+      state.offline = true;
+      $('offline-note').hidden = false;
+      setStatus('offline');
+      applyTranslations();
+      setStatus('offline');
+      toast(e.message, 6000);
+    });
+  }
+
+  function populateFonts(fonts) {
+    var sel = $('export-font');
+    sel.innerHTML = '';
+    var all = (fonts && fonts.all) || [];
+    var daftar = all.length ? all : ['Liberation Serif', 'Liberation Sans', 'DejaVu Sans Mono'];
+    daftar.forEach(function (n) {
+      var o = document.createElement('option');
+      o.value = n; o.textContent = n; sel.appendChild(o);
+    });
+    var pilih = state.boot && state.boot.pdf_font;
+    if (pilih) {
+      if (daftar.indexOf(pilih) < 0) {
+        var o = document.createElement('option');
+        o.value = pilih; o.textContent = pilih; sel.appendChild(o);
       }
+      sel.value = pilih;
     }
-    statusPesan(d.kode === 0 ? "check: bersih" : "check: ada masalah");
-  } catch (e) {
-    ul.replaceChildren(barisKosong("Gagal: " + e.message));
   }
-}
 
-async function lompatKe(berkas, n) {
-  const path = "chapters/" + berkas;
-  if (state.path !== path) {
-    const tautan = document.querySelector(`nav a[data-path="${path}"]`);
-    await bukaBerkas(path, tautan);
-    if (state.path !== path) return;  // dibatalkan karena ada perubahan belum disimpan
+  // ---------------------------------------------------------------- status
+  function setStatus(kind, extra) {
+    var el = $('save-status');
+    el.className = 'save-status ' + kind;
+    if (kind === 'saving') el.textContent = t('ui.status.saving');
+    else if (kind === 'failed') el.textContent = t('ui.status.failed');
+    else if (kind === 'conflict') el.textContent = t('ui.status.conflict');
+    else if (kind === 'offline') el.textContent = t('ui.status.offline');
+    else el.textContent = t('ui.status.saved');
+    if (extra) el.textContent = extra;
   }
-  if (window.matchMedia("(max-width: 880px)").matches) setLayar("tulis");
-  lompatBaris(n);
-}
 
-function lompatBaris(n) {
-  const baris = ta.value.split("\n");
-  const idx = Math.min(Math.max(n - 1, 0), baris.length - 1);
-  let pos = 0;
-  for (let i = 0; i < idx; i++) pos += baris[i].length + 1;
-  ta.focus();
-  ta.setSelectionRange(pos, pos + baris[idx].length);
-  ta.scrollTop = Math.max(0, (idx - 6) * 26);
-  statusPesan(`baris ${n}` + (state.path ? ` · ${state.path}` : ""));
-}
-
-async function bukaRiwayat() {
-  el("menu-lain").open = false;
-  const dlg = el("dialog-riwayat");
-  el("riwayat-status").textContent = state.path || "Belum ada berkas terbuka.";
-  if (!dlg.open) dlg.showModal();
-  await muatRiwayat();
-}
-
-async function muatRiwayat() {
-  const ul = el("daftar-riwayat");
-  ul.replaceChildren(barisKosong("Memuat versi…"));
-  if (!state.path) { ul.replaceChildren(barisKosong("Pilih berkas dulu untuk melihat versinya.")); return; }
-  try {
-    const d = await api("/api/history?path=" + encodeURIComponent(state.path));
-    ul.replaceChildren();
-    if (!d.versi.length) { ul.replaceChildren(barisKosong("Belum ada versi tersimpan.")); return; }
-    for (const v of d.versi) {
-      const li = document.createElement("li");
-      li.append(span(fmtWaktu(v.waktu) + " · " + v.kata + " kata"));
-      const b = document.createElement("button");
-      b.className = "kecil"; b.type = "button"; b.textContent = "Pulihkan";
-      b.onclick = () => konfirmasiPulihkan(li, v);
-      li.appendChild(b);
-      ul.appendChild(li);
-    }
-  } catch (e) { ul.replaceChildren(barisKosong("Gagal: " + e.message)); }
-}
-
-/* Konfirmasi di baris itu sendiri, bukan modal di atas modal. */
-function konfirmasiPulihkan(li, v) {
-  li.classList.add("konfirmasi");
-  li.replaceChildren();
-  li.append(span("Pulihkan versi " + fmtWaktu(v.waktu) + "? Versi sekarang dicadangkan lebih dulu.", "tanya"));
-  const aksi = document.createElement("div");
-  aksi.className = "aksi";
-  const ya = document.createElement("button");
-  ya.className = "kecil"; ya.type = "button"; ya.textContent = "Pulihkan";
-  ya.onclick = () => pulihkan(v.versi);
-  const batal = document.createElement("button");
-  batal.className = "kecil"; batal.type = "button"; batal.textContent = "Batal";
-  batal.onclick = () => muatRiwayat();
-  aksi.append(ya, batal);
-  li.appendChild(aksi);
-}
-
-async function pulihkan(versi) {
-  try {
-    await api("/api/history/restore", {method: "POST",
-      body: JSON.stringify({path: state.path, versi, if_match: state.hash})});
-    statusPesan("dipulihkan");
-    await bukaBerkas(state.path);
-    muatRiwayat();
-  } catch (e) {
-    if (e.status === 409) { tampilKonflik(e.data.sekarang); return; }
-    statusPesan("gagal memulihkan: " + e.message);
-  }
-}
-
-/* ---------------------------------------------------------------- snapshot */
-async function buatSnapshot() {
-  statusPesan("membuat cadangan…");
-  try {
-    await api("/api/snapshot", {method: "POST", body: JSON.stringify({label: "dari-web"})});
-    statusPesan("cadangan dibuat");
-  } catch (e) { statusPesan("gagal: " + e.message); }
-  if (el("dialog-riwayat").open) await muatRiwayat();
-}
-
-/* ---------------------------------------------------------------- mulai */
-async function muatPohon() {
-  const d = await api("/api/tree");
-  state.pohon = d.pohon;
-  renderPohon(d.pohon);
-  if (!el("publish").hidden) isiPilihanBab(d.pohon);
-  if (state.path) {
-    const a = [...document.querySelectorAll("nav a")].find((x) => x.dataset.path === state.path);
-    if (a) a.classList.add("aktif");
-  }
-}
-
-async function mulai() {
-  try {
-    const p = await api("/api/project");
-    el("judul").textContent = p.judul || "(tanpa judul)";
-    state.target = Number(p.target_kata) || 0;
-    state.chapterWordLimit = Number(p.batas_kata_bab) || 0;
-    state.segmentWordThreshold = Number(p.batas_segmen) || 0;
-    el("meta").textContent = `${p.penulis || "—"} · ${p.bab} bab`;
-    el("btn-proyek").title = "Ganti proyek · " + p.akar;
-    await muatPohon();
-    await muatProyek();
-    document.title = (p.judul || "Novel") + " — Novel Co-Writer";
-  } catch (e) {
-    el("judul").textContent = "Tidak bisa memuat proyek";
-    el("meta").textContent = e.message;
-    const p = document.createElement("p"); p.className = "kosong";
-    p.textContent = e.message; el("pohon").replaceChildren(p);
-  }
-}
-
-/* ---------------------------------------------------------------- AI */
-async function muatPengaturan() {
-  try {
-    const d = await api("/api/settings");
-    el("llm-base").value = d.llm.base_url;
-    el("llm-model").value = d.llm.model;
-    el("llm-key").value = "";
-    el("llm-key").placeholder = d.llm.key_set ? "••••••" : "belum diisi";
-    el("llm-status").textContent = d.llm.key_set
-      ? `Kunci tersimpan (${d.llm.di_server ? "server" : "env"}). Pangram: ${d.pangram.key_set ? "ada" : "belum"}.`
-      : "Kunci belum diisi. Tanpa kunci, draf AI mati; fitur lain tetap jalan.";
-  } catch (e) { el("llm-status").textContent = "Gagal: " + e.message; }
-}
-
-async function simpanPengaturan(hapus) {
-  const isi = {base_url: el("llm-base").value.trim(), model: el("llm-model").value.trim()};
-  if (el("llm-key").value.trim()) isi.api_key = el("llm-key").value.trim();
-  if (hapus) isi.hapus_key = true;
-  try {
-    const d = await api("/api/settings/llm", {method: "POST", body: JSON.stringify(isi)});
-    el("llm-key").value = "";
-    el("llm-status").textContent = d.key_set
-      ? `Pengaturan disimpan (${d.model}).` : "Pengaturan disimpan; kunci dihapus.";
-    el("llm-key").placeholder = d.key_set ? "••••••" : "belum diisi";
-  } catch (e) { el("llm-status").textContent = "Gagal: " + e.message; }
-}
-
-async function tesKoneksi() {
-  el("llm-status").textContent = "Menguji koneksi…";
-  try {
-    const d = await api("/api/settings/test", {method: "POST", body: "{}"});
-    el("llm-status").textContent = d.ok
-      ? (d.jumlah ? `OK · ${d.jumlah} model · ${d.base_url}`
-                  : `OK · kunci diterima · ${d.base_url} (${d.catatan})`)
-      : `Gagal: ${d.pesan}`;
-  } catch (e) { el("llm-status").textContent = "Gagal: " + e.message; }
-}
-
-async function tulisDraf() {
-  const bab = el("serial-bab").value || (state.bab ? String(state.bab) : "");
-  if (!bab) { el("ai-info").textContent = "Pilih bab dulu di tab Publish."; return; }
-  const target = el("ai-target").value || "1500";
-  el("ai-info").textContent = "meminta draf…";
-  el("btn-promote").hidden = true;
-  const id = await jalankanJob("write", [bab, "--target", target], `draf AI bab ${bab}`);
-  if (!id) return;
-  const tunggu = async () => {
-    const j = await api("/api/jobs/" + id);
-    if (j.status === "antre" || j.status === "jalan") { setTimeout(tunggu, 1200); return; }
-    if (j.kode !== 0) { el("ai-info").textContent = "gagal: lihat log job di bawah"; return; }
-    muatDraf(bab);
-  };
-  tunggu();
-}
-
-async function muatDraf(bab) {
-  const p = `drafts/bab-${nomorDua(bab)}.md`;
-  try {
-    const d = await api("/api/file?path=" + encodeURIComponent(p));
-    el("ai-draf").textContent = d.isi;
-    el("ai-draf").hidden = false;
-    el("ai-info").textContent = `${d.kata} kata · ${p}`;
-    el("btn-promote").hidden = false;
-    state.drafBab = bab;
-    state.drafHash = d.hash || "";
-  } catch (e) { el("ai-info").textContent = "draf belum ada: " + e.message; }
-}
-
-async function promoteDraf() {
-  if (!state.drafBab) return;
-  if (!confirm("Promote draf ke chapters/? Pemeriksaan check dan snapshot dijalankan lebih dulu.")) return;
-  try {
-    const p = `chapters/bab-${nomorDua(state.drafBab)}.md`;
-    let hash = "";
-    try { hash = (await api("/api/file?path=" + encodeURIComponent(p))).hash; } catch (e) {}
-    const d = await api("/api/promote", {method: "POST", body: JSON.stringify({
-      bab: state.drafBab, if_match: hash, if_match_draf: state.drafHash || ""
-    })});
-    const tinjau = (d.validasi && d.validasi.tinjau) ? d.validasi.tinjau : [];
-    const infoTinjau = tinjau.length ? ` · tinjau: ${tinjau.join("; ")}` : "";
-    el("ai-info").textContent = `dipromosikan: ${d.path} (${d.kata} kata)${infoTinjau}`;
-    muatPohon();
-    jalankanJob("check", [], "check setelah promote");
-  } catch (e) {
-    const masalah = (e.data && e.data.validasi && e.data.validasi.masalah) ? e.data.validasi.masalah : [];
-    const rincian = masalah.length ? " — " + masalah.join("; ") : "";
-    el("ai-info").textContent = "gagal promote: " + e.message + rincian;
-  }
-}
-
-/* ---------------------------------------------------------------- job */
-let jobAktif = null, jobTimer = null;
-
-async function jalankanJob(cmd, args, judul) {
-  try {
-    const d = await api("/api/run", {method: "POST", body: JSON.stringify({cmd, args})});
-    jobAktif = d.id;
-    el("job").hidden = false;
-    el("job-judul").textContent = judul || cmd;
-    el("job-status").textContent = "antre…";
-    el("job-log").textContent = "";
-    pantauJob(d.id);
-    return d.id;
-  } catch (e) {
-    statusPesan("gagal: " + e.message);
-    return null;
-  }
-}
-
-async function pantauJob(id) {
-  clearTimeout(jobTimer);
-  try {
-    const j = await api("/api/jobs/" + id);
-    el("job-log").textContent = j.log.join("\n");
-    el("job-status").textContent = j.status + (j.kode !== null ? " · kode " + j.kode : "");
-    el("job-log").scrollTop = el("job-log").scrollHeight;
-    if (j.status === "antre" || j.status === "jalan") { jobTimer = setTimeout(() => pantauJob(id), 900); return; }
-    statusPesan(`job ${id}: ${j.status}`);
-    muatPohon();
-  } catch (e) { jobTimer = setTimeout(() => pantauJob(id), 1500); }
-}
-
-async function batalkanJob() {
-  if (!jobAktif) return;
-  try { await api("/api/jobs/" + jobAktif + "/cancel", {method: "POST", body: "{}"}); } catch (e) {}
-}
-
-/* ---------------------------------------------------------------- publish */
-function isiPilihanBab(pohon) {
-  const sel = el("serial-bab");
-  const lama = sel.value;
-  sel.innerHTML = "";
-  for (const b of (pohon.chapters || [])) {
-    const m = /bab-(\d+)\.md$/.exec(b.path);
-    if (!m) continue;
-    const o = document.createElement("option");
-    o.value = m[1];
-    o.textContent = `Bab ${m[1]} — ${b.kata} kata`;
-    sel.appendChild(o);
-  }
-  if (lama) sel.value = lama;
-}
-
-const nomorDua = (n) => String(n).padStart(2, "0");
-
-async function cekMesinPdf() {
-  const kotak = el("pdf-bantuan");
-  if (el("serial-format").value !== "pdf") { kotak.hidden = true; return; }
-  kotak.hidden = false;
-  el("pdf-status").textContent = "Memeriksa mesin PDF…";
-  try {
-    const d = await api("/api/pdf/engine");
-    el("pdf-status").textContent = d.ada
-      ? `Mesin PDF siap: ${d.mesin}.`
-      : "Mesin PDF belum ada. Pasang salah satu di bawah, lalu Periksa ulang.";
-    const ul = el("pdf-perintah");
-    ul.innerHTML = "";
-    if (d.ada) return;
-    for (const p of d.perintah) {
-      const li = document.createElement("li");
-      const nama = document.createElement("span");
-      nama.className = "nama";
-      nama.textContent = p.label + (p.cocok ? " · cocok untuk mesin ini" : "") +
-                         (p.catatan ? " — " + p.catatan : "");
-      const salin = document.createElement("button");
-      salin.className = "kecil";
-      salin.type = "button";
-      salin.textContent = "Salin";
-      salin.onclick = () => salinTeks(p.teks, salin);
-      const kode = document.createElement("code");
-      kode.textContent = p.teks;
-      li.append(nama, kode, salin);
-      ul.appendChild(li);
-    }
-  } catch (e) {
-    el("pdf-status").textContent = "Gagal memeriksa mesin PDF: " + e.message;
-  }
-}
-
-async function salinTeks(teks, tombol) {
-  try {
-    await navigator.clipboard.writeText(teks);
-    const lama = tombol.textContent;
-    tombol.textContent = "Tersalin";
-    setTimeout(() => { tombol.textContent = lama; }, 1500);
-  } catch (e) {
-    el("pdf-status").textContent = "Salin manual: " + teks;
-  }
-}
-
-async function buatPaket() {
-  const bab = el("serial-bab").value;
-  const fmt = el("serial-format").value;
-  const profil = el("serial-profil").value.trim() || "karyakarsa";
-  if (!bab) { el("serial-info").textContent = "Belum ada bab."; return; }
-  if (fmt === "pdf") {
-    const mesin = await api("/api/pdf/engine");
-    if (!mesin.ada) {
-      el("serial-info").textContent =
-        "PDF butuh mesin LaTeX. Pilih salah satu perintah di bawah, lalu Periksa ulang.";
-      await cekMesinPdf();
+  // --------------------------------------------------------- chapter list
+  function renderChapterList() {
+    var list = $('chapter-list');
+    list.innerHTML = '';
+    var bab = (state.boot && state.boot.chapters) || [];
+    if (!bab.length) {
+      var kosong = document.createElement('div');
+      kosong.className = 'empty';
+      kosong.textContent = t('ui.binder.empty');
+      list.appendChild(kosong);
       return;
     }
+    bab.forEach(function (c) {
+      var b = document.createElement('button');
+      b.className = 'chapter-item' + (state.chapter && state.chapter.id === c.id ? ' active' : '');
+      b.setAttribute('data-testid', 'chapter-item');
+      b.setAttribute('data-id', c.id);
+      var t1 = document.createElement('span');
+      t1.className = 'c-title';
+      t1.textContent = c.title || c.id;
+      var t2 = document.createElement('span');
+      t2.className = 'c-meta';
+      t2.textContent = c.id + '.md · ' + t('ui.binder.words', { n: c.words });
+      b.appendChild(t1); b.appendChild(t2);
+      b.addEventListener('click', function () { loadChapter(c.id); });
+      list.appendChild(b);
+    });
   }
-  el("serial-info").textContent = "menyiapkan paket…";
-  el("btn-salin").hidden = true;
-  el("serial-aksi").hidden = true;
-  const id = await jalankanJob("serial", [bab, "--format", fmt, "--profil", profil],
-                               `serial bab ${bab} (${fmt})`);
-  if (!id) return;
-  const tunggu = async () => {
-    const j = await api("/api/jobs/" + id);
-    if (j.status === "antre" || j.status === "jalan") { setTimeout(tunggu, 900); return; }
-    if (j.kode !== 0) { el("serial-info").textContent = "gagal: lihat log job di bawah"; return; }
-    if (fmt === "html") return muatSerial(bab, profil);
-    const path = `output/serial/${profil}/bab-${nomorDua(bab)}.pdf`;
-    el("serial-info").textContent = `PDF siap: ${path}`;
-    el("serial-aksi").hidden = false;
-    el("btn-pdf-lihat").onclick = () => bukaBerkasUnduh(path).catch(
-      (e) => { el("serial-info").textContent = "gagal membuka PDF: " + e.message; });
-    el("btn-pdf-unduh").onclick = () => unduhBerkasUnduh(path).catch(
-      (e) => { el("serial-info").textContent = "gagal mengunduh PDF: " + e.message; });
-  };
-  tunggu();
-}
 
-async function ambilBerkasUnduh(path) {
-  const r = await fetch("/api/unduh?path=" + encodeURIComponent(path));
-  if (!r.ok) {
-    const d = await r.json().catch(() => ({}));
-    throw new Error((d.error && d.error.pesan) || `HTTP ${r.status}`);
+  // ------------------------------------------------------------- chapter
+  function loadChapter(id) {
+    if (state.dirty) saveChapter(true);
+    api('/api/chapters/' + encodeURIComponent(id)).then(function (data) {
+      state.chapter = data;
+      state.dirty = false;
+      $('editor-textarea').value = data.isi || '';
+      $('active-badge').textContent = id + '.md';
+      persist('chapter', id);
+      renderChapterList();
+      renderBackdrop();
+      autosize();
+      updateStats();
+      setStatus('saved');
+      if (window.innerWidth <= 760) $('app-shell').setAttribute('data-hide-left', 'true');
+      $('editor-textarea').scrollTop = 0;
+      $('editor-scroll-container').scrollTop = 0;
+    }).catch(function (e) {
+      toast(e.message, 5000);
+    });
   }
-  return r.blob();
-}
 
-async function bukaBerkasUnduh(path) {
-  const blob = await ambilBerkasUnduh(path);
-  const url = URL.createObjectURL(blob);
-  window.open(url, "_blank", "noopener");
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
-async function unduhBerkasUnduh(path) {
-  const blob = await ambilBerkasUnduh(path);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = path.split("/").pop();
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-}
-
-function bukaBiner(path, tautan, jenis) {
-  if (state.dirty && !confirm("Ada perubahan belum disimpan. Tinggalkan berkas ini?")) return;
-  document.querySelectorAll("nav a").forEach((x) => x.classList.remove("aktif"));
-  if (tautan) tautan.classList.add("aktif");
-  state.path = path; state.hash = ""; state.dirty = false; state.bab = null;
-  el("wadah-naskah").hidden = true;
-  el("biner").hidden = false;
-  el("path-berkas").textContent = path;
-  kosongkanKata();
-  el("biner-info").textContent =
-    `${path} — berkas ${jenis || "biner"} tidak bisa diedit di peramban.`;
-  el("btn-biner-lihat").onclick = () => bukaBerkasUnduh(path).catch(
-    (e) => { el("biner-info").textContent = "gagal membuka: " + e.message; });
-  el("btn-biner-unduh").onclick = () => unduhBerkasUnduh(path).catch(
-    (e) => { el("biner-info").textContent = "gagal mengunduh: " + e.message; });
-}
-
-async function muatSerial(bab, profil) {
-  const path = `output/serial/${profil}/bab-${nomorDua(bab)}.html`;
-  try {
-    const d = await api("/api/file?path=" + encodeURIComponent(path));
-    const badan = /<body[^>]*>([\s\S]*)<\/body>/i.exec(d.isi);
-    const kotak = el("serial-pratinjau");
-    kotak.innerHTML = sanitasi(badan ? badan[1] : d.isi);
-    kotak.hidden = false;
-    el("btn-salin").hidden = false;
-    el("serial-info").textContent = `${d.kata} kata · ${path}`;
-  } catch (e) {
-    el("serial-info").textContent = "gagal memuat hasil: " + e.message;
+  function autosize() {
+    var ta = $('editor-textarea');
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(ta.scrollHeight, window.innerHeight * 0.6) + 'px';
   }
-}
 
-async function salinKaya() {
-  const kotak = el("serial-pratinjau");
-  const html = kotak.innerHTML, teks = kotak.innerText;
-  try {
-    await navigator.clipboard.write([new ClipboardItem({
-      "text/html": new Blob([html], {type: "text/html"}),
-      "text/plain": new Blob([teks], {type: "text/plain"}),
-    })]);
-    el("serial-info").textContent = "tersalin ke clipboard (rich text)";
-  } catch (e) {
-    const r = document.createRange();
-    r.selectNodeContents(kotak);
-    const s = getSelection();
-    s.removeAllRanges(); s.addRange(r);
-    el("serial-info").textContent = "Clipboard API tidak tersedia; teks dipilih, tekan Ctrl+C";
+  function updateStats() {
+    var ta = $('editor-textarea');
+    var teks = ta.value || '';
+    var kata = teks.trim() ? teks.trim().split(/\s+/).length : 0;
+    $('stat-words').textContent = kata + ' ' + t('ui.status.words');
+    $('stat-chars').textContent = teks.length + ' ' + t('ui.status.chars');
+    var menit = Math.max(1, Math.round(kata / 200));
+    $('stat-read').textContent = menit + ' ' + t('ui.status.reading');
+    var target = (state.boot && state.boot.daily_word_target) || 0;
+    var pct = target > 0 ? Math.min(100, Math.round(kata * 100 / target)) : 0;
+    $('goal-fill').style.width = pct + '%';
+    $('goal-text').textContent = target > 0 ? kata + '/' + target : '';
   }
-}
 
-/* ---------------------------------------------------------------- tema & palet */
-const KUNCI_TEMA = "ncw-tema", KUNCI_UKURAN = "ncw-ukuran";
-
-function terapkanTema(nama) {
-  if (nama === "auto") document.documentElement.removeAttribute("data-tema");
-  else document.documentElement.dataset.tema = nama;
-  localStorage.setItem(KUNCI_TEMA, nama);
-}
-
-function terapkanUkuran(px) {
-  const n = Math.max(15, Math.min(26, Number(px) || 18));
-  document.documentElement.style.setProperty("--naskah", n + "px");
-  localStorage.setItem(KUNCI_UKURAN, String(n));
-  // Ukuran huruf berubah = tinggi baris berubah; lapis harus ikut sejajar.
-  sejajarkanLapis();
-}
-
-const LAYAR_PONSEL = ["berkas", "tulis", "panel"];
-
-function aturTinggiBerkas() {
-  const wadah = document.querySelector(".pohon-wadah");
-  if (!wadah) return;
-  // Mode fokus menyembunyikan sidebar; jangan ukur tinggi yang tak terpakai.
-  if (document.body.dataset.fokus) { wadah.style.height = ""; return; }
-  if (window.innerWidth > 880 || document.body.dataset.layar !== "berkas") {
-    wadah.style.height = "";
-    return;
+  function scheduleSave() {
+    state.dirty = true;
+    setStatus('saving');
+    clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(function () { saveChapter(false); }, 900);
   }
-  const kepala = document.querySelector("header");
-  const bar = document.getElementById("layar-ponsel");
-  const tinggiHeader = kepala ? kepala.getBoundingClientRect().height : 0;
-  const tinggiBar = bar ? bar.getBoundingClientRect().height : 0;
-  wadah.style.height = Math.max(220, Math.round(window.innerHeight - tinggiHeader - tinggiBar)) + "px";
-}
 
-function setLayar(nama) {
-  if (!LAYAR_PONSEL.includes(nama)) return;
-  document.body.dataset.layar = nama;
-  aturTinggiBerkas();
-  document.querySelectorAll("#layar-ponsel button").forEach((b) => {
-    b.setAttribute("aria-selected", b.dataset.layar === nama ? "true" : "false");
+  function saveChapter(immediate) {
+    if (!state.chapter || state.saving) return;
+    if (immediate) clearTimeout(state.saveTimer);
+    var isi = $('editor-textarea').value;
+    if (isi === state.chapter.isi) { state.dirty = false; setStatus('saved'); return; }
+    state.saving = true;
+    setStatus('saving');
+    api('/api/chapters/' + encodeURIComponent(state.chapter.id), {
+      method: 'PUT',
+      body: { isi: isi, if_match: state.chapter.hash }
+    }).then(function (data) {
+      state.chapter.hash = data.hash;
+      state.chapter.words = data.words;
+      state.chapter.isi = isi;
+      state.dirty = false;
+      state.saving = false;
+      setStatus('saved');
+      var c = (state.boot.chapters || []).filter(function (x) { return x.id === data.id; })[0];
+      if (c) { c.words = data.words; renderChapterList(); }
+      updateStats();
+    }).catch(function (e) {
+      state.saving = false;
+      if (e.status === 409) {
+        setStatus('conflict');
+        toast(t('ui.status.conflict'), 7000);
+      } else {
+        setStatus('failed');
+        toast(e.message, 6000);
+      }
+    });
+  }
+  // ------------------------------------------------------- codex backdrop
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function codexIndex() {
+    var list = [];
+    state.codex.forEach(function (e) {
+      var names = [e.name].concat(e.aliases || []);
+      names.forEach(function (n) {
+        n = String(n || '').trim();
+        if (n.length >= 2) list.push({ term: n, entry: e });
+      });
+    });
+    list.sort(function (a, b) { return b.term.length - a.term.length; });
+    return list;
+  }
+
+  function renderBackdrop() {
+    var ta = $('editor-textarea');
+    var teks = ta.value + '\n';
+    var items = codexIndex();
+    var ranges = [];
+    if (items.length) {
+      items.forEach(function (it) {
+        var pat = new RegExp('(?<!\\w)' + it.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)', 'gi');
+        var m;
+        while ((m = pat.exec(teks)) !== null) {
+          ranges.push({ s: m.index, e: m.index + m[0].length, entry: it.entry });
+          if (m.index === pat.lastIndex) pat.lastIndex++;
+        }
+      });
+    }
+    ranges.sort(function (a, b) { return a.s - b.s || b.e - a.e; });
+    var clean = [];
+    var lastEnd = -1;
+    ranges.forEach(function (r) {
+      if (r.s >= lastEnd) { clean.push(r); lastEnd = r.e; }
+    });
+    var out = '';
+    var pos = 0;
+    clean.forEach(function (r) {
+      out += escapeHtml(teks.slice(pos, r.s));
+      out += '<mark class="codex-underline" data-type="' + escapeHtml(r.entry.type) +
+        '" data-codex="' + escapeHtml(r.entry.id) + '">' +
+        escapeHtml(teks.slice(r.s, r.e)) + '</mark>';
+      pos = r.e;
+    });
+    out += escapeHtml(teks.slice(pos));
+    $('editor-backdrop').innerHTML = out;
+    state.codexRanges = clean;
+    syncPeekTargets();
+  }
+
+  function codexAtCaret() {
+    var ta = $('editor-textarea');
+    var pos = ta.selectionStart;
+    var ranges = state.codexRanges || [];
+    for (var i = 0; i < ranges.length; i++) {
+      if (pos >= ranges[i].s && pos <= ranges[i].e) return ranges[i];
+    }
+    return null;
+  }
+
+  function peekAtCaret() {
+    if (selectionOffsets()) return;
+    var r = codexAtCaret();
+    if (!r) return;
+    var m = mirrorRect(r.s, r.e);
+    var ta = $('editor-textarea');
+    var box = ta.getBoundingClientRect();
+    var rect = {
+      left: box.left + m.left, top: box.top + m.top,
+      width: m.width, height: m.height,
+      bottom: box.top + m.top + m.height
+    };
+    showPeek(r.entry.id, rect);
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(function () { $('codex-peek').hidden = true; }, 6000);
+  }
+
+  function syncPeekTargets() {
+    var layer = $('peek-layer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'peek-layer';
+      layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:58';
+      document.body.appendChild(layer);
+    }
+    layer.innerHTML = '';
+    var marks = $('editor-backdrop').querySelectorAll('mark.codex-underline');
+    Array.prototype.forEach.call(marks, function (mk) {
+      var rect = mk.getBoundingClientRect();
+      if (!rect.width || rect.bottom < 0 || rect.top > window.innerHeight) return;
+      var hot = document.createElement('div');
+      hot.style.cssText = 'position:fixed;pointer-events:auto;left:' + rect.left +
+        'px;top:' + rect.top + 'px;width:' + rect.width + 'px;height:' + rect.height +
+        'px;cursor:help;border-radius:2px';
+      var id = mk.getAttribute('data-codex');
+      hot.addEventListener('mouseenter', function () { showPeek(id, rect); });
+      hot.addEventListener('mouseleave', function () { scheduleHidePeek(); });
+      layer.appendChild(hot);
+    });
+  }
+
+  var peekTimer = null;
+  function scheduleHidePeek() {
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(function () { $('codex-peek').hidden = true; }, 160);
+  }
+
+  function showPeek(id, rect) {
+    var entry = state.codex.filter(function (e) { return e.id === id; })[0];
+    if (!entry) return;
+    clearTimeout(peekTimer);
+    var peek = $('codex-peek');
+    $('peek-name').textContent = entry.name;
+    $('peek-type').textContent = entry.type;
+    $('peek-type').setAttribute('data-type', entry.type);
+    $('peek-summary').textContent = entry.summary || '';
+    peek.hidden = false;
+    var left = Math.min(rect.left, window.innerWidth - 300);
+    var top = rect.bottom + 8;
+    if (top + 140 > window.innerHeight) top = Math.max(8, rect.top - 148);
+    peek.style.left = Math.max(8, left) + 'px';
+    peek.style.top = top + 'px';
+    $('peek-edit').onclick = function () {
+      peek.hidden = true;
+      switchTab('codex');
+      editCodex(entry.id);
+    };
+    peek.addEventListener('mouseenter', function () { clearTimeout(peekTimer); });
+    peek.addEventListener('mouseleave', scheduleHidePeek);
+  }
+
+  // ------------------------------------------------------- selection rect
+  function mirrorRect(start, end) {
+    var ta = $('editor-textarea');
+    var cs = window.getComputedStyle(ta);
+    var mirror = document.createElement('div');
+    var props = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing',
+      'textTransform', 'wordSpacing', 'padding', 'border', 'whiteSpace', 'overflowWrap',
+      'wordBreak', 'tabSize', 'boxSizing'];
+    props.forEach(function (p) { mirror.style[p] = cs[p]; });
+    mirror.style.position = 'absolute';
+    mirror.style.visibility = 'hidden';
+    mirror.style.left = '-9999px';
+    mirror.style.top = '0';
+    mirror.style.width = ta.getBoundingClientRect().width + 'px';
+    mirror.style.height = 'auto';
+    var before = document.createTextNode(ta.value.slice(0, start));
+    var span = document.createElement('span');
+    span.textContent = ta.value.slice(start, end) || ' ';
+    mirror.appendChild(before);
+    mirror.appendChild(span);
+    document.body.appendChild(mirror);
+    var r = span.getBoundingClientRect();
+    var mr = mirror.getBoundingClientRect();
+    var out = {
+      left: r.left - mr.left,
+      top: r.top - mr.top,
+      width: r.width,
+      height: r.height
+    };
+    document.body.removeChild(mirror);
+    return out;
+  }
+
+  function selectionOffsets() {
+    var ta = $('editor-textarea');
+    var s = ta.selectionStart;
+    var e = ta.selectionEnd;
+    if (s == null || e == null || s === e) return null;
+    var teks = ta.value.slice(s, e);
+    if (!teks.trim()) return null;
+    return { start: s, end: e, text: teks };
+  }
+
+  function paragraphOffsets() {
+    var ta = $('editor-textarea');
+    var pos = ta.selectionStart == null ? 0 : ta.selectionStart;
+    var val = ta.value;
+    var start = val.lastIndexOf('\n\n', Math.max(0, pos - 1));
+    start = start < 0 ? 0 : start + 2;
+    var end = val.indexOf('\n\n', pos);
+    end = end < 0 ? val.length : end;
+    while (start < end && /\s/.test(val.charAt(start))) start++;
+    while (end > start && /\s/.test(val.charAt(end - 1))) end--;
+    if (start >= end) return null;
+    return { start: start, end: end, text: val.slice(start, end) };
+  }
+
+  function activateAI() {
+    var ta = $('editor-textarea');
+    var sel = selectionOffsets();
+    if (!sel) sel = paragraphOffsets();
+    if (!sel) return;
+    ta.focus();
+    ta.setSelectionRange(sel.start, sel.end);
+    state.selection = sel;
+    positionToolbar();
+    $('ai-toolbar').hidden = false;
+  }
+
+  function quickAddCodex() {
+    var sel = selectionOffsets() || paragraphOffsets();
+    switchTab('codex');
+    $('app-shell').setAttribute('data-hide-right', 'false');
+    newCodex();
+    if (sel) $('codex-name').value = sel.text.split('\n')[0].slice(0, 60);
+    $('codex-name').focus();
+  }
+
+  function positionToolbar() {
+    var sel = selectionOffsets();
+    var bar = $('ai-toolbar');
+    var card = $('ai-diff-card');
+    if (!sel || !card.hidden) { bar.hidden = true; return; }
+    state.selection = sel;
+    var ta = $('editor-textarea');
+    var rect = ta.getBoundingClientRect();
+    var m = mirrorRect(sel.start, sel.end);
+    var scroll = $('editor-scroll-container');
+    var barLeft = rect.left + m.left;
+    var barTop = rect.top + m.top - 44 + (rect.height - ta.clientHeight);
+    bar.hidden = false;
+    var bw = bar.offsetWidth || 360;
+    barLeft = Math.max(8, Math.min(barLeft, window.innerWidth - bw - 8));
+    barTop = Math.max(56, Math.min(barTop, window.innerHeight - 50));
+    bar.style.left = barLeft + 'px';
+    bar.style.top = barTop + 'px';
+    void scroll;
+  }
+  // --------------------------------------------------------------- codex
+  function renderCodex() {
+    var list = $('codex-list');
+    list.innerHTML = '';
+    var q = state.codexSearch.toLowerCase();
+    var items = state.codex.filter(function (e) {
+      if (state.codexFilter !== 'all' && e.type !== state.codexFilter) return false;
+      if (!q) return true;
+      return (e.name + ' ' + (e.aliases || []).join(' ') + ' ' + e.summary).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!items.length) {
+      var d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = t('ui.codex.empty');
+      list.appendChild(d);
+      return;
+    }
+    items.forEach(function (e) {
+      var b = document.createElement('button');
+      b.className = 'codex-card';
+      b.setAttribute('data-testid', 'codex-card');
+      b.setAttribute('data-type', e.type);
+      var head = document.createElement('span');
+      head.className = 'cc-head';
+      var nm = document.createElement('span');
+      nm.className = 'cc-name';
+      nm.textContent = e.name;
+      var tg = document.createElement('span');
+      tg.className = 'tag';
+      tg.setAttribute('data-type', e.type);
+      tg.textContent = e.type;
+      head.appendChild(nm); head.appendChild(tg);
+      var sum = document.createElement('span');
+      sum.className = 'cc-summary';
+      sum.textContent = e.summary || '';
+      b.appendChild(head); b.appendChild(sum);
+      b.addEventListener('click', function () { editCodex(e.id); });
+      list.appendChild(b);
+    });
+  }
+
+  function editCodex(id) {
+    var e = state.codex.filter(function (x) { return x.id === id; })[0];
+    if (!e) return;
+    state.editing = id;
+    $('codex-id').value = id;
+    $('codex-name').value = e.name;
+    $('codex-type').value = e.type;
+    $('codex-summary').value = e.summary || '';
+    $('codex-aliases').value = (e.aliases || []).join(', ');
+    $('codex-form').hidden = false;
+    $('codex-name').focus();
+  }
+
+  function newCodex() {
+    state.editing = null;
+    $('codex-form').reset();
+    $('codex-id').value = '';
+    $('codex-type').value = 'character';
+    $('codex-form').hidden = false;
+    $('codex-name').focus();
+  }
+
+  function saveCodex() {
+    var nama = $('codex-name').value.trim();
+    if (!nama) return;
+    var item = {
+      name: nama,
+      type: $('codex-type').value,
+      summary: $('codex-summary').value,
+      aliases: $('codex-aliases').value.split(',').map(function (s) { return s.trim(); })
+        .filter(Boolean)
+    };
+    var next = state.codex.filter(function (e) { return e.id !== state.editing; });
+    if (state.editing) {
+      var lama = state.codex.filter(function (e) { return e.id === state.editing; })[0];
+      if (lama) { item.id = lama.id; next = state.codex.slice(); next.forEach(function (e, i) { if (e.id === lama.id) next[i] = item; }); }
+    } else {
+      next = state.codex.concat([item]);
+    }
+    api('/api/codex', { method: 'PUT', body: { codex: next } }).then(function (data) {
+      state.boot = data;
+      state.codex = data.codex || [];
+      $('codex-form').hidden = true;
+      renderCodex();
+      renderBackdrop();
+      toast(t('ui.status.saved'));
+    }).catch(function (e) { toast(e.message, 5000); });
+  }
+
+  // --------------------------------------------------------- voice / snapshots
+  function saveVoice() {
+    api('/api/codex', { method: 'PUT', body: { voice_guide: $('voice-guide').value } })
+      .then(function (data) { state.boot = data; toast(t('ui.status.saved')); })
+      .catch(function (e) { toast(e.message, 5000); });
+  }
+
+  function renderSnapshots(list) {
+    state.snapshots = list || [];
+    var box = $('snapshot-list');
+    box.innerHTML = '';
+    if (!state.snapshots.length) {
+      var d = document.createElement('div');
+      d.className = 'muted';
+      d.textContent = t('ui.snapshots.empty');
+      box.appendChild(d);
+      return;
+    }
+    state.snapshots.forEach(function (s) {
+      var row = document.createElement('div');
+      row.className = 'snapshot-row';
+      var lbl = document.createElement('span');
+      lbl.textContent = s.timestamp + ' · ' + s.words + ' ' + t('ui.status.words');
+      var btn = document.createElement('button');
+      btn.className = 'ghost small';
+      btn.textContent = t('ui.snapshots.restore');
+      btn.addEventListener('click', function () {
+        if (!window.confirm(t('ui.snapshots.confirm'))) return;
+        api('/api/snapshots/restore', {
+          method: 'POST',
+          body: { name: s.name, if_match: state.chapter ? state.chapter.hash : '' }
+        }).then(function (data) {
+          state.chapter.hash = data.hash;
+          state.chapter.isi = data.isi;
+          $('editor-textarea').value = data.isi;
+          renderBackdrop(); autosize(); updateStats();
+          setStatus('saved');
+          toast(t('ui.status.saved'));
+        }).catch(function (e) { toast(e.message, 5000); });
+      });
+      row.appendChild(lbl); row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
+
+  function createSnapshot() {
+    if (!state.chapter) return;
+    api('/api/snapshots', {
+      method: 'POST',
+      body: { chapter: state.chapter.id, text: $('editor-textarea').value }
+    }).then(function (data) {
+      renderSnapshots(data.snapshots || []);
+      toast(t('ui.status.saved'));
+    }).catch(function (e) { toast(e.message, 5000); });
+  }
+
+  function runDetect() {
+    if (!state.chapter) return;
+    var out = $('detect-result');
+    out.textContent = t('ui.detect.running');
+    api('/api/detect', { method: 'POST', body: { chapter: state.chapter.id } })
+      .then(function (data) {
+        var res = (data.result && data.result.results && data.result.results[0]) || data.result || {};
+        var label = res.prediction_short || res.prediction || t('ui.detect.unknown');
+        var ai = typeof res.fraction_ai === 'number' ? Math.round(res.fraction_ai * 100) : null;
+        out.textContent = label + (ai != null ? ' · AI ' + ai + '%' : '');
+      }).catch(function (e) { out.textContent = e.message; });
+  }
+  // -------------------------------------------------------------------- AI
+  function runAI(mode) {
+    var sel = state.selection || selectionOffsets();
+    if (!sel || !state.chapter) { toast(t('ui.ai.error'), 4000); return; }
+    var instruksi = '';
+    if (mode === 'custom') {
+      instruksi = ($('ai-custom').value || '').trim();
+      if (!instruksi) { $('ai-custom').hidden = false; $('ai-custom').focus(); return; }
+    }
+    $('ai-toolbar').hidden = true;
+    var card = $('ai-diff-card');
+    card.hidden = false;
+    $('diff-title').textContent = t('ui.ai.' + mode) || t('ui.ai.custom');
+    $('diff-original').textContent = sel.text;
+    $('diff-proposal').textContent = t('ui.ai.waiting');
+    $('diff-variants').hidden = true;
+    $('diff-replace').disabled = true;
+    $('diff-insert').disabled = true;
+    state.ai = { sel: sel, mode: mode, text: '', variants: [], active: 0 };
+    persistAI(sel, mode, instruksi);
+  }
+
+  function persistAI(sel, mode, instruksi) {
+    var badan = {
+      chapter: state.chapter.id, start: sel.start, end: sel.end,
+      selected: sel.text, mode: mode, instruction: instruksi
+    };
+    var tok = LS.getItem('ncw.token');
+    var headers = { 'Content-Type': 'application/json' };
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
+    fetch('/api/ai/transform', {
+      method: 'POST', headers: headers, body: JSON.stringify(badan)
+    }).then(function (res) {
+      if (!res.ok) return res.json().then(function (d) {
+        throw new Error((d.error && d.error.pesan) || ('HTTP ' + res.status));
+      });
+      var reader = res.body.getReader();
+      var dec = new TextDecoder();
+      var buf = '';
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) return finishAI();
+          buf += dec.decode(r.value, { stream: true });
+          var idx;
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            var blok = buf.slice(0, idx).trim();
+            buf = buf.slice(idx + 2);
+            if (!blok || blok.indexOf('data:') !== 0) continue;
+            var obj;
+            try { obj = JSON.parse(blok.slice(5).trim()); } catch (e) { continue; }
+            if (obj.type === 'token') {
+              state.ai.text += obj.text;
+              $('diff-proposal').textContent = currentAIText();
+            } else if (obj.type === 'error') {
+              throw new Error(obj.message || t('ui.ai.error'));
+            }
+          }
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function (e) {
+      $('diff-proposal').textContent = t('ui.ai.error') + ': ' + e.message;
+      $('diff-replace').disabled = true;
+      $('diff-insert').disabled = true;
+    });
+  }
+
+  function currentAIText() {
+    if (!state.ai) return '';
+    if (state.ai.mode === 'variants' && state.ai.variants.length) {
+      return state.ai.variants[state.ai.active] || '';
+    }
+    return state.ai.text;
+  }
+
+  function finishAI() {
+    if (!state.ai) return;
+    if (state.ai.mode === 'variants') {
+      var parts = state.ai.text.split(/^\s*---VARIANT---\s*$/m)
+        .map(function (s) { return s.trim(); }).filter(Boolean);
+      state.ai.variants = parts.length ? parts : [state.ai.text.trim()];
+      state.ai.active = 0;
+      renderVariantTabs();
+    }
+    $('diff-proposal').textContent = currentAIText() || t('ui.ai.error');
+    $('diff-replace').disabled = false;
+    $('diff-insert').disabled = false;
+  }
+
+  function renderVariantTabs() {
+    var box = $('diff-variants');
+    box.innerHTML = '';
+    if (!state.ai || state.ai.variants.length < 2) { box.hidden = true; return; }
+    box.hidden = false;
+    state.ai.variants.forEach(function (v, i) {
+      var b = document.createElement('button');
+      b.textContent = t('ui.ai.variant', { n: i + 1 });
+      if (i === state.ai.active) b.className = 'active';
+      b.addEventListener('click', function () {
+        state.ai.active = i;
+        renderVariantTabs();
+        $('diff-proposal').textContent = currentAIText();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function applyAI(insertOnly) {
+    if (!state.ai) return;
+    var teks = currentAIText();
+    if (!teks) return;
+    var ta = $('editor-textarea');
+    var sel = state.ai.sel;
+    var nilai = ta.value;
+    var baru;
+    if (insertOnly) {
+      baru = nilai.slice(0, sel.end) + '\n\n' + teks + nilai.slice(sel.end);
+    } else {
+      baru = nilai.slice(0, sel.start) + teks + nilai.slice(sel.end);
+    }
+    api('/api/snapshots', { method: 'POST', body: { chapter: state.chapter.id, text: nilai } })
+      .catch(function () { return null; })
+      .then(function () {
+        ta.value = baru;
+        closeAICard();
+        renderBackdrop(); autosize(); updateStats(); scheduleSave();
+        ta.focus();
+      });
+  }
+
+  function closeAICard() {
+    $('ai-diff-card').hidden = true;
+    state.ai = null;
+    $('ai-toolbar').hidden = true;
+  }
+  // ---------------------------------------------------------------- export
+  function openExport() {
+    $('export-backdrop').hidden = false;
+    $('export-modal').hidden = false;
+    $('export-result').textContent = '';
+  }
+
+  function closeExport() {
+    $('export-backdrop').hidden = true;
+    $('export-modal').hidden = true;
+  }
+
+  function runExport() {
+    var fmt = $('export-format').value;
+    var out = $('export-result');
+    out.textContent = t('ui.export.running');
+    $('export-generate').disabled = true;
+    api('/api/publish', {
+      method: 'POST',
+      body: {
+        format: fmt,
+        font: $('export-font').value,
+        chapter: state.chapter ? Number(state.chapter.id.replace(/\D+/g, '')) : 1,
+        validate: $('export-validate').checked
+      }
+    }).then(function (data) {
+      out.innerHTML = '';
+      var judul = document.createElement('div');
+      judul.textContent = t('ui.export.done') + ':';
+      out.appendChild(judul);
+      (data.files || []).forEach(function (f) {
+        var a = document.createElement('a');
+        a.href = '/api/unduh?path=' + encodeURIComponent(f.path) + '&unduh=1';
+        a.textContent = '✓ ' + f.path + ' (' + Math.round(f.size / 1024) + ' KB)';
+        a.style.display = 'block';
+        a.style.color = 'var(--accent-primary)';
+        out.appendChild(a);
+      });
+      if (data.log) {
+        var pre = document.createElement('pre');
+        pre.style.whiteSpace = 'pre-wrap';
+        pre.style.fontSize = '11px';
+        pre.textContent = data.log;
+        out.appendChild(pre);
+      }
+    }).catch(function (e) {
+      out.textContent = t('ui.export.error') + ': ' + e.message;
+    }).then(function () { $('export-generate').disabled = false; });
+  }
+
+  // -------------------------------------------------------------- i18n / UI
+  function applyPreferences() {
+    var tema = restored('theme', 'sepia');
+    var font = restored('font', 'serif');
+    document.documentElement.setAttribute('data-theme', tema);
+    $('workspace').setAttribute('data-font', font);
+    var sh = $('app-shell');
+    var sempit = window.innerWidth <= 760;
+    var sedang = window.innerWidth <= 1000;
+    sh.setAttribute('data-hide-left', sempit ? 'true' : 'false');
+    sh.setAttribute('data-hide-right', sedang ? 'true' : 'false');
+    markActive('theme-switch', 'theme', tema);
+    markActive('font-switch', 'font', font);
+    markActive('locale-switch', 'locale', state.locale);
+  }
+
+  function markActive(groupId, attr, value) {
+    var group = $(groupId);
+    if (!group) return;
+    Array.prototype.forEach.call(group.querySelectorAll('button'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-' + attr) === value);
+    });
+  }
+
+  function applyTranslations() {
+    document.documentElement.lang = state.locale;
+    $('binder-title').textContent = t('ui.binder.title');
+    $('btn-new-chapter').textContent = t('ui.binder.new');
+    $('editor-textarea').setAttribute('placeholder', t('ui.editor.placeholder'));
+    $('btn-toggle-left').title = t('ui.header.toggle_left');
+    $('btn-toggle-left').setAttribute('aria-label', t('ui.header.toggle_left'));
+    $('btn-toggle-right').title = t('ui.header.toggle_right');
+    $('btn-toggle-right').setAttribute('aria-label', t('ui.header.toggle_right'));
+    $('btn-zen').title = t('ui.header.zen');
+    $('btn-zen').setAttribute('aria-label', t('ui.header.zen'));
+    $('btn-export').textContent = t('ui.header.export');
+    $('tab-codex').textContent = t('ui.inspector.codex');
+    $('tab-assistant').textContent = t('ui.inspector.assistant');
+    $('codex-search').placeholder = t('ui.codex.search');
+    var filters = $('codex-filters').querySelectorAll('button');
+    var fkeys = ['ui.codex.all', 'ui.codex.character', 'ui.codex.location', 'ui.codex.lore'];
+    Array.prototype.forEach.call(filters, function (b, i) { if (fkeys[i]) b.textContent = t(fkeys[i]); });
+    $('btn-new-entry').textContent = t('ui.codex.new');
+    var labels = $('codex-form').querySelectorAll('label');
+    if (labels[0]) labels[0].childNodes[0].nodeValue = t('ui.codex.name');
+    if (labels[1]) labels[1].childNodes[0].nodeValue = t('ui.codex.type');
+    if (labels[2]) labels[2].childNodes[0].nodeValue = t('ui.codex.summary');
+    if (labels[3]) labels[3].childNodes[0].nodeValue = t('ui.codex.aliases');
+    $('codex-aliases').placeholder = t('ui.codex.aliases');
+    $('codex-form').querySelector('button[type="submit"]').textContent = t('ui.codex.save');
+    $('btn-codex-cancel').textContent = t('ui.codex.cancel');
+    $('panel-assistant').querySelectorAll('h3')[0].textContent = t('ui.voice.title');
+    $('voice-guide').placeholder = t('ui.voice.placeholder');
+    $('btn-save-voice').textContent = t('ui.voice.save');
+    $('panel-assistant').querySelectorAll('h3')[1].textContent = t('ui.detect.title');
+    $('btn-detect').textContent = t('ui.detect.button');
+    $('panel-assistant').querySelectorAll('h3')[2].textContent = t('ui.snapshots.title');
+    $('btn-snapshot').textContent = t('ui.snapshots.create');
+    var modes = $('ai-toolbar').querySelectorAll('button');
+    var mkeys = ['ui.ai.sensory', 'ui.ai.show', 'ui.ai.variants', 'ui.ai.custom'];
+    Array.prototype.forEach.call(modes, function (b, i) { if (mkeys[i]) b.textContent = t(mkeys[i]); });
+    $('ai-custom').placeholder = t('ui.ai.custom_placeholder');
+    $('diff-retry').textContent = t('ui.ai.retry');
+    $('diff-insert').textContent = t('ui.ai.insert');
+    $('diff-replace').textContent = t('ui.ai.replace');
+    $('diff-close').title = t('ui.ai.cancel');
+    $('peek-edit').textContent = t('ui.peek.edit');
+    $('btn-zen-exit').textContent = t('ui.editor.zen_exit');
+    var ex = $('export-modal');
+    ex.querySelector('.diff-head strong').textContent = t('ui.export.title');
+    var exLabels = ex.querySelectorAll('label');
+    if (exLabels[0]) exLabels[0].childNodes[0].nodeValue = t('ui.export.format');
+    if (exLabels[1]) exLabels[1].childNodes[0].nodeValue = t('ui.export.font');
+    if (exLabels[2]) {
+      var cb = exLabels[2].querySelector('input');
+      exLabels[2].textContent = '';
+      exLabels[2].appendChild(cb);
+      exLabels[2].appendChild(document.createTextNode(' ' + t('ui.export.validate')));
+    }
+    $('export-generate').textContent = t('ui.export.generate');
+    $('export-close').title = t('ui.export.close');
+    var opts = $('export-format').options;
+    var okeys = ['ui.export.docx', 'ui.export.epub', 'ui.export.pdf', 'ui.export.a5', 'ui.export.html'];
+    Array.prototype.forEach.call(opts, function (o, i) { if (okeys[i]) o.textContent = t(okeys[i]); });
+    setStatus(state.dirty ? 'saving' : 'saved');
+    updateStats();
+    renderChapterList();
+    renderCodex();
+  }
+
+  function switchTab(name) {
+    var codex = name === 'codex';
+    $('tab-codex').classList.toggle('active', codex);
+    $('tab-assistant').classList.toggle('active', !codex);
+    $('panel-codex').hidden = !codex;
+    $('panel-assistant').hidden = codex;
+  }
+
+  function setZen(on) {
+    state.zen = on;
+    $('app-shell').setAttribute('data-zen', on ? 'true' : 'false');
+  }
+
+  function refreshChapters() {
+    api('/api/bootstrap').then(function (data) {
+      state.boot.chapters = data.chapters || [];
+      state.boot.snapshots = data.snapshots || [];
+      renderChapterList();
+    });
+  }
+
+  function newChapter() {
+    api('/api/chapters', { method: 'POST', body: {} }).then(function (data) {
+      return api('/api/bootstrap').then(function (b) {
+        state.boot.chapters = b.chapters || [];
+        renderChapterList();
+        loadChapter(data.id);
+      });
+    }).catch(function (e) { toast(e.message, 5000); });
+  }
+
+  // ------------------------------------------------------------------ events
+  function wire() {
+    var ta = $('editor-textarea');
+    ta.addEventListener('input', function () {
+      renderBackdrop(); autosize(); updateStats(); scheduleSave();
+    });
+    ta.addEventListener('scroll', function () {
+      syncPeekTargets();
+    });
+    ta.addEventListener('mouseup', function () { setTimeout(positionToolbar, 0); });
+    ta.addEventListener('click', function () { setTimeout(peekAtCaret, 0); });
+    ta.addEventListener('keyup', function (e) {
+      if (e.shiftKey || e.key === 'Escape') setTimeout(positionToolbar, 0);
+    });
+    ta.addEventListener('blur', function () { saveChapter(true); });
+
+    $('editor-scroll-container').addEventListener('scroll', function () { syncPeekTargets(); });
+    window.addEventListener('resize', function () { syncPeekTargets(); positionToolbar(); });
+
+    $('btn-toggle-left').addEventListener('click', function () {
+      var sh = $('app-shell');
+      sh.setAttribute('data-hide-left', sh.getAttribute('data-hide-left') === 'true' ? 'false' : 'true');
+    });
+    $('btn-toggle-right').addEventListener('click', function () {
+      var sh = $('app-shell');
+      sh.setAttribute('data-hide-right', sh.getAttribute('data-hide-right') === 'true' ? 'false' : 'true');
+    });
+    $('btn-zen').addEventListener('click', function () { setZen(!state.zen); });
+    $('btn-zen-exit').addEventListener('click', function () { setZen(false); });
+
+    $('theme-switch').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var v = b.getAttribute('data-theme');
+      document.documentElement.setAttribute('data-theme', v);
+      persist('theme', v); markActive('theme-switch', 'theme', v);
+    });
+    $('font-switch').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var v = b.getAttribute('data-font');
+      $('workspace').setAttribute('data-font', v);
+      persist('font', v); markActive('font-switch', 'font', v);
+      renderBackdrop();
+    });
+    $('locale-switch').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      state.locale = b.getAttribute('data-locale');
+      persist('locale', state.locale);
+      markActive('locale-switch', 'locale', state.locale);
+      applyTranslations();
+    });
+
+    $('btn-export').addEventListener('click', openExport);
+    $('export-close').addEventListener('click', closeExport);
+    $('export-backdrop').addEventListener('click', closeExport);
+    $('export-generate').addEventListener('click', runExport);
+
+    $('btn-new-chapter').addEventListener('click', newChapter);
+    $('btn-new-entry').addEventListener('click', newCodex);
+    $('btn-codex-cancel').addEventListener('click', function () { $('codex-form').hidden = true; });
+    $('codex-form').addEventListener('submit', function (e) { e.preventDefault(); saveCodex(); });
+    $('codex-search').addEventListener('input', function (e) { state.codexSearch = e.target.value; renderCodex(); });
+    $('codex-filters').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      state.codexFilter = b.getAttribute('data-filter');
+      Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) {
+        x.classList.toggle('active', x === b);
+      });
+      renderCodex();
+    });
+    $('tab-codex').addEventListener('click', function () { switchTab('codex'); });
+    $('tab-assistant').addEventListener('click', function () { switchTab('assistant'); });
+    $('btn-save-voice').addEventListener('click', saveVoice);
+    $('btn-snapshot').addEventListener('click', createSnapshot);
+    $('btn-detect').addEventListener('click', runDetect);
+
+    $('ai-toolbar').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      runAI(b.getAttribute('data-mode'));
+    });
+    $('diff-close').addEventListener('click', closeAICard);
+    $('diff-replace').addEventListener('click', function () { applyAI(false); });
+    $('diff-insert').addEventListener('click', function () { applyAI(true); });
+    $('diff-retry').addEventListener('click', function () {
+      if (state.ai) runAI(state.ai.mode);
+    });
+
+    document.addEventListener('selectionchange', function () {
+      if (document.activeElement === ta) setTimeout(positionToolbar, 0);
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (!e.target.closest('#ai-toolbar') && !e.target.closest('#ai-diff-card')) {
+        if (document.activeElement !== ta) $('ai-toolbar').hidden = true;
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      var mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveChapter(true); }
+      if (mod && e.key === '\\') { e.preventDefault(); setZen(!state.zen); }
+      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); activateAI(); }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault(); quickAddCodex();
+      }
+      if (mod && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        $('btn-toggle-left').click();
+      }
+      if (e.key === 'Escape') {
+        if (!$('ai-diff-card').hidden) { closeAICard(); }
+        else if (!$('export-modal').hidden) { closeExport(); }
+        else if (!$('codex-peek').hidden) { $('codex-peek').hidden = true; }
+        else if (state.zen) { setZen(false); }
+        else { $('ai-toolbar').hidden = true; }
+      }
+    });
+  }
+
+  window.addEventListener('beforeunload', function (e) {
+    if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
   });
-}
 
-function muatTampilan() {
-  terapkanTema(localStorage.getItem(KUNCI_TEMA) || "auto");
-  terapkanUkuran(localStorage.getItem(KUNCI_UKURAN) || 18);
-}
-
-let proyek = [];
-
-async function muatProyek() {
-  try {
-    const d = await api("/api/projects");
-    proyek = d.proyek || [];
-  } catch (e) { proyek = []; }
-}
-
-async function bukaProyek(path) {
-  try {
-    await api("/api/open", {method: "POST", body: JSON.stringify({path})});
-    state.path = null; state.hash = ""; state.bab = null; state.dirty = false;
-    ta.value = "";
-    el("path-berkas").textContent = "belum ada berkas";
-    kosongkanKata();
-    await mulai();
-    statusPesan("proyek dibuka");
-  } catch (e) {
-    statusPesan("gagal membuka proyek: " + e.message);
-  }
-}
-
-function daftarPerintah() {
-  return [
-    {label: "Susun konteks bab", ket: "context", jalan: susunKonteks, syarat: !!state.bab},
-    {label: "Jalankan check", ket: "check", jalan: jalankanCek},
-    {label: "Build md, docx, epub", ket: "build", jalan: () => jalankanJob("build", [], "build")},
-    {label: "Buat paket serial (HTML)", ket: "serial", jalan: buatPaket},
-    {label: "Cadangkan versi", ket: "cadangan", jalan: bukaRiwayat},
-    {label: "Tulis draf AI", ket: "write", jalan: tulisDraf},
-    {label: "Tab: Check", jalan: () => pilihTab("cek")},
-    {label: "Tab: Publish", jalan: () => pilihTab("publish")},
-    {label: "Tab: AI", jalan: () => pilihTab("ai")},
-    {label: "Tema: terang", jalan: () => terapkanTema("terang")},
-    {label: "Tema: gelap", jalan: () => terapkanTema("gelap")},
-    {label: "Tema: ikut sistem", jalan: () => terapkanTema("auto")},
-    // Di ponsel hanya "seluruh layar"; kalimat/paragraf disembunyikan dari
-    // daftar supaya tidak menawarkan mode yang akan diturunkan diam-diam.
-    ...(ponsel() ? [] : [
-      {label: "Mode fokus: kalimat", ket: "Ctrl/Cmd+Shift+F", jalan: () => setFokus("kalimat")},
-      {label: "Mode fokus: paragraf", jalan: () => setFokus("paragraf")},
-    ]),
-    {label: "Mode fokus: seluruh layar", jalan: () => setFokus("layar")},
-    {label: "Keluar dari mode fokus", ket: "Esc", jalan: () => setFokus(null)},
-    {label: "Ganti proyek", ket: "Ctrl/Cmd+K", jalan: bukaPalet},
-    {label: "Naskah lebih besar", jalan: () => terapkanUkuran((Number(localStorage.getItem(KUNCI_UKURAN)) || 18) + 1)},
-    {label: "Naskah lebih kecil", jalan: () => terapkanUkuran((Number(localStorage.getItem(KUNCI_UKURAN)) || 18) - 1)},
-    ...proyek.map((p) => ({label: "Buka proyek: " + p.judul, ket: p.path,
-                           jalan: () => bukaProyek(p.path)})),
-  ];
-}
-
-let paletItem = [], paletPilih = 0;
-
-function isiPalet(q) {
-  const cari = q.toLowerCase();
-  paletItem = daftarPerintah()
-    .filter((p) => (!p.syarat || p.syarat) && p.label.toLowerCase().includes(cari))
-    .slice(0, 12);
-  paletPilih = 0;
-  const ul = el("palette-daftar");
-  ul.innerHTML = "";
-  if (!paletItem.length) {
-    ul.innerHTML = '<li class="kosong">Tidak ada perintah cocok.</li>';
-    return;
-  }
-  paletItem.forEach((p, i) => {
-    const li = document.createElement("li");
-    li.setAttribute("role", "option");
-    li.setAttribute("aria-selected", i === 0 ? "true" : "false");
-    li.innerHTML = `<span>${p.label}</span><span class="ket">${p.ket || ""}</span>`;
-    li.onclick = () => jalankanPalet(p);
-    ul.appendChild(li);
-  });
-}
-
-function sorotPalet(n) {
-  const li = el("palette-daftar").children;
-  if (!li.length || !paletItem.length) return;
-  paletPilih = (n + paletItem.length) % paletItem.length;
-  [...li].forEach((x, i) => x.setAttribute("aria-selected", i === paletPilih ? "true" : "false"));
-  li[paletPilih].scrollIntoView({block: "nearest"});
-}
-
-function bukaPalet() {
-  el("palette").hidden = false;
-  el("palette-input").value = "";
-  isiPalet("");
-  el("palette-input").focus();
-}
-
-function tutupPalet() {
-  el("palette").hidden = true;
-  el("btn-proyek").focus();
-}
-
-function jalankanPalet(p) {
-  tutupPalet();
-  if (p && p.jalan) p.jalan();
-}
-
-/* ---------------------------------------------------------------- format */
-/* Toolbar menulis Markdown pada seleksi. execCommand("insertText") dipakai
-   supaya tumpukan undo bawaan peramban tetap utuh; setRangeText hanya cadangan
-   bila peramban menolaknya. */
-function sisipTeks(teks, selA, selB) {
-  const a = ta.selectionStart, b = ta.selectionEnd;
-  ta.focus();
-  let ok = false;
-  try { ok = document.execCommand("insertText", false, teks); } catch (e) { ok = false; }
-  if (!ok) ta.setRangeText(teks, a, b, "end");
-  if (selA != null) ta.setSelectionRange(selA, selB);
-  ta.dispatchEvent(new Event("input", {bubbles: true}));
-}
-function bungkus(kiri, kanan, isiKosong) {
-  const a = ta.selectionStart, b = ta.selectionEnd;
-  const isi = ta.value.slice(a, b) || isiKosong;
-  const mulai = a + kiri.length;
-  sisipTeks(kiri + isi + kanan, mulai, mulai + isi.length);
-}
-function formatTebal() { bungkus("**", "**", "teks tebal"); }
-function formatMiring() { bungkus("*", "*", "teks miring"); }
-function formatTautan() {
-  const a = ta.selectionStart, b = ta.selectionEnd;
-  const isi = ta.value.slice(a, b) || "teks tautan";
-  const teks = `[${isi}](https://)`;
-  const mulai = a + isi.length + 3;
-  sisipTeks(teks, mulai, mulai + 8);
-}
-function formatKutip() {
-  const a = ta.selectionStart, b = ta.selectionEnd;
-  const awal = ta.value.lastIndexOf("\n", Math.max(0, a - 1)) + 1;
-  let akhir = ta.value.indexOf("\n", b);
-  if (akhir === -1) akhir = ta.value.length;
-  const blok = ta.value.slice(awal, akhir);
-  const baru = blok.split("\n").map((baris) => "> " + baris).join("\n");
-  ta.setSelectionRange(awal, akhir);
-  sisipTeks(baru, awal, awal + baru.length);
-}
-function formatAdegan() {
-  const a = ta.selectionStart;
-  const sebelum = ta.value.slice(0, a), sesudah = ta.value.slice(a);
-  const kiri = !sebelum || sebelum.endsWith("\n\n") ? "" : sebelum.endsWith("\n") ? "\n" : "\n\n";
-  const kanan = !sesudah || sesudah.startsWith("\n\n") ? "" : sesudah.startsWith("\n") ? "\n" : "\n\n";
-  const teks = kiri + "⁂" + kanan;
-  const akhir = a + teks.length;
-  sisipTeks(teks, akhir, akhir);
-}
-const FORMAT = {tebal: formatTebal, miring: formatMiring, kutip: formatKutip,
-                adegan: formatAdegan, tautan: formatTautan};
-document.querySelectorAll("[data-format]").forEach((b) => {
-  b.onclick = () => FORMAT[b.dataset.format]();
-});
-
-/* ---------------------------------------------------------------- event */
-ta.addEventListener("input", () => {
-  state.dirty = true;
-  statusSimpan("belum disimpan", true);
-  jadwalkanKata();
-  clearTimeout(state.timer);
-  state.timer = setTimeout(() => simpan(), 1500);
-  // Teks berubah: batas kalimat/paragraf dan posisi kursor semu ikut bergeser.
-  gambarFokus();
-});
-
-// Kursor berpindah (klik, panah, ketikan) = kalimat/paragraf aktif berganti.
-// De-bounce ringan supaya menahan tombol panah tidak memicu hitung ulang tiap
-// ketukan.
-const jadwalkanFokus = () => {
-  clearTimeout(fokusTimer);
-  fokusTimer = setTimeout(gambarFokus, 40);
-};
-ta.addEventListener("keyup", jadwalkanFokus);
-ta.addEventListener("click", jadwalkanFokus);
-ta.addEventListener("select", jadwalkanFokus);
-ta.addEventListener("scroll", () => {
-  if (performance.now() - programmaticScroll < 120) return;
-  sejajarkanLapis(); taruhKursorUlang();
-});
-window.addEventListener("resize", () => { sejajarkanLapis(); taruhKursorUlang(); });
-document.addEventListener("keydown", (ev) => {
-  const diEditor = document.activeElement === ta;
-  if (diEditor && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey
-      && ev.key.toLowerCase() === "b") { ev.preventDefault(); formatTebal(); return; }
-  if (diEditor && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey
-      && ev.key.toLowerCase() === "i") { ev.preventDefault(); formatMiring(); return; }
-  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); simpan(); }
-  if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") { ev.preventDefault(); jalankanCek(); }
-  // Pintasan memutar kalimat -> paragraf -> layar -> keluar. Palet perintah
-  // memberi akses langsung ke tiap mode.
-  if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === "f") {
-    ev.preventDefault();
-    putarFokus();
-  }
-  if (ev.key === "Escape") {
-    el("konflik").classList.remove("tampil");
-    if (document.body.dataset.fokus) setFokus(null);
-  }
-});
-
-window.addEventListener("beforeunload", (ev) => {
-  if (state.dirty) { ev.preventDefault(); ev.returnValue = ""; }
-});
-
-el("btn-simpan").onclick = () => simpan();
-el("btn-fokus").onclick = () => setFokus(null);
-el("btn-bagian-sebelum").onclick = () => movePart(-1);
-el("btn-bagian-sesudah").onclick = () => movePart(1);
-el("bagian-pilih").onchange = (ev) => goToPart(Number(ev.target.value));
-el("btn-fokus-menu").onclick = () => { el("menu-lain").open = false; setFokus("kalimat"); };
-el("btn-cadangan").onclick = bukaRiwayat;
-el("btn-tutup-riwayat").onclick = () => el("dialog-riwayat").close();
-el("dialog-riwayat").addEventListener("click", (ev) => {
-  if (ev.target.id === "dialog-riwayat") el("dialog-riwayat").close();
-});
-el("dialog-riwayat").addEventListener("close", () => { if (state.path) ta.focus(); });
-el("btn-cadang-sekarang").onclick = buatSnapshot;
-el("btn-cek").onclick = jalankanCek;
-el("btn-mode").onclick = () => {
-  if (state.mode === "tulis") { state.mode = "pratinjau"; el("btn-mode").textContent = "Tulis"; muatPratinjau(); }
-  else modeTulis();
-};
-/* Tautan pandoc adalah <a> hidup: tab yang sama membuang editor tanpa
-   peringatan (pratinjau sudah menyimpan duluan), jadi buka di tab baru. */
-el("pratinjau").addEventListener("click", (ev) => {
-  const a = ev.target.closest("a[href]");
-  if (!a) return;
-  ev.preventDefault();
-  if (a.getAttribute("href").charAt(0) !== "#") {
-    window.open(a.href, "_blank", "noopener");
-  }
-});
-el("btn-muat-ulang").onclick = () => { state.dirty = false; el("konflik").classList.remove("tampil"); bukaBerkas(state.path); };
-el("btn-timpa").onclick = timpa;
-el("btn-salinan").onclick = simpanSalinan;
-el("tab-konteks").onclick = () => {
-  // Buka tab dulu (keluar dari fokus bila perlu), baru susun konteks bab.
-  pilihTab("konteks");
-  if (state.bab) susunKonteks();
-};
-el("tab-cek").onclick = () => pilihTab("cek");
-el("tab-publish").onclick = () => pilihTab("publish");
-el("tab-bibel").onclick = () => pilihTab("bibel");
-el("bibel-saring").addEventListener("input", (ev) => {
-  state.bibleFilter = ev.target.value;
-  renderBible();
-});
-el("btn-bibel-muat").onclick = loadBible;
-el("btn-bibel-tutup").onclick = closeBibleCard;
-el("btn-build").onclick = () => jalankanJob("build", [], "build md, docx, epub");
-el("btn-serial").onclick = buatPaket;
-el("btn-pdf-cek").onclick = cekMesinPdf;
-el("serial-format").addEventListener("change", cekMesinPdf);
-el("btn-salin").onclick = salinKaya;
-el("job-batal").onclick = batalkanJob;
-el("job-tutup").onclick = () => { el("job").hidden = true; clearTimeout(jobTimer); };
-el("tab-ai").onclick = () => pilihTab("ai");
-el("btn-simpan-llm").onclick = () => simpanPengaturan(false);
-el("btn-hapus-key").onclick = () => simpanPengaturan(true);
-el("btn-tes-llm").onclick = tesKoneksi;
-el("btn-tulis").onclick = tulisDraf;
-el("btn-promote").onclick = promoteDraf;
-el("saring").addEventListener("input", terapkanSaring);
-el("btn-proyek").onclick = bukaPalet;
-el("btn-palet").onclick = () => { el("menu-lain").open = false; bukaPalet(); };
-document.addEventListener("click", (ev) => {
-  const menu = el("menu-lain");
-  if (menu.open && !menu.contains(ev.target)) menu.open = false;
-});
-document.querySelectorAll("#menu-lain .lain-isi button").forEach((b) => {
-  b.addEventListener("click", () => { el("menu-lain").open = false; });
-});
-document.querySelectorAll("#layar-ponsel button").forEach((b) => {
-  b.onclick = () => setLayar(b.dataset.layar);
-});
-setLayar("berkas");
-window.addEventListener("resize", aturTinggiBerkas);
-el("palette").addEventListener("click", (ev) => { if (ev.target.id === "palette") tutupPalet(); });
-el("palette-input").addEventListener("input", (ev) => isiPalet(ev.target.value));
-el("palette-input").addEventListener("keydown", (ev) => {
-  if (ev.key === "ArrowDown") { ev.preventDefault(); sorotPalet(paletPilih + 1); }
-  if (ev.key === "ArrowUp") { ev.preventDefault(); sorotPalet(paletPilih - 1); }
-  if (ev.key === "Enter") { ev.preventDefault(); jalankanPalet(paletItem[paletPilih]); }
-  if (ev.key === "Escape") { ev.preventDefault(); tutupPalet(); }
-});
-document.addEventListener("keydown", (ev) => {
-  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); bukaPalet(); }
-});
-
-muatTampilan();
-muatFokus();
-mulai();
+  wire();
+  boot();
+})();
 </script>
 </body>
 </html>

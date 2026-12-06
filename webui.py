@@ -31,6 +31,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
+import detect
+import messages
 import novel
 import publishing
 import writer
@@ -113,13 +115,14 @@ JENIS_TEKS = {".md", ".txt", ".json", ".html", ".css", ".csv", ".svg"}
 
 DIIZINKAN_BACA = {"chapters", "bible", "scenes", "drafts", "rewrite-kit", "output", "revisions"}
 BERKAS_AKAR = {"novel.json", "publishing.json", "allowlist.txt"}
-DITOLAK_DI_NAMA = {"__pycache__", ".git", ".novel-history"}
+DITOLAK_DI_NAMA = {"__pycache__", ".git", ".novel-history", ".novel_history"}
 
 # Tulis dibatasi: runtime (novel.py, data/, templates/) tidak boleh disentuh
 # dari browser. novel.json ditulis lewat form di fase berikutnya, bukan editor.
 DIIZINKAN_TULIS = {"chapters", "scenes", "bible", "drafts", "rewrite-kit"}
 BERKAS_TULIS_AKAR = {"publishing.json", "allowlist.txt"}
 RIWAYAT = ".novel-history"
+SNAPSHOT_DIR = ".novel_history"
 MAKS_RIWAYAT = 20
 MAKS_TULIS = 5 * 1024 * 1024  # 5 MB
 CHAPTER_WORD_LIMIT = 60000  # soft warning threshold, not a hard limit
@@ -603,6 +606,411 @@ def _proyek(akar):
     }
 
 
+# ---------------------------------------------------------------- API Web UI baru
+
+CODEX_TYPES = ("character", "location", "lore")
+CODEX_MAX_ENTRIES = 500
+CODEX_MAX_TEXT = 4000
+AI_CONTEXT_CHARS = 1200
+AI_MAX_PROMPT_CHARS = 16000
+SNAPSHOT_RE = re.compile(r"^(bab-\d{2,3})_(\d{8}-\d{6}-\d{3})(?:-\d+)?\.md$")
+CHAPTER_ID_RE = re.compile(r"^bab-(\d{1,3})$")
+
+FONT_FALLBACK = {
+    "serif": ["Lora", "Liberation Serif", "Noto Serif", "Georgia", "serif"],
+    "sans": ["Inter", "Liberation Sans", "Noto Sans", "system-ui", "sans-serif"],
+    "mono": ["JetBrains Mono", "Liberation Mono", "DejaVu Sans Mono", "monospace"],
+}
+
+
+def _chapter_id(raw):
+    teks = str(raw or "").strip()
+    if teks.isdigit():
+        nomor = int(teks)
+    else:
+        m = CHAPTER_ID_RE.match(teks)
+        nomor = int(m.group(1)) if m else 0
+    if not (1 <= nomor <= 999):
+        raise GalatAPI(400, "bab_tidak_valid", "Id bab harus bab-NN atau angka 1-999.")
+    return "bab-%02d" % nomor
+
+
+def _chapter_path(akar, raw, must_exist=True):
+    cid = _chapter_id(raw)
+    p = (akar / "chapters" / (cid + ".md")).resolve()
+    if not p.is_relative_to(akar):
+        raise GalatAPI(400, "path_di_luar_proyek", "Path bab di luar proyek.")
+    if must_exist and not p.is_file():
+        raise GalatAPI(404, "bab_tidak_ada", "Bab tidak ditemukan: " + cid)
+    return cid, p
+
+
+def _chapter_title(text, p):
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return p.stem.replace("-", " ").title()
+
+
+def _chapter_entry(p):
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        text = ""
+    return {
+        "id": p.stem,
+        "number": publishing.chapter_number(p),
+        "filename": p.name,
+        "title": _chapter_title(text, p),
+        "words": len(text.split()),
+    }
+
+
+def _chapters(akar):
+    folder = akar / "chapters"
+    hasil = []
+    if folder.is_dir():
+        for p in folder.glob("bab-*.md"):
+            if p.is_file():
+                hasil.append(_chapter_entry(p))
+    hasil.sort(key=lambda x: (x["number"], x["filename"]))
+    return hasil
+
+
+def _system_fonts():
+    semua = []
+    if shutil.which("fc-list"):
+        try:
+            r = subprocess.run(["fc-list", ":", "family"],
+                               capture_output=True, text=True, timeout=10)
+            for baris in r.stdout.splitlines():
+                for nama in baris.split(","):
+                    nama = nama.strip()
+                    if nama and nama not in semua:
+                        semua.append(nama)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    semua.sort(key=str.lower)
+    hasil = {"serif": [], "sans": [], "mono": [], "all": semua}
+    for nama in semua:
+        low = nama.lower()
+        if "mono" in low:
+            hasil["mono"].append(nama)
+        elif "serif" in low or "times" in low or "georgia" in low or "lora" in low:
+            hasil["serif"].append(nama)
+        elif "sans" in low or "inter" in low or "arial" in low or "helvetica" in low:
+            hasil["sans"].append(nama)
+    for kunci in ("serif", "sans", "mono"):
+        if not hasil[kunci]:
+            hasil[kunci] = list(FONT_FALLBACK[kunci])
+    return hasil
+
+
+def _snapshot_stamp():
+    return time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
+
+
+def _snapshot_dir(akar):
+    return akar / SNAPSHOT_DIR
+
+
+def _snapshot_save(akar, chapter_id, text):
+    cid = _chapter_id(chapter_id)
+    folder = _snapshot_dir(akar)
+    folder.mkdir(parents=True, exist_ok=True)
+    nama = cid + "_" + _snapshot_stamp() + ".md"
+    tujuan = folder / nama
+    urutan = 2
+    while tujuan.exists():
+        nama = cid + "_" + _snapshot_stamp() + "-%d.md" % urutan
+        tujuan = folder / nama
+        urutan += 1
+    publishing.tulis(tujuan, text)
+    return nama
+
+
+def _snapshot_list(akar):
+    folder = _snapshot_dir(akar)
+    hasil = []
+    if folder.is_dir():
+        for p in folder.glob("*.md"):
+            if not p.is_file():
+                continue
+            m = SNAPSHOT_RE.match(p.name)
+            if not m:
+                continue
+            try:
+                kata = len(p.read_text(encoding="utf-8").split())
+            except (OSError, UnicodeDecodeError):
+                kata = 0
+            hasil.append({"name": p.name, "chapter_id": m.group(1),
+                          "timestamp": m.group(2), "words": kata,
+                          "mtime": p.stat().st_mtime})
+    hasil.sort(key=lambda x: (x["timestamp"], x["name"]), reverse=True)
+    return hasil[:100]
+
+
+def _novel_raw(akar):
+    p = akar / "novel.json"
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise GalatAPI(409, "novel_rusak", "novel.json tidak bisa dibaca: %s" % e)
+    if not isinstance(data, dict):
+        raise GalatAPI(409, "novel_rusak", "novel.json bukan objek JSON.")
+    return data
+
+
+def _normalise_codex(items):
+    if not isinstance(items, list):
+        raise GalatAPI(400, "codex_tidak_valid", "codex harus berupa list.")
+    hasil = []
+    for item in items[:CODEX_MAX_ENTRIES]:
+        if not isinstance(item, dict):
+            continue
+        nama = str(item.get("name") or "").strip()[:120]
+        if not nama:
+            continue
+        jenis = str(item.get("type") or "character").strip().lower()
+        if jenis not in CODEX_TYPES:
+            jenis = "character"
+        aliases = item.get("aliases") or []
+        if isinstance(aliases, str):
+            aliases = aliases.split(",")
+        bersih = []
+        for a in aliases[:20]:
+            a = str(a).strip()[:80]
+            if a and a not in bersih:
+                bersih.append(a)
+        slug = re.sub(r"[^a-z0-9]+", "-", nama.lower()).strip("-") or "entry"
+        hasil.append({"id": slug, "name": nama, "type": jenis,
+                      "summary": str(item.get("summary") or "")[:CODEX_MAX_TEXT],
+                      "aliases": bersih})
+    return hasil
+
+
+def _write_novel(akar, updates):
+    data = _novel_raw(akar)
+    if "codex" in updates:
+        data["codex"] = _normalise_codex(updates.get("codex"))
+    if "voice_guide" in updates:
+        data["voice_guide"] = str(updates.get("voice_guide") or "")[:20000]
+    if "daily_word_target" in updates:
+        try:
+            target = int(updates.get("daily_word_target") or 0)
+        except (TypeError, ValueError):
+            target = 0
+        data["daily_word_target"] = max(0, min(target, 100000))
+    if "pdf_font" in updates:
+        data["pdf_font"] = str(updates.get("pdf_font") or "")[:120]
+    publishing.tulis(akar / "novel.json",
+                     json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    return data
+
+
+def _bootstrap(akar):
+    data = _novel_raw(akar)
+    cfg = publishing.gabung(publishing.BAWAAN_PROYEK, data)
+    katalog = {kode: dict(messages.CATALOG.get(kode, {})) for kode in messages.CODES}
+    try:
+        codex = _normalise_codex(data.get("codex") or [])
+    except GalatAPI:
+        codex = []
+    target = data.get("daily_word_target")
+    if target in (None, ""):
+        target = data.get("target_kata", 0)
+    return {
+        "title": cfg.get("title", ""),
+        "author": cfg.get("author", ""),
+        "language": cfg.get("language", "id"),
+        "locale": messages.active(),
+        "codex": codex,
+        "voice_guide": str(data.get("voice_guide") or ""),
+        "pdf_font": str(data.get("pdf_font") or ""),
+        "daily_word_target": int(target or 0),
+        "target_kata": int(data.get("target_kata") or 0),
+        "chapters": _chapters(akar),
+        "translations": katalog,
+        "fonts": _system_fonts(),
+        "snapshots": _snapshot_list(akar),
+    }
+
+
+def _codex_hits(codex, text):
+    low = text.lower()
+    hits = []
+    for item in codex:
+        for nama in [item.get("name")] + list(item.get("aliases") or []):
+            nama = str(nama or "").strip()
+            if len(nama) < 2:
+                continue
+            pola = r"(?<!\w)" + re.escape(nama.lower()) + r"(?!\w)"
+            if re.search(pola, low):
+                hits.append(item)
+                break
+    return hits[:24]
+
+
+def _context_window(text, start, end, chars=AI_CONTEXT_CHARS):
+    start = max(0, min(int(start), len(text)))
+    end = max(start, min(int(end), len(text)))
+    return text[max(0, start - chars):start], text[start:end], text[end:end + chars]
+
+
+MODE_INSTRUKSI = {
+    "sensory": ("Tambahkan detail sensorik yang hidup pada pilihan ini tanpa mengubah "
+                "peristiwa, nama, atau fakta. Pertahankan suara penulis."),
+    "show": ("Ubah pilihan ini menjadi show, don't tell. Tunjukkan lewat aksi, dialog, "
+             "dan detail konkret, bukan penjelasan emosi."),
+    "variants": ("Tulis tiga variasi ritme dari pilihan ini. Pertahankan makna. "
+                 "Pisahkan tiap variasi dengan baris berisi ---VARIANT--- saja."),
+    "custom": "",
+}
+SISTEM_AI = ("Kamu editor novel berbahasa Indonesia. Kamu hanya mengembalikan teks "
+             "pengganti untuk pilihan yang diberikan. Patuhi voice guide dan codex. "
+             "Jangan menambah penjelasan, judul, atau pagar kode.")
+
+
+def _ai_chat(akar, payload):
+    mode = str(payload.get("mode") or "custom")
+    if mode not in MODE_INSTRUKSI:
+        mode = "custom"
+    cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
+    text = p.read_text(encoding="utf-8")
+    start = int(payload.get("start") or 0)
+    end = int(payload.get("end") or 0)
+    if not (0 <= start < end <= len(text)):
+        selected = str(payload.get("selected") or "")
+        idx = text.find(selected) if selected else -1
+        if idx < 0:
+            raise GalatAPI(400, "pilihan_tidak_valid", "Pilihan teks tidak ditemukan di bab.")
+        start, end = idx, idx + len(selected)
+    before, selected, after = _context_window(text, start, end)
+    data = _novel_raw(akar)
+    try:
+        codex = _normalise_codex(data.get("codex") or [])
+    except GalatAPI:
+        codex = []
+    hits = _codex_hits(codex, text)
+    voice = str(data.get("voice_guide") or "")
+    instruksi = MODE_INSTRUKSI[mode] or str(payload.get("instruction") or "").strip()
+    if mode == "custom" and not instruksi:
+        raise GalatAPI(400, "instruksi_kosong", "Tulis instruksi untuk mode custom.")
+    bagian = []
+    if voice.strip():
+        bagian.append("VOICE & STYLE GUIDE:\n" + voice.strip())
+    if hits:
+        baris = ["CODEX YANG RELEVAN:"]
+        for e in hits:
+            baris.append("- %s (%s): %s" % (e["name"], e["type"], e["summary"]))
+        bagian.append("\n".join(baris))
+    bagian.append("KONTEKS SEBELUM:\n" + before)
+    bagian.append("PILIHAN YANG DIUBAH:\n" + selected)
+    bagian.append("KONTEKS SESUDAH:\n" + after)
+    bagian.append("INSTRUKSI:\n" + instruksi)
+    bagian.append("Balas HANYA teks pengganti.")
+    prompt = "\n\n".join(bagian)[:AI_MAX_PROMPT_CHARS]
+    konf = writer.konfigurasi(akar, sertakan_proyek=False)
+    if not konf["key"]:
+        raise GalatAPI(400, "kunci_llm", "LLM_API_KEY belum diisi di server.")
+    return {"model": konf["model"], "stream": True,
+            "messages": [{"role": "system", "content": SISTEM_AI},
+                         {"role": "user", "content": prompt}],
+            "temperature": 0.8}, konf
+
+
+def _publish(akar, payload):
+    fmt = str(payload.get("format") or "docx").lower()
+    try:
+        chapter = int(payload.get("chapter") or 1)
+    except (TypeError, ValueError):
+        chapter = 1
+    validate = bool(payload.get("validate"))
+    font = str(payload.get("font") or "").strip()[:120]
+    if fmt not in ("docx", "epub", "pdf", "a5", "html"):
+        raise GalatAPI(400, "format_tidak_valid", "Format export tidak dikenal.")
+    if not shutil.which("pandoc"):
+        raise GalatAPI(400, "pandoc_tidak_ada", "pandoc belum terpasang.")
+    if font and fmt in ("pdf", "a5"):
+        _write_novel(akar, {"pdf_font": font})
+    logs = []
+    files = []
+    cfg = publishing.muat_cfg(akar)
+    out = akar / cfg.get("output", "output")
+    nama = cfg.get("basename", "buku")
+    if fmt in ("docx", "epub", "html"):
+        kode, keluar, galat = novel.run(["--dir", str(akar), "build"])
+        logs.append(keluar + galat)
+        if kode != 0:
+            raise GalatAPI(500, "build_gagal", (keluar + galat).strip()[:2000])
+        if fmt == "docx":
+            files.append(out / (nama + ".docx"))
+        elif fmt == "epub":
+            files.append(out / (nama + ".epub"))
+        else:
+            md = out / (nama + ".md")
+            html = out / (nama + ".html")
+            hasil = subprocess.run(
+                ["pandoc", str(md), "-o", str(html), "--standalone",
+                 "--metadata", "title=" + cfg.get("title", ""),
+                 "--metadata", "author=" + cfg.get("author", ""),
+                 "--metadata", "lang=" + cfg.get("language", "id")],
+                capture_output=True, text=True)
+            if hasil.returncode != 0:
+                raise GalatAPI(500, "html_gagal", (hasil.stderr or "").strip()[:2000])
+            files.append(html)
+    elif fmt == "pdf":
+        kode, keluar, galat = novel.run(["--dir", str(akar), "pdf"])
+        logs.append(keluar + galat)
+        if kode != 0:
+            raise GalatAPI(500, "pdf_gagal", (keluar + galat).strip()[:2000])
+        files.append(out / (nama + "-cetak.pdf"))
+    else:
+        kode, keluar, galat = novel.run(["--dir", str(akar), "serial", str(chapter),
+                                         "--format", "pdf", "--force"])
+        logs.append(keluar + galat)
+        if kode != 0:
+            raise GalatAPI(500, "a5_gagal", (keluar + galat).strip()[:2000])
+        profil = str(payload.get("profile") or "karyakarsa")
+        files.append(akar / "output" / "serial" / profil / ("bab-%02d.pdf" % chapter))
+    if validate and fmt == "epub":
+        kode, keluar, galat = novel.run(["--dir", str(akar), "validate"])
+        logs.append(keluar + galat)
+    hasil = []
+    for f in files:
+        if f.is_file():
+            hasil.append({"path": f.relative_to(akar).as_posix(),
+                          "size": f.stat().st_size})
+    return {"ok": True, "format": fmt, "files": hasil,
+            "log": "\n".join(logs).strip()[:8000]}
+
+
+def _detect(akar, payload):
+    teks = str(payload.get("text") or "").strip()
+    if not teks:
+        cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
+        teks = p.read_text(encoding="utf-8")
+    if not teks.strip():
+        raise GalatAPI(400, "teks_kosong", "Teks kosong.")
+    cfg = publishing.muat_cfg(akar)
+    kode_bahasa = str(cfg.get("language", "id")).split("-")[0].lower()
+    if kode_bahasa not in detect.BAHASA_DIDUKUNG:
+        raise GalatAPI(400, "bahasa_tidak_didukung",
+                       "Pangram belum mendukung bahasa proyek ini (%s)." % kode_bahasa)
+    kunci = os.environ.get("PANGRAM_API_KEY", "").strip()
+    if not kunci:
+        kunci = _baca_env_server().get("PANGRAM_API_KEY", "").strip()
+    if not kunci:
+        raise GalatAPI(400, "kunci_pangram", "PANGRAM_API_KEY belum diisi di server.")
+    os.environ["PANGRAM_API_KEY"] = kunci
+    model = cfg.get("pangram_model", "pangram-4")
+    try:
+        hasil = detect.task(teks, model, None, 120)
+    except SystemExit as e:
+        raise GalatAPI(502, "pangram_gagal", str(e))
+    return {"ok": True, "model": model, "result": hasil}
+
+
 def _bible_title(text, p):
     for line in text.splitlines():
         if line.startswith("# "):
@@ -861,6 +1269,23 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         def _json(self, status, obj):
             self._kirim(status, json.dumps(obj, ensure_ascii=False, indent=2))
 
+        def _sse(self, potongan):
+            """Stream Server-Sent Events; each item is a JSON-serialisable dict."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            try:
+                for item in potongan:
+                    badan = "data: " + json.dumps(item, ensure_ascii=False) + "\n\n"
+                    self.wfile.write(badan.encode("utf-8"))
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
         def _galat(self, exc):
             self._json(exc.status, {"error": {"kode": exc.kode, "pesan": exc.pesan}})
 
@@ -974,6 +1399,21 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         def _api(self, jalur, q):
             if jalur == "/api/project":
                 return self._json(200, _proyek(self.akar))
+
+            if jalur == "/api/bootstrap":
+                return self._json(200, _bootstrap(self.akar))
+
+            if jalur.startswith("/api/chapters/"):
+                cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
+                isi, hash_, mtime = publishing.baca_berkas(p)
+                return self._json(200, {
+                    "id": cid,
+                    "title": _chapter_title(isi or "", p),
+                    "isi": isi or "",
+                    "hash": hash_,
+                    "mtime": mtime,
+                    "words": len((isi or "").split()),
+                })
 
             if jalur == "/api/bible":
                 return self._json(200, _bible_cards(self.akar))
@@ -1092,6 +1532,31 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 self._cek_token()
                 self._cek_asal()
                 data = self._badan()
+                jalur = urlparse(self.path).path
+                if jalur.startswith("/api/chapters/"):
+                    cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
+                    isi = data.get("isi")
+                    if not isinstance(isi, str):
+                        raise GalatAPI(400, "isi_tidak_valid", "Field isi wajib berupa string.")
+                    with _kunci_tulis(self.akar):
+                        lama, hash_lama, _ = publishing.baca_berkas(p)
+                        if str(data.get("if_match") or "") != hash_lama:
+                            return self._json(409, {
+                                "error": {"kode": "konflik",
+                                          "pesan": "Bab berubah di tempat lain."},
+                                "sekarang": {"isi": lama or "", "hash": hash_lama},
+                            })
+                        if lama is not None and lama != isi:
+                            _snapshot_save(self.akar, cid, lama)
+                        publishing.tulis(p, isi)
+                        _, hash_baru, mtime = publishing.baca_berkas(p)
+                    return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
+                                            "words": len(isi.split()),
+                                            "chars": len(isi)})
+                if jalur == "/api/codex":
+                    with _kunci_tulis(self.akar):
+                        _write_novel(self.akar, data)
+                    return self._json(200, _bootstrap(self.akar))
                 rel = str(data.get("path") or "")
                 isi = data.get("isi")
                 if not isinstance(isi, str):
@@ -1123,6 +1588,70 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 self._cek_token()
                 self._cek_asal()
                 jalur = urlparse(self.path).path
+                if jalur == "/api/chapters":
+                    data = self._badan()
+                    nomor = max([c["number"] for c in _chapters(self.akar)] or [0]) + 1
+                    if nomor > 999:
+                        raise GalatAPI(400, "bab_penuh", "Nomor bab sudah mencapai 999.")
+                    cid = "bab-%02d" % nomor
+                    p = self.akar / "chapters" / (cid + ".md")
+                    with _kunci_tulis(self.akar):
+                        if p.exists():
+                            raise GalatAPI(409, "bab_ada", "Bab sudah ada: " + cid)
+                        isi = "# Bab %d\n\n" % nomor
+                        publishing.tulis(p, isi)
+                    return self._json(201, {"id": cid, "title": _chapter_title(isi, p),
+                                          "isi": isi, "words": len(isi.split())})
+                if jalur == "/api/snapshots":
+                    data = self._badan()
+                    cid, p = _chapter_path(self.akar, data.get("chapter"), must_exist=True)
+                    with _kunci_tulis(self.akar):
+                        isi = data.get("text")
+                        if not isinstance(isi, str):
+                            isi = p.read_text(encoding="utf-8")
+                        nama = _snapshot_save(self.akar, cid, isi)
+                    return self._json(201, {"name": nama, "snapshots": _snapshot_list(self.akar)})
+                if jalur == "/api/snapshots/restore":
+                    data = self._badan()
+                    nama = str(data.get("name") or "")
+                    m = SNAPSHOT_RE.match(nama)
+                    if not m:
+                        raise GalatAPI(400, "snapshot_tidak_valid", "Nama snapshot tidak valid.")
+                    folder = _snapshot_dir(self.akar).resolve()
+                    sumber = (folder / nama).resolve()
+                    if not sumber.is_relative_to(folder) or not sumber.is_file():
+                        raise GalatAPI(404, "snapshot_tidak_ada", "Snapshot tidak ditemukan.")
+                    cid, p = _chapter_path(self.akar, m.group(1), must_exist=True)
+                    with _kunci_tulis(self.akar):
+                        lama, hash_lama, _ = publishing.baca_berkas(p)
+                        if data.get("if_match") not in (None, "") and str(data["if_match"]) != hash_lama:
+                            return self._json(409, {"error": {"kode": "konflik",
+                                "pesan": "Bab berubah di tempat lain."}})
+                        if lama is not None and lama != sumber.read_text(encoding="utf-8"):
+                            _snapshot_save(self.akar, cid, lama)
+                        isi = sumber.read_text(encoding="utf-8")
+                        publishing.tulis(p, isi)
+                        _, hash_baru, mtime = publishing.baca_berkas(p)
+                    return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
+                                            "isi": isi, "words": len(isi.split())})
+                if jalur == "/api/ai/transform":
+                    data = self._badan()
+                    chat, konf = _ai_chat(self.akar, data)
+                    def aliran():
+                        yield {"type": "start"}
+                        try:
+                            for potongan in writer.stream_chat(chat, konf):
+                                yield {"type": "token", "text": potongan}
+                            yield {"type": "done"}
+                        except RuntimeError as e:
+                            yield {"type": "error", "message": str(e)}
+                    return self._sse(aliran())
+                if jalur == "/api/publish":
+                    with _kunci_tulis_eksekusi(self.akar):
+                        hasil = _publish(self.akar, self._badan())
+                    return self._json(200, hasil)
+                if jalur == "/api/detect":
+                    return self._json(200, _detect(self.akar, self._badan()))
                 if jalur == "/api/open":
                     data = self._badan()
                     tujuan = str(data.get("path") or "").strip()

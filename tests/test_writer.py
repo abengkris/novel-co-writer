@@ -114,6 +114,61 @@ def mulai_mock(handler=MockLLM):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_address[1]}/v1"
 
+class MockAlir(MockLLM):
+    """Balasan SSE OpenAI-compatible untuk uji stream_chat."""
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(n)
+        potongan = ["Pagi ", "itu ", "hujan."]
+        badan = "".join(
+            "data: " + json.dumps({"choices": [{"delta": {"content": p}}]}) + "\n\n"
+            for p in potongan)
+        badan += "data: [DONE]\n\n"
+        b = badan.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+class Mock401Stream(MockLLM):
+    """POST ditolak 401, untuk uji stream_chat."""
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(n)
+        self._kirim({"error": {"message": "invalid api key rahasia-123"}}, 401)
+
+
+class StreamChatTest(unittest.TestCase):
+    """webui memakai stream_chat untuk SSE; potongan harus berurutan dan utuh."""
+
+    def test_potongan_berurutan(self):
+        srv, base = mulai_mock(MockAlir)
+        try:
+            konf = {"key": "dummy-key-123", "base": base, "model": "model-a",
+                    "timeout": 5}
+            chat = [{"role": "user", "content": "Halo"}]
+            hasil = list(writer.stream_chat(chat, konf))
+            self.assertEqual(hasil, ["Pagi ", "itu ", "hujan."])
+            self.assertEqual("".join(hasil), "Pagi itu hujan.")
+        finally:
+            srv.shutdown(); srv.server_close()
+
+    def test_galat_http_menyembunyikan_kunci(self):
+        srv, base = mulai_mock(Mock401Stream)
+        try:
+            konf = {"key": "rahasia-123", "base": base, "model": "model-a",
+                    "timeout": 5}
+            with self.assertRaises(RuntimeError) as cukup:
+                list(writer.stream_chat([{"role": "user", "content": "x"}], konf))
+            self.assertNotIn("rahasia-123", str(cukup.exception))
+            self.assertIn("401", str(cukup.exception))
+        finally:
+            srv.shutdown(); srv.server_close()
+
+
 
 class WriterTest(unittest.TestCase):
     def setUp(self):

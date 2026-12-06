@@ -1,10 +1,14 @@
 @charset "UTF-8";
 
+/* Rata kiri, bukan justify: Kindle dan iBooks tidak membawa kamus hyphenation
+   Indonesia, jadi baris justify penuh celah antarkata. */
 body {
   font-family: serif;
   line-height: 1.55;
   margin: 5%;
-  text-align: justify;
+  text-align: left;
+  hyphens: manual;
+  -epub-hyphens: manual;
 }
 
 h1, h2, h3 {
@@ -12,6 +16,7 @@ h1, h2, h3 {
   line-height: 1.2;
   text-align: left;
   page-break-after: avoid;
+  break-after: avoid;
 }
 
 h1 { font-size: 1.6em; margin: 1.2em 0 0.8em; }
@@ -21,6 +26,8 @@ h3 { font-size: 1.1em; margin: 1em 0 0.5em; }
 p {
   margin: 0 0 0.6em;
   text-indent: 1.5em;
+  orphans: 2;
+  widows: 2;
 }
 
 h1 + p, h2 + p, h3 + p, blockquote p, .titlepage p {
