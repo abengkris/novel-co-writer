@@ -223,6 +223,12 @@ Karyakarsa, WebNovel, RoyalRoad. Ini fase yang paling mengubah posisi pasar.
 - Uji: menimpa paket lama menghasilkan folder `_lama/`, isi lama utuh.
 - Panduan tempel memuat langkah yang diuji di platform asli (bukan dugaan).
 
+Selesai: 3.1 (paket per profil), 3.2 (empat profil bawaan), 3.3 (pemeriksaan
+judul dan panjang), 3.4 (cadangan `_lama/`), 3.5 (PDF font dan log LaTeX). 3.6
+(`docs/serial.md`) baru sebagian: panduan ada, tetapi langkah tempel belum diuji
+pada akun platform asli. Fase ini berstatus jalan sampai pengujian nyata itu
+ada; bagian lain dirilis di 2.33.0.
+
 Ukuran: M. Risiko: platform mengubah aturannya. Profil harus berupa data, bukan kode.
 
 ## Fase 4 — Buku yang lolos editor (v2.34.0)
@@ -354,7 +360,7 @@ tampil sama sekali** di UI, bukan tampil lalu gagal.
 |---|---|---|---|
 | F1 — Jujur dan tidak merusak | 2.31.0 | selesai | — |
 | F2 — Editor yang bisa ditinggali | 2.32.0 | selesai | — |
-| F3 — Keluar untuk platform serial | 2.33.0 | belum | — |
+| F3 — Keluar untuk platform serial | 2.33.0 | jalan | — |
 | F4 — Buku yang lolos editor | 2.34.0 | belum | — |
 | F5 — AI yang benar-benar membantu | 2.35.0 | belum | — |
 | F6 — Onboarding untuk penulis non-teknis | 2.36.0 | belum | — |

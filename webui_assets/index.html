@@ -578,8 +578,14 @@
 
       <div class="publish" id="publish" hidden>
         <label>Bab <select id="serial-bab"></select></label>
-        <label>Format <select id="serial-format"><option value="html">HTML bersih</option><option value="pdf">PDF mini A5</option></select></label>
-        <label>Profil <input id="serial-profil" value="karyakarsa" size="12"></label>
+        <label>Format <select id="serial-format"><option value="html">Paket tempel (MD + HTML + teks)</option><option value="pdf">Paket + PDF mini A5</option></select></label>
+        <label>Platform <input id="serial-profil" value="karyakarsa" size="12" list="serial-profil-pilihan"></label>
+        <datalist id="serial-profil-pilihan">
+          <option value="wattpad"></option>
+          <option value="karyakarsa"></option>
+          <option value="webnovel"></option>
+          <option value="royalroad"></option>
+        </datalist>
         <div class="pdf-bantuan" id="pdf-bantuan" hidden>
           <p class="kosong" id="pdf-status"></p>
           <div><button class="kecil" id="btn-pdf-cek" type="button">Periksa ulang</button></div>
@@ -592,7 +598,7 @@
           <button class="kecil" id="btn-pdf-lihat" type="button">Buka PDF</button>
           <button class="kecil" id="btn-pdf-unduh" type="button">Unduh PDF</button>
         </div>
-        <p class="kosong" id="serial-info" style="font-size:12.5px">HTML bersih tanpa judul internal; PDF A5 butuh mesin LaTeX.</p>
+        <p class="kosong" id="serial-info" style="font-size:12.5px">Paket per platform: Markdown, HTML, dan teks siap tempel. PDF A5 butuh mesin LaTeX.</p>
       </div>
 
       <div class="publish" id="ai" hidden>
@@ -1821,8 +1827,8 @@ async function buatPaket() {
     const j = await api("/api/jobs/" + id);
     if (j.status === "antre" || j.status === "jalan") { setTimeout(tunggu, 900); return; }
     if (j.kode !== 0) { el("serial-info").textContent = "gagal: lihat log job di bawah"; return; }
-    if (fmt === "html") return muatSerial(bab);
-    const path = `output/serial/bab-${nomorDua(bab)}.pdf`;
+    if (fmt === "html") return muatSerial(bab, profil);
+    const path = `output/serial/${profil}/bab-${nomorDua(bab)}.pdf`;
     el("serial-info").textContent = `PDF siap: ${path}`;
     el("serial-aksi").hidden = false;
     el("btn-pdf-lihat").onclick = () => bukaBerkasUnduh(path).catch(
@@ -1877,8 +1883,8 @@ function bukaBiner(path, tautan, jenis) {
     (e) => { el("biner-info").textContent = "gagal mengunduh: " + e.message; });
 }
 
-async function muatSerial(bab) {
-  const path = `output/serial/bab-${nomorDua(bab)}.html`;
+async function muatSerial(bab, profil) {
+  const path = `output/serial/${profil}/bab-${nomorDua(bab)}.html`;
   try {
     const d = await api("/api/file?path=" + encodeURIComponent(path));
     const badan = /<body[^>]*>([\s\S]*)<\/body>/i.exec(d.isi);

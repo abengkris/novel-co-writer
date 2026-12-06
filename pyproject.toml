@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "novel-co-writer"
-version = "2.32.0"
+version = "2.33.0"
 description = "Novel writing toolkit: split bible, voice and fact checks, rewrite kits, and export to Markdown, DOCX, EPUB."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -36,4 +36,5 @@ py-modules = ["novel", "publishing", "detect", "webui", "writer", "messages"]
 "share/novel-co-writer/templates/bible/riset" = ["templates/bible/riset/*.md"]
 "share/novel-co-writer/templates/bible/world" = ["templates/bible/world/*.md"]
 "share/novel-co-writer/templates/chapters" = ["templates/chapters/*.md"]
+"share/novel-co-writer/templates/serial" = ["templates/serial/*.json"]
 "share/novel-co-writer/templates/rewrite-kit" = ["templates/rewrite-kit/*.md"]

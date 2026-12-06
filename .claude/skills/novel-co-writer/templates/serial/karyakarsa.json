@@ -1,0 +1,9 @@
+{
+  "nama": "Karyakarsa",
+  "dengan_judul": false,
+  "pemisah": "⁂",
+  "format_judul": "{judul}",
+  "batas_judul": 100,
+  "panjang_ideal": [1500, 3000],
+  "catatan": "Karyakarsa memakai editor kaya. Tempel HTML bila pemisah adegan hilang saat menempel teks polos, lalu periksa ulang judul dan isi di pratinjau."
+}

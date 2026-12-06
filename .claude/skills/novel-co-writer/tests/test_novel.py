@@ -590,6 +590,7 @@ class KemasanTest(unittest.TestCase):
     def test_wheel_membawa_template_data_dan_aset_web(self):
         for pola in ('"data/*.json"', '"templates/bible/*.md"',
                      '"templates/chapters/*.md"', '"templates/assets/*"',
+                     '"templates/serial/*.json"',
                      '"webui_assets/index.html"'):
             self.assertIn(pola, self.toml)
 
@@ -778,17 +779,21 @@ class PerbaikanReviewTest(unittest.TestCase):
             self.assertIn(nama, novel.PERINTAH_MENULIS)
 
     @unittest.skipUnless(shutil.which("pandoc"), "butuh pandoc")
-    def test_serial_meng_escape_judul(self):
+    def test_serial_meng_escape_isi(self):
         (self.proyek / "chapters" / "bab-01.md").write_text(
-            "# Bab 1 — A <b> & \"C\"\n\nHujan berhenti. Karim membuka terpal.\n",
+            "# Bab 1 — A <b> & \"C\"\n\nHujan & angin < 5 derajat.\n",
             encoding="utf-8")
         kode, _, galat = novel.run(["--dir", str(self.proyek), "serial", "1",
                                     "--format", "html"])
         self.assertEqual(kode, 0, galat)
-        hasil = (self.proyek / "output" / "serial" / "bab-01.html").read_text(encoding="utf-8")
-        self.assertIn("&lt;b&gt;", hasil)
+        paket = self.proyek / "output" / "serial" / "karyakarsa"
+        hasil = (paket / "bab-01.html").read_text(encoding="utf-8")
+        self.assertIn("&lt; 5", hasil)
         self.assertIn("&amp;", hasil)
-        self.assertIn('<html lang="id">', hasil)
+        self.assertNotIn("<html", hasil)       # fragmen, bukan dokumen penuh
+        self.assertNotIn("<h1", hasil)
+        indeks = json.loads((paket / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(indeks["bab"][0]["judul"], 'A <b> & "C"')
 
 
 class MesinPdfTest(unittest.TestCase):
@@ -1559,7 +1564,7 @@ class NoSilentOverwriteTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
     def test_serial_tidak_menimpa_suntingan(self):
-        hasil = self.proyek / "output" / "serial" / "bab-01.html"
+        hasil = self.proyek / "output" / "serial" / "karyakarsa" / "bab-01.html"
         hasil.parent.mkdir(parents=True, exist_ok=True)
         hasil.write_text("Suntingan penulis.\n", encoding="utf-8")
         kode, keluar, galat = self._jalankan("serial", "1")
@@ -1567,13 +1572,82 @@ class NoSilentOverwriteTest(unittest.TestCase):
         self.assertEqual(hasil.read_text(encoding="utf-8"), "Suntingan penulis.\n")
 
     @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
-    def test_serial_force_menimpa(self):
-        hasil = self.proyek / "output" / "serial" / "bab-01.html"
+    def test_serial_force_menimpa_dengan_cadangan(self):
+        hasil = self.proyek / "output" / "serial" / "karyakarsa" / "bab-01.html"
         hasil.parent.mkdir(parents=True, exist_ok=True)
         hasil.write_text("Suntingan penulis.\n", encoding="utf-8")
         kode, keluar, galat = self._jalankan("serial", "1", "--force")
         self.assertEqual(kode, 0, keluar + galat)
-        self.assertIn("<!doctype html>", hasil.read_text(encoding="utf-8"))
+        self.assertNotIn("Suntingan penulis.", hasil.read_text(encoding="utf-8"))
+        cadangan = list((self.proyek / "output" / "serial" / "_lama")
+                        .glob("*/karyakarsa/bab-01.html"))
+        self.assertEqual(len(cadangan), 1)
+        self.assertEqual(cadangan[0].read_text(encoding="utf-8"),
+                         "Suntingan penulis.\n")
+
+
+class SerialPaketTest(unittest.TestCase):
+    """F3: paket per platform, indeks kata, profil bawaan, dan peringatan."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-paket-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "T",
+                          "--author", "A"])[0] == 0
+        self.bab = self.proyek / "chapters" / "bab-01.md"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _tulis(self, jumlah_paragraf=3, judul="Bab 1 — Warung Tutup"):
+        isi = "\n\n".join(["Hujan berhenti. Karim membuka terpal."] * jumlah_paragraf)
+        self.bab.write_text(f"# {judul}\n\n{isi}\n", encoding="utf-8")
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
+    def test_indeks_cocok_metrik(self):
+        self._tulis()
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek),
+                                         "serial", "1", "--profil", "wattpad"])
+        self.assertEqual(kode, 0, keluar + galat)
+        paket = self.proyek / "output" / "serial" / "wattpad"
+        indeks = json.loads((paket / "index.json").read_text(encoding="utf-8"))
+        teks = (paket / "bab-01.md").read_text(encoding="utf-8")
+        self.assertEqual(indeks["bab"][0]["kata"], publishing.metrik(teks)["kata"])
+        self.assertEqual(indeks["bab"][0]["judul"], "Warung Tutup")
+        self.assertEqual(indeks["nama"], "Wattpad")
+        self.assertGreater(indeks["total_kata"], 0)
+
+    def test_profil_bawaan_tersedia(self):
+        for nama in ("wattpad", "karyakarsa", "webnovel", "royalroad"):
+            self.assertTrue((AKAR / "templates" / "serial" / f"{nama}.json").exists())
+        cfg = publishing.muat_cfg(str(self.proyek))
+        self.assertEqual(publishing.serial_profile_names(cfg),
+                         ["karyakarsa", "royalroad", "wattpad", "webnovel"])
+
+    def test_profil_tidak_dikenal(self):
+        self._tulis()
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek),
+                                         "serial", "1", "--profil", "entah"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("tidak dikenal", keluar + galat)
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
+    def test_peringatan_judul_dan_bab_panjang(self):
+        self._tulis(jumlah_paragraf=600, judul="Bab 1 — " + "Judul Panjang " * 10)
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek),
+                                         "serial", "1", "--profil", "wattpad"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("karakter", keluar)      # batas judul platform
+        self.assertIn("kata", keluar)          # panjang bab
+
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc tidak terpasang")
+    def test_paket_tanpa_draf_dilaporkan(self):
+        self._tulis()
+        assert novel.run(["--dir", str(self.proyek), "serial", "1"])[0] == 0
+        self.bab.unlink()
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "serial", "1"])
+        self.assertNotEqual(kode, 0)           # draf hilang, tidak ada yang dibangun
+        self.assertIn("Tidak ada", keluar + galat)
 
 
 if __name__ == "__main__":

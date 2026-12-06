@@ -1,0 +1,9 @@
+{
+  "nama": "RoyalRoad",
+  "dengan_judul": false,
+  "pemisah": "***",
+  "format_judul": "{judul}",
+  "batas_judul": 120,
+  "panjang_ideal": [2000, 5000],
+  "catatan": "RoyalRoad memakai editor teks. Tempel teks polos atau HTML, lalu periksa pemisah adegan dan paragraf di pratinjau."
+}

@@ -436,25 +436,33 @@ Kode keluar: 0 berhasil, 1 gagal, 2 mesin PDF tidak ditemukan.
 
 ## `serial`
 
-Paket serial satu bab untuk platform (KaryaKarsa dan sejenisnya).
+Paket serial satu bab per platform: Wattpad, Karyakarsa, WebNovel, RoyalRoad.
 
 ```bash
 python3 novel.py serial 3
 python3 novel.py serial 3 --format pdf
-python3 novel.py serial 3 --profil karyakarsa
+python3 novel.py serial 3 --profil wattpad
+python3 novel.py serial 3 --profil webnovel --force
 ```
 
-Hasil di `output/serial/bab-03.html` (default) atau `bab-03.pdf`. Hasil lama
-tidak ditimpa bila isinya berbeda; pakai `--force` untuk menggantinya.
+Hasil di `output/serial/<profil>/`: `bab-03.md`, `bab-03.html` (fragmen tanpa
+`<head>`), `bab-03.txt`, dan `index.json`. Format `pdf` menambah `bab-03.pdf`.
+Profil bawaan berasal dari `templates/serial/*.json`; proyek bisa menambah atau
+menimpa lewat `serial/<nama>.json`. Panduan tempel lengkap ada di
+`docs/serial.md`.
 
-- HTML: fragmen pandoc dengan `<p>`, `<em>`, `<blockquote>` utuh; judul `# Bab N — ...` dibuang karena platform punya kolom judul sendiri, tetapi tetap dipakai sebagai `<title>`. Pemisah adegan `***` diganti `⁂`. Siap ditempel sebagai rich text.
-- PDF: halaman A5 (`geometry:a5paper`), 11 pt, `openany`. Butuh xelatex/tectonic/lualatex.
+Hasil lama tidak ditimpa bila isinya berbeda; pakai `--force` untuk
+menggantinya. Dengan `--force`, paket lama dipindah ke
+`output/serial/_lama/<cap>/<profil>/` lebih dulu.
 
-Profil dibaca dari `serial/<nama>.json` bila ada, contoh:
-
-```json
-{"dengan_judul": true, "pemisah": "◆"}
-```
+- HTML: fragmen pandoc dengan `<p>`, `<em>`, `<blockquote>` utuh. Judul
+  `# Bab N ...` dibuang karena platform punya kolom judul sendiri, lalu
+  disimpan di `index.json`. Pemisah adegan `***` diganti lambang profil.
+- PDF: halaman A5 (`geometry:a5paper`), 11 pt, `openany`, font dan bahasa
+  eksplisit. Butuh xelatex/tectonic/lualatex. Saat gagal, log LaTeX disimpan ke
+  `output/serial/<profil>/bab-NN.latex.log`.
+- Pemeriksaan: batas karakter judul, peringatan bab di atas 5.000 kata, dan
+  selisih jumlah paket dengan draf. Peringatan tidak menggagalkan perintah.
 
 Kode keluar: 0 berhasil, 1 pandoc/LaTeX gagal, 2 pandoc atau mesin PDF tidak ada.
 

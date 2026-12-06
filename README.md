@@ -122,7 +122,7 @@ Hasil ada di `output/`.
 | `report` | Laporan naskah |
 | `validate` | Validasi EPUB |
 | `pdf` | PDF cetak |
-| `serial` | Paket serial per bab (HTML bersih atau PDF A5; `--force` untuk menimpa) |
+| `serial` | Paket serial per platform di `output/serial/<profil>/` (Markdown, HTML, teks, PDF; `--force` untuk menimpa) |
 | `promote` | Pindahkan draf ke `chapters/` setelah dicek |
 | `write` | Draf bab lewat LLM (opsional, ke `drafts/`) |
 
@@ -136,6 +136,7 @@ Hasil ada di `output/`.
 - `docs/pitch.md`: logline, sinopsis, dan query letter.
 - `docs/planning.md`: kartu adegan, kurva tension, dan pacing blueprint.
 - `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
+- `docs/serial.md`: paket per platform dan panduan tempel ke Wattpad, Karyakarsa, WebNovel, RoyalRoad.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
 - `docs/riset.md`: ledger riset dan aturan sumber.

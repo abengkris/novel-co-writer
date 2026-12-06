@@ -618,7 +618,15 @@ class TataLetakPerambanTest(unittest.TestCase):
         status = halaman.locator("#status-kata").inner_text()
         self.assertIn(f"{harapan:,}".replace(",", ".") + " / 1.500 kata", status)
         # Setelah mengetik, angka bergerak tanpa memuat ulang berkas.
-        halaman.locator("#tulis").click()
+        # Kursor diletakkan eksplisit di ujung teks: klik di tengah textarea
+        # mendarat di posisi yang bergantung tata letak piksel, kadang tepat
+        # setelah spasi sehingga " Tambahan." menempel ke kata berikutnya dan
+        # jumlah kata tidak bertambah. Uji ini mengukur penghitung hidup,
+        # bukan geometri klik.
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#tulis');"
+            " t.focus();"
+            " t.setSelectionRange(t.value.length, t.value.length); }")
         halaman.keyboard.type(" Tambahan.")
         halaman.wait_for_function(
             "() => document.querySelector('#status-kata').textContent"

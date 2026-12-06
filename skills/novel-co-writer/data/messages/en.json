@@ -39,5 +39,20 @@
   "promote.read_failed": "Could not validate draft: {pesan}",
   "promote.snapshot_failed": "Could not snapshot before promote: {pesan}",
   "publish.exists": "{path} already exists with different content. Use --force to overwrite, or move the old version somewhere else first.",
-  "publish.same": "{path} is unchanged."
+  "publish.same": "{path} is unchanged.",
+  "serial.backup": "Old package saved at {path}",
+  "serial.chapter_long": "This chapter is {kata} words; {platform} is comfortable at {min}-{maks} words. Consider splitting the chapter.",
+  "serial.chapter_over_limit": "This chapter is {kata} words, above the {batas}-word safe limit for serial platforms. Split it before pasting.",
+  "serial.index_saved": "Index: {path}",
+  "serial.no_pandoc": "pandoc not found. serial needs pandoc for HTML, text, and PDF.",
+  "serial.no_pdf": "PDF engine not found. Install xelatex (TeX Live) or tectonic.",
+  "serial.package_missing": "{jumlah} draft chapters have no package yet: {daftar}.",
+  "serial.package_same": "{profil} package unchanged: {path}",
+  "serial.package_saved": "{profil} package: {path}",
+  "serial.package_stale": "{jumlah} packages no longer have a draft: {daftar}.",
+  "serial.package_summary": "{profil} package: {paket} chapters, {draf} drafts.",
+  "serial.pdf_failed": "Could not build the mini PDF. Log: {path}",
+  "serial.pdf_saved": "Mini PDF: {path} ({ukuran} bytes, A5)",
+  "serial.title_too_long": "Title is {jumlah} characters; {platform} allows {batas}. Shorten it in the platform field.",
+  "serial.unknown_profile": "Unknown serial profile '{nama}'. Available profiles: {daftar}."
 }

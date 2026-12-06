@@ -1,0 +1,9 @@
+{
+  "nama": "WebNovel",
+  "dengan_judul": false,
+  "pemisah": "***",
+  "format_judul": "{judul}",
+  "batas_judul": 100,
+  "panjang_ideal": [2000, 4000],
+  "catatan": "WebNovel punya kolom judul dan isi terpisah. Tempel teks polos, lalu periksa baris kosong dan pemisah adegan di editor platform."
+}

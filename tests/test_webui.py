@@ -902,9 +902,9 @@ class JobTest(unittest.TestCase):
 
 
 class SerialTest(unittest.TestCase):
-    """Perintah `serial` menghasilkan HTML bersih tanpa penanda kerja."""
+    """Perintah `serial` menghasilkan paket tempel yang bersih per platform."""
 
-    def test_html_bersih(self):
+    def test_paket_bersih(self):
         tmp = Path(tempfile.mkdtemp(prefix="ncw-serial-"))
         try:
             proyek = tmp / "buku"
@@ -914,12 +914,16 @@ class SerialTest(unittest.TestCase):
                 "Nur datang membawa tas.\n", encoding="utf-8")
             kode, keluar, galat = novel.run(["--dir", str(proyek), "serial", "1"])
             self.assertEqual(kode, 0, keluar + galat)
-            html = (proyek / "output" / "serial" / "bab-01.html").read_text(encoding="utf-8")
+            paket = proyek / "output" / "serial" / "karyakarsa"
+            html = (paket / "bab-01.html").read_text(encoding="utf-8")
             self.assertIn("<p>", html)
             self.assertNotIn("<h1", html)          # judul internal dibuang
-            self.assertIn("Warung Tutup", html)     # tetap ada di <title>
-            self.assertNotIn("***", html)           # pemisah adegan diganti
+            self.assertNotIn("<head", html)        # fragmen tanpa kepala dokumen
+            self.assertNotIn("<body", html)
+            self.assertNotIn("***", html)          # pemisah adegan diganti
             self.assertIn("⁂", html)
+            for nama in ("bab-01.md", "bab-01.txt", "index.json"):
+                self.assertTrue((paket / nama).exists(), nama)
         finally:
             shutil.rmtree(tmp)
 

@@ -39,5 +39,20 @@
   "promote.read_failed": "Gagal memvalidasi draf: {pesan}",
   "promote.snapshot_failed": "Gagal membuat snapshot sebelum promote: {pesan}",
   "publish.exists": "Berkas {path} sudah ada dan isinya berbeda. Pakai --force untuk menimpa, atau simpan versi lama di tempat lain dulu.",
-  "publish.same": "{path} tidak berubah."
+  "publish.same": "{path} tidak berubah.",
+  "serial.backup": "Paket lama disimpan di {path}",
+  "serial.chapter_long": "Bab ini {kata} kata; {platform} nyaman {min}-{maks} kata. Pertimbangkan memecah bab.",
+  "serial.chapter_over_limit": "Bab ini {kata} kata, di atas batas aman {batas} kata untuk platform serial. Pecah sebelum menempel.",
+  "serial.index_saved": "Indeks: {path}",
+  "serial.no_pandoc": "pandoc tidak ditemukan. serial butuh pandoc untuk HTML, teks, dan PDF.",
+  "serial.no_pdf": "Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.",
+  "serial.package_missing": "{jumlah} bab draf belum punya paket: {daftar}.",
+  "serial.package_same": "Paket {profil} tidak berubah: {path}",
+  "serial.package_saved": "Paket {profil}: {path}",
+  "serial.package_stale": "{jumlah} paket tidak punya draf lagi: {daftar}.",
+  "serial.package_summary": "Paket {profil}: {paket} bab, draf {draf} bab.",
+  "serial.pdf_failed": "Gagal membuat PDF mini. Log: {path}",
+  "serial.pdf_saved": "PDF mini: {path} ({ukuran} byte, A5)",
+  "serial.title_too_long": "Judul {jumlah} karakter; batas {platform} {batas} karakter. Pendekkan judul di kolom platform.",
+  "serial.unknown_profile": "Profil serial '{nama}' tidak dikenal. Profil tersedia: {daftar}."
 }

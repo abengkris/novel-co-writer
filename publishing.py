@@ -13,6 +13,7 @@ import html
 import json
 import os
 import re
+import shlex
 import shutil
 import statistics as st
 import subprocess
@@ -27,6 +28,21 @@ import messages
 
 # State per-thread untuk lock reentrant: {akar_resolved: [handle, refcount]}.
 _kunci_lokal = threading.local()
+
+
+def _asset_dir(name):
+    """Locate a bundled asset directory in a repo clone or an install."""
+    candidates = [
+        Path(__file__).resolve().parent / name,
+        Path(sys.prefix) / "share" / "novel-co-writer" / name,
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+SERIAL_TEMPLATES = _asset_dir("templates") / "serial"
 
 BAWAAN = {
     "isbn": "",
@@ -474,18 +490,55 @@ def tambah_metadata_epub(path, pub):
 
 # ---------------------------------------------------------------- serial
 
-PROFIL_SERIAL_BAWAAN = {"dengan_judul": False, "pemisah": "⁂"}
+SERIAL_PROFILE_DEFAULTS = {
+    "nama": "Serial",
+    "dengan_judul": False,
+    "pemisah": "⁂",
+    "format_judul": "{judul}",
+    "batas_judul": 0,
+    "panjang_ideal": [0, 0],
+    "catatan": "",
+}
+SERIAL_CHAPTER_LIMIT = 5000
+SERIAL_WPM = 220
+SCENE_BREAK = re.compile(
+    r"^\s*(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})\s*$", re.M)
 
 
-def _profil_serial(cfg, nama):
-    """Profil platform dari ``serial/<nama>.json`` bila ada."""
-    profil = dict(PROFIL_SERIAL_BAWAAN)
-    if not nama:
-        return profil
-    p = cfg["_akar"] / "serial" / f"{nama}.json"
-    if p.exists():
-        profil = gabung(profil, muat_json(p))
-    return profil
+def _as_int(value, default=0):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def serial_profile_names(cfg):
+    """Profile names available from the project and the bundled templates."""
+    names = set()
+    root = cfg.get("_akar", Path("."))
+    for folder in (SERIAL_TEMPLATES, root / "serial"):
+        if folder.is_dir():
+            names.update(p.stem for p in folder.glob("*.json"))
+    return sorted(names)
+
+
+def _serial_profile(cfg, name):
+    """Load a platform profile, merging the bundled data with the project."""
+    name = (name or "karyakarsa").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        sys.exit(messages.t("serial.unknown_profile", nama=name,
+                            daftar=", ".join(serial_profile_names(cfg))))
+    profile = dict(SERIAL_PROFILE_DEFAULTS)
+    found = False
+    for path in (SERIAL_TEMPLATES / f"{name}.json",
+                 cfg["_akar"] / "serial" / f"{name}.json"):
+        if path.is_file():
+            profile = gabung(profile, muat_json(path))
+            found = True
+    if not found:
+        sys.exit(messages.t("serial.unknown_profile", nama=name,
+                            daftar=", ".join(serial_profile_names(cfg))))
+    return profile
 
 
 def _write_safe(path, teks, force=False):
@@ -502,22 +555,7 @@ def _write_safe(path, teks, force=False):
     return 0
 
 
-def _move_binary(target, sementara, force=False):
-    """Move a rendered PDF into place without silently replacing edits."""
-    target, sementara = Path(target), Path(sementara)
-    if target.exists():
-        if target.read_bytes() == sementara.read_bytes():
-            sementara.unlink(missing_ok=True)
-            print(messages.t("publish.same", path=target))
-            return 0
-        if not force:
-            sementara.unlink(missing_ok=True)
-            sys.exit(messages.t("publish.exists", path=target))
-    os.replace(sementara, target)
-    return 0
-
-
-def _judul_dari_teks(teks):
+def _serial_title(teks):
     m = re.search(r"^#\s+Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
     if m:
         return m.group(1).strip()
@@ -525,74 +563,303 @@ def _judul_dari_teks(teks):
     return m.group(1).strip() if m else "Bab"
 
 
-def _bersihkan_serial(teks, profil):
-    """Buang penanda kerja: judul internal dan pemisah adegan markdown."""
-    if not profil.get("dengan_judul", False):
+def _clean_serial(teks, profile):
+    """Remove working markers: the internal title and Markdown scene breaks."""
+    if not profile.get("dengan_judul", False):
         teks = re.sub(r"^#\s+.*\n?", "", teks, count=1, flags=re.M)
-    pemisah = profil.get("pemisah") or "⁂"
-    teks = re.sub(r"^\s*(?:\*\s*){3,}\s*$", f"\n{pemisah}\n", teks, flags=re.M)
+    separator = profile.get("pemisah") or "⁂"
+    teks = SCENE_BREAK.sub(f"\n{separator}\n", teks)
     return teks.strip() + "\n"
+
+
+def _serial_minutes(words):
+    if words <= 0:
+        return 0
+    return max(1, round(words / SERIAL_WPM))
+
+
+def _serial_index_title(profile, number, title):
+    pattern = profile.get("format_judul") or "{judul}"
+    try:
+        return pattern.format(nomor=number, judul=title)
+    except (KeyError, IndexError, ValueError):
+        return title
+
+
+def _load_serial_index(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"bab": []}
+    if not isinstance(data, dict) or not isinstance(data.get("bab"), list):
+        return {"bab": []}
+    return data
+
+
+def _update_serial_index(path, profile_name, profile, entry):
+    data = _load_serial_index(path)
+    chapters = []
+    for item in data.get("bab", []):
+        if not isinstance(item, dict):
+            continue
+        if _as_int(item.get("nomor")) == entry["nomor"]:
+            continue
+        chapters.append(item)
+    chapters.append(entry)
+    chapters.sort(key=lambda item: _as_int(item.get("nomor")))
+    return {
+        "profil": profile_name,
+        "nama": profile.get("nama", profile_name),
+        "total_kata": sum(_as_int(item.get("kata")) for item in chapters),
+        "total_menit": sum(_as_int(item.get("menit_baca")) for item in chapters),
+        "bab": chapters,
+    }
+
+
+def _write_serial_index(path, text):
+    path = Path(path)
+    if path.exists():
+        try:
+            if path.read_text(encoding="utf-8") == text:
+                return False
+        except (OSError, UnicodeDecodeError):
+            pass
+    tulis(path, text)
+    return True
+
+
+def _serial_backup_dir(out_root, profile_name, state):
+    if state.get("dir"):
+        return state["dir"]
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    base = Path(out_root) / "_lama"
+    candidate = base / stamp / profile_name
+    number = 2
+    while candidate.exists():
+        candidate = base / f"{stamp}-{number}" / profile_name
+        number += 1
+    candidate.mkdir(parents=True, exist_ok=True)
+    state["dir"] = candidate
+    return candidate
+
+
+def _backup_serial_file(out_root, profile_name, path, state):
+    target = _serial_backup_dir(out_root, profile_name, state) / Path(path).name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(path), str(target))
+    return target
+
+
+def _write_serial_text(out_root, profile_name, files, force, state):
+    profile_dir = Path(out_root) / profile_name
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    differing = []
+    for name, content in files.items():
+        path = profile_dir / name
+        if not path.exists():
+            continue
+        try:
+            same = path.read_text(encoding="utf-8") == content
+        except (OSError, UnicodeDecodeError):
+            same = False
+        if not same:
+            differing.append(path)
+    if differing and not force:
+        sys.exit(messages.t("publish.exists", path=differing[0]))
+    if differing:
+        for path in differing:
+            backup = _backup_serial_file(out_root, profile_name, path, state)
+            print(messages.t("serial.backup", path=backup))
+    written = False
+    for name, content in files.items():
+        path = profile_dir / name
+        if not path.exists():
+            tulis(path, content)
+            written = True
+            continue
+        try:
+            same = path.read_text(encoding="utf-8") == content
+        except (OSError, UnicodeDecodeError):
+            same = False
+        if not same:
+            tulis(path, content)
+            written = True
+    if not written:
+        print(messages.t("serial.package_same", profil=profile_name,
+                         path=profile_dir))
+    return written
+
+
+def _pdf_fonts():
+    if not shutil.which("fc-list"):
+        return "", ""
+    try:
+        listing = subprocess.run(["fc-list"], capture_output=True, text=True,
+                                 timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "", ""
+    main = next((f for f in ("DejaVu Serif", "TeX Gyre Termes", "Liberation Serif")
+                 if f in listing), "")
+    mono = next((f for f in ("DejaVu Sans Mono", "TeX Gyre Cursor", "Liberation Mono")
+                 if f in listing), "")
+    return main, mono
+
+
+def _serial_pdf_command(cfg, title, target, engine):
+    main, mono = _pdf_fonts()
+    lang = str(cfg.get("language", "id") or "id")
+    cmd = [
+        "pandoc", "-f", "markdown", "-o", str(target),
+        "--pdf-engine", engine,
+        "-V", "geometry:a5paper", "-V", "fontsize=11pt",
+        "-V", "documentclass=book", "-V", "classoption=openany",
+        "-V", f"lang={lang}",
+        "--metadata", f"title={title}",
+        "--metadata", f"author={cfg.get('author', '')}",
+    ]
+    if main:
+        cmd += ["-V", f"mainfont={main}"]
+    if mono:
+        cmd += ["-V", f"monofont={mono}"]
+    return cmd
+
+
+def _write_serial_pdf(out_root, profile_name, target, temp_pdf, force, state):
+    target, temp_pdf = Path(target), Path(temp_pdf)
+    if target.exists():
+        if target.read_bytes() == temp_pdf.read_bytes():
+            temp_pdf.unlink(missing_ok=True)
+            print(messages.t("publish.same", path=target))
+            return
+        if not force:
+            temp_pdf.unlink(missing_ok=True)
+            sys.exit(messages.t("publish.exists", path=target))
+        backup = _backup_serial_file(out_root, profile_name, target, state)
+        print(messages.t("serial.backup", path=backup))
+    os.replace(temp_pdf, target)
+
+
+def _serial_checks(profile, title, chapter_words, draft_numbers, package_numbers):
+    lines = []
+    platform = profile.get("nama") or "Serial"
+    limit = _as_int(profile.get("batas_judul"))
+    if limit and len(title) > limit:
+        lines.append(messages.t("serial.title_too_long", jumlah=len(title),
+                                platform=platform, batas=limit))
+    ideal = profile.get("panjang_ideal") or [0, 0]
+    low, high = 0, 0
+    if isinstance(ideal, (list, tuple)) and len(ideal) >= 2:
+        low, high = _as_int(ideal[0]), _as_int(ideal[1])
+    if chapter_words > SERIAL_CHAPTER_LIMIT:
+        lines.append(messages.t("serial.chapter_over_limit", kata=chapter_words,
+                                batas=SERIAL_CHAPTER_LIMIT))
+    elif high and chapter_words > high:
+        lines.append(messages.t("serial.chapter_long", kata=chapter_words,
+                                platform=platform, min=low, maks=high))
+    missing = sorted(n for n in draft_numbers - package_numbers if n)
+    if missing:
+        lines.append(messages.t("serial.package_missing", jumlah=len(missing),
+                                daftar=", ".join(f"{n:02d}" for n in missing)))
+    stale = sorted(n for n in package_numbers - draft_numbers if n)
+    if stale:
+        lines.append(messages.t("serial.package_stale", jumlah=len(stale),
+                                daftar=", ".join(f"{n:02d}" for n in stale)))
+    return lines
 
 
 def cmd_serial(args):
     cfg = muat_cfg(args.dir)
     bab = int(args.bab)
-    p = cfg["_akar"] / cfg.get("chapters", "chapters") / f"bab-{bab:02d}.md"
-    if not p.exists():
-        sys.exit(f"Tidak ada {p}")
-    asli = p.read_text(encoding="utf-8")
-    judul = _judul_dari_teks(asli)
-    teks = _bersihkan_serial(asli, _profil_serial(cfg, args.profil))
+    chapter_path = (cfg["_akar"] / cfg.get("chapters", "chapters")
+                    / f"bab-{bab:02d}.md")
+    if not chapter_path.exists():
+        sys.exit(f"Tidak ada {chapter_path}")
+    profile_name = (getattr(args, "profil", "") or "karyakarsa").strip()
+    profile = _serial_profile(cfg, profile_name)
+    raw = chapter_path.read_text(encoding="utf-8")
+    title = _serial_title(raw)
+    clean = _clean_serial(raw, profile)
     if not shutil.which("pandoc"):
-        print("pandoc tidak ditemukan. serial butuh pandoc untuk HTML dan PDF.")
+        print(messages.t("serial.no_pandoc"))
         return 2
 
-    out = cfg["_akar"] / "output" / "serial"
-    out.mkdir(parents=True, exist_ok=True)
+    html_result = subprocess.run(
+        ["pandoc", "-f", "markdown", "-t", "html5", "--wrap=none"],
+        input=clean, capture_output=True, text=True,
+    )
+    if html_result.returncode != 0:
+        print("pandoc gagal: " + (html_result.stderr or "").strip()[:300])
+        return 1
+    plain_result = subprocess.run(
+        ["pandoc", "-f", "markdown", "-t", "plain", "--wrap=none"],
+        input=clean, capture_output=True, text=True,
+    )
+    if plain_result.returncode != 0:
+        print("pandoc gagal: " + (plain_result.stderr or "").strip()[:300])
+        return 1
 
-    if args.format == "pdf":
+    words = metrik(clean)["kata"]
+    chapter_words = metrik(raw)["kata"]
+    index_title = _serial_index_title(profile, bab, title)
+    entry = {
+        "nomor": bab,
+        "judul": index_title,
+        "berkas": f"bab-{bab:02d}",
+        "kata": words,
+        "kata_bab": chapter_words,
+        "menit_baca": _serial_minutes(words),
+    }
+    out_root = cfg["_akar"] / "output" / "serial"
+    profile_dir = out_root / profile_name
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    index_path = profile_dir / "index.json"
+    index = _update_serial_index(index_path, profile_name, profile, entry)
+    index_text = json.dumps(index, indent=2, ensure_ascii=False) + "\n"
+    files = {
+        f"bab-{bab:02d}.md": clean,
+        f"bab-{bab:02d}.html": html_result.stdout.rstrip() + "\n",
+        f"bab-{bab:02d}.txt": plain_result.stdout.rstrip() + "\n",
+    }
+    force = getattr(args, "force", False)
+    backup_state = {}
+    _write_serial_text(out_root, profile_name, files, force, backup_state)
+    if _write_serial_index(index_path, index_text):
+        print(messages.t("serial.index_saved", path=index_path))
+    print(messages.t("serial.package_saved", profil=profile_name,
+                     path=profile_dir))
+
+    if getattr(args, "format", "html") == "pdf":
         engine = mesin_pdf()
         if not engine:
-            print("Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.")
+            print(messages.t("serial.no_pdf"))
             return 2
-        target = out / f"bab-{bab:02d}.pdf"
-        with tempfile.TemporaryDirectory() as tmp:
-            body = Path(tmp) / "isi.md"
-            body.write_text(teks, encoding="utf-8")
-            hasil_pdf = Path(tmp) / target.name
-            cmd = [
-                "pandoc", str(body), "-o", str(hasil_pdf), "--pdf-engine", engine,
-                "-V", "geometry:a5paper", "-V", "fontsize=11pt",
-                "-V", "documentclass=book", "-V", "classoption=openany",
-                "--metadata", f"title={judul}",
-                "--metadata", f"author={cfg.get('author', '')}",
-            ]
-            try:
-                subprocess.run(cmd, check=True)
-            except subprocess.CalledProcessError:
-                print("Gagal membuat PDF mini. Periksa mesin LaTeX dan font.")
-                return 1
-            _move_binary(target, hasil_pdf, getattr(args, "force", False))
-        print(f"PDF mini: {target} ({target.stat().st_size} byte, A5)")
-        return 0
+        log_path = profile_dir / f"bab-{bab:02d}.latex.log"
+        temp_pdf = profile_dir / f".bab-{bab:02d}.novel-tmp.pdf"
+        temp_pdf.unlink(missing_ok=True)
+        cmd = _serial_pdf_command(cfg, index_title, temp_pdf, engine)
+        hasil = subprocess.run(cmd, input=clean, capture_output=True, text=True)
+        if hasil.returncode != 0 or not temp_pdf.exists() or temp_pdf.stat().st_size == 0:
+            log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
+            log += (hasil.stdout or "") + "\n" + (hasil.stderr or "") + "\n"
+            tulis(log_path, log)
+            temp_pdf.unlink(missing_ok=True)
+            print(messages.t("serial.pdf_failed", path=log_path))
+            return 1
+        target = profile_dir / f"bab-{bab:02d}.pdf"
+        _write_serial_pdf(out_root, profile_name, target, temp_pdf, force,
+                          backup_state)
+        log_path.unlink(missing_ok=True)
+        print(messages.t("serial.pdf_saved", path=target,
+                         ukuran=target.stat().st_size))
 
-    hasil = subprocess.run(
-        ["pandoc", "-f", "markdown", "-t", "html5", "--wrap=none"],
-        input=teks, capture_output=True, text=True,
-    )
-    if hasil.returncode != 0:
-        print("pandoc gagal: " + (hasil.stderr or "").strip()[:300])
-        return 1
-    dokumen = (
-        "<!doctype html>\n"
-        f"<html lang=\"{html.escape(str(cfg.get('language', 'id')), quote=True)}\">\n"
-        f"<head><meta charset=\"utf-8\"><title>{html.escape(judul)}</title></head>\n"
-        "<body>\n" + hasil.stdout + "\n</body>\n</html>\n"
-    )
-    target = out / f"bab-{bab:02d}.html"
-    _write_safe(target, dokumen, getattr(args, "force", False))
-    print(f"HTML bersih: {target}")
-    print(f"{len(hasil.stdout.split())} kata, tanpa judul internal, siap tempel.")
+    draft_numbers = {chapter_number(p) for p in berkas_bab(cfg)}
+    package_numbers = {_as_int(item.get("nomor")) for item in index.get("bab", [])
+                       if isinstance(item, dict)}
+    print(messages.t("serial.package_summary", profil=profile_name,
+                     paket=len(package_numbers), draf=len(draft_numbers)))
+    for line in _serial_checks(profile, title, chapter_words,
+                               draft_numbers, package_numbers):
+        print(line)
     return 0
 
 

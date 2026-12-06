@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.33.0 — 2026-12-06
+
+Phase 3 of `docs/roadmap.md`: paste-ready serial packages for Wattpad,
+Karyakarsa, WebNovel, and RoyalRoad.
+
+- `serial` writes a package per platform under `output/serial/<profile>/`:
+  `bab-NN.md`, `bab-NN.html` (a fragment without `<head>` or `<body>`),
+  `bab-NN.txt`, and `index.json`. `--format pdf` adds `bab-NN.pdf`.
+- `index.json` lists each chapter with its title, word count, chapter word
+  count, and reading time. `kata` matches `metrik()` on `bab-NN.md`.
+- Four bundled profiles ship in `templates/serial/`: separator, title format,
+  title character limit, comfortable word range, and paste notes. Projects can
+  add or override a profile in `serial/<name>.json`; `init` copies the bundled
+  profiles into new projects.
+- An unknown profile fails with the list of available names.
+- Per-platform checks warn about a title over the profile limit, a chapter over
+  5,000 words or over the comfortable range, draft chapters without a package,
+  and packages whose draft is gone. Warnings do not fail the command.
+- Overwriting a changed package without `--force` still refuses. With
+  `--force`, the old files move to `output/serial/_lama/<stamp>/<profile>/`
+  before new files are written, so pasted edits are preserved.
+- The mini PDF now sets an explicit main font, mono font, and document language,
+  keeps the scene separator, and writes the full command plus LaTeX output to
+  `output/serial/<profile>/bab-NN.latex.log` on failure.
+- Web UI Publish panel: platform input with the four bundled names, per-profile
+  preview and PDF paths, and a label that states what the package contains.
+- `docs/serial.md` is the new paste guide. It states honestly that the platform
+  steps were not tested on real accounts; only local rendering, `index.json`
+  parity, backup, and PDF were verified.
+- Version is 2.33.0. `pyproject.toml` ships `templates/serial/*.json`.
+
 ## 2.32.0 — 2026-12-05
 
 Phase 2 of `docs/roadmap.md` is complete: the editor, the phone, long files, and
