@@ -27,6 +27,11 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 >   Aksi seleksi: sensorik, show-don't-tell, tiga variasi ritme, **Kembangkan Adegan**
 >   (`expand`, membaca `scenes/bab-NN.md`), dan prompt khusus. Tidak ada generasi bab
 >   penuh dari UI (`novel write` tetap di CLI).
+> - Konteks Codex dua lapis (`direct` di seleksi, `nearby` di ±1.200 karakter), dikirim
+>   sebagai `event: codex_context` sebelum token pertama dan tampil sebagai pill
+>   `langsung`/`sekitar`. Mode `show`, `sensory`, dan `variants` menghasilkan tiga
+>   variasi (`===VARIASI_N===`) dalam tab; kotak usulan bisa diedit, dan seleksi di
+>   dalamnya memunculkan **Sisipkan Frasa Terpilih** (snapshot tetap diambil lebih dulu).
 > - Codex (tokoh/lokasi/lore), panduan suara, **pengaturan LLM (BYOK)**, deteksi Pangram,
 >   dan riwayat snapshot di inspector kanan; ekspor (DOCX/EPUB/PDF/A5/HTML/Markdown)
 >   memakai `POST /api/publish`. Markdown punya cakupan `chapter` (satu bab, tanpa pandoc)

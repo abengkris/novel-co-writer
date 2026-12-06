@@ -311,6 +311,10 @@ class TataLetakBaruTest(unittest.TestCase):
     def test_desktop_toolbar_ai_dan_diff_card(self):
         halaman, galat = self.buka({"width": 1280, "height": 900})
         sse = (
+            'event: codex_context\n'
+            'data: {"type":"codex_context","entries":[{"name":"Arum","type":"character",'
+            '"summary":"Penjual ayam.","reason":"direct"},{"name":"Pasar Sari",'
+            '"type":"location","summary":"Pasar di ujung gang.","reason":"nearby"}]}\n\n'
             'data: {"type":"start"}\n\n'
             'data: {"type":"token","text":"Pagi itu hujan turun lebih tipis. "}\n\n'
             'data: {"type":"token","text":"Arum berdiri di ambang pintu."}\n\n'
@@ -328,12 +332,111 @@ class TataLetakBaruTest(unittest.TestCase):
         halaman.click('#ai-toolbar button[data-mode="sensory"]')
         halaman.wait_for_selector("#ai-diff-card", state="visible", timeout=5000)
         halaman.wait_for_function(
-            "() => document.querySelector('#diff-proposal').textContent.includes('lebih tipis')",
+            "() => document.querySelector('#diff-proposal').value.includes('lebih tipis')",
             timeout=8000)
+        pill = halaman.eval_on_selector_all(
+            '[data-testid="diff-context"] .ctx-pill',
+            "els => els.map(e => [e.getAttribute('data-reason'), e.textContent])")
+        self.assertEqual([p[0] for p in pill], ["direct", "nearby"])
+        self.assertIn("Arum", pill[0][1])
         halaman.click("#diff-replace")
         halaman.wait_for_timeout(500)
         nilai = halaman.input_value("#editor-textarea")
         self.assertIn("lebih tipis", nilai)
+        self.assertEqual(galat, [])
+
+    def test_desktop_variasi_dan_sisip_frasa(self):
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        sse = (
+            'event: codex_context\n'
+            'data: {"type":"codex_context","entries":[{"name":"Arum","type":"character",'
+            '"summary":"Penjual ayam.","reason":"direct"}]}\n\n'
+            'data: {"type":"start"}\n\n'
+            'data: {"type":"token","text":"===VARIASI_1===\\nIa mengangguk pelan.\\n\\n"}\n\n'
+            'data: {"type":"token","text":"===VARIASI_2===\\nIa menunduk.\\n\\n"}\n\n'
+            'data: {"type":"token","text":"===VARIASI_3===\\nIa menyeka dahi dengan lengan.\\n"}\n\n'
+            'data: {"type":"done"}\n\n')
+        halaman.route(
+            "**/api/ai/transform",
+            lambda route: route.fulfill(status=200,
+                                        headers={"Content-Type": "text/event-stream"},
+                                        body=sse))
+        snapshot = {"jumlah": 0}
+
+        def catat_snapshot(route):
+            snapshot["jumlah"] += 1
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps({"ok": True, "snapshots": []}))
+
+        halaman.route("**/api/snapshots", catat_snapshot)
+
+        sebelum = None
+        terpilih = {"teks": ""}
+        state_sel = {"end": 0}
+
+        def minta(mode):
+            state_sel["end"] = halaman.evaluate(
+                "() => { const t = document.querySelector('#editor-textarea');"
+                " const a = t.value.indexOf('Pagi itu'); t.focus();"
+                " t.setSelectionRange(a, a + 20); return a + 20; }")
+            halaman.dispatch_event("#editor-textarea", "mouseup")
+            halaman.wait_for_selector("#ai-toolbar", state="visible", timeout=5000)
+            halaman.click('#ai-toolbar button[data-mode="%s"]' % mode)
+            halaman.wait_for_selector("#ai-diff-card", state="visible", timeout=5000)
+            halaman.wait_for_function(
+                "() => document.querySelectorAll('#diff-variants button').length === 3",
+                timeout=8000)
+
+        def sunting_dan_pilih(teks, awal, akhir):
+            terpilih["teks"] = teks[awal:akhir]
+            halaman.fill("#diff-proposal", teks)
+            halaman.evaluate(
+                "(a) => { const t = document.querySelector('#diff-proposal');"
+                " t.focus(); t.setSelectionRange(a[0], a[1]);"
+                " t.dispatchEvent(new Event('select')); }", [awal, akhir])
+            halaman.wait_for_selector('[data-testid="diff-insert-phrase"]',
+                                      state="visible", timeout=5000)
+
+        sebelum = halaman.input_value("#editor-textarea")
+        minta("show")
+        halaman.locator("#diff-variants button").nth(1).click()
+        self.assertIn("menunduk", halaman.input_value("#diff-proposal"))
+        halaman.locator("#diff-variants button").nth(2).click()
+        self.assertIn("menyeka dahi", halaman.input_value("#diff-proposal"))
+
+        sunting_dan_pilih("Ia menyeka dahinya.", 3, 18)
+        halaman.click('[data-testid="diff-insert-phrase"]')
+        halaman.wait_for_timeout(800)
+        self.assertTrue(halaman.is_hidden("#ai-diff-card"))
+        akhir = halaman.input_value("#editor-textarea")
+        self.assertEqual(terpilih["teks"], "menyeka dahinya")
+        harapan = sebelum[:state_sel["end"]] + terpilih["teks"] + sebelum[state_sel["end"]:]
+        self.assertEqual(akhir, harapan)
+        self.assertEqual(sebelum.count(terpilih["teks"]), 0)
+        self.assertEqual(snapshot["jumlah"], 1)
+
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " t.blur(); }")
+        minta("sensory")
+        tabs = halaman.eval_on_selector_all(
+            "#diff-variants button", "els => els.map(e => e.textContent)")
+        self.assertEqual(len(tabs), 3)
+        self.assertIn("Variasi", tabs[0])
+        self.assertIn("mengangguk", halaman.input_value("#diff-proposal"))
+        self.assertEqual(
+            halaman.eval_on_selector_all(
+                '[data-testid="diff-context"] .ctx-pill',
+                "els => els.map(e => e.getAttribute('data-reason'))"), ["direct"])
+        halaman.locator("#diff-variants button").nth(1).click()
+        self.assertIn("menunduk", halaman.input_value("#diff-proposal"))
+        halaman.fill("#diff-proposal", "Ia menunduk, tangannya gemetar.")
+        halaman.click("#diff-replace")
+        halaman.wait_for_timeout(800)
+        nilai = halaman.input_value("#editor-textarea")
+        self.assertIn("Ia menunduk, tangannya gemetar.", nilai)
+        self.assertNotIn("Ia menunduk.\n", nilai)
+        self.assertEqual(snapshot["jumlah"], 2)
         self.assertEqual(galat, [])
 
     def test_desktop_ekspor_modal(self):

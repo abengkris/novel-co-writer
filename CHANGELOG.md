@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased — Web UI, Kelompok B
+
+The AI selection actions now know which Codex entries they are actually about,
+and `novel write` stops guessing from a bare list of names. No new commands,
+no new dependencies.
+
+- **Two-layer Codex context.** `writer.extract_codex_context(codex, text, start,
+  end)` picks entries whose name or alias appears inside the selection
+  (`direct`) and then entries named only in the ±1,200 characters around it
+  (`nearby`), ordered by distance to the selection. The prompt labels them
+  `[LANGSUNG DISEBUT DI SELEKSI]` and `[SEDANG DIBAHAS DI ADEGAN SEKITAR]`, so a
+  sentence that says only "ia" still carries the right character. Capped at 12
+  entries and 2,400 characters.
+- **`codex_context` SSE event.** `POST /api/ai/transform` streams a named
+  `event: codex_context` with `entries: [{id, name, type, summary, reason}]`
+  before the first token. The Inline Diff Review Card renders them as
+  `langsung`/`sekitar` pills in its header.
+- **Three variants for `show` and `sensory`.** `writer.instruksi_mode` asks for
+  three angles separated by `===VARIASI_1===`, `===VARIASI_2===`,
+  `===VARIASI_3===` (show: gesture, dialogue subtext, objects and atmosphere;
+  sensory: sound and touch, smell and temperature, micro-visuals and light).
+  `writer.pisah_variasi` also reads the old `---VARIANT---` marker. The card
+  fills its tabs progressively as tokens arrive.
+- **Editable proposal and phrase insertion.** The proposal box is now a
+  `<textarea>`; selecting words inside it reveals **Insert Selected Phrase**,
+  which splices only those words after the original selection. Replace and
+  Insert Below still exist and use whatever the writer edited.
+- **Codex profiles for `novel write`.** The context pack gains a
+  `## Profil Codex yang relevan` section built from the chapter title, blurb,
+  `scenes/bab-NN.md`, and the opening/closing sentences of earlier chapters,
+  listing role, appearance, speech, and relationships up to 3,000 characters.
+  Projects without a `codex` field fall back to `bible/characters`.
+- Tests: `KonteksCodexTest` and `ProfilWriteTest` in `tests/test_writer.py`
+  (pronoun-only selection resolving the neighbouring character, distance order,
+  budgets, variant parser, `show`/`sensory` prompts, a mocked `novel write`
+  whose reply fails when the profile block is missing), plus
+  `test_desktop_variasi_dan_sisip_frasa` and an updated
+  `test_desktop_toolbar_ai_dan_diff_card` in `tests/test_vis_webui.py`.
+- Catalogs gain `ui.ai.context`, `ui.ai.context_direct`, `ui.ai.context_nearby`,
+  `ui.ai.edit_hint`, and `ui.ai.insert_phrase` (187 keys per language).
+
 ## Unreleased — Web UI, Kelompok A
 
 The Web UI now closes the four gaps that `DESIGN.md` had already approved, in

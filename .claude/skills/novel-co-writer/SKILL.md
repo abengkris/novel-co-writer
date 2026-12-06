@@ -73,7 +73,7 @@ Bahasa pesan mengikuti `--lang` sebelum perintah, lalu `NOVEL_LANG`, lalu
 | `pdf` | PDF cetak dengan trim dan margin |
 | `serial <N> [--format html\|pdf] [--profil wattpad\|karyakarsa\|webnovel\|royalroad] [--force]` | Paket tempel per platform di `output/serial/<profil>/`, plus saran gratis atau berbayar |
 | `sinopsis [--profil] [--force]` | Blurb publik per platform dan pancingan per bab |
-| `write <N> [--target] [--maks-token] [--model]` | Draf bab lewat LLM ke `drafts/` (opsional) |
+| `write <N> [--target] [--maks-token] [--model]` | Draf bab lewat LLM ke `drafts/` (opsional); konteks memuat profil Codex yang muncul di judul, sinopsis, kartu adegan, dan bab sebelumnya |
 
 Semua perintah dijalankan dari akar proyek (folder berisi `novel.json`). Gunakan `--dir` untuk menunjuk proyek lain.
 

@@ -230,11 +230,20 @@ textarea { resize: vertical; }
 #ai-toolbar button:hover { background: var(--bg-hover); }
 #ai-toolbar input { width: 180px; height: 28px; padding: 0 8px; }
 #ai-diff-card { left: 50%; transform: translateX(-50%); bottom: 48px; width: min(720px, 92vw); padding: 14px; }
-.diff-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.diff-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.diff-head strong { flex: 0 0 auto; }
+.diff-context { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; margin-right: auto; }
+.diff-context .ctx-label { font-size: 11px; color: var(--text-muted); }
+.ctx-pill { font-size: 10px; line-height: 1.4; border-radius: 999px; padding: 1px 7px; border: 1px solid var(--border-subtle); background: var(--bg-hover); color: var(--text-secondary); }
+.ctx-pill[data-reason="direct"] { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
+.ctx-pill[data-reason="nearby"] { border-style: dashed; }
 .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .diff-box { border-radius: 8px; padding: 10px; font-size: 13px; line-height: 1.6; max-height: 30vh; overflow: auto; white-space: pre-wrap; }
 .diff-box.remove { background: var(--diff-remove-bg); color: var(--diff-remove-text); }
 .diff-box.add { background: var(--diff-add-bg); color: var(--diff-add-text); }
+#diff-proposal { width: 100%; min-height: 96px; border: 1px solid transparent; font-family: inherit; resize: vertical; }
+#diff-proposal:focus { outline: none; border-color: var(--accent-primary); }
+.diff-hint { font-size: 10px; color: var(--text-muted); margin-top: 6px; }
 .variant-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
 .variant-tabs button { font-size: 11px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); border-radius: 6px; padding: 2px 8px; }
 .variant-tabs button.active { background: var(--accent-soft); color: var(--accent-primary); }
@@ -481,15 +490,19 @@ textarea { resize: vertical; }
 <section id="ai-diff-card" data-testid="ai-diff-card" hidden>
   <div class="diff-head">
     <strong id="diff-title">Usulan AI</strong>
+    <div class="diff-context" id="diff-context" data-testid="diff-context" hidden></div>
     <button class="icon-btn" id="diff-close" title="Batal" aria-label="Batal">×</button>
   </div>
-  <div class="variant-tabs" id="diff-variants" hidden></div>
+  <div class="variant-tabs" id="diff-variants" data-testid="diff-variant-tabs" hidden></div>
   <div class="diff-grid">
     <div class="diff-box remove" id="diff-original"></div>
-    <div class="diff-box add" id="diff-proposal"></div>
+    <textarea class="diff-box add" id="diff-proposal" data-testid="diff-proposal"
+      spellcheck="false" aria-label="Usulan AI"></textarea>
   </div>
+  <div class="diff-hint" id="diff-hint"></div>
   <div class="diff-actions">
     <button class="ghost small" id="diff-retry">Ulangi</button>
+    <button class="ghost small" id="diff-insert-phrase" data-testid="diff-insert-phrase" hidden>Sisipkan Frasa Terpilih</button>
     <button class="ghost small" id="diff-insert">Sisipkan di Bawah</button>
     <button class="primary small" id="diff-replace">Ganti Teks</button>
   </div>
@@ -1273,6 +1286,30 @@ textarea { resize: vertical; }
       }).catch(function (e) { out.textContent = e.message; });
   }
   // -------------------------------------------------------------------- AI
+  var MODE_VARIASI = { show: 1, sensory: 1, variants: 1 };
+  var MARKER_BARU = /^\s*===\s*VARIASI_[123]/;
+  var MARKER_LAMA = /^\s*---\s*VARIANT\s*---/;
+
+  function pecahVariasi(teks) {
+    teks = String(teks || '').replace(/\r\n/g, '\n');
+    var baris = teks.split('\n');
+    var pakaiBaru = baris.some(function (b) { return MARKER_BARU.test(b); });
+    var pakaiLama = !pakaiBaru && baris.some(function (b) { return MARKER_LAMA.test(b); });
+    if (!pakaiBaru && !pakaiLama) return teks.trim() ? [teks.trim()] : [];
+    var pola = pakaiBaru ? MARKER_BARU : MARKER_LAMA;
+    var bagian = [], kini = null;
+    baris.forEach(function (b) {
+      if (pola.test(b)) {
+        if (kini !== null) bagian.push(kini.trim());
+        kini = '';
+      } else if (kini !== null) {
+        kini += (kini ? '\n' : '') + b;
+      }
+    });
+    if (kini !== null) bagian.push(kini.trim());
+    return bagian.filter(Boolean).slice(0, 3);
+  }
+
   function runAI(mode) {
     var sel = state.selection || selectionOffsets();
     if (!sel || !state.chapter) { toast(t('ui.ai.error'), 4000); return; }
@@ -1286,12 +1323,39 @@ textarea { resize: vertical; }
     card.hidden = false;
     $('diff-title').textContent = t('ui.ai.' + mode) || t('ui.ai.custom');
     $('diff-original').textContent = sel.text;
-    $('diff-proposal').textContent = t('ui.ai.waiting');
+    $('diff-proposal').value = t('ui.ai.waiting');
+    $('diff-hint').textContent = t('ui.ai.edit_hint');
+    $('diff-context').hidden = true;
+    $('diff-context').innerHTML = '';
     $('diff-variants').hidden = true;
+    $('diff-insert-phrase').hidden = true;
     $('diff-replace').disabled = true;
     $('diff-insert').disabled = true;
-    state.ai = { sel: sel, mode: mode, text: '', variants: [], active: 0 };
+    state.ai = { sel: sel, mode: mode, text: '', variants: [], active: 0,
+                 follow: true };
     persistAI(sel, mode, instruksi);
+  }
+
+  function renderCodexContext(entries) {
+    var box = $('diff-context');
+    box.innerHTML = '';
+    entries = entries || [];
+    if (!entries.length) { box.hidden = true; return; }
+    var label = document.createElement('span');
+    label.className = 'ctx-label';
+    label.textContent = t('ui.ai.context') + ':';
+    box.appendChild(label);
+    entries.forEach(function (e) {
+      var pill = document.createElement('span');
+      pill.className = 'ctx-pill';
+      pill.setAttribute('data-reason', e.reason || 'nearby');
+      pill.setAttribute('data-name', e.name || '');
+      pill.title = e.summary || '';
+      pill.textContent = (e.name || '') + ' · ' +
+        t(e.reason === 'direct' ? 'ui.ai.context_direct' : 'ui.ai.context_nearby');
+      box.appendChild(pill);
+    });
+    box.hidden = false;
   }
 
   function persistAI(sel, mode, instruksi) {
@@ -1319,12 +1383,28 @@ textarea { resize: vertical; }
           while ((idx = buf.indexOf('\n\n')) >= 0) {
             var blok = buf.slice(0, idx).trim();
             buf = buf.slice(idx + 2);
-            if (!blok || blok.indexOf('data:') !== 0) continue;
+            if (!blok) continue;
+            var nama = '', potong = [];
+            blok.split('\n').forEach(function (baris) {
+              if (baris.indexOf('event:') === 0) nama = baris.slice(6).trim();
+              else if (baris.indexOf('data:') === 0) potong.push(baris.slice(5).trim());
+            });
+            if (!potong.length) continue;
             var obj;
-            try { obj = JSON.parse(blok.slice(5).trim()); } catch (e) { continue; }
-            if (obj.type === 'token') {
+            try { obj = JSON.parse(potong.join('\n')); } catch (e) { continue; }
+            if (nama === 'codex_context' || obj.type === 'codex_context') {
+              renderCodexContext(obj.entries);
+            } else if (obj.type === 'token') {
+              if (!state.ai) continue;
               state.ai.text += obj.text;
-              $('diff-proposal').textContent = currentAIText();
+              if (MODE_VARIASI[state.ai.mode]) {
+                state.ai.variants = pecahVariasi(state.ai.text);
+                if (state.ai.follow) {
+                  state.ai.active = Math.max(0, state.ai.variants.length - 1);
+                }
+                renderVariantTabs();
+              }
+              setProposal(currentAIText());
             } else if (obj.type === 'error') {
               throw new Error(obj.message || t('ui.ai.error'));
             }
@@ -1334,15 +1414,23 @@ textarea { resize: vertical; }
       }
       return pump();
     }).catch(function (e) {
-      $('diff-proposal').textContent = t('ui.ai.error') + ': ' + e.message;
+      if (!state.ai) return;
+      $('diff-proposal').value = t('ui.ai.error') + ': ' + e.message;
       $('diff-replace').disabled = true;
       $('diff-insert').disabled = true;
+      $('diff-insert-phrase').hidden = true;
     });
+  }
+
+  function setProposal(teks) {
+    var ta = $('diff-proposal');
+    if (document.activeElement === ta) return;
+    ta.value = teks;
   }
 
   function currentAIText() {
     if (!state.ai) return '';
-    if (state.ai.mode === 'variants' && state.ai.variants.length) {
+    if (MODE_VARIASI[state.ai.mode] && state.ai.variants.length) {
       return state.ai.variants[state.ai.active] || '';
     }
     return state.ai.text;
@@ -1350,48 +1438,102 @@ textarea { resize: vertical; }
 
   function finishAI() {
     if (!state.ai) return;
-    if (state.ai.mode === 'variants') {
-      var parts = state.ai.text.split(/^\s*---VARIANT---\s*$/m)
-        .map(function (s) { return s.trim(); }).filter(Boolean);
-      state.ai.variants = parts.length ? parts : [state.ai.text.trim()];
-      state.ai.active = 0;
+    if (MODE_VARIASI[state.ai.mode]) {
+      var parts = pecahVariasi(state.ai.text);
+      if (parts.length) state.ai.variants = parts;
+      if (state.ai.follow) state.ai.active = 0;
+      if (state.ai.active >= state.ai.variants.length) state.ai.active = 0;
       renderVariantTabs();
+      setProposal(currentAIText());
+    } else {
+      setProposal(state.ai.text);
     }
-    $('diff-proposal').textContent = currentAIText() || t('ui.ai.error');
-    $('diff-replace').disabled = false;
-    $('diff-insert').disabled = false;
+    $('diff-proposal').value = currentAIText() || $('diff-proposal').value;
+    $('diff-replace').disabled = !currentAIText();
+    $('diff-insert').disabled = !currentAIText();
+    updatePhraseButton();
   }
 
   function renderVariantTabs() {
     var box = $('diff-variants');
     box.innerHTML = '';
-    if (!state.ai || state.ai.variants.length < 2) { box.hidden = true; return; }
+    if (!state.ai || !MODE_VARIASI[state.ai.mode] ||
+        !state.ai.variants.length) { box.hidden = true; return; }
     box.hidden = false;
     state.ai.variants.forEach(function (v, i) {
       var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-variant', String(i + 1));
       b.textContent = t('ui.ai.variant', { n: i + 1 });
       if (i === state.ai.active) b.className = 'active';
       b.addEventListener('click', function () {
+        if (!state.ai) return;
         state.ai.active = i;
+        state.ai.follow = false;
         renderVariantTabs();
-        $('diff-proposal').textContent = currentAIText();
+        setProposal(currentAIText());
+        $('diff-proposal').focus();
       });
       box.appendChild(b);
     });
   }
 
-  function applyAI(insertOnly) {
+  function proposalSelection() {
+    var ta = $('diff-proposal');
+    if (!ta || ta.selectionEnd <= ta.selectionStart) return '';
+    return ta.value.slice(ta.selectionStart, ta.selectionEnd);
+  }
+
+  function updatePhraseButton() {
+    var tombol = $('diff-insert-phrase');
+    if (!tombol) return;
+    var ada = !!proposalSelection().trim();
+    tombol.hidden = !ada;
+    tombol.disabled = !ada;
+  }
+
+  function syncProposalEdit() {
     if (!state.ai) return;
-    var teks = currentAIText();
+    var ta = $('diff-proposal');
+    if (MODE_VARIASI[state.ai.mode] && state.ai.variants.length) {
+      state.ai.variants[state.ai.active] = ta.value;
+    } else {
+      state.ai.text = ta.value;
+    }
+    $('diff-replace').disabled = !ta.value.trim();
+    $('diff-insert').disabled = !ta.value.trim();
+    updatePhraseButton();
+  }
+
+  function applyAI(jenis) {
+    if (!state.ai) return;
+    var insertOnly = jenis === 'below';
+    var teks;
+    if (jenis === 'phrase') {
+      teks = proposalSelection().trim();
+    } else {
+      var taUsul = $('diff-proposal');
+      if (MODE_VARIASI[state.ai.mode] && state.ai.variants.length) {
+        state.ai.variants[state.ai.active] = taUsul.value;
+      } else {
+        state.ai.text = taUsul.value;
+      }
+      teks = currentAIText().trim();
+    }
     if (!teks) return;
     var ta = $('editor-textarea');
     var sel = state.ai.sel;
     var nilai = ta.value;
-    var baru;
-    if (insertOnly) {
+    var baru, kursor;
+    if (jenis === 'phrase') {
+      baru = nilai.slice(0, sel.end) + teks + nilai.slice(sel.end);
+      kursor = sel.end + teks.length;
+    } else if (insertOnly) {
       baru = nilai.slice(0, sel.end) + '\n\n' + teks + nilai.slice(sel.end);
+      kursor = sel.end + 2 + teks.length;
     } else {
       baru = nilai.slice(0, sel.start) + teks + nilai.slice(sel.end);
+      kursor = sel.start + teks.length;
     }
     api('/api/snapshots', { method: 'POST', body: { chapter: state.chapter.id, text: nilai } })
       .catch(function () { return null; })
@@ -1400,6 +1542,7 @@ textarea { resize: vertical; }
         closeAICard();
         renderBackdrop(); autosize(); updateStats(); scheduleSave();
         ta.focus();
+        ta.setSelectionRange(kursor, kursor);
       });
   }
 
@@ -1601,6 +1744,7 @@ textarea { resize: vertical; }
     $('ai-custom').placeholder = t('ui.ai.custom_placeholder');
     $('diff-retry').textContent = t('ui.ai.retry');
     $('diff-insert').textContent = t('ui.ai.insert');
+    $('diff-insert-phrase').textContent = t('ui.ai.insert_phrase');
     $('diff-replace').textContent = t('ui.ai.replace');
     $('diff-close').title = t('ui.ai.cancel');
     $('peek-edit').textContent = t('ui.peek.edit');
@@ -1762,8 +1906,17 @@ textarea { resize: vertical; }
       runAI(b.getAttribute('data-mode'));
     });
     $('diff-close').addEventListener('click', closeAICard);
-    $('diff-replace').addEventListener('click', function () { applyAI(false); });
-    $('diff-insert').addEventListener('click', function () { applyAI(true); });
+    $('diff-replace').addEventListener('click', function () { applyAI('replace'); });
+    $('diff-insert').addEventListener('click', function () { applyAI('below'); });
+    $('diff-insert-phrase').addEventListener('click', function () { applyAI('phrase'); });
+    var usul = $('diff-proposal');
+    usul.addEventListener('input', syncProposalEdit);
+    usul.addEventListener('keyup', updatePhraseButton);
+    usul.addEventListener('mouseup', updatePhraseButton);
+    usul.addEventListener('select', updatePhraseButton);
+    usul.addEventListener('blur', function () {
+      setTimeout(function () { if (document.activeElement !== usul) updatePhraseButton(); }, 120);
+    });
     $('diff-retry').addEventListener('click', function () {
       if (state.ai) runAI(state.ai.mode);
     });

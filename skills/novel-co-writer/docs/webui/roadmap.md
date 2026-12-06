@@ -72,6 +72,37 @@ tertutup:
   menyalin `chapters/bab-NN.md` ke `output/<basename>-bab-NN.md` tanpa pandoc,
   sedangkan `scope: "book"` memakai `novel build` yang sudah ada.
 
+**Kelompok B (penguatan AI kontekstual).** Empat penambahan, semuanya di jalur
+yang sudah ada:
+
+- **Konteks Codex dua lapis.** `writer.extract_codex_context` memilih entitas
+  yang namanya/aliasnya ada di dalam seleksi (`direct`) lalu entitas yang hanya
+  muncul di ±1.200 karakter sekitar seleksi (`nearby`, diurutkan menurut jarak
+  ke seleksi). Batasnya 12 entri / 2.400 karakter. Prompt menandai keduanya
+  dengan `[LANGSUNG DISEBUT DI SELEKSI]` dan `[SEDANG DIBAHAS DI ADEGAN
+  SEKITAR]`, sehingga kalimat yang hanya memakai kata ganti "ia" tetap membawa
+  profil tokoh yang tepat dari paragraf tetangga.
+- **Event SSE pertama.** `POST /api/ai/transform` kini mengirim
+  `event: codex_context` berisi `entries: [{id, name, type, summary, reason}]`
+  sebelum `start` dan token pertama. Kartu diff menampilkannya sebagai pill
+  `langsung`/`sekitar` di kepala kartu.
+- **Tiga variasi untuk `show` dan `sensory`.** `writer.instruksi_mode` meminta
+  marker `===VARIASI_1===`, `===VARIASI_2===`, `===VARIASI_3===` dengan sudut
+  berbeda (show: gestur, subteks dialog, objek/atmosfer; sensory: auditif dan
+  taktil, olfaktori dan suhu, visual mikro dan cahaya). `pisah_variasi` membaca
+  marker baru dan marker lama `---VARIANT---`. Kartu diff mengisi tab 1/2/3
+  bertahap selama stream berjalan.
+- **Usulan editable + sisip frasa.** Kotak usulan menjadi `<textarea>`;
+  menyeleksi potongan di dalamnya memunculkan **Sisipkan Frasa Terpilih**, yang
+  menyalin hanya kata terpilih ke akhir seleksi asli setelah snapshot. `Ganti
+  Teks` dan `Sisipkan di Bawah` tetap ada dan memakai isi kotak yang sudah
+  diedit.
+- **Profil Codex untuk `novel write`.** Perintah CLI memindai judul bab,
+  sinopsis, kartu adegan `scenes/bab-NN.md`, dan ringkasan kalimat pembuka/penutup
+  bab sebelumnya; entitas yang muncul disuntik sebagai bagian
+  `## Profil Codex yang relevan` (peran, penampilan, cara bicara, relasi) dengan
+  batas 3.000 karakter.
+
 ## Keputusan yang sudah dikunci
 
 | # | Keputusan | Alasan | Konsekuensi |

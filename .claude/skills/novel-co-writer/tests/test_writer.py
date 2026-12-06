@@ -17,6 +17,7 @@ AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR))
 
 import novel  # noqa: E402
+import publishing  # noqa: E402
 import writer  # noqa: E402
 
 
@@ -139,6 +140,25 @@ class Mock401Stream(MockLLM):
         n = int(self.headers.get("Content-Length", 0))
         self.rfile.read(n)
         self._kirim({"error": {"message": "invalid api key rahasia-123"}}, 401)
+
+
+class ProfilMockLanjutan(MockLLM):
+    """Menolak konteks tanpa blok "Profil Codex yang relevan"."""
+
+    terakhir = ""
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        data = json.loads(self.rfile.read(n) or b"{}")
+        teks = "\n".join(m.get("content", "") for m in data.get("messages", []))
+        ProfilMockLanjutan.terakhir = teks
+        if "Profil Codex yang relevan" in teks and "penjual ayam" in teks:
+            balasan = "Hujan berhenti. Karim membuka terpal."
+        else:
+            balasan = "Profil-KOSONG. Karim membuka terpal."
+        self._kirim({"choices": [
+            {"finish_reason": "stop",
+             "message": {"role": "assistant", "content": balasan}}]})
 
 
 class StreamChatTest(unittest.TestCase):
@@ -672,5 +692,168 @@ class RedaksiKunciTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class KonteksCodexTest(unittest.TestCase):
+    """Konteks Codex dua lapis: langsung disebut vs sedang dibahas di sekitar."""
+
+    def setUp(self):
+        self.codex = [
+            {"id": "arum", "name": "Arum", "type": "character",
+             "summary": "Penjual ayam.", "aliases": ["Ar"]},
+            {"id": "pasar-sari", "name": "Pasar Sari", "type": "location",
+             "summary": "Pasar di ujung gang.", "aliases": []},
+            {"id": "pak-darto", "name": "Pak Darto", "type": "character",
+             "summary": "Tukang ojek.", "aliases": ["Darto"]},
+            {"id": "zubair", "name": "Zubair", "type": "character",
+             "summary": "Jauh dari adegan.", "aliases": []},
+        ]
+
+    def test_kata_ganti_memakai_entitas_terdekat_sebagai_nearby(self):
+        teks = ("Arum membuka warung. Ia menata dagangan.\n\n"
+                + ("Hujan turun dan jalanan basah. " * 20)
+                + "\n\nIa menunduk, lalu pergi.\n\n"
+                + ("Angin malam dingin. " * 40)
+                + "\n\nZubair muncul jauh di belakang, di bab lain. "
+                + ("Angin malam dingin. " * 40) + "\n")
+        awal = teks.index("Ia menunduk")
+        hasil = writer.extract_codex_context(self.codex, teks, awal, awal + 15)
+        alasan = {e["name"]: e["reason"] for e in hasil}
+        self.assertEqual(alasan.get("Arum"), "nearby")
+        self.assertEqual(alasan.get("Zubair"), "nearby")
+        self.assertEqual([e["name"] for e in hasil], ["Arum", "Zubair"])
+
+        jauh = writer.extract_codex_context(self.codex, teks, 0, 4)
+        self.assertEqual([e["name"] for e in jauh], ["Arum"])
+        blok = writer.format_codex_context(hasil)
+        self.assertIn("SEDANG DIBAHAS DI ADEGAN SEKITAR", blok)
+        self.assertIn("Arum", blok)
+
+    def test_langsung_disebut_menang_atas_nearby_dan_urut_jarak(self):
+        teks = ("Pak Darto menunggu. Arum lewat. Pasar Sari ramai.\n\n"
+                "Ia berhenti di depan warung.\n")
+        awal = teks.index("Ia berhenti")
+        hasil = writer.extract_codex_context(self.codex, teks, awal, awal + 18)
+        nama = [e["name"] for e in hasil]
+        self.assertEqual(nama, ["Pasar Sari", "Arum", "Pak Darto"])
+        self.assertTrue(all(e["reason"] == "nearby" for e in hasil))
+
+        awal2 = teks.index("Arum lewat")
+        hasil2 = writer.extract_codex_context(self.codex, teks, awal2, awal2 + 10)
+        self.assertEqual(hasil2[0]["name"], "Arum")
+        self.assertEqual(hasil2[0]["reason"], "direct")
+        blok = writer.format_codex_context(hasil2)
+        self.assertTrue(blok.index("[LANGSUNG DISEBUT DI SELEKSI]")
+                        < blok.index("Arum"))
+
+    def test_jendela_sekitar_dua_ribu_empat_ratus_tidak_melewati_batas(self):
+        teks = ("Arum di awal. " + ("isi adegan. " * 300) + " Ia diam.\n")
+        awal = teks.index("Ia diam")
+        hasil = writer.extract_codex_context(self.codex, teks, awal, awal + 7,
+                                             window=1200)
+        self.assertNotIn("Arum", [e["name"] for e in hasil])
+
+    def test_anggaran_entri_dan_karakter_dihormati(self):
+        codex = [{"id": "t%02d" % i, "name": "Tokoh%02d" % i, "type": "character",
+                  "summary": "Ringkasan panjang. " * 20, "aliases": []}
+                 for i in range(30)]
+        teks = " ".join("Tokoh%02d" % i for i in range(30))
+        hasil = writer.extract_codex_context(codex, teks, 0, len(teks),
+                                             max_entries=12, max_chars=2400)
+        self.assertLessEqual(len(hasil), 12)
+        self.assertLessEqual(sum(len(e["summary"]) + len(e["name"])
+                                 + len(e["type"]) + 8 for e in hasil), 2400)
+
+    def test_parser_tiga_variasi_baru_dan_lama(self):
+        baru = ("===VARIASI_1===\nDia mengangguk.\n\n"
+                "===VARIASI_2===\nDia diam.\n\n"
+                "===VARIASI_3===\nDia pergi.\n")
+        self.assertEqual(writer.pisah_variasi(baru),
+                         ["Dia mengangguk.", "Dia diam.", "Dia pergi."])
+        lama = "Satu.\n---VARIANT---\nDua.\n---VARIANT---\nTiga.\n"
+        self.assertEqual(writer.pisah_variasi(lama), ["Satu.", "Dua.", "Tiga."])
+        self.assertEqual(writer.pisah_variasi("Hanya satu."), ["Hanya satu."])
+
+    def test_prompt_show_dan_sensory_meminta_tiga_sudut_berbeda(self):
+        for mode, fokus in (("show", ("gestur & bahasa tubuh", "subteks dialog & jeda",
+                                      "interaksi objek & atmosfer")),
+                            ("sensory", ("auditif & taktil", "olfaktori & suhu",
+                                         "visual mikro & cahaya"))):
+            teks = writer.instruksi_mode(mode)
+            for i in range(1, 4):
+                self.assertIn("===VARIASI_%d===" % i, teks)
+            for frasa in fokus:
+                self.assertIn(frasa, teks)
+
+
+class ProfilWriteTest(unittest.TestCase):
+    """`novel write` menyuntikkan profil Codex, bukan hanya daftar nama."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-profil-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "P",
+                          "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Awal\n\nHujan berhenti.\n", encoding="utf-8")
+        (self.proyek / "scenes").mkdir(exist_ok=True)
+        (self.proyek / "scenes" / "bab-02.md").write_text(
+            "# Bab 2 — Pasar\n\nArum membuka warung sebelum subuh.\n",
+            encoding="utf-8")
+        self.cfg = self.tmp / "cfg"
+        self._env = {k: _ENV.get(k) for k in
+                     ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "NOVEL_CONFIG_DIR")}
+        _ENV["NOVEL_CONFIG_DIR"] = str(self.cfg)
+        for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"):
+            _ENV.pop(k, None)
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                _ENV.pop(k, None)
+            else:
+                _ENV[k] = v
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _tulis_profil(self):
+        (self.proyek / "bible" / "characters" / "arum.md").write_text(
+            "# Arum\n\n- Peran: penjual ayam\n- Penampilan: rambut pendek, "
+            "kulit gelap\n- Cara bicara: kalimat pendek\n- Relasi: ibu Sari\n",
+            encoding="utf-8")
+
+    def test_profil_memuat_peran_penampilan_dan_relasi(self):
+        self._tulis_profil()
+        blok = writer.profil_codex_untuk_bab(self.proyek,
+                                             publishing.muat_cfg(self.proyek), 2)
+        self.assertIn("Arum", blok)
+        self.assertIn("penjual ayam", blok)
+        self.assertIn("rambut pendek", blok)
+        self.assertIn("kalimat pendek", blok)
+        self.assertIn("ibu Sari", blok)
+        badan = blok.split("\n\n", 1)[-1]
+        self.assertLessEqual(len(badan), writer.PROFIL_CODEX_MAKS)
+
+    def test_bab_tanpa_entitas_tidak_menyuntik_profil(self):
+        self._tulis_profil()
+        self.assertEqual(writer.profil_codex_untuk_bab(
+            self.proyek, publishing.muat_cfg(self.proyek), 9), "")
+
+    def test_write_mengirim_profil_ke_model(self):
+        self._tulis_profil()
+        self.cfg.mkdir(parents=True, exist_ok=True)
+        srv, base = mulai_mock(ProfilMockLanjutan)
+        try:
+            (self.cfg / "env").write_text(
+                "LLM_API_KEY=dummy-key-123\nLLM_BASE_URL=%s\nLLM_MODEL=model-a\n"
+                % base, encoding="utf-8")
+            kode, keluar, galat = novel.run(["--dir", str(self.proyek), "write", "2"])
+        finally:
+            srv.shutdown(); srv.server_close()
+        self.assertEqual(kode, 0, keluar + galat)
+        draf = (self.proyek / "drafts" / "bab-02.md").read_text(encoding="utf-8")
+        self.assertNotIn("Profil-KOSONG", draf)
+        self.assertIn("Profil Codex yang relevan", ProfilMockLanjutan.terakhir)
+        self.assertIn("penjual ayam", ProfilMockLanjutan.terakhir)
+        self.assertIn("kalimat pendek", ProfilMockLanjutan.terakhir)
+
+
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    unittest.main()

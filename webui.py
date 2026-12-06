@@ -909,18 +909,8 @@ def _context_window(text, start, end, chars=AI_CONTEXT_CHARS):
     return text[max(0, start - chars):start], text[start:end], text[end:end + chars]
 
 
-MODE_INSTRUKSI = {
-    "sensory": ("Tambahkan detail sensorik yang hidup pada pilihan ini tanpa mengubah "
-                "peristiwa, nama, atau fakta. Pertahankan suara penulis."),
-    "show": ("Ubah pilihan ini menjadi show, don't tell. Tunjukkan lewat aksi, dialog, "
-             "dan detail konkret, bukan penjelasan emosi."),
-    "variants": ("Tulis tiga variasi ritme dari pilihan ini. Pertahankan makna. "
-                 "Pisahkan tiap variasi dengan baris berisi ---VARIANT--- saja."),
-    "expand": ("Kembangkan kerangka adegan pada pilihan ini menjadi draf prosa. "
-               "Ikuti urutan beat, jangan menambah peristiwa di luar kartu adegan, "
-               "dan pertahankan suara penulis."),
-    "custom": "",
-}
+MODE_INSTRUKSI = {mode: writer.instruksi_mode(mode)
+                  for mode in ("sensory", "show", "variants", "expand", "custom")}
 SISTEM_AI = ("Kamu editor novel berbahasa Indonesia. Kamu hanya mengembalikan teks "
              "pengganti untuk pilihan yang diberikan. Patuhi voice guide dan codex. "
              "Jangan menambah penjelasan, judul, atau pagar kode.")
@@ -943,7 +933,7 @@ def _ai_chat(akar, payload):
     before, selected, after = _context_window(text, start, end)
     data = _novel_raw(akar)
     codex, _ = _effective_codex(akar, data)
-    hits = _codex_hits(codex, text)
+    codex_ctx = writer.extract_codex_context(codex, text, start, end)
     voice, _ = _effective_voice(akar, data)
     instruksi = MODE_INSTRUKSI[mode] or str(payload.get("instruction") or "").strip()
     if mode == "custom" and not instruksi:
@@ -964,11 +954,9 @@ def _ai_chat(akar, payload):
     bagian = []
     if voice.strip():
         bagian.append("VOICE & STYLE GUIDE:\n" + voice.strip())
-    if hits:
-        baris = ["CODEX YANG RELEVAN:"]
-        for e in hits:
-            baris.append("- %s (%s): %s" % (e["name"], e["type"], e["summary"]))
-        bagian.append("\n".join(baris))
+    blok_codex = writer.format_codex_context(codex_ctx)
+    if blok_codex:
+        bagian.append(blok_codex)
     if kartu_adegan:
         bagian.append("KARTU ADEGAN:\n" + kartu_adegan)
     if mode == "expand":
@@ -988,7 +976,7 @@ def _ai_chat(akar, payload):
     return {"model": konf["model"], "stream": True,
             "messages": [{"role": "system", "content": SISTEM_AI},
                          {"role": "user", "content": prompt}],
-            "temperature": 0.8}, konf
+            "temperature": 0.8}, konf, codex_ctx
 
 
 def _publish(akar, payload):
@@ -1628,7 +1616,11 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             self.close_connection = True
             try:
                 for item in potongan:
-                    badan = "data: " + json.dumps(item, ensure_ascii=False) + "\n\n"
+                    nama = item.pop("event", None) if isinstance(item, dict) else None
+                    badan = ""
+                    if nama:
+                        badan += "event: " + str(nama) + "\n"
+                    badan += "data: " + json.dumps(item, ensure_ascii=False) + "\n\n"
                     self.wfile.write(badan.encode("utf-8"))
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
@@ -2016,8 +2008,10 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                             "isi": isi, "words": len(isi.split())})
                 if jalur == "/api/ai/transform":
                     data = self._badan()
-                    chat, konf = _ai_chat(self.akar, data)
+                    chat, konf, codex_ctx = _ai_chat(self.akar, data)
                     def aliran():
+                        yield {"event": "codex_context", "type": "codex_context",
+                               "entries": codex_ctx}
                         yield {"type": "start"}
                         try:
                             for potongan in writer.stream_chat(chat, konf):

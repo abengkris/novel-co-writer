@@ -343,6 +343,354 @@ SISTEM = (
     "Keluarkan HANYA naskah bab dalam markdown, tanpa penjelasan, tanpa pagar kode."
 )
 
+# ------------------------------------------------------- konteks codex dua lapis
+
+CODEX_KONTEKS_MAKS_ENTRI = 12
+CODEX_KONTEKS_MAKS_KARAKTER = 2400
+CODEX_SEKITAR_JENDELA = 1200
+MARKER_VARIASI = ("===VARIASI_1===", "===VARIASI_2===", "===VARIASI_3===")
+
+FOKUS_VARIASI = {
+    "show": ("gestur & bahasa tubuh", "subteks dialog & jeda",
+             "interaksi objek & atmosfer"),
+    "sensory": ("auditif & taktil", "olfaktori & suhu",
+                "visual mikro & cahaya"),
+    "variants": ("ritme tenang", "ritme menegang", "ritme terpotong"),
+}
+
+INSTRUKSI_DASAR = {
+    "sensory": ("Tambahkan detail sensorik yang hidup pada pilihan ini tanpa mengubah "
+                "peristiwa, nama, atau fakta. Pertahankan suara penulis."),
+    "show": ("Ubah pilihan ini menjadi show, don't tell. Tunjukkan lewat aksi, dialog, "
+             "dan detail konkret, bukan penjelasan emosi."),
+    "variants": ("Tulis tiga variasi ritme dari pilihan ini. Pertahankan makna."),
+    "expand": ("Kembangkan kerangka adegan pada pilihan ini menjadi draf prosa. "
+               "Ikuti urutan beat, jangan menambah peristiwa di luar kartu adegan, "
+               "dan pertahankan suara penulis."),
+    "custom": "",
+}
+
+
+def instruksi_mode(mode):
+    """Prompt instruction for a selection action, with 3-variant framing."""
+    dasar = INSTRUKSI_DASAR.get(mode, "")
+    fokus = FOKUS_VARIASI.get(mode)
+    if not fokus:
+        return dasar
+    baris = [
+        dasar,
+        "",
+        "Tulis tepat tiga variasi dengan sudut yang berbeda:",
+        "- Variasi 1: " + fokus[0],
+        "- Variasi 2: " + fokus[1],
+        "- Variasi 3: " + fokus[2],
+        "Awali setiap variasi dengan baris penanda %s, %s, %s (persis, tanpa teks "
+        "lain di baris itu). Jangan menambah penjelasan atau judul lain."
+        % MARKER_VARIASI,
+    ]
+    return "\n".join(x for x in baris if x)
+
+
+def pisah_variasi(teks):
+    """Split a model reply into up to three variants, new and legacy markers."""
+    teks = str(teks or "").replace("\r\n", "\n")
+    pola = re.compile(r"^\s*===VARIASI_[123]===\s*$", re.M)
+    if pola.search(teks):
+        bagian = pola.split(teks)
+    else:
+        lama = re.compile(r"^\s*---VARIANT---\s*$", re.M)
+        bagian = lama.split(teks) if lama.search(teks) else [teks]
+    return [b.strip() for b in bagian if b.strip()][:3]
+
+
+def _istilah_codex(entri):
+    hasil = []
+    for kandidat in [entri.get("name")] + list(entri.get("aliases") or []):
+        teks = str(kandidat or "").strip()
+        if len(teks) >= 2 and teks.lower() not in [x.lower() for x in hasil]:
+            hasil.append(teks)
+    return hasil
+
+
+def _pola_istilah(istilah):
+    return r"(?<!\w)" + re.escape(istilah) + r"(?!\w)"
+
+
+def _cocok(istilah, teks):
+    return any(re.search(_pola_istilah(x), teks, re.I) for x in istilah)
+
+
+def _jarak_ke_pilihan(istilah, teks, start, end):
+    """Nearest distance (chars) from an entity mention to the selection.
+
+    Mentions inside the selection count as 0; mentions after it are measured
+    from their start, mentions before it from the start of the selection.
+    """
+    terbaik = None
+    for nama in istilah:
+        for m in re.finditer(_pola_istilah(nama), teks, re.I):
+            if m.start() >= start and m.end() <= end:
+                jarak = 0
+            elif m.start() >= end:
+                jarak = m.start() - end
+            else:
+                jarak = start - m.start()
+            if terbaik is None or jarak < terbaik:
+                terbaik = jarak
+    return terbaik if terbaik is not None else 10 ** 9
+
+
+def extract_codex_context(codex, text, start, end, *,
+                          window=CODEX_SEKITAR_JENDELA,
+                          max_entries=CODEX_KONTEKS_MAKS_ENTRI,
+                          max_chars=CODEX_KONTEKS_MAKS_KARAKTER):
+    """Two-layer Codex pick: direct mentions, then nearby scene mentions.
+
+    Layer 1 (``direct``) entries are named inside the selection. Layer 2
+    (``nearby``) entries are only named in the ±``window`` characters around it;
+    they are ordered by distance to the selection so pronouns such as "ia" still
+    pull the right character profile. The result is capped by entry count and by
+    a character budget so the prompt stays auditable.
+    """
+    text = str(text or "")
+    start = max(0, min(int(start), len(text)))
+    end = max(start, min(int(end), len(text)))
+    selected = text[start:end]
+    sekitar = text[max(0, start - window):start] + "\n" + text[end:end + window]
+    kandidat = []
+    for entri in codex or []:
+        istilah = _istilah_codex(entri)
+        if not istilah:
+            continue
+        if _cocok(istilah, selected):
+            kandidat.append((0, _jarak_ke_pilihan(istilah, text, start, end), entri,
+                             "direct"))
+        elif _cocok(istilah, sekitar):
+            kandidat.append((1, _jarak_ke_pilihan(istilah, text, start, end), entri,
+                             "nearby"))
+    kandidat.sort(key=lambda x: (x[0], x[1]))
+
+    hasil = []
+    dipakai = 0
+    for _, _, entri, alasan in kandidat:
+        if len(hasil) >= max_entries:
+            break
+        ringkas = str(entri.get("summary") or "").strip()
+        nama = str(entri.get("name") or "").strip()
+        jenis = str(entri.get("type") or "lore").strip()
+        biaya = len(nama) + len(jenis) + len(ringkas) + 8
+        if dipakai + biaya > max_chars:
+            sisa = max_chars - dipakai - (biaya - len(ringkas))
+            if sisa < 40:
+                if hasil:
+                    break
+                sisa = max(0, max_chars - dipakai - (biaya - len(ringkas)))
+            ringkas = ringkas[:sisa]
+            biaya = len(nama) + len(jenis) + len(ringkas) + 8
+        dipakai += biaya
+        hasil.append({"id": entri.get("id") or nama, "name": nama, "type": jenis,
+                      "summary": ringkas, "reason": alasan})
+    return hasil
+
+
+def format_codex_context(entries):
+    """Prompt block that labels why each Codex entry was injected."""
+    if not entries:
+        return ""
+    langsung = [e for e in entries if e.get("reason") == "direct"]
+    sekitar = [e for e in entries if e.get("reason") == "nearby"]
+    baris = ["KONTEKS CODEX (jaga konsistensi fakta):"]
+    if langsung:
+        baris.append("[LANGSUNG DISEBUT DI SELEKSI]")
+        baris += ["- %s (%s): %s" % (e["name"], e["type"], e["summary"])
+                  for e in langsung]
+    if sekitar:
+        baris.append("[SEDANG DIBAHAS DI ADEGAN SEKITAR]")
+        baris += ["- %s (%s): %s" % (e["name"], e["type"], e["summary"])
+                  for e in sekitar]
+    return "\n".join(baris)
+
+
+# ------------------------------------------------- profil codex untuk `write`
+
+PROFIL_CODEX_MAKS = 3000
+_BIBLE_GENERIK = {"karakter", "karakter pendukung", "index", "tokoh",
+                  "lokasi", "dunia", "world"}
+
+
+def _baca_aman(p):
+    try:
+        return p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def _profil_dari_bible(akar):
+    """Character/location profiles straight from ``bible/`` for old projects."""
+    bible = akar / "bible"
+    if not bible.is_dir():
+        return []
+    hasil = []
+    for folder, jenis in (("characters", "character"), ("world", "location")):
+        dasar = bible / folder
+        if not dasar.is_dir():
+            continue
+        for p in sorted(dasar.rglob("*.md")):
+            if p.name.startswith("_") or p.name.lower() == "index.md":
+                continue
+            teks = _baca_aman(p)
+            if not teks.strip():
+                continue
+            h1 = re.search(r"^#\s+(.+?)\s*$", teks, re.M)
+            judul = re.split(r"\s+[—–-]\s+", h1.group(1))[0].strip() if h1 else ""
+            if judul and judul.lower() not in _BIBLE_GENERIK:
+                hasil.append({"name": judul, "type": jenis,
+                              "summary": " ".join(teks.split())[:600],
+                              "body": teks, "aliases": []})
+                continue
+            pola = re.compile(r"^##\s+(.+?)\s*$", re.M)
+            posisi = list(pola.finditer(teks))
+            for i, m in enumerate(posisi):
+                nama = re.split(r"\s+[—–-]\s+", m.group(1))[0].strip()
+                akhir = posisi[i + 1].start() if i + 1 < len(posisi) else len(teks)
+                badan = teks[m.end():akhir]
+                if nama and nama.lower() not in _BIBLE_GENERIK:
+                    hasil.append({"name": nama, "type": jenis,
+                                  "summary": " ".join(badan.split())[:600],
+                                  "body": badan, "aliases": []})
+    return hasil
+
+
+def _entri_profil(akar, cfg):
+    codex = cfg.get("codex") if isinstance(cfg, dict) else None
+    if isinstance(codex, list) and codex:
+        bersih = []
+        for item in codex:
+            if not isinstance(item, dict):
+                continue
+            nama = str(item.get("name") or "").strip()
+            if not nama:
+                continue
+            aliases = item.get("aliases") or []
+            if isinstance(aliases, str):
+                aliases = aliases.split(",")
+            bersih.append({"name": nama,
+                           "type": str(item.get("type") or "character"),
+                           "summary": str(item.get("summary") or "").strip(),
+                           "aliases": [str(a).strip() for a in aliases if str(a).strip()]})
+        if bersih:
+            return bersih
+    return _profil_dari_bible(akar)
+
+
+_FIELD_PROFIL = ("peran", "usia", "penampilan", "ciri fisik", "ciri-ciri",
+                 "cara bicara", "gaya bicara", "relasi", "hubungan",
+                 "catatan relasi")
+
+
+def _ringkas_profil(entri):
+    """Peran/penampilan/cara bicara/relasi, falling back to the summary."""
+    body = str(entri.get("body") or "")
+    if body:
+        baris = []
+        for line in body.splitlines():
+            s = line.strip()
+            if not s.startswith("-") or ":" not in s:
+                continue
+            label = s.lstrip("-").split(":", 1)[0].strip().lower()
+            if label in _FIELD_PROFIL and s.split(":", 1)[1].strip():
+                baris.append(s.lstrip("- ").strip())
+        if baris:
+            return "; ".join(baris)
+    return " ".join(str(entri.get("summary") or "").split())
+
+
+def profil_codex_relevan(akar, cfg, teks, maks=PROFIL_CODEX_MAKS):
+    """Compact profiles of Codex entities named in title/blurb/scene/previous."""
+    teks = str(teks or "")
+    if not teks.strip():
+        return ""
+    skor = []
+    for entri in _entri_profil(akar, cfg):
+        istilah = _istilah_codex(entri)
+        jumlah = 0
+        for nama in istilah:
+            jumlah += len(re.findall(_pola_istilah(nama), teks, re.I))
+        if jumlah:
+            skor.append((jumlah, entri))
+    skor.sort(key=lambda x: (-x[0], x[1]["name"]))
+    baris = []
+    dipakai = 0
+    for _, entri in skor:
+        ringkas = _ringkas_profil(entri)
+        if not ringkas:
+            continue
+        kalimat = "- %s (%s): %s" % (entri["name"], entri["type"], ringkas)
+        if dipakai + len(kalimat) + 1 > maks:
+            sisa = maks - dipakai - 1
+            if sisa < 60:
+                break
+            kalimat = kalimat[:sisa]
+        baris.append(kalimat)
+        dipakai += len(kalimat) + 1
+        if dipakai >= maks:
+            break
+    return "\n".join(baris)
+
+
+def _ringkas_bab_lalu(p):
+    """Opening and closing sentence of a previous chapter, as a stand-in summary."""
+    teks = _baca_aman(p)
+    teks = re.sub(r"^#.*$", "", teks, flags=re.M)
+    teks = " ".join(teks.split())
+    if not teks:
+        return ""
+    kal = [k for k in re.split(r"(?<=[.!?])\s+", teks) if k.strip()]
+    if not kal:
+        return ""
+
+    def pendek(s, n=24):
+        kata = s.split()
+        return " ".join(kata[:n]) + ("…" if len(kata) > n else "")
+
+    if len(kal) == 1:
+        return pendek(kal[0])
+    return pendek(kal[0]) + " … " + pendek(kal[-1])
+
+
+def teks_profil_bab(akar, cfg, bab):
+    """All text used to detect relevant Codex entities for one chapter."""
+    akar = Path(akar)
+    bagian = []
+    rencana = akar / cfg.get("scenes", "scenes") / ("bab-%02d.md" % bab)
+    bab_p = akar / cfg.get("chapters", "chapters") / ("bab-%02d.md" % bab)
+    if rencana.is_file():
+        bagian.append(_baca_aman(rencana))
+    elif bab_p.is_file():
+        bagian.append(_baca_aman(bab_p))
+    blurb_p = akar / cfg.get("blurb", "bible/blurb.md")
+    if blurb_p.is_file():
+        bagian.append(_baca_aman(blurb_p))
+    try:
+        semua = publishing.berkas_bab(cfg)
+    except (KeyError, TypeError):
+        semua = []
+    for p in semua:
+        if publishing.chapter_number(p) < bab:
+            bagian.append(_ringkas_bab_lalu(p))
+    return "\n\n".join(x for x in bagian if str(x).strip())
+
+
+def profil_codex_untuk_bab(akar, cfg, bab, maks=PROFIL_CODEX_MAKS):
+    """Prompt block with the full-ish profiles of Codex entities in this chapter."""
+    blok = profil_codex_relevan(akar, cfg, teks_profil_bab(akar, cfg, bab), maks)
+    if not blok:
+        return ""
+    return ("## Profil Codex yang relevan\n\n"
+            "Ringkasan peran, penampilan, cara bicara, dan relasi. Pakai untuk "
+            "konsistensi; jangan menambah fakta di luar ini.\n\n" + blok)
+
+
 
 def _instruksi(bab, maks_kata):
     return (
@@ -401,6 +749,9 @@ def cmd_write(args):
         skill = Path(__file__).resolve().parent / "SKILL.md"
         if skill.exists():
             pesan.append({"role": "system", "content": skill.read_text(encoding="utf-8")[:12000]})
+    profil = profil_codex_untuk_bab(akar, cfg, bab)
+    if profil:
+        konteks = konteks.rstrip() + "\n\n" + profil + "\n"
     pesan.append({"role": "user", "content": konteks + "\n\n" + _instruksi(bab, args.target)})
 
     perkiraan = sum(len(m["content"].split()) for m in pesan) * 1.4

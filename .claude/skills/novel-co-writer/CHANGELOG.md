@@ -1,5 +1,78 @@
 # Changelog
 
+## Unreleased — Web UI, Kelompok B
+
+The AI selection actions now know which Codex entries they are actually about,
+and `novel write` stops guessing from a bare list of names. No new commands,
+no new dependencies.
+
+- **Two-layer Codex context.** `writer.extract_codex_context(codex, text, start,
+  end)` picks entries whose name or alias appears inside the selection
+  (`direct`) and then entries named only in the ±1,200 characters around it
+  (`nearby`), ordered by distance to the selection. The prompt labels them
+  `[LANGSUNG DISEBUT DI SELEKSI]` and `[SEDANG DIBAHAS DI ADEGAN SEKITAR]`, so a
+  sentence that says only "ia" still carries the right character. Capped at 12
+  entries and 2,400 characters.
+- **`codex_context` SSE event.** `POST /api/ai/transform` streams a named
+  `event: codex_context` with `entries: [{id, name, type, summary, reason}]`
+  before the first token. The Inline Diff Review Card renders them as
+  `langsung`/`sekitar` pills in its header.
+- **Three variants for `show` and `sensory`.** `writer.instruksi_mode` asks for
+  three angles separated by `===VARIASI_1===`, `===VARIASI_2===`,
+  `===VARIASI_3===` (show: gesture, dialogue subtext, objects and atmosphere;
+  sensory: sound and touch, smell and temperature, micro-visuals and light).
+  `writer.pisah_variasi` also reads the old `---VARIANT---` marker. The card
+  fills its tabs progressively as tokens arrive.
+- **Editable proposal and phrase insertion.** The proposal box is now a
+  `<textarea>`; selecting words inside it reveals **Insert Selected Phrase**,
+  which splices only those words after the original selection. Replace and
+  Insert Below still exist and use whatever the writer edited.
+- **Codex profiles for `novel write`.** The context pack gains a
+  `## Profil Codex yang relevan` section built from the chapter title, blurb,
+  `scenes/bab-NN.md`, and the opening/closing sentences of earlier chapters,
+  listing role, appearance, speech, and relationships up to 3,000 characters.
+  Projects without a `codex` field fall back to `bible/characters`.
+- Tests: `KonteksCodexTest` and `ProfilWriteTest` in `tests/test_writer.py`
+  (pronoun-only selection resolving the neighbouring character, distance order,
+  budgets, variant parser, `show`/`sensory` prompts, a mocked `novel write`
+  whose reply fails when the profile block is missing), plus
+  `test_desktop_variasi_dan_sisip_frasa` and an updated
+  `test_desktop_toolbar_ai_dan_diff_card` in `tests/test_vis_webui.py`.
+- Catalogs gain `ui.ai.context`, `ui.ai.context_direct`, `ui.ai.context_nearby`,
+  `ui.ai.edit_hint`, and `ui.ai.insert_phrase` (187 keys per language).
+
+## Unreleased — Web UI, Kelompok A
+
+The Web UI now closes the four gaps that `DESIGN.md` had already approved, in
+the order the spec lists them. No command-line behaviour changed.
+
+- **Markdown export.** `POST /api/publish` accepts `format: "md"` with
+  `scope: "chapter"` or `"book"`. A single chapter is copied to
+  `output/<basename>-bab-NN.md` without needing pandoc; the merged manuscript
+  reuses `novel build`, so the `.md` it already writes is the export. The export
+  modal shows the scope selector only for Markdown.
+- **Typography controls.** The header gains an `Aa` popover with `A-`/`A+`
+  (16-22 px), line height (1.6 / 1.85 / 2.0), and measure (64ch / 68ch / 72ch,
+  hard ceiling 72ch). Values persist in `localStorage` as `ncw.prose_size`,
+  `ncw.prose_leading`, and `ncw.prose_measure`, and are applied as CSS custom
+  properties on `#workspace` so `#editor-column`, `#editor-backdrop`, and
+  `#editor-textarea` share one source of truth. Zen Mode keeps them.
+- **LLM settings (BYOK).** The Assistant tab gains a card bound to
+  `GET /api/settings`, `POST /api/settings/llm`, and `POST /api/settings/test`:
+  masked key status, base URL, model, save, test connection, and remove key.
+  The key travels one way only; the server never returns it.
+- **Expand Beat.** The floating AI toolbar gains a fifth action,
+  `mode: "expand"`, which reads `scenes/bab-NN.md` for the active chapter and
+  drafts prose from the selected outline beats plus the Codex. A missing scene
+  card answers `404 adegan_kosong` with the `novel cards N --plan` hint. The
+  result still goes through the Inline Diff Review Card and its pre-AI snapshot.
+- Tests: four `EksporMarkdownTest` cases and two `expand` prompt cases in
+  `tests/test_webui.py`, plus `test_desktop_kontrol_tipografi_sinkron` and
+  `test_desktop_llm_dan_ekspor_markdown` in `tests/test_vis_webui.py`, which
+  measure the backdrop and textarea together in and out of Zen Mode.
+- Catalogs hold 182 keys per language; 25 new `ui.llm.*`, `ui.export.*`,
+  `ui.typography.*`, and `ui.ai.expand` strings.
+
 ## 2.33.1 — 2026-12-06
 
 F3 follow-up: platform rules taken from public documentation, plus the blurb and

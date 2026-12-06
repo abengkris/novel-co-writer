@@ -1354,10 +1354,16 @@ class DesainKomponenTest(unittest.TestCase):
 
     def test_toolbar_ai_dan_diff(self):
         for tanda in ('id="ai-toolbar"', 'id="diff-original"', 'id="diff-proposal"',
-                      'id="diff-replace"', 'id="diff-insert"'):
+                      'id="diff-replace"', 'id="diff-insert"',
+                      'data-testid="diff-context"', 'data-testid="diff-variant-tabs"',
+                      'data-testid="diff-proposal"',
+                      'data-testid="diff-insert-phrase"'):
             self.assertIn(tanda, self.html)
         self.assertIn("/api/ai/transform", self.html)
-        self.assertIn("---VARIANT---", self.html)
+        self.assertIn("VARIASI_[123]", self.html)
+        self.assertIn("function pecahVariasi(", self.html)
+        self.assertIn("codex_context", self.html)
+        self.assertIn("diff-insert-phrase", self.html)
 
     def test_modal_ekspor(self):
         for tanda in ('id="export-modal"', 'id="export-format"', 'id="export-generate"',
@@ -1561,16 +1567,22 @@ class KonteksAITest(unittest.TestCase):
                    "selected": "Hujan turun", "mode": "sensory"}
         konf = {"key": "x", "base": "http://x", "model": "m", "timeout": 5}
         with mock.patch.object(webui.writer, "konfigurasi", return_value=konf):
-            chat, _ = webui._ai_chat(self.proyek, payload)
+            chat, _, konteks = webui._ai_chat(self.proyek, payload)
         prompt = chat["messages"][1]["content"]
         self.assertIn("Kalimat pendek", prompt)
-        self.assertIn("CODEX YANG RELEVAN", prompt)
+        self.assertIn("KONTEKS CODEX", prompt)
+        self.assertIn("SEDANG DIBAHAS DI ADEGAN SEKITAR", prompt)
         self.assertIn("Arum", prompt)
         self.assertIn("Pasar Sari", prompt)
         self.assertNotIn("Zubair", prompt)
         self.assertIn("Hujan turun", prompt)
-        self.assertIn("detail sensorik", prompt)
+        self.assertIn("auditif & taktil", prompt)
+        self.assertIn("===VARIASI_1===", prompt)
         self.assertTrue(chat["stream"])
+        alasan = {e["name"]: e["reason"] for e in konteks}
+        self.assertEqual(alasan.get("Arum"), "nearby")
+        self.assertEqual(alasan.get("Pasar Sari"), "nearby")
+        self.assertNotIn("Zubair", alasan)
 
     def test_ai_chat_custom_tanpa_instruksi_ditolak(self):
         payload = {"chapter": "bab-01", "start": 0, "end": 3,
@@ -1589,7 +1601,7 @@ class KonteksAITest(unittest.TestCase):
                    "selected": "Hujan turun", "mode": "expand"}
         konf = {"key": "x", "base": "http://x", "model": "m", "timeout": 5}
         with mock.patch.object(webui.writer, "konfigurasi", return_value=konf):
-            chat, _ = webui._ai_chat(self.proyek, payload)
+            chat, _, _ = webui._ai_chat(self.proyek, payload)
         prompt = chat["messages"][1]["content"]
         self.assertIn("KARTU ADEGAN", prompt)
         self.assertIn("membuka warung", prompt)
@@ -1781,13 +1793,17 @@ class CodexBibleTest(unittest.TestCase):
         tengah = isi.index("Sari")
         konf = {"key": "x", "base": "http://x", "model": "m", "timeout": 5}
         with mock.patch.object(webui.writer, "konfigurasi", return_value=konf):
-            chat, _ = webui._ai_chat(self.proyek, {
+            chat, _, konteks = webui._ai_chat(self.proyek, {
                 "chapter": "bab-01", "start": tengah, "end": tengah + 4,
                 "selected": "Sari", "mode": "sensory"})
         prompt = chat["messages"][1]["content"]
         self.assertIn("Sari Puspita", prompt)
         self.assertIn("Pak Darto", prompt)
         self.assertIn("Kalimat pendek", prompt)
+        self.assertIn("LANGSUNG DISEBUT DI SELEKSI", prompt)
+        alasan = {e["name"]: e["reason"] for e in konteks}
+        self.assertEqual(alasan.get("Sari Puspita"), "direct")
+        self.assertEqual(alasan.get("Pak Darto"), "nearby")
 
     def test_impor_menulis_novel_json_dan_mengubah_sumber(self):
         server = ServerUji(self.proyek)

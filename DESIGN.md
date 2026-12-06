@@ -151,14 +151,18 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
   4. `✏️ Custom Prompt` (toggles an inline `<input>` for ad-hoc instructions)
   5. `📝 Expand Beat` (`mode: "expand"`), which reads matching scene cards from `scenes/bab-NN.md` + active Codex entries to draft prose from outline beats inside the Inline Diff Review Card.
 
-### C. Inline Diff Review Card (`[data-testid="ai-diff-card"]`)
+### C. Inline Diff Review Card (`[data-testid="ai-diff-card"]`) (Updated for Group B)
 - **Behavior:** Opens directly below the active paragraph or anchored at the bottom of the reading column (`max-width: var(--prose-measure)`) when an AI micro-action runs. Streams SSE tokens from `POST /api/ai/transform` (`writer.py` via `urllib.request`).
+- **Context Transparency Pill:** Displays a subtle header badge listing active Codex entries injected into the prompt and their match reason (`Direct` vs. `Nearby`), fed by the leading `codex_context` SSE event.
 - **Display:**
   - Original selected excerpt styled with `--diff-remove-bg`.
-  - Streamed AI proposal styled with `--diff-add-bg` (with `Variant 1 / 2 / 3` switcher tabs when `mode === "variants"`).
+  - Streamed AI proposal styled with `--diff-add-bg`.
+- **Multi-Variant Tabs:** `show`, `sensory`, and `variants` modes render 3 switchable tabs (`Variant 1`, `Variant 2`, `Variant 3`) populated progressively as SSE `===VARIASI_N===` markers stream in.
+- **Editable Proposal Surface:** The active variant renders inside an editable `<textarea>` styled with `--diff-add-bg` so the writer can refine wording inline before committing.
 - **Controls:**
   - `Replace Text` (saves a pre-AI snapshot via `POST /api/snapshots`, replaces exact `[selectionStart, selectionEnd]` slice in `#editor-textarea`, and triggers debounced auto-save).
   - `Insert Below` (keeps original text and inserts AI proposal below separated by `\n\n`).
+  - **Granular Phrase Insertion:** Highlighting a substring inside the editable proposal enables `Insert Selected Phrase` (inserting only the highlighted words into the manuscript after creating a pre-AI snapshot).
   - `Retry` (re-streams the request).
   - `Cancel` (`Esc` — dismisses card without modifying the manuscript).
 
