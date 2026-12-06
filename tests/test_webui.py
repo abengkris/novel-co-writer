@@ -1595,6 +1595,198 @@ class KonteksAITest(unittest.TestCase):
             self.assertEqual(hilang, [], kode)
 
 
+class CodexBibleTest(unittest.TestCase):
+    """Codex diturunkan dari bible/ untuk proyek lama, lalu bisa diimpor."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-bible-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "B",
+                                    "--author", "A"])[0], 0)
+        self._tulis_bible()
+
+    def _tulis(self, rel, isi):
+        p = self.proyek / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(isi, encoding="utf-8")
+
+    def _tulis_bible(self):
+        self._tulis("bible/characters/index.md",
+                    "# Karakter\n\n- `sari.md` — Protagonis.\n")
+        self._tulis("bible/characters/sari.md",
+                    "# Sari Puspita — Protagonis\n\nFile ini adalah satu-satunya "
+                    "sumber soal Sari.\n\n## Info Dasar\n- Nama lengkap: Sari Puspita\n"
+                    "- Nama panggilan: Sari; \"Nduk\" hanya dari Bibi\n"
+                    "- Usia / pekerjaan / tempat tinggal: 26 tahun; penjaga laundry\n")
+        self._tulis("bible/characters/supporting.md",
+                    "# Karakter Pendukung\n\n## Pak Darto\n63 tahun, tukang ojek. "
+                    "Memanggil Sari \"Nduk\".\n\n## Mbak Yuli\n34 tahun, penjual "
+                    "gorengan di sebelah laundry.\n")
+        self._tulis("bible/world/index.md", "# Lokasi\n\n- `laundry.md` — Utama.\n")
+        self._tulis("bible/world/laundry.md",
+                    "# Cuci Kering Wangi Melati — Lokasi Utama\n\nFile ini adalah "
+                    "satu-satunya sumber soal laundry.\n\n## Info Dasar\n"
+                    "- Nama: Cuci Kering Wangi Melati\n"
+                    "- Jenis: laundry 24 jam di Jalan Melati\n\n"
+                    "## Catatan untuk Penulis\n- Jangan diubah.\n")
+        self._tulis("bible/canon-glossary.md",
+                    "# Glossary\n\n## Nama Tokoh — Ejaan Tetap\n- Sari Puspita — \"Sari\"\n"
+                    "\n## Istilah Khusus — Ejaan Tetap\n"
+                    "- \"nota\" (bukan \"nota laundry\")\n"
+                    "- \"mesin nomor tiga\" (angka, bukan \"mesin 3\")\n"
+                    "\n## Pilihan Kata — Konsisten\n- \"nggak\" (bukan \"enggak\")\n"
+                    "- \"menjahit\" untuk pekerjaan Sari; \"permak\" untuk perbaikan\n"
+                    "\n## Harga\n- Cuci: Rp6.000/kg\n")
+        self._tulis("bible/voice-penulis.md", "# Voice\n\nKalimat pendek, dialogue tajam.\n")
+
+    def _cfg(self):
+        return json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+
+    def _set_cfg(self, **kw):
+        cfg = self._cfg()
+        cfg.update(kw)
+        (self.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def test_entri_diturunkan_dengan_tipe_dan_alias_benar(self):
+        codex = webui._bible_codex(self.proyek)
+        nama = {e["name"]: e for e in codex}
+        self.assertEqual(nama["Sari Puspita"]["type"], "character")
+        self.assertEqual(nama["Sari Puspita"]["aliases"], ["Sari", "Nduk"])
+        self.assertIn("26 tahun", nama["Sari Puspita"]["summary"])
+        self.assertEqual(nama["Pak Darto"]["type"], "character")
+        self.assertIn("tukang ojek", nama["Pak Darto"]["summary"])
+        self.assertEqual(nama["Cuci Kering Wangi Melati"]["type"], "location")
+        self.assertIn("laundry 24 jam", nama["Cuci Kering Wangi Melati"]["summary"])
+        self.assertEqual(nama["mesin nomor tiga"]["type"], "lore")
+        self.assertEqual(nama["nggak"]["type"], "lore")
+        # index.md hanya daftar isi, dan baris harga bukan istilah tetap.
+        self.assertNotIn("Karakter", nama)
+        self.assertNotIn("Lokasi", nama)
+        self.assertNotIn("Cuci", nama)
+        ids = [e["id"] for e in codex]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_bootstrap_memakai_fallback_bible_tanpa_menulis(self):
+        sebelum = self._cfg()
+        data = webui._bootstrap(self.proyek)
+        self.assertEqual(data["codex_source"], "bible")
+        self.assertEqual(data["voice_source"], "bible")
+        self.assertIn("Kalimat pendek", data["voice_guide"])
+        self.assertTrue(data["codex"])
+        self.assertEqual(self._cfg(), sebelum, "fallback tidak boleh menulis disk")
+
+    def test_codex_tersimpan_menang_atas_bible(self):
+        self._set_cfg(codex=[{"id": "x", "name": "Manual", "type": "lore",
+                              "summary": "Entri manual.", "aliases": []}],
+                      voice_guide="Aturan manual.")
+        data = webui._bootstrap(self.proyek)
+        self.assertEqual(data["codex_source"], "novel")
+        self.assertEqual(data["voice_source"], "novel")
+        self.assertEqual([e["name"] for e in data["codex"]], ["Manual"])
+
+    def test_ai_chat_memakai_codex_fallback(self):
+        isi = "# Bab 1\n\nSari membuka warung. Pak Darto menunggu di luar.\n"
+        (self.proyek / "chapters" / "bab-01.md").write_text(isi, encoding="utf-8")
+        self._set_cfg(voice_card="bible/voice-penulis.md")
+        tengah = isi.index("Sari")
+        konf = {"key": "x", "base": "http://x", "model": "m", "timeout": 5}
+        with mock.patch.object(webui.writer, "konfigurasi", return_value=konf):
+            chat, _ = webui._ai_chat(self.proyek, {
+                "chapter": "bab-01", "start": tengah, "end": tengah + 4,
+                "selected": "Sari", "mode": "sensory"})
+        prompt = chat["messages"][1]["content"]
+        self.assertIn("Sari Puspita", prompt)
+        self.assertIn("Pak Darto", prompt)
+        self.assertIn("Kalimat pendek", prompt)
+
+    def test_impor_menulis_novel_json_dan_mengubah_sumber(self):
+        server = ServerUji(self.proyek)
+        self._hub.tambah_server(server)
+        status, data = server.kirim("POST", "/api/codex/import", {})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["codex_source"], "novel")
+        self.assertEqual(data["voice_source"], "novel")
+        self.assertIn("Kalimat pendek", self._cfg()["voice_guide"])
+        self.assertGreaterEqual(len(self._cfg()["codex"]), 4)
+        # Setelah tersimpan, bootstrap berikutnya membaca novel.json.
+        lagi = webui._bootstrap(self.proyek)
+        self.assertEqual(lagi["codex_source"], "novel")
+        self.assertEqual(lagi["codex"], data["codex"])
+
+    def test_impor_menolak_menimpa_tanpa_replace(self):
+        server = ServerUji(self.proyek)
+        self._hub.tambah_server(server)
+        self._set_cfg(codex=[{"id": "x", "name": "Manual", "type": "lore",
+                              "summary": "Manual.", "aliases": []}])
+        status, data = server.kirim("POST", "/api/codex/import", {})
+        self.assertEqual(status, 409)
+        self.assertEqual(data["error"]["kode"], "codex_ada")
+        self.assertEqual(self._cfg()["codex"][0]["name"], "Manual")
+
+    def test_impor_tanpa_bible_ditolak(self):
+        shutil.rmtree(self.proyek / "bible")
+        server = ServerUji(self.proyek)
+        self._hub.tambah_server(server)
+        status, data = server.kirim("POST", "/api/codex/import", {})
+        self.assertEqual(status, 404)
+        self.assertEqual(data["error"]["kode"], "bible_kosong")
+
+
+class SnapshotLamaTest(unittest.TestCase):
+    """Snapshot format lama .novel-history/chapters/<bab>/ tampil dan dipulihkan."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-snaplama-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "B",
+                                    "--author", "A"])[0], 0)
+        self.lama_dir = self.proyek / ".novel-history" / "chapters" / "bab-01"
+        self.lama_dir.mkdir(parents=True)
+        self.isi_lama = "# Bab 1\n\nVersi lama sebelum diedit.\n"
+        self.salinan = self.lama_dir / "20261201-194016-386.md"
+        self.salinan.write_text(self.isi_lama, encoding="utf-8")
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1\n\nVersi baru.\n", encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_bootstrap_menampilkan_snapshot_lama(self):
+        status, data = self.server.kirim("GET", "/api/bootstrap")
+        self.assertEqual(status, 200)
+        lama = [s for s in data["snapshots"] if s["source"] == "legacy"]
+        self.assertEqual(len(lama), 1)
+        self.assertEqual(lama[0]["name"], "20261201-194016-386.md")
+        self.assertEqual(lama[0]["chapter_id"], "bab-01")
+        self.assertEqual(lama[0]["timestamp"], "20261201-194016-386")
+
+    def test_pulihkan_snapshot_lama(self):
+        status, data = self.server.kirim("POST", "/api/snapshots/restore", {
+            "name": "20261201-194016-386.md", "source": "legacy", "chapter": "bab-01"})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["isi"], self.isi_lama)
+        self.assertEqual((self.proyek / "chapters" / "bab-01.md")
+                         .read_text(encoding="utf-8"), self.isi_lama)
+        # Pemulihan tidak memindahkan berkas lama, dan versi sekarang disnapshot.
+        self.assertTrue(self.salinan.is_file())
+        self.assertTrue(any((self.proyek / ".novel_history").glob("bab-01_*.md")))
+
+    def test_nama_snapshot_lama_tidak_boleh_traversal(self):
+        for nama in ("../bab-01.md", "../../novel.json", "x.md", ""):
+            status, data = self.server.kirim("POST", "/api/snapshots/restore", {
+                "name": nama, "source": "legacy", "chapter": "bab-01"})
+            self.assertEqual(status, 400, (nama, data))
+            self.assertEqual(data["error"]["kode"], "snapshot_tidak_valid")
+
+    def test_source_tak_dikenal_ditolak(self):
+        status, data = self.server.kirim("POST", "/api/snapshots/restore", {
+            "name": "20261201-194016-386.md", "source": "lain"})
+        self.assertEqual(status, 400)
+        self.assertEqual(data["error"]["kode"], "snapshot_tidak_valid")
+
+
 class ImporModulTetanggaTest(unittest.TestCase):
     """Instalasi editable usang tidak boleh mematikan import modul tetangga."""
 

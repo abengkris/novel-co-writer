@@ -180,6 +180,12 @@ textarea { resize: vertical; }
 .form-row > * { flex: 1 1 0; }
 .form-actions { display: flex; gap: 8px; }
 #voice-guide { min-height: 120px; }
+.bible-note {
+  display: flex; flex-direction: column; gap: 6px; align-items: flex-start;
+  font-size: 12px; color: var(--text-secondary); background: var(--accent-soft);
+  border-left: 2px solid var(--accent-primary); border-radius: 4px;
+  padding: 8px 10px; margin-bottom: 8px;
+}
 #snapshot-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .snapshot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding: 6px 0; border-bottom: 1px dashed var(--border-subtle); }
 .muted { color: var(--text-muted); font-size: 12px; margin-top: 6px; }
@@ -324,6 +330,10 @@ textarea { resize: vertical; }
       </div>
 
       <div class="panel" id="panel-codex">
+        <div class="bible-note" id="codex-source" hidden>
+          <span id="codex-source-text"></span>
+          <button class="primary small" id="btn-import-bible" data-testid="import-bible"></button>
+        </div>
         <div class="codex-tools">
           <input id="codex-search" type="search" placeholder="Cari codex..." aria-label="Cari codex">
           <div class="seg filters" id="codex-filters">
@@ -359,6 +369,7 @@ textarea { resize: vertical; }
       <div class="panel" id="panel-assistant" hidden>
         <section class="block">
           <h3>Voice &amp; Style Guide</h3>
+          <div class="bible-note" id="voice-source" hidden><span id="voice-source-text"></span></div>
           <textarea id="voice-guide" placeholder="Aturan yang harus dipatuhi AI..."></textarea>
           <div style="margin-top:8px"><button class="primary small" id="btn-save-voice">Simpan Voice Guide</button></div>
         </section>
@@ -528,6 +539,7 @@ textarea { resize: vertical; }
       renderSnapshots(data.snapshots || []);
       $('novel-title').textContent = data.title || t('ui.app.title');
       $('voice-guide').value = data.voice_guide || '';
+      renderCodexSource();
       populateFonts(data.fonts);
       var saved = restored('chapter', '');
       var pilih = null;
@@ -920,6 +932,38 @@ textarea { resize: vertical; }
     void scroll;
   }
   // --------------------------------------------------------------- codex
+  function renderCodexSource() {
+    var dariBible = state.boot && state.boot.codex_source === 'bible';
+    var box = $('codex-source');
+    box.hidden = !dariBible;
+    if (dariBible) {
+      $('codex-source-text').textContent = t('ui.codex.from_bible', { n: state.codex.length });
+      $('btn-import-bible').textContent = t('ui.codex.import');
+    }
+    var suara = state.boot && state.boot.voice_source === 'bible';
+    $('voice-source').hidden = !suara;
+    if (suara) $('voice-source-text').textContent = t('ui.voice.from_bible');
+  }
+
+  function importBible() {
+    var sudahAda = state.boot && state.boot.codex_source === 'novel';
+    if (sudahAda && !window.confirm(t('ui.codex.import_replace'))) return;
+    var btn = $('btn-import-bible');
+    btn.disabled = true;
+    api('/api/codex/import', { method: 'POST', body: { replace: true } })
+      .then(function (data) {
+        state.boot = data;
+        state.codex = data.codex || [];
+        $('voice-guide').value = data.voice_guide || '';
+        renderCodex();
+        renderBackdrop();
+        renderCodexSource();
+        toast(t('ui.codex.imported', { n: state.codex.length }));
+      })
+      .catch(function (e) { toast(e.message, 5000); })
+      .then(function () { btn.disabled = false; });
+  }
+
   function renderCodex() {
     var list = $('codex-list');
     list.innerHTML = '';
@@ -1012,7 +1056,11 @@ textarea { resize: vertical; }
   // --------------------------------------------------------- voice / snapshots
   function saveVoice() {
     api('/api/codex', { method: 'PUT', body: { voice_guide: $('voice-guide').value } })
-      .then(function (data) { state.boot = data; toast(t('ui.status.saved')); })
+      .then(function (data) {
+        state.boot = data;
+        renderCodexSource();
+        toast(t('ui.status.saved'));
+      })
       .catch(function (e) { toast(e.message, 5000); });
   }
 
@@ -1032,6 +1080,14 @@ textarea { resize: vertical; }
       row.className = 'snapshot-row';
       var lbl = document.createElement('span');
       lbl.textContent = s.timestamp + ' · ' + s.words + ' ' + t('ui.status.words');
+      if (s.source === 'legacy') {
+        var tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.setAttribute('data-testid', 'snapshot-legacy');
+        tag.style.marginLeft = '6px';
+        tag.textContent = t('ui.snapshots.legacy');
+        lbl.appendChild(tag);
+      }
       var btn = document.createElement('button');
       btn.className = 'ghost small';
       btn.textContent = t('ui.snapshots.restore');
@@ -1039,7 +1095,8 @@ textarea { resize: vertical; }
         if (!window.confirm(t('ui.snapshots.confirm'))) return;
         api('/api/snapshots/restore', {
           method: 'POST',
-          body: { name: s.name, if_match: state.chapter ? state.chapter.hash : '' }
+          body: { name: s.name, source: s.source || 'ui', chapter: s.chapter_id,
+                  if_match: state.chapter ? state.chapter.hash : '' }
         }).then(function (data) {
           state.chapter.hash = data.hash;
           state.chapter.isi = data.isi;
@@ -1357,6 +1414,7 @@ textarea { resize: vertical; }
     updateStats();
     renderChapterList();
     renderCodex();
+    renderCodexSource();
   }
 
   function switchTab(name) {
@@ -1454,6 +1512,7 @@ textarea { resize: vertical; }
 
     $('btn-new-chapter').addEventListener('click', newChapter);
     $('btn-new-entry').addEventListener('click', newCodex);
+    $('btn-import-bible').addEventListener('click', importBible);
     $('btn-codex-cancel').addEventListener('click', function () { $('codex-form').hidden = true; });
     $('codex-form').addEventListener('submit', function (e) { e.preventDefault(); saveCodex(); });
     $('codex-search').addEventListener('input', function (e) { state.codexSearch = e.target.value; renderCodex(); });

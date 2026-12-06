@@ -128,6 +128,8 @@ DIIZINKAN_TULIS = {"chapters", "scenes", "bible", "drafts", "rewrite-kit"}
 BERKAS_TULIS_AKAR = {"publishing.json", "allowlist.txt"}
 RIWAYAT = ".novel-history"
 SNAPSHOT_DIR = ".novel_history"
+LEGACY_SNAPSHOT_DIR = RIWAYAT
+SNAPSHOT_MAX_LIST = 200
 MAKS_RIWAYAT = 20
 MAKS_TULIS = 5 * 1024 * 1024  # 5 MB
 CHAPTER_WORD_LIMIT = 60000  # soft warning threshold, not a hard limit
@@ -619,6 +621,8 @@ CODEX_MAX_TEXT = 4000
 AI_CONTEXT_CHARS = 1200
 AI_MAX_PROMPT_CHARS = 16000
 SNAPSHOT_RE = re.compile(r"^(bab-\d{2,3})_(\d{8}-\d{6}-\d{3})(?:-\d+)?\.md$")
+LEGACY_STAMP_RE = re.compile(r"^\d{8}-\d{6}-\d{3}\.md$")
+LEGACY_BAB_RE = re.compile(r"^bab-\d{2,3}$")
 CHAPTER_ID_RE = re.compile(r"^bab-(\d{1,3})$")
 
 FONT_FALLBACK = {
@@ -750,9 +754,52 @@ def _snapshot_list(akar):
                 kata = 0
             hasil.append({"name": p.name, "chapter_id": m.group(1),
                           "timestamp": m.group(2), "words": kata,
-                          "mtime": p.stat().st_mtime})
+                          "mtime": p.stat().st_mtime, "source": "ui"})
+    hasil.extend(_snapshot_list_legacy(akar))
     hasil.sort(key=lambda x: (x["timestamp"], x["name"]), reverse=True)
-    return hasil[:100]
+    return hasil[:SNAPSHOT_MAX_LIST]
+
+def _legacy_snapshot_dir(akar):
+    return akar / LEGACY_SNAPSHOT_DIR
+
+def _snapshot_list_legacy(akar):
+    """Per-chapter snapshots written by older versions, read-only.
+
+    The old writer stored ``.novel-history/chapters/<bab>/<stamp>.md``. The UI
+    reads them in place so nothing has to be migrated before it can restore.
+    """
+    base = _legacy_snapshot_dir(akar) / "chapters"
+    hasil = []
+    if not base.is_dir():
+        return hasil
+    for folder in base.iterdir():
+        if not folder.is_dir():
+            continue
+        m = LEGACY_BAB_RE.match(folder.name)
+        if not m:
+            continue
+        cid = _chapter_id(folder.name)
+        for p in folder.glob("*.md"):
+            if not LEGACY_STAMP_RE.match(p.name) or not p.is_file():
+                continue
+            try:
+                kata = len(p.read_text(encoding="utf-8").split())
+            except (OSError, UnicodeDecodeError):
+                kata = 0
+            hasil.append({"name": p.name, "chapter_id": cid,
+                          "timestamp": p.name[:-3], "words": kata,
+                          "mtime": p.stat().st_mtime, "source": "legacy"})
+    return hasil
+
+def _legacy_snapshot_path(akar, cid, name):
+    """Resolve a legacy snapshot path, rejecting traversal and stray names."""
+    if not LEGACY_STAMP_RE.match(name):
+        raise GalatAPI(400, "snapshot_tidak_valid", "Nama snapshot lama tidak valid.")
+    folder = _legacy_snapshot_dir(akar).resolve()
+    sumber = (folder / "chapters" / cid / name).resolve()
+    if not sumber.is_relative_to(folder) or not sumber.is_file():
+        raise GalatAPI(404, "snapshot_tidak_ada", "Snapshot tidak ditemukan.")
+    return sumber
 
 
 def _novel_raw(akar):
@@ -817,10 +864,8 @@ def _bootstrap(akar):
     data = _novel_raw(akar)
     cfg = publishing.gabung(publishing.BAWAAN_PROYEK, data)
     katalog = {kode: dict(messages.CATALOG.get(kode, {})) for kode in messages.CODES}
-    try:
-        codex = _normalise_codex(data.get("codex") or [])
-    except GalatAPI:
-        codex = []
+    codex, codex_sumber = _effective_codex(akar, data)
+    voice, voice_sumber = _effective_voice(akar, data)
     target = data.get("daily_word_target")
     if target in (None, ""):
         target = data.get("target_kata", 0)
@@ -830,7 +875,9 @@ def _bootstrap(akar):
         "language": cfg.get("language", "id"),
         "locale": messages.active(),
         "codex": codex,
-        "voice_guide": str(data.get("voice_guide") or ""),
+        "codex_source": codex_sumber,
+        "voice_guide": voice,
+        "voice_source": voice_sumber,
         "pdf_font": str(data.get("pdf_font") or ""),
         "daily_word_target": int(target or 0),
         "target_kata": int(data.get("target_kata") or 0),
@@ -892,12 +939,9 @@ def _ai_chat(akar, payload):
         start, end = idx, idx + len(selected)
     before, selected, after = _context_window(text, start, end)
     data = _novel_raw(akar)
-    try:
-        codex = _normalise_codex(data.get("codex") or [])
-    except GalatAPI:
-        codex = []
+    codex, _ = _effective_codex(akar, data)
     hits = _codex_hits(codex, text)
-    voice = str(data.get("voice_guide") or "")
+    voice, _ = _effective_voice(akar, data)
     instruksi = MODE_INSTRUKSI[mode] or str(payload.get("instruction") or "").strip()
     if mode == "custom" and not instruksi:
         raise GalatAPI(400, "instruksi_kosong", "Tulis instruksi untuk mode custom.")
@@ -1034,6 +1078,263 @@ def _bible_summary(text):
 
 BIBLE_HEAD_BYTES = 4096  # enough for the title and the first summary line
 
+
+BIBLE_SKIP_FILES = ("index.md", "readme.md")
+BIBLE_META_RE = re.compile(
+    r"^file ini (adalah )?satu-satunya sumber|^file ini untuk|^aturan:", re.I)
+BIBLE_PERSON_HEAD_RE = re.compile(r"^(pak|bu|mbak|mas|bapak|ibu|haji|hj)\.?\s", re.I)
+BIBLE_PLACEHOLDER_RE = re.compile(r"^\s*[\[\{<]")
+
+def _bible_plain(text):
+    text = re.sub(r"[`*_>#]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+def _bible_first_sentence(text, limit=240):
+    baris = [l for l in str(text).splitlines() if not BIBLE_META_RE.match(l.strip())
+             and not l.strip().startswith("#")]
+    text = _bible_plain(" ".join(baris))
+    if not text:
+        return ""
+    potong = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)
+    kalimat = (potong[0] if len(potong[0]) >= 24 or len(potong) == 1
+               else potong[0] + " " + potong[1])
+    return kalimat[:limit].strip()
+
+def _bible_name_and_role(text, p):
+    judul = ""
+    for line in text.splitlines():
+        if line.startswith("# "):
+            judul = line[2:].strip()
+            break
+    if not judul:
+        judul = p.stem.replace("-", " ").replace("_", " ").title()
+    if " — " in judul:
+        nama, peran = judul.split(" — ", 1)
+    elif re.search(r"\s+[—–-]\s+", judul):
+        nama, peran = re.split(r"\s+[—–-]\s+", judul, maxsplit=1)
+    else:
+        nama, peran = judul, ""
+    return nama.strip(), peran.strip()
+
+def _bible_info_line(text, key):
+    for line in text.splitlines():
+        item = line.strip()
+        if item.startswith("- ") and item[2:].lower().startswith(key.lower()):
+            return item[2:].split(":", 1)[-1].strip()
+    return ""
+
+def _bible_aliases(text, nama):
+    alias = []
+    for line in text.splitlines():
+        item = line.strip()
+        if not item.startswith("- "):
+            continue
+        if not item[2:].lower().startswith("nama panggilan:"):
+            continue
+        for kandidat in re.split(r"[;,]", item[2:].split(":", 1)[-1]):
+            # "Sari; \"Nduk\" hanya dari Bibi" -> keep Sari and Nduk only.
+            kandidat = re.sub(r"\(.*?\)", "", kandidat)
+            kandidat = re.sub(r"^.*?[\"“]([^\"”]+)[\"”].*$", r"\1", kandidat)
+            kandidat = kandidat.strip().strip('"“”.,')
+            if not kandidat or len(kandidat) > 40:
+                continue
+            if kandidat.lower() == nama.lower() or kandidat in alias:
+                continue
+            alias.append(kandidat)
+    return alias
+
+def _bible_sections(text, level):
+    """Split Markdown by a heading level, yielding (heading, body) pairs."""
+    pola = re.compile(r"^#{%d} (.+)$" % level)
+    hasil, judul, baris = [], None, []
+    for line in text.splitlines():
+        m = pola.match(line)
+        if m:
+            if judul is not None:
+                hasil.append((judul, "\n".join(baris)))
+            judul, baris = m.group(1).strip(), []
+        elif judul is not None:
+            baris.append(line)
+    if judul is not None:
+        hasil.append((judul, "\n".join(baris)))
+    return hasil
+
+def _bible_person_summary(body):
+    for key, label in (("peran", "Peran"), ("usia", "Usia"),
+                       ("pekerjaan", "Pekerjaan")):
+        nilai = _bible_info_line(body, key)
+        if nilai and not nilai.lower().startswith("nama") and not BIBLE_PLACEHOLDER_RE.search(nilai):
+            return "%s: %s" % (label, _bible_plain(nilai))
+    for line in body.splitlines():
+        item = line.strip()
+        if item.startswith("- ") and not BIBLE_META_RE.search(item):
+            return _bible_first_sentence(item[2:])
+    return _bible_first_sentence(body)
+
+def _bible_character_entries(text, p, src):
+    nama, peran = _bible_name_and_role(text, p)
+    entries = []
+    sections = _bible_sections(text, 2)
+    orang = [(j, b) for j, b in sections if BIBLE_PERSON_HEAD_RE.match(j)]
+    if orang:
+        # Satu berkas berisi beberapa tokoh minor, mis. "## Pak Darto".
+        for judul, body in orang:
+            entries.append({"name": judul, "type": "character",
+                            "summary": _bible_person_summary(body),
+                            "aliases": []})
+        return entries
+    ringkas = ""
+    info = next((b for j, b in sections if "info dasar" in j.lower()), "")
+    if info:
+        bagian = []
+        for key in ("usia / pekerjaan / tempat tinggal", "pekerjaan", "usia"):
+            nilai = _bible_info_line(info, key)
+            if nilai:
+                bagian.append(_bible_plain(nilai))
+        ringkas = " · ".join(bagian)
+    if peran:
+        ringkas = ("%s — %s" % (peran, ringkas)) if ringkas else peran
+    if not ringkas:
+        for judul, body in sections:
+            if judul and "cara bicara" not in judul.lower():
+                ringkas = _bible_first_sentence(body)
+                break
+    semua = [nama.lower()]
+    lengkap = _bible_info_line(text, "nama lengkap")
+    if lengkap:
+        semua.append(lengkap.lower())
+    alias = [a for a in _bible_aliases(text, nama) if a.lower() not in semua]
+    entries.append({"name": nama, "type": "character", "summary": ringkas,
+                    "aliases": alias})
+    return entries
+
+def _bible_location_entries(text, p):
+    nama, peran = _bible_name_and_role(text, p)
+    ringkas = ""
+    for judul, body in _bible_sections(text, 2):
+        if re.search(r"catatan|penulis", judul, re.I):
+            continue
+        for line in body.splitlines():
+            item = line.strip()
+            if not item.startswith("- ") or BIBLE_META_RE.search(item):
+                continue
+            # Skip labels that merely repeat the heading, e.g. "- Nama: ...".
+            kunci = item[2:].split(":", 1)[0].strip().lower()
+            if kunci in ("nama", "nama lengkap"):
+                continue
+            ringkas = _bible_first_sentence(item[2:].split(":", 1)[-1])
+            break
+        if ringkas:
+            break
+    if not ringkas:
+        ringkas = _bible_first_sentence(
+            "\n".join(l for l in text.splitlines() if not l.startswith("#")))
+    if peran:
+        ringkas = ("%s — %s" % (peran, ringkas)) if ringkas else peran
+    return [{"name": nama, "type": "location", "summary": ringkas, "aliases": []}]
+
+def _bible_term_entries(text):
+    entries = []
+    section = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            section = line[3:].strip()
+            continue
+        if not line.startswith("- ") or not section:
+            continue
+        if not re.search(r"istilah|pilihan kata", section, re.I):
+            continue
+        body = line[2:].strip()
+        if re.search(r"\bbukan\b", body, re.I) is None:
+            continue  # notes and rules, not a fixed term
+        m = re.match(r'^["“]([^"”]+)["”]', body)
+        if m:
+            nama = m.group(1).strip()
+            ringkas = body.replace(m.group(0), nama).strip()
+        else:
+            nama = re.sub(r"\s*\(bukan.*$", "", body).split(" — ")[0].strip()
+            nama = nama.strip('"“”').split(":")[0].strip()
+            ringkas = body
+        if not nama or len(nama) > 60:
+            continue
+        entries.append({"name": nama, "type": "lore",
+                        "summary": _bible_plain(ringkas), "aliases": []})
+    return entries
+
+def _bible_codex(akar):
+    """Derive codex entries from ``bible/`` for projects that predate codex.
+
+    Read-only: nothing is written until the author imports the result. The
+    shape matches ``_normalise_codex`` so imported entries keep stable ids.
+    """
+    bible = akar / "bible"
+    if not bible.is_dir():
+        return []
+    entries = []
+
+    def berkas(folder):
+        base = bible / folder
+        if not base.is_dir():
+            return []
+        return [p for p in sorted(base.rglob("*.md"))
+                if p.is_file() and p.name.lower() not in BIBLE_SKIP_FILES
+                and not p.name.startswith("_")]
+
+    for p in berkas("characters"):
+        entries.extend(_bible_character_entries(_bible_read(p), p, "characters"))
+    for p in berkas("world"):
+        entries.extend(_bible_location_entries(_bible_read(p), p))
+    glossary = bible / "canon-glossary.md"
+    if glossary.is_file():
+        entries.extend(_bible_term_entries(_bible_read(glossary)))
+    # Template placeholders ("[Nama]", "[istilah baku]") are not real entries.
+    bersih = [e for e in entries if not BIBLE_PLACEHOLDER_RE.search(e["name"])]
+    return _normalise_codex(bersih)
+
+def _bible_read(p):
+    try:
+        return p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+VOICE_GUIDE_MAX = 20000
+
+def _bible_voice(akar, data):
+    """Voice guide text from the project's ``voice_card`` file, if any."""
+    p = None
+    kartu = str(data.get("voice_card") or "").strip()
+    if kartu:
+        kandidat = (akar / kartu)
+        try:
+            if kandidat.is_file() and kandidat.resolve().is_relative_to(akar.resolve()):
+                p = kandidat
+        except (OSError, ValueError):
+            p = None
+    if p is None:
+        bawaan = akar / "bible" / "voice-penulis.md"
+        if bawaan.is_file():
+            p = bawaan
+    if p is None:
+        return ""
+    return _bible_read(p)[:VOICE_GUIDE_MAX].strip()
+
+def _effective_codex(akar, data):
+    """Stored codex when present, otherwise one derived from the Bible."""
+    try:
+        codex = _normalise_codex(data.get("codex") or [])
+    except GalatAPI:
+        codex = []
+    if codex:
+        return codex, "novel"
+    turunan = _bible_codex(akar)
+    return turunan, ("bible" if turunan else "novel")
+
+def _effective_voice(akar, data):
+    voice = str(data.get("voice_guide") or "").strip()
+    if voice:
+        return voice, "novel"
+    turunan = _bible_voice(akar, data)
+    return turunan, ("bible" if turunan else "novel")
 
 def _bible_card(root, p):
     text = ""
@@ -1616,17 +1917,49 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                             isi = p.read_text(encoding="utf-8")
                         nama = _snapshot_save(self.akar, cid, isi)
                     return self._json(201, {"name": nama, "snapshots": _snapshot_list(self.akar)})
+                if jalur == "/api/codex/import":
+                    # Server-side derivation only: never trust client entries,
+                    # and never overwrite manual codex without `replace`.
+                    data = self._badan()
+                    with _kunci_tulis(self.akar):
+                        data_lama = _novel_raw(self.akar)
+                        derived = _bible_codex(self.akar)
+                        if not derived:
+                            raise GalatAPI(404, "bible_kosong",
+                                           "Tidak ada entri Bible yang bisa diimpor.")
+                        if (_normalise_codex(data_lama.get("codex") or [])
+                                and data.get("replace") is not True):
+                            return self._json(409, {"error": {
+                                "kode": "codex_ada",
+                                "pesan": "Codex sudah berisi. Kirim replace: true untuk menimpa."}})
+                        updates = {"codex": derived}
+                        voice = _bible_voice(self.akar, data_lama)
+                        if data.get("voice", True) and voice and not str(
+                                data_lama.get("voice_guide") or "").strip():
+                            updates["voice_guide"] = voice
+                        _write_novel(self.akar, updates)
+                    return self._json(200, _bootstrap(self.akar))
                 if jalur == "/api/snapshots/restore":
                     data = self._badan()
                     nama = str(data.get("name") or "")
-                    m = SNAPSHOT_RE.match(nama)
-                    if not m:
-                        raise GalatAPI(400, "snapshot_tidak_valid", "Nama snapshot tidak valid.")
-                    folder = _snapshot_dir(self.akar).resolve()
-                    sumber = (folder / nama).resolve()
-                    if not sumber.is_relative_to(folder) or not sumber.is_file():
-                        raise GalatAPI(404, "snapshot_tidak_ada", "Snapshot tidak ditemukan.")
-                    cid, p = _chapter_path(self.akar, m.group(1), must_exist=True)
+                    sumber_mode = str(data.get("source") or "ui")
+                    if sumber_mode == "legacy":
+                        cid = _chapter_id(data.get("chapter") or "")
+                        sumber = _legacy_snapshot_path(self.akar, cid, nama)
+                    elif sumber_mode == "ui":
+                        m = SNAPSHOT_RE.match(nama)
+                        if not m:
+                            raise GalatAPI(400, "snapshot_tidak_valid",
+                                           "Nama snapshot tidak valid.")
+                        folder = _snapshot_dir(self.akar).resolve()
+                        sumber = (folder / nama).resolve()
+                        if not sumber.is_relative_to(folder) or not sumber.is_file():
+                            raise GalatAPI(404, "snapshot_tidak_ada", "Snapshot tidak ditemukan.")
+                        cid = m.group(1)
+                    else:
+                        raise GalatAPI(400, "snapshot_tidak_valid",
+                                       "source harus 'ui' atau 'legacy'.")
+                    cid, p = _chapter_path(self.akar, cid, must_exist=True)
                     with _kunci_tulis(self.akar):
                         lama, hash_lama, _ = publishing.baca_berkas(p)
                         if data.get("if_match") not in (None, "") and str(data["if_match"]) != hash_lama:

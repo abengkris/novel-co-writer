@@ -24,10 +24,12 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 >   toolbar mengambang, dengan kartu diff sebaris dan snapshot sebelum mengganti teks.
 > - Codex (tokoh/lokasi/lore), panduan suara, deteksi Pangram, dan riwayat snapshot di
 >   inspector kanan; ekspor (DOCX/EPUB/PDF/A5/HTML) memakai `POST /api/publish`.
+> - Bila codex/panduan suara belum tersimpan, inspector menampilkan catatan
+>   "dibaca dari Bible" dan tombol `data-testid="import-bible"` untuk menyimpannya.
 > - Pintasan: `Ctrl+\` Zen, `Ctrl+K` toolbar AI, `Ctrl+Shift+C` entri codex, `Esc` tutup.
 > - Endpoint: `GET /api/bootstrap`, `GET/PUT /api/chapters/<id>`, `POST /api/chapters`,
->   `PUT /api/codex`, `POST /api/snapshots[/restore]`, `POST /api/ai/transform` (SSE),
->   `POST /api/publish`, `POST /api/detect`.
+>   `PUT /api/codex`, `POST /api/codex/import`, `POST /api/snapshots[/restore]`,
+>   `POST /api/ai/transform` (SSE), `POST /api/publish`, `POST /api/detect`.
 
 
 ## 1. Bentuk layar: tiga kolom

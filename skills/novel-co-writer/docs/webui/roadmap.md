@@ -38,6 +38,19 @@ ekspor lewat `POST /api/publish`, serta Mode Zen. Endpoint baru: `GET /api/boots
 `POST /api/detect`. Snapshot UI disimpan di `.novel_history/`; direktori lama
 `.novel-history/` dipertahankan untuk penulisan ulang yang sudah ada.
 
+**Proyek lama tanpa codex.** Proyek yang dibuat sebelum field `codex` ada tidak
+punya entri codex maupun `voice_guide`; isinya sebenarnya ada di `bible/`.
+`GET /api/bootstrap` kini menurunkan codex dari `bible/characters` (satu berkas
+bisa berisi banyak tokoh lewat heading `##`), `bible/world` (lokasi), dan
+bagian istilah/pilihan kata `canon-glossary.md` (lore), serta `voice_guide` dari
+berkas `voice_card` atau `bible/voice-penulis.md`. Hasilnya hanya dibaca —
+`codex_source`/`voice_source` bernilai `bible` dan UI menampilkan tombol
+**Impor dari Bible** (`POST /api/codex/import`, wajib `replace: true` bila codex
+sudah berisi) untuk menyimpannya ke `novel.json`. `POST /api/ai/transform`
+memakai fallback yang sama, jadi konteks AI ikut mengenal tokoh dari Bible.
+Panel snapshot juga membaca format lama `.novel-history/chapters/<bab>/<cap>.md`
+(`source: "legacy"`) dan bisa memulihkannya tanpa memindahkan berkas.
+
 ## Keputusan yang sudah dikunci
 
 | # | Keputusan | Alasan | Konsekuensi |

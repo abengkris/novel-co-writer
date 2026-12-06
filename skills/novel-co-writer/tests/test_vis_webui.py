@@ -411,6 +411,76 @@ class TataLetakBaruTest(unittest.TestCase):
             "() => document.querySelector('#editor-textarea').value.includes('Daftar Dapur')")
         self.assertEqual(halaman.get_attribute("#app-shell", "data-hide-left"), "true")
 
+class CodexBibleVisTest(unittest.TestCase):
+    """Proyek lama tanpa codex: banner Bible tampil dan impor bertahan."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not ada_chromium():
+            raise unittest.SkipTest("chromium untuk playwright belum terpasang")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-visbible-"))
+        cls.proyek = cls.tmp / "buku"
+        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Bible",
+                                "--author", "Uji"])
+        assert kode == 0, kode
+        (cls.proyek / "chapters" / "bab-01.md").write_text(
+            ISIBAB.replace("Arum", "Sari"), encoding="utf-8")
+        bible = cls.proyek / "bible"
+        (bible / "characters").mkdir(parents=True, exist_ok=True)
+        (bible / "characters" / "sari.md").write_text(
+            "# Sari Puspita — Protagonis\n\n## Info Dasar\n"
+            "- Nama panggilan: Sari\n- Usia / pekerjaan: 26 tahun; penjaga laundry\n",
+            encoding="utf-8")
+        (bible / "characters" / "index.md").write_text(
+            "# Karakter\n\n- `sari.md` — Protagonis.\n", encoding="utf-8")
+        (bible / "voice-penulis.md").write_text(
+            "# Voice\n\nKalimat pendek, dialogue tajam.\n", encoding="utf-8")
+        cls.server = ServerUji(cls.proyek, token=TOKEN)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def buka(self):
+        konteks = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        konteks.set_extra_http_headers({"Authorization": "Bearer " + TOKEN})
+        halaman = konteks.new_page()
+        galat = []
+        halaman.on("pageerror", lambda e: galat.append(str(e)))
+        halaman.goto("http://127.0.0.1:%d/" % self.server.port,
+                     wait_until="networkidle")
+        halaman.wait_for_selector('[data-testid="codex-card"]', timeout=15000)
+        return halaman, galat
+
+    def test_banner_bible_dan_codex_tampil(self):
+        halaman, galat = self.buka()
+        self.assertTrue(halaman.is_visible("#codex-source"))
+        self.assertTrue(halaman.is_visible('[data-testid="import-bible"]'))
+        nama = halaman.locator('[data-testid="codex-card"] .cc-name').all_inner_texts()
+        self.assertIn("Sari Puspita", nama)
+        self.assertNotIn("Karakter", nama, "index.md tidak boleh jadi entri")
+        self.assertEqual(galat, [])
+
+    def test_impor_menyembunyikan_banner_dan_bertahan_setelah_reload(self):
+        halaman, galat = self.buka()
+        halaman.click('[data-testid="import-bible"]')
+        halaman.wait_for_function(
+            "() => document.querySelector('#codex-source').hidden === true",
+            timeout=15000)
+        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        self.assertTrue(cfg.get("codex"), "impor harus menulis novel.json")
+        self.assertIn("Kalimat pendek", cfg.get("voice_guide", ""))
+        self.assertEqual(halaman.input_value("#voice-guide").strip(),
+                         cfg["voice_guide"].strip())
+        halaman.reload(wait_until="networkidle")
+        halaman.wait_for_selector('[data-testid="codex-card"]', timeout=15000)
+        self.assertTrue(halaman.is_hidden("#codex-source"))
+        self.assertEqual(galat, [])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
