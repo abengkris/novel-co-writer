@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — Web UI, perbaikan header
+
+The top header no longer stretches, overlaps, or clips its own controls.
+
+- **Root cause.** `.header-left` was `flex: 1 1 auto` with content-sized
+  children, so the identity block ballooned to fill the bar. That pushed the
+  typography controls away from the right group and left dead space between
+  them, which read as a missing or broken header at wide widths.
+- **Layout.** `.header-left` is `flex: 0 0 auto` capped at `46%`, the title
+  truncates with an ellipsis and no longer widens the bar, and the typography
+  block uses `margin-left: auto` so it settles against the right group instead
+  of floating in the middle.
+- **Narrow screens.** Below `1000px` the typography block is hidden (unchanged);
+  below `560px` the active-chapter badge gives way and the title keeps at least
+  `56px`; below `420px` the locale switcher is hidden. Nothing overflows the
+  header from `390px` to `1440px`.
+- **Regression guard.** `HeaderShellTest` in `tests/test_vis_webui.py` walks
+  1440/1280/1100/1000/900/760/600/480/390px and hits `elementFromPoint` on every
+  visible control to prove it is neither covered nor clipped, checks that no
+  control escapes the header, and checks that the title never grows past its
+  own text.
+
 ## Unreleased — Web UI, Kelompok D2
 
 A rename can now be previewed before it touches the book, and the Inspector

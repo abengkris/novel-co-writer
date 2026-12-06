@@ -1114,5 +1114,125 @@ class RefactorPresenceD2Test(unittest.TestCase):
         self.assertEqual(galat, [])
 
 
+class HeaderShellTest(unittest.TestCase):
+    """Header atas tidak boleh terpotong: semua kontrol header harus tetap
+    terlihat di lebar layar mana pun."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not ada_chromium():
+            raise unittest.SkipTest("chromium untuk playwright belum terpasang")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-header-"))
+        cls.proyek = cls.tmp / "buku"
+        kode, _, _ = novel.run(["init", str(cls.proyek), "--title",
+                                "Diagnosa Judul Panjang Sekali Untuk Uji Header",
+                                "--author", "Uji"])
+        assert kode == 0, kode
+        cls.server = ServerUji(cls.proyek, token=TOKEN)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def _buka(self, lebar):
+        konteks = self.browser.new_context(viewport={"width": lebar, "height": 800})
+        konteks.set_extra_http_headers({"Authorization": "Bearer " + TOKEN})
+        halaman = konteks.new_page()
+        self.addCleanup(konteks.close)
+        halaman.goto("http://127.0.0.1:%d/" % self.server.port,
+                     wait_until="networkidle")
+        halaman.wait_for_selector("#top-header", state="visible", timeout=15000)
+        return halaman
+
+    def test_header_utuh_di_semua_lebar(self):
+        for lebar in (1440, 1280, 1100, 1000, 900, 760, 600, 480, 390):
+            with self.subTest(lebar=lebar):
+                halaman = self._buka(lebar)
+                data = halaman.evaluate("""() => {
+                  const h = document.querySelector('#top-header');
+                  const hb = h.getBoundingClientRect();
+                  const tampil = (el) => getComputedStyle(el).display !== 'none' &&
+                                          el.getBoundingClientRect().width > 0;
+                  // Titik tengah harus benar-benar milik elemennya: kalau header
+                  // memotong atau menutupi kontrol, titik itu jatuh ke elemen lain.
+                  const tertutup = (sel) => {
+                    const el = h.querySelector(sel);
+                    if (!el || !tampil(el)) return false;
+                    const b = el.getBoundingClientRect();
+                    const hit = document.elementFromPoint((b.left + b.right) / 2,
+                                                          (b.top + b.bottom) / 2);
+                    return !hit || !(el === hit || el.contains(hit) || hit.contains(el));
+                  };
+                  const selalu = ['[data-testid="toggle-left"]', '#novel-title',
+                                  '[data-testid="toggle-right"]',
+                                  '[data-testid="toggle-zen"]', '#btn-export'];
+                  const salah = selalu.filter(tertutup);
+                  // Kontrol tipografi hidup di kontainer tengah yang disembunyikan
+                  // di bawah 1000px; selama terlihat, tombolnya harus utuh.
+                  if (tampil(h.querySelector('.header-center'))) {
+                    ['#btn-typography', '#font-switch', '#theme-switch']
+                      .filter(tertutup).forEach((s) => salah.push(s));
+                  }
+                  const keluar = [...h.querySelectorAll('button, .seg, .title-wrap')]
+                    .filter((e) => tampil(e) && e.getBoundingClientRect().right > hb.right + 0.5)
+                    .length;
+                  const judul = h.querySelector('#novel-title').getBoundingClientRect();
+                  return {salah: salah, keluar: keluar,
+                          clip: h.scrollWidth > h.clientWidth + 1,
+                          judulKiri: judul.left, judulLebar: judul.width,
+                          headerKiri: hb.left};
+                }""")
+                self.assertFalse(data["clip"], "header melebar di %dpx" % lebar)
+                self.assertEqual(data["keluar"], 0,
+                                 "kontrol keluar dari header di %dpx" % lebar)
+                self.assertEqual(data["salah"], [],
+                                 "kontrol header tertutup/terpotong di %dpx" % lebar)
+                self.assertGreater(data["judulLebar"], 40,
+                                   "judul habis tertutup kontrol di %dpx" % lebar)
+                self.assertLess(data["judulKiri"], data["headerKiri"] + lebar * 0.25,
+                                "judul terdorong jauh dari tepi kiri di %dpx" % lebar)
+
+    def test_kontrol_header_mengelompok_di_kanan(self):
+        # Regresi: header-left yang menggelembung memisah kontrol tipografi dari
+        # tombol kanan dan mendorong kelompok kanan menjauh dari tepi header.
+        for lebar in (1440, 1280, 1100):
+            with self.subTest(lebar=lebar):
+                halaman = self._buka(lebar)
+                data = halaman.evaluate("""() => {
+                  const h = document.querySelector('#top-header');
+                  const kotak = (s) => h.querySelector(s).getBoundingClientRect();
+                  const judul = kotak('#novel-title');
+                  const tengah = kotak('.header-center');
+                  const kanan = kotak('.header-right');
+                  // Judul tidak boleh lebih lebar dari isi teksnya.
+                  return {lebarJudul: Math.round(judul.width),
+                          isiJudul: document.querySelector('#novel-title').scrollWidth,
+                          sisaTengah: Math.round(kanan.left - tengah.right),
+                          jarakKanan: Math.round(h.getBoundingClientRect().right - kanan.right),
+                          headerKanan: Math.round(h.getBoundingClientRect().right)};
+                }""")
+                self.assertLessEqual(data["lebarJudul"], data["isiJudul"] + 1,
+                                     "judul melebar melebihi isinya di %dpx" % lebar)
+                self.assertLessEqual(data["sisaTengah"], 24,
+                                     "celah kontrol tengah ke kontrol kanan di %dpx" % lebar)
+                self.assertLessEqual(data["jarakKanan"], 24,
+                                     "kontrol kanan tidak menempel ke tepi header di %dpx" % lebar)
+
+    def test_tombol_tipografi_dan_ekspor_bisa_diklik(self):
+        halaman = self._buka(1280)
+        halaman.click("#btn-typography")
+        halaman.wait_for_selector('[data-testid="typography-popover"]', state="visible",
+                                  timeout=4000)
+        halaman.click("#btn-typography")
+        halaman.click("#btn-export")
+        halaman.wait_for_selector('[data-testid="export-modal"]', state="visible",
+                                  timeout=4000)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

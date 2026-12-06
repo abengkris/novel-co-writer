@@ -55,16 +55,19 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
   background: var(--bg-elevated); position: relative; z-index: 20;
 }
 .header-left, .header-center, .header-right { display: flex; align-items: center; gap: 8px; }
-.header-left { min-width: 0; flex: 1 1 auto; }
-.header-center { flex: 0 0 auto; }
+.header-left { min-width: 0; flex: 0 0 auto; max-width: 46%; }
+.header-center { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+.header-center::-webkit-scrollbar { display: none; }
 .header-right { flex: 0 0 auto; }
+.seg, .seg button { flex: 0 0 auto; }
+.header-center > .popover-wrap, .header-center > .seg { flex: 0 0 auto; }
 .brand {
   width: 26px; height: 26px; border-radius: 8px; background: var(--accent-primary);
   color: #fff; display: grid; place-items: center; font-weight: 700;
   font-family: 'Lora', Georgia, serif; flex: 0 0 auto;
 }
-.title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
-#novel-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
+#novel-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .badge {
   font-size: 11px; color: var(--text-secondary); background: var(--bg-hover);
   border: 1px solid var(--border-subtle); border-radius: 999px; padding: 2px 8px;
@@ -103,6 +106,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #workspace {
   flex: 1 1 auto; min-height: 0; display: grid;
   grid-template-columns: 256px minmax(0, 1fr) 340px;
+  --prose-font: 'Lora', 'Liberation Serif', 'Noto Serif', Georgia, serif;
 }
 #workspace[data-font="serif"] { --prose-font: 'Lora', 'Liberation Serif', 'Noto Serif', Georgia, serif; }
 #workspace[data-font="sans"] { --prose-font: 'Inter', 'Liberation Sans', 'Noto Sans', system-ui, sans-serif; }
@@ -404,6 +408,18 @@ textarea { resize: vertical; }
   #editor-column { padding: 24px 16px 40vh; }
   .status-right #stat-chars, .status-right #stat-read { display: none; }
   .goal-bar { width: 48px; }
+}
+@media (max-width: 560px) {
+  #top-header { gap: 8px; padding: 0 8px; }
+  #locale-switch button { padding: 0 6px; }
+  #btn-export { padding: 0 8px; }
+  /* Judul diberi ruang lebih dulu; badge bab aktif mengalah di layar kecil. */
+  .title-wrap { flex: 1 1 auto; }
+  #novel-title { min-width: 56px; }
+  #active-badge { display: none; }
+}
+@media (max-width: 420px) {
+  #locale-switch { display: none; }
 }
 
 

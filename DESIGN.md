@@ -115,6 +115,7 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
   - **Left:** Toggle Left Binder button (`[data-testid="toggle-left"]`), Novel Title (loaded from `novel.json`), active `bab-NN.md` filename badge.
   - **Center:** Compact typography popover/controls (`A-`/`A+`, line-height toggle, measure toggle) alongside Font and Theme switchers (`Serif | Sans | Mono`, `Sepia | Dark | Light`).
   - **Right:** Locale switcher (`ID | EN`), `Export` button (opens `publishing.py` modal), Zen Mode toggle (`Ctrl+\`, `[data-testid="toggle-zen"]`), Toggle Right Inspector (`[data-testid="toggle-right"]`).
+  - **Flex rules:** the identity block is `flex: 0 0 auto` sized to its contents, the typography block is `flex: 0 1 auto` with `margin-left: auto` so it settles against the right group, and the right group is `flex: 0 0 auto`. The title truncates with an ellipsis instead of pushing controls off the header. Below `1000px` the typography block is hidden; below `560px` the active-chapter badge is dropped and the title keeps at least `56px`; below `420px` the locale switcher is hidden. No control may overflow the header at any width (`tests/test_vis_webui.py::HeaderShellTest`).
 - **3-Column Main Workspace (`height: calc(100vh - 80px)`):**
   - **Left Binder (`width: 256px`, collapsible) — 3-tier navigation tree (Updated for Group C):**
     - **Tier 1 — Novel:** a single root row showing the project title from `novel.json`, always expanded.
