@@ -11,6 +11,7 @@
   --bg-hover: #E5DEC9; --text-primary: #2B2620; --text-secondary: #6E655A;
   --text-muted: #9A8F80; --border-subtle: #DFD6C3; --accent-primary: #B45309;
   --accent-primary-hover: #92400E; --accent-soft: rgba(180, 83, 9, 0.12);
+  --accent-on-soft: #92400E;
   --codex-character: #B45309; --codex-location: #0F766E; --codex-lore: #6D28D9;
   --diff-remove-bg: rgba(220, 38, 38, 0.12); --diff-remove-text: #991B1B;
   --diff-add-bg: rgba(22, 163, 74, 0.14); --diff-add-text: #166534;
@@ -21,6 +22,7 @@
   --bg-hover: #27272C; --text-primary: #E4E4E7; --text-secondary: #A1A1AA;
   --text-muted: #71717A; --border-subtle: #27272A; --accent-primary: #D97706;
   --accent-primary-hover: #F59E0B; --accent-soft: rgba(217, 119, 6, 0.16);
+  --accent-on-soft: #F59E0B;
   --codex-character: #F59E0B; --codex-location: #2DD4BF; --codex-lore: #A78BFA;
   --diff-remove-bg: rgba(239, 68, 68, 0.18); --diff-remove-text: #FCA5A5;
   --diff-add-bg: rgba(34, 197, 94, 0.18); --diff-add-text: #86EFAC;
@@ -31,6 +33,7 @@
   --bg-hover: #F1F5F9; --text-primary: #1E293B; --text-secondary: #64748B;
   --text-muted: #94A3B8; --border-subtle: #E2E8F0; --accent-primary: #B45309;
   --accent-primary-hover: #92400E; --accent-soft: rgba(180, 83, 9, 0.10);
+  --accent-on-soft: #92400E;
   --codex-character: #B45309; --codex-location: #0D9488; --codex-lore: #7C3AED;
   --diff-remove-bg: #FEE2E2; --diff-remove-text: #991B1B;
   --diff-add-bg: #DCFCE7; --diff-add-text: #166534;
@@ -56,8 +59,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 }
 .header-left, .header-center, .header-right { display: flex; align-items: center; gap: 8px; }
 .header-left { min-width: 0; flex: 0 0 auto; max-width: 46%; }
-.header-center { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
-.header-center::-webkit-scrollbar { display: none; }
+.header-center { flex: 0 0 auto; margin-left: auto; }
 .header-right { flex: 0 0 auto; }
 .seg, .seg button { flex: 0 0 auto; }
 .header-center > .popover-wrap, .header-center > .seg { flex: 0 0 auto; }
@@ -91,13 +93,14 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
   color: var(--text-secondary); font-size: 12px;
 }
 .seg button + button { border-left: 1px solid var(--border-subtle); }
-.seg button.active { background: var(--accent-soft); color: var(--accent-primary); font-weight: 600; }
+.seg button.active { background: var(--accent-soft); color: var(--accent-on-soft); font-weight: 600; }
 .popover-wrap { position: relative; }
 #typography-popover {
-  position: absolute; top: 38px; left: 0; z-index: 40;
+  position: absolute; top: 38px; left: auto; right: 0; z-index: 40;
   background: var(--bg-elevated); border: 1px solid var(--border-subtle);
   border-radius: 10px; box-shadow: var(--shadow-popover); padding: 10px 12px;
-  width: 232px; display: flex; flex-direction: column; gap: 10px;
+  width: 252px; max-width: calc(100vw - 24px);
+  display: flex; flex-direction: column; gap: 10px;
 }
 .pop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-secondary); }
 .pop-row .seg button { height: 24px; padding: 0 7px; font-size: 11px; }
@@ -398,7 +401,13 @@ textarea { resize: vertical; }
   #workspace { grid-template-columns: 220px minmax(0, 1fr); }
   #inspector { position: fixed; right: 0; top: 48px; bottom: 32px; width: 340px; z-index: 30; box-shadow: var(--shadow-popover); }
   #app-shell[data-hide-right="true"] #inspector { display: none; }
-  .header-center { display: none; }
+  /* Tipografi, font, tema, dan bahasa semuanya ada di dalam popover Aa. */
+  .header-center { display: flex; }
+  /* Popover diposisikan ke tepi kanan viewport supaya tidak terpotong. */
+  #typography-popover {
+    position: fixed; top: 52px; left: auto; right: 12px;
+    width: min(252px, calc(100vw - 24px));
+  }
 }
 @media (max-width: 760px) {
   #workspace { grid-template-columns: minmax(0, 1fr); }
@@ -411,15 +420,11 @@ textarea { resize: vertical; }
 }
 @media (max-width: 560px) {
   #top-header { gap: 8px; padding: 0 8px; }
-  #locale-switch button { padding: 0 6px; }
   #btn-export { padding: 0 8px; }
   /* Judul diberi ruang lebih dulu; badge bab aktif mengalah di layar kecil. */
   .title-wrap { flex: 1 1 auto; }
   #novel-title { min-width: 56px; }
   #active-badge { display: none; }
-}
-@media (max-width: 420px) {
-  #locale-switch { display: none; }
 }
 
 
@@ -468,28 +473,37 @@ textarea { resize: vertical; }
             </div>
           </div>
           <div class="pop-row">
+            <span id="font-label">Font</span>
+            <div class="seg" id="font-switch" role="group" aria-label="Font">
+              <button data-font="serif" class="active">Serif</button>
+              <button data-font="sans">Sans</button>
+              <button data-font="mono">Mono</button>
+            </div>
+          </div>
+          <div class="pop-row">
+            <span id="theme-label">Tema</span>
+            <div class="seg" id="theme-switch" role="group" aria-label="Tema">
+              <button data-theme="sepia" class="active">Sepia</button>
+              <button data-theme="dark">Gelap</button>
+              <button data-theme="light">Terang</button>
+            </div>
+          </div>
+          <div class="pop-row">
+            <span id="locale-label">Bahasa</span>
+            <div class="seg" id="locale-switch" role="group" aria-label="Bahasa">
+              <button data-locale="id" class="active">ID</button>
+              <button data-locale="en">EN</button>
+            </div>
+          </div>
+          <div class="pop-row">
             <span id="typewriter-label">Mesin Tik</span>
             <button class="ghost small" id="toggle-typewriter" data-testid="toggle-typewriter"
                     aria-pressed="false" title="Mesin Tik">Mati</button>
           </div>
         </div>
       </div>
-      <div class="seg" id="font-switch" role="group" aria-label="Font">
-        <button data-font="serif" class="active">Serif</button>
-        <button data-font="sans">Sans</button>
-        <button data-font="mono">Mono</button>
-      </div>
-      <div class="seg" id="theme-switch" role="group" aria-label="Tema">
-        <button data-theme="sepia" class="active">Sepia</button>
-        <button data-theme="dark">Gelap</button>
-        <button data-theme="light">Terang</button>
-      </div>
     </div>
     <div class="header-right">
-      <div class="seg" id="locale-switch" role="group" aria-label="Bahasa">
-        <button data-locale="id" class="active">ID</button>
-        <button data-locale="en">EN</button>
-      </div>
       <button class="ghost" id="btn-export" data-testid="export-button">Ekspor</button>
       <button class="icon-btn" id="btn-zen" data-testid="toggle-zen"
               title="Mode Zen" aria-label="Mode Zen">⛶</button>
@@ -2664,8 +2678,12 @@ textarea { resize: vertical; }
     Array.prototype.forEach.call(modes, function (b, i) { if (mkeys[i]) b.textContent = t(mkeys[i]); });
     $('btn-typography').title = t('ui.typography.title');
     var popRows = $('typography-popover').querySelectorAll('.pop-row > span');
-    var popKeys = ['ui.typography.size', 'ui.typography.leading', 'ui.typography.measure'];
-    Array.prototype.forEach.call(popRows, function (s, i) { if (popKeys[i]) s.textContent = t(popKeys[i]); });
+    var popKeys = ['ui.typography.size', 'ui.typography.leading',
+                   'ui.typography.measure', 'ui.typography.font',
+                   'ui.typography.theme', 'ui.typography.locale'];
+    Array.prototype.forEach.call(popRows, function (s, i) {
+      if (popKeys[i]) s.textContent = t(popKeys[i]);
+    });
     $('ai-custom').placeholder = t('ui.ai.custom_placeholder');
     $('diff-retry').textContent = t('ui.ai.retry');
     $('diff-insert').textContent = t('ui.ai.insert');

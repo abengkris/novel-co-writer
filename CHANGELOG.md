@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — Web UI, kontrol tampilan di ponsel
+
+Font, Theme, and Language were unreachable on phones: the header hid the whole
+typography block below `1000px`, and the locale switcher was dropped below
+`420px`. They now live in the `Aa` popover, which stays visible at every width.
+
+- **One popover for display controls.** Font (`Serif | Sans | Mono`), Theme
+  (`Sepia | Dark | Light`), and Language (`ID | EN`) move inside the typography
+  popover alongside size, line-height, measure, and Typewriter. The `Aa` button
+  is part of the header at every width, so nothing needs a separate mobile bar.
+- **Popover placement.** Anchored to the right edge of its button with
+  `max-width: calc(100vw - 24px)`. Below `1000px` it becomes `position: fixed`
+  at `top: 52px; right: 12px`, so it can neither be clipped by the header nor
+  leave the viewport.
+- **Two stale rules removed.** `.header-center { display: none }` under `1000px`
+  and `#locale-switch { display: none }` under `420px` were exactly the cause of
+  the missing controls.
+- **Catalog.** Added `ui.typography.font`, `ui.typography.theme`, and
+  `ui.typography.locale` to both `id` and `en` (292 keys each, parity intact).
+- **Contrast.** The active option used `--accent-primary` on `--accent-soft`,
+  which measured 4.04:1 (sepia), 4.14:1 (dark), and 4.38:1 (light) — under the
+  4.5:1 AA threshold for 11px text. A new `--accent-on-soft` token now carries
+  those labels: 5.68:1, 6.14:1, and 6.20:1. Since the popover is the only route
+  to Font, Theme, and Language on a phone, this had to hold in every theme.
+- **Tests.** `test_ponsel_semua_kontrol_tampil_di_popover` runs at 390px and
+  360px: it proves `Aa` is in the header, the popover stays inside the viewport,
+  all four control groups are visible, and changing theme, language, and font
+  from the phone actually takes effect. `test_kontras_pilihan_aktif_di_popover`
+  recomputes the active-option contrast in all three themes and fails below
+  4.5:1. Desktop tests now open the popover before clicking those controls.
+
 ## Unreleased — Web UI, perbaikan header
 
 The top header no longer stretches, overlaps, or clips its own controls.

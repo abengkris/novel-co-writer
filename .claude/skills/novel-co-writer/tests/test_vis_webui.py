@@ -180,6 +180,7 @@ class TataLetakBaruTest(unittest.TestCase):
 
     def test_desktop_tema_dan_font(self):
         halaman, _ = self.buka({"width": 1280, "height": 900})
+        self.buka_tipografi(halaman)
         halaman.click('#theme-switch button[data-theme="dark"]')
         self.assertEqual(halaman.get_attribute("html", "data-theme"), "dark")
         gelap = halaman.evaluate("() => getComputedStyle(document.body).backgroundColor")
@@ -204,6 +205,13 @@ class TataLetakBaruTest(unittest.TestCase):
             " measure: getComputedStyle(document.querySelector('#workspace'))"
             ".getPropertyValue('--prose-measure').trim(),"
             " label: document.querySelector('#prose-size-label').textContent}; }")
+
+    def buka_tipografi(self, halaman):
+        """Font, tema, dan bahasa hidup di dalam popover Aa."""
+        if halaman.is_hidden('[data-testid="typography-popover"]'):
+            halaman.click('[data-testid="typography-button"]')
+            halaman.wait_for_selector('[data-testid="typography-popover"]',
+                                      state="visible", timeout=4000)
 
     def test_desktop_kontrol_tipografi_sinkron(self):
         halaman, galat = self.buka({"width": 1280, "height": 900})
@@ -550,6 +558,7 @@ class TataLetakBaruTest(unittest.TestCase):
 
     def test_desktop_tema_gelap_bahasa_inggris(self):
         halaman, galat = self.buka({"width": 1280, "height": 900})
+        self.buka_tipografi(halaman)
         halaman.click('#theme-switch button[data-theme="dark"]')
         halaman.click('#locale-switch button[data-locale="en"]')
         halaman.wait_for_timeout(200)
@@ -574,6 +583,7 @@ class TataLetakBaruTest(unittest.TestCase):
 
     def test_desktop_bahasa_katalog_berganti(self):
         halaman, _ = self.buka({"width": 1280, "height": 900})
+        self.buka_tipografi(halaman)
         halaman.click('#locale-switch button[data-locale="en"]')
         halaman.wait_for_timeout(150)
         self.assertEqual(halaman.inner_text("#btn-export"), "Export")
@@ -591,6 +601,92 @@ class TataLetakBaruTest(unittest.TestCase):
             "() => [document.scrollingElement.scrollWidth, window.innerWidth]")
         self.assertLessEqual(gulir[0], gulir[1] + 1)
         self.assertEqual(galat, [])
+
+    def test_ponsel_semua_kontrol_tampil_di_popover(self):
+        """Aa, font, tema, dan bahasa harus tetap terjangkau di ponsel."""
+        for lebar, tinggi in ((390, 844), (360, 780)):
+            with self.subTest(lebar=lebar):
+                halaman, galat = self.buka({"width": lebar, "height": tinggi},
+                                           ponsel=True)
+                # Tombol Aa ada di header, bukan disembunyikan.
+                self.assertTrue(halaman.is_visible('[data-testid="typography-button"]'))
+                self.assertTrue(halaman.evaluate(
+                    "() => !!document.querySelector('#top-header')"
+                    ".querySelector('[data-testid=\"typography-button\"]')"))
+
+                halaman.click('[data-testid="typography-button"]')
+                halaman.wait_for_selector('[data-testid="typography-popover"]',
+                                          state="visible", timeout=4000)
+                kotak = halaman.evaluate("""() => {
+                  const p = document.querySelector('#typography-popover')
+                    .getBoundingClientRect();
+                  return {left: p.left, right: p.right, top: p.top, vw: innerWidth};
+                }""")
+                self.assertGreaterEqual(kotak["left"], -0.5,
+                                        "popover keluar layar kiri di %dpx" % lebar)
+                self.assertLessEqual(kotak["right"], kotak["vw"] + 0.5,
+                                     "popover keluar layar kanan di %dpx" % lebar)
+                for sel in ("#font-switch", "#theme-switch", "#locale-switch",
+                            "#toggle-typewriter"):
+                    self.assertTrue(halaman.is_visible(sel),
+                                    "%s tidak tampil di ponsel %dpx" % (sel, lebar))
+
+                # Ketiganya benar-benar bekerja dari ponsel.
+                halaman.click('#theme-switch button[data-theme="dark"]')
+                halaman.click('#locale-switch button[data-locale="en"]')
+                halaman.wait_for_timeout(300)
+                self.assertEqual(halaman.get_attribute("html", "data-theme"), "dark")
+                self.assertEqual(halaman.inner_text("#btn-export"), "Export")
+                halaman.click('#font-switch button[data-font="mono"]')
+                halaman.wait_for_timeout(200)
+                self.assertEqual(halaman.get_attribute("#workspace", "data-font"), "mono")
+                self.assertIn("mono", halaman.evaluate(
+                    "() => getComputedStyle(document.querySelector('#editor-textarea'))"
+                    ".fontFamily").lower())
+
+                halaman.click('[data-testid="typography-button"]')
+                halaman.wait_for_timeout(200)
+                self.assertTrue(halaman.is_hidden('[data-testid="typography-popover"]'))
+                self.assertEqual(galat, [])
+
+    def test_kontras_pilihan_aktif_di_popover(self):
+        """Opsi aktif di popover Aa harus terbaca (AA 4.5:1 untuk teks kecil).
+
+        Font, Tema, dan Bahasa hanya bisa diubah lewat tombol aktif ini di
+        ponsel, jadi kontrasnya tidak boleh bergantung pada tema.
+        """
+        for tema in ("sepia", "dark", "light"):
+            with self.subTest(tema=tema):
+                halaman, galat = self.buka({"width": 390, "height": 844},
+                                           ponsel=True)
+                halaman.click('[data-testid="typography-button"]')
+                halaman.wait_for_selector('[data-testid="typography-popover"]',
+                                          state="visible", timeout=4000)
+                halaman.click('#theme-switch button[data-theme="%s"]' % tema)
+                halaman.wait_for_timeout(250)
+                nisbah = halaman.evaluate("""() => {
+                  const parse = (s) => s.match(/\\d+(\\.\\d+)?/g).slice(0, 3).map(Number);
+                  const linier = (v) => { v /= 255;
+                    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+                  const luma = (c) => 0.2126 * linier(c[0]) + 0.7152 * linier(c[1])
+                                     + 0.0722 * linier(c[2]);
+                  // Warna latar popover dicampur dengan accent-soft di atasnya.
+                  const pop = getComputedStyle(document.querySelector('#typography-popover'));
+                  const dasar = parse(pop.backgroundColor);
+                  const tombol = document.querySelector('#locale-switch button.active');
+                  const cs = getComputedStyle(tombol);
+                  const tint = parse(cs.backgroundColor);
+                  // accent-soft punya alpha; pakai latar tombol efektif.
+                  const alpha = cs.backgroundColor.startsWith('rgba')
+                    ? Number(cs.backgroundColor.split(',')[3].replace(')', '').trim()) : 1;
+                  const latar = dasar.map((v, i) => v * (1 - alpha) + tint[i] * alpha);
+                  const a = luma(parse(cs.color)), b = luma(latar);
+                  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+                }""")
+                self.assertGreaterEqual(nisbah, 4.5,
+                                        "kontras opsi aktif %.2f:1 di tema %s"
+                                        % (nisbah, tema))
+                self.assertEqual(galat, [])
 
     def test_ponsel_tombol_buka_binder(self):
         halaman, _ = self.buka({"width": 390, "height": 844}, ponsel=True)
@@ -1172,11 +1268,10 @@ class HeaderShellTest(unittest.TestCase):
                                   '[data-testid="toggle-right"]',
                                   '[data-testid="toggle-zen"]', '#btn-export'];
                   const salah = selalu.filter(tertutup);
-                  // Kontrol tipografi hidup di kontainer tengah yang disembunyikan
-                  // di bawah 1000px; selama terlihat, tombolnya harus utuh.
-                  if (tampil(h.querySelector('.header-center'))) {
-                    ['#btn-typography', '#font-switch', '#theme-switch']
-                      .filter(tertutup).forEach((s) => salah.push(s));
+                  // Tombol Aa selalu ada di header; Font, Tema, dan Bahasa
+                  // hidup di dalam popover-nya, bukan di bilah terpisah.
+                  if (['#btn-typography'].filter(tertutup).length) {
+                    salah.push('#btn-typography');
                   }
                   const keluar = [...h.querySelectorAll('button, .seg, .title-wrap')]
                     .filter((e) => tampil(e) && e.getBoundingClientRect().right > hb.right + 0.5)
@@ -1196,6 +1291,46 @@ class HeaderShellTest(unittest.TestCase):
                                    "judul habis tertutup kontrol di %dpx" % lebar)
                 self.assertLess(data["judulKiri"], data["headerKiri"] + lebar * 0.25,
                                 "judul terdorong jauh dari tepi kiri di %dpx" % lebar)
+
+                # Font, Tema, dan Bahasa harus utuh di dalam popover Aa. Tanpa
+                # langkah ini tes di atas melewatkan mereka karena [hidden].
+                halaman.click('[data-testid="typography-button"]')
+                halaman.wait_for_selector('[data-testid="typography-popover"]',
+                                          state="visible", timeout=4000)
+                pop = halaman.evaluate("""() => {
+                  const pop = document.querySelector('#typography-popover');
+                  const pb = pop.getBoundingClientRect();
+                  const tertutup = (sel) => {
+                    const el = pop.querySelector(sel);
+                    if (!el) return sel + ' hilang';
+                    const b = el.getBoundingClientRect();
+                    if (b.width <= 0 || b.height <= 0) return sel + ' tak tampil';
+                    const hit = document.elementFromPoint((b.left + b.right) / 2,
+                                                          (b.top + b.bottom) / 2);
+                    if (!hit || !(el === hit || el.contains(hit) || hit.contains(el))) {
+                      return sel + ' tertutup';
+                    }
+                    if (b.left < -0.5 || b.right > innerWidth + 0.5) {
+                      return sel + ' keluar layar';
+                    }
+                    return null;
+                  };
+                  const salah = ['#font-switch', '#theme-switch', '#locale-switch',
+                                 '#toggle-typewriter'].map(tertutup).filter(Boolean);
+                  return {salah: salah,
+                          kiri: Math.round(pb.left), kanan: Math.round(pb.right),
+                          atas: Math.round(pb.top), vw: innerWidth, vh: innerHeight};
+                }""")
+                self.assertEqual(pop["salah"], [],
+                                 "kontrol di popover Aa rusak di %dpx" % lebar)
+                self.assertGreaterEqual(pop["kiri"], -0.5,
+                                        "popover keluar layar kiri di %dpx" % lebar)
+                self.assertLessEqual(pop["kanan"], pop["vw"] + 0.5,
+                                     "popover keluar layar kanan di %dpx" % lebar)
+                self.assertGreaterEqual(pop["atas"], 0,
+                                        "popover terpotong atas di %dpx" % lebar)
+                self.assertLess(pop["atas"], pop["vh"],
+                                "popover jatuh di luar layar di %dpx" % lebar)
 
     def test_kontrol_header_mengelompok_di_kanan(self):
         # Regresi: header-left yang menggelembung memisah kontrol tipografi dari

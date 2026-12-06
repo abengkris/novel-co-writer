@@ -20,6 +20,12 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 >   lebar 64/68/72ch (maksimum 72ch). Ketiganya disimpan di `localStorage`
 >   (`ncw.prose_size`, `ncw.prose_leading`, `ncw.prose_measure`) dan tetap berlaku di Zen.
 >   Tema lewat `data-theme="sepia|dark|light"`, font lewat `data-font="serif|sans|mono"`.
+>   Font, Tema, dan Bahasa (`ID | EN`) berada di dalam popover `Aa` yang sama, jadi
+>   ketiganya tetap terjangkau di ponsel tanpa bar terpisah. Popover dijangkarkan ke
+>   tepi kanan tombolnya dan, di bawah 1000 px, menjadi `position: fixed` di
+>   `top: 52px; right: 12px` agar tidak terpotong header maupun keluar layar.
+>   Opsi aktif memakai `--accent-on-soft` (5.7–6.2:1 di ketiga tema) karena
+>   teks 11 px butuh 4.5:1; `--accent-primary` mentah hanya 4.0–4.4:1.
 > - Editor = `<textarea>` transparan di atas lapis bayangan `<mark class="codex-underline">`.
 >   Tidak ada `contentEditable`; Markdown tersimpan apa adanya.
 > - AI hanya berjalan saat penulis memilih teks (`Ctrl+K` atau klik seleksi), lewat

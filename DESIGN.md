@@ -34,6 +34,7 @@ Switch themes via `data-theme="sepia" | "dark" | "light"` on the `<html>` root e
   --accent-primary: #B45309;
   --accent-primary-hover: #92400E;
   --accent-soft: rgba(180, 83, 9, 0.12);
+  --accent-on-soft: #92400E;   /* 5.68:1 on accent-soft (AA for 11px) */
   --codex-character: #B45309;
   --codex-location: #0F766E;
   --codex-lore: #6D28D9;
@@ -56,6 +57,7 @@ Switch themes via `data-theme="sepia" | "dark" | "light"` on the `<html>` root e
   --accent-primary: #D97706;
   --accent-primary-hover: #F59E0B;
   --accent-soft: rgba(217, 119, 6, 0.16);
+  --accent-on-soft: #F59E0B;   /* 6.14:1 on accent-soft */
   --codex-character: #F59E0B;
   --codex-location: #2DD4BF;
   --codex-lore: #A78BFA;
@@ -78,6 +80,7 @@ Switch themes via `data-theme="sepia" | "dark" | "light"` on the `<html>` root e
   --accent-primary: #B45309;
   --accent-primary-hover: #92400E;
   --accent-soft: rgba(180, 83, 9, 0.10);
+  --accent-on-soft: #92400E;   /* 6.20:1 on accent-soft */
   --codex-character: #B45309;
   --codex-location: #0D9488;
   --codex-lore: #7C3AED;
@@ -113,9 +116,10 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
 ## 5. Application Shell Layout (`100vh`) (Updated Additions)
 - **Top Header (`height: 48px`, `border-bottom: 1px solid var(--border-subtle)`):**
   - **Left:** Toggle Left Binder button (`[data-testid="toggle-left"]`), Novel Title (loaded from `novel.json`), active `bab-NN.md` filename badge.
-  - **Center:** Compact typography popover/controls (`A-`/`A+`, line-height toggle, measure toggle) alongside Font and Theme switchers (`Serif | Sans | Mono`, `Sepia | Dark | Light`).
-  - **Right:** Locale switcher (`ID | EN`), `Export` button (opens `publishing.py` modal), Zen Mode toggle (`Ctrl+\`, `[data-testid="toggle-zen"]`), Toggle Right Inspector (`[data-testid="toggle-right"]`).
-  - **Flex rules:** the identity block is `flex: 0 0 auto` sized to its contents, the typography block is `flex: 0 1 auto` with `margin-left: auto` so it settles against the right group, and the right group is `flex: 0 0 auto`. The title truncates with an ellipsis instead of pushing controls off the header. Below `1000px` the typography block is hidden; below `560px` the active-chapter badge is dropped and the title keeps at least `56px`; below `420px` the locale switcher is hidden. No control may overflow the header at any width (`tests/test_vis_webui.py::HeaderShellTest`).
+  - **Center:** A single typography popover (`[data-testid="typography-button"]`) that owns every writing-display control: size (`A-`/`A+`), line-height, measure, Font (`Serif | Sans | Mono`), Theme (`Sepia | Dark | Light`), Language (`ID | EN`), and Typewriter. Putting them in one popover keeps them reachable on phones, where the old inline bars had to be hidden.
+  - **Right:** `Export` button (opens `publishing.py` modal), Zen Mode toggle (`Ctrl+\`, `[data-testid="toggle-zen"]`), Toggle Right Inspector (`[data-testid="toggle-right"]`).
+  - **Flex rules:** the identity block is `flex: 0 0 auto` sized to its contents, and the typography block uses `margin-left: auto` so the `Aa` button sits against the right group. The right group is `flex: 0 0 auto`. The title truncates with an ellipsis instead of pushing controls off the header. Below `560px` the active-chapter badge is dropped and the title keeps at least `56px`. No control may overflow the header at any width (`tests/test_vis_webui.py::HeaderShellTest`).
+  - **Popover placement:** anchored to the right edge of the `Aa` button (`right: 0`, `max-width: calc(100vw - 24px)`). Below `1000px` it switches to `position: fixed`, `top: 52px`, `right: 12px` so it cannot be clipped by the header. Every Font, Theme, and Language button must stay visible and clickable on a phone (`test_ponsel_semua_kontrol_tampil_di_popover`).
 - **3-Column Main Workspace (`height: calc(100vh - 80px)`):**
   - **Left Binder (`width: 256px`, collapsible) — 3-tier navigation tree (Updated for Group C):**
     - **Tier 1 — Novel:** a single root row showing the project title from `novel.json`, always expanded.
