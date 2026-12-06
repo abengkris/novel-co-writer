@@ -9,6 +9,7 @@ import http.client
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -34,6 +35,7 @@ sys.path.insert(0, str(AKAR))
 
 import novel  # noqa: E402
 import webui  # noqa: E402
+import messages  # noqa: E402
 
 # Anggaran waktu cleanup. Setiap tahap punya batas sendiri sehingga caller
 # kedua (_CLOSE_WAIT_BATAS / _LIFECYCLE_WAIT) selalu lebih besar dari total
@@ -1492,6 +1494,137 @@ class ApiBaruWebTest(unittest.TestCase):
                                             {"chapter": "bab-01"})
         self.assertEqual(status, 400)
         self.assertEqual(data["error"]["kode"], "bahasa_tidak_didukung")
+
+
+class KonteksAITest(unittest.TestCase):
+    """Perakitan konteks AI: jendela teks, codex relevan, dan voice guide."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-konteks-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.proyek = self.tmp / "buku"
+        self.assertEqual(novel.run(["init", str(self.proyek), "--title", "K",
+                                    "--author", "A"])[0], 0)
+        self.isi = ("# Bab 1\n\nArum membuka warung. Hujan turun di Pasar Sari.\n"
+                    "Arum menutup pintu, lalu pergi.\n")
+        (self.proyek / "chapters" / "bab-01.md").write_text(self.isi, encoding="utf-8")
+        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg["voice_guide"] = "Kalimat pendek, dialog dengan tanda kutip lurus."
+        cfg["codex"] = [
+            {"id": "arum", "name": "Arum", "type": "character",
+             "summary": "Penjual ayam.", "aliases": ["Ar"]},
+            {"id": "pasar-sari", "name": "Pasar Sari", "type": "location",
+             "summary": "Pasar di ujung gang.", "aliases": []},
+            {"id": "tak-muncul", "name": "Zubair", "type": "character",
+             "summary": "Tidak ada di bab ini.", "aliases": []},
+        ]
+        (self.proyek / "novel.json").write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def test_context_window_memotong_sekitar_pilihan(self):
+        teks = self.isi
+        tengah = teks.index("Arum menutup")
+        before, selected, after = webui._context_window(teks, tengah, tengah + 4,
+                                                        chars=6)
+        self.assertEqual(selected, "Arum")
+        self.assertEqual(before, teks[tengah - 6:tengah])
+        self.assertEqual(after, teks[tengah + 4:tengah + 10])
+
+    def test_codex_hits_hanya_yang_muncul(self):
+        codex = webui._normalise_codex([
+            {"name": "Arum", "type": "character", "summary": "Penjual ayam."},
+            {"name": "Pasar Sari", "type": "location", "summary": "Pasar."},
+            {"name": "Zubair", "type": "character", "summary": "Absen."},
+        ])
+        hits = webui._codex_hits(codex, self.isi)
+        nama = sorted(e["name"] for e in hits)
+        self.assertEqual(nama, ["Arum", "Pasar Sari"])
+
+    def test_ai_chat_memuat_voice_codex_dan_instruksi(self):
+        tengah = self.isi.index("Hujan turun")
+        payload = {"chapter": "bab-01", "start": tengah, "end": tengah + 11,
+                   "selected": "Hujan turun", "mode": "sensory"}
+        konf = {"key": "x", "base": "http://x", "model": "m", "timeout": 5}
+        with mock.patch.object(webui.writer, "konfigurasi", return_value=konf):
+            chat, _ = webui._ai_chat(self.proyek, payload)
+        prompt = chat["messages"][1]["content"]
+        self.assertIn("Kalimat pendek", prompt)
+        self.assertIn("CODEX YANG RELEVAN", prompt)
+        self.assertIn("Arum", prompt)
+        self.assertIn("Pasar Sari", prompt)
+        self.assertNotIn("Zubair", prompt)
+        self.assertIn("Hujan turun", prompt)
+        self.assertIn("detail sensorik", prompt)
+        self.assertTrue(chat["stream"])
+
+    def test_ai_chat_custom_tanpa_instruksi_ditolak(self):
+        payload = {"chapter": "bab-01", "start": 0, "end": 3,
+                   "selected": "# B", "mode": "custom"}
+        with self.assertRaises(webui.GalatAPI) as cukup:
+            webui._ai_chat(self.proyek, payload)
+        self.assertEqual(cukup.exception.kode, "instruksi_kosong")
+
+
+    def test_aset_dan_katalog_terdaftar_di_paket(self):
+        """novel-web butuh index.html dan data/messages; keduanya wajib terkirim."""
+        pyproject = (AKAR / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('"share/novel-co-writer/webui_assets" = ["webui_assets/index.html"]',
+                      pyproject)
+        self.assertIn('"share/novel-co-writer/data/messages" = ["data/messages/*.json"]',
+                      pyproject)
+        manifest = (AKAR / "MANIFEST.in").read_text(encoding="utf-8")
+        for pola in ("recursive-include webui_assets *",
+                     "recursive-include data *.json",
+                     "recursive-include templates *"):
+            self.assertIn(pola, manifest)
+
+    def test_tidak_ada_kunci_ui_yang_hilang(self):
+        """Setiap t('ui.*') di index.html harus ada di katalog id dan en."""
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        dipakai = set()
+        for m in re.finditer(r"t\('(ui\.[a-z0-9_.]+)'", html):
+            dipakai.add(m.group(1))
+        for m in re.finditer(r"'(ui\.[a-z0-9_.]+)'", html):
+            dipakai.add(m.group(1))
+        dipakai.discard("ui.ai.")
+        self.assertTrue(dipakai)
+        for kode in messages.CODES:
+            katalog = json.loads((AKAR / "data" / "messages" / (kode + ".json"))
+                                 .read_text(encoding="utf-8"))
+            hilang = sorted(k for k in dipakai if k not in katalog)
+            self.assertEqual(hilang, [], kode)
+
+
+class ImporModulTetanggaTest(unittest.TestCase):
+    """Instalasi editable usang tidak boleh mematikan import modul tetangga."""
+
+    def test_messages_terdaftar_di_py_modules(self):
+        teks = (AKAR / "pyproject.toml").read_text(encoding="utf-8")
+        baris = next(b for b in teks.splitlines() if b.startswith("py-modules"))
+        for modul in ("novel", "publishing", "detect", "webui", "writer", "messages"):
+            self.assertIn('"%s"' % modul, baris, modul)
+
+    def test_publishing_impor_tanpa_akar_repo_di_sys_path(self):
+        # Simulasi finder editable lama: publishing.py dimuat dari path absolut
+        # tanpa menambahkan folder repo ke sys.path. Cadangan di modul harus
+        # membuat `import messages` tetap berhasil.
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-impor-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        skrip = (
+            "import importlib.util, sys\n"
+            "p = sys.argv[1]\n"
+            "spec = importlib.util.spec_from_file_location('publishing', p)\n"
+            "m = importlib.util.module_from_spec(spec)\n"
+            "sys.modules['publishing'] = m\n"
+            "spec.loader.exec_module(m)\n"
+            "import messages\n"
+            "print('OK', messages.__file__)\n"
+        )
+        hasil = subprocess.run(
+            [sys.executable, "-I", "-c", skrip, str(AKAR / "publishing.py")],
+            cwd=str(tmp), capture_output=True, text=True, timeout=120)
+        self.assertEqual(hasil.returncode, 0, hasil.stderr)
+        self.assertIn("OK", hasil.stdout)
 
 
 class PerbaikanReviewWebTest(unittest.TestCase):

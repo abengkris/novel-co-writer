@@ -1291,6 +1291,12 @@ textarea { resize: vertical; }
     document.documentElement.lang = state.locale;
     $('binder-title').textContent = t('ui.binder.title');
     $('btn-new-chapter').textContent = t('ui.binder.new');
+    var temaKeys = ['ui.theme.sepia', 'ui.theme.dark', 'ui.theme.light'];
+    Array.prototype.forEach.call($('theme-switch').querySelectorAll('button'),
+      function (b, i) { if (temaKeys[i]) b.textContent = t(temaKeys[i]); });
+    var fontKeys = ['ui.font.serif', 'ui.font.sans', 'ui.font.mono'];
+    Array.prototype.forEach.call($('font-switch').querySelectorAll('button'),
+      function (b, i) { if (fontKeys[i]) b.textContent = t(fontKeys[i]); });
     $('editor-textarea').setAttribute('placeholder', t('ui.editor.placeholder'));
     $('btn-toggle-left').title = t('ui.header.toggle_left');
     $('btn-toggle-left').setAttribute('aria-label', t('ui.header.toggle_left'));
@@ -1404,12 +1410,18 @@ textarea { resize: vertical; }
     window.addEventListener('resize', function () { syncPeekTargets(); positionToolbar(); });
 
     $('btn-toggle-left').addEventListener('click', function () {
+      // Panel kiri terbuka lewat atribut; aturan media query memakai display:none,
+      // jadi atur keduanya agar tombol bekerja di lebar layar mana pun.
       var sh = $('app-shell');
-      sh.setAttribute('data-hide-left', sh.getAttribute('data-hide-left') === 'true' ? 'false' : 'true');
+      var tampil = sh.getAttribute('data-hide-left') === 'true';
+      sh.setAttribute('data-hide-left', tampil ? 'false' : 'true');
+      $('binder').hidden = !tampil;
     });
     $('btn-toggle-right').addEventListener('click', function () {
       var sh = $('app-shell');
-      sh.setAttribute('data-hide-right', sh.getAttribute('data-hide-right') === 'true' ? 'false' : 'true');
+      var tampil = sh.getAttribute('data-hide-right') === 'true';
+      sh.setAttribute('data-hide-right', tampil ? 'false' : 'true');
+      $('inspector').hidden = !tampil;
     });
     $('btn-zen').addEventListener('click', function () { setZen(!state.zen); });
     $('btn-zen-exit').addEventListener('click', function () { setZen(false); });

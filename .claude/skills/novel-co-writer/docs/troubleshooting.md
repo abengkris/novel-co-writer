@@ -165,6 +165,30 @@ Mode editable dari hasil clone aman:
 pip install -e /path/ke/novel-co-writer
 ```
 
+## `ModuleNotFoundError: No module named 'messages'` setelah upgrade
+
+Gejala: `novel-web` gagal start padahal `messages.py` ada di folder repo.
+
+```text
+File ".../publishing.py", line 28, in <module>
+    import messages
+ModuleNotFoundError: No module named 'messages'
+```
+
+Penyebab: instalasi editable (PEP 660) mencatat daftar modul saat dipasang.
+Modul yang ditambahkan belakangan (`messages.py`) tidak ikut terdaftar, dan
+folder repo tidak otomatis ada di `sys.path`.
+
+Perbaikan terbaik adalah memasang ulang supaya daftar modul diperbarui:
+
+```bash
+pip install -e /path/ke/novel-co-writer --force-reinstall --no-deps
+```
+
+Versi ini juga menambahkan cadangan di `publishing.py` dan `webui.py`: folder
+modul sendiri di-*append* ke `sys.path`, jadi modul tetangga tetap ditemukan
+walau metadata editable sudah usang.
+
 ## EPUB ditolak toko
 
 Jalankan:

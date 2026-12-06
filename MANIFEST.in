@@ -17,6 +17,15 @@ include pyproject.toml
 recursive-include docs *.md
 recursive-include references *.md
 
+# Aset runtime: tanpa ini sdist tidak bisa melayani Web UI maupun `init`.
+recursive-include data *.json
+recursive-include templates *
+recursive-include webui_assets *
+recursive-include examples *
+
+# Tes ikut sdist supaya kontributor bisa menjalankan suite dari tarball.
+recursive-include tests *.py
+
 # Jaga kebersihan: jangan sertakan berkas sensitif, cache, backup, atau artefak lokal.
 global-exclude *.py[cod] *.pyo
 global-exclude .DS_Store *.log

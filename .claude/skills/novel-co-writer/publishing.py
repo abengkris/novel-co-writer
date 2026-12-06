@@ -25,6 +25,13 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+# Editable installs (PEP 660) map only the modules known at install time. A
+# module added later, like `messages`, would then be invisible even though it
+# sits next to this file. Keep sibling imports working without a reinstall.
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.append(_HERE)
+
 import messages
 
 # State per-thread untuk lock reentrant: {akar_resolved: [handle, refcount]}.

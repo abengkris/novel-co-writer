@@ -330,6 +330,57 @@ class TataLetakBaruTest(unittest.TestCase):
         halaman.wait_for_selector("#codex-peek", state="visible", timeout=3000)
         self.assertEqual(halaman.inner_text("#peek-name"), "Arum")
 
+    def test_desktop_tombol_lewat_data_testid(self):
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        # Panel terbuka saat dimuat; klik pertama menyembunyikan, klik kedua
+        # menampilkan lagi. `[hidden]` dipakai karena media query mengatur
+        # display untuk panel yang sama.
+        halaman.click('[data-testid="toggle-left"]')
+        halaman.wait_for_timeout(100)
+        self.assertFalse(halaman.is_visible("#binder"))
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-hide-left"), "true")
+        halaman.click('[data-testid="toggle-left"]')
+        halaman.wait_for_timeout(100)
+        self.assertTrue(halaman.is_visible("#binder"))
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-hide-left"), "false")
+        halaman.click('[data-testid="toggle-right"]')
+        halaman.wait_for_timeout(100)
+        self.assertFalse(halaman.is_visible("#inspector"))
+        halaman.click('[data-testid="toggle-right"]')
+        halaman.wait_for_timeout(100)
+        self.assertTrue(halaman.is_visible("#inspector"))
+        halaman.click('[data-testid="toggle-zen"]')
+        halaman.wait_for_timeout(150)
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-zen"), "true")
+        halaman.keyboard.press("Escape")
+        halaman.wait_for_timeout(150)
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-zen"), "false")
+        self.assertEqual(galat, [])
+
+    def test_desktop_tema_gelap_bahasa_inggris(self):
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        halaman.click('#theme-switch button[data-theme="dark"]')
+        halaman.click('#locale-switch button[data-locale="en"]')
+        halaman.wait_for_timeout(200)
+        self.assertEqual(halaman.get_attribute("html", "data-theme"), "dark")
+        # Label binder tampil kapital lewat CSS; teks aslinya tetap dari katalog.
+        self.assertEqual(halaman.text_content("#binder-title").strip(), "Chapters")
+        self.assertEqual(halaman.inner_text("#btn-export"), "Export")
+        self.assertEqual(
+            halaman.inner_text('#theme-switch button[data-theme="dark"]'), "Dark")
+        gaya = halaman.evaluate(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " const s = getComputedStyle(t); const c = document.querySelector('#editor-column');"
+            " return {size: parseFloat(s.fontSize), lh: parseFloat(s.lineHeight),"
+            " w: c.getBoundingClientRect().width, ch: (() => { const p = document.createElement('span');"
+            " p.style.fontFamily = s.fontFamily; p.style.fontSize = s.fontSize;"
+            " p.textContent = '0'; document.body.appendChild(p);"
+            " const w = p.getBoundingClientRect().width; p.remove(); return w; })()}; }")
+        self.assertAlmostEqual(gaya["size"], 18, delta=0.5)
+        self.assertAlmostEqual(gaya["lh"], 18 * 1.85, delta=1.5)
+        self.assertLessEqual(gaya["w"], gaya["ch"] * 69 + 4)
+        self.assertEqual(galat, [])
+
     def test_desktop_bahasa_katalog_berganti(self):
         halaman, _ = self.buka({"width": 1280, "height": 900})
         halaman.click('#locale-switch button[data-locale="en"]')
