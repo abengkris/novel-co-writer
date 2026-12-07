@@ -51,8 +51,17 @@ git clone <url> ~/.config/opencode/skills/novel-co-writer
 Or use the CLI from a checkout:
 
 ```bash
-pip install -e .
+pip install novel-co-writer       # from PyPI
+pip install -e .                  # from a checkout: modules follow the repo
 novel --help
+```
+
+Install inside a virtual environment; Debian/Ubuntu rejects `pip install` into
+the system Python (`EXTERNALLY-MANAGED`). If the newest version is not on PyPI
+yet, install straight from a Git tag:
+
+```bash
+pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.34.1"
 ```
 
 ## Quick start

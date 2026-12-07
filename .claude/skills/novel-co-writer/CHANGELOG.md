@@ -20,6 +20,8 @@ dijalankan siapa pun.
 - `docs/install.md`: `pip install novel-co-writer` kini jadi cara pertama;
   catatan venv (`EXTERNALLY-MANAGED`), larangan `--no-build-isolation` di venv
   baru, dan jalur pasang langsung dari tag Git.
+- `README.md` dan `README.en.md` juga menyebut `pip install novel-co-writer`
+  beserta jalur cadangan dari tag Git, supaya pembaca tidak menebak.
 
 ## 2.34.0 — 2026-12-07
 

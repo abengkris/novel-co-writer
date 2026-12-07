@@ -73,8 +73,17 @@ menjalankan `check`. Saat di-bind ke luar `127.0.0.1`, server mewajibkan token B
 ## Pasang lewat pip
 
 ```bash
-pip install -e .
+pip install novel-co-writer       # dari PyPI
+pip install -e .                  # dari klon repo: modul mengikuti repo
 novel --help
+```
+
+Pasang di dalam virtual environment; Debian/Ubuntu menolak `pip install` ke
+Python sistem (`EXTERNALLY-MANAGED`). Kalau versi terbaru belum terbit di PyPI,
+pasang langsung dari tag Git:
+
+```bash
+pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.34.1"
 ```
 
 Cara utama tetap `./install.sh` atau menjalankan `novel.py` langsung. Pemasangan pip berguna untuk memakai perintah `novel` dari mana saja.
