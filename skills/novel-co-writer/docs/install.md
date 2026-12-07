@@ -15,18 +15,35 @@ Novel Co-Writer adalah skill berbasis `SKILL.md` plus CLI Python. Agent yang bis
 ## pip install
 
 ```bash
-pip install -e .          # pengembangan: modul mengikuti repo
-pip install .             # pemakaian biasa, tanpa folder repo
+pip install novel-co-writer       # dari PyPI
+pip install .                     # dari klon lokal, pemakaian biasa
+pip install -e .                  # dari klon lokal, pengembangan
 novel --version
 novel init ./buku --title "Judul" --author "Nama"
 novel-web --dir ./buku --port 8080
 ```
 
+Pasang selalu di dalam virtual environment. Debian/Ubuntu menandai Python
+sistemnya `EXTERNALLY-MANAGED`, jadi `pip install` ke sana ditolak; kalau
+`python3 -m venv` mengeluh "ensurepip is not available", pasang dulu
+`apt-get install python3-venv` (atau pakai `pipx`).
+
+Jangan pakai `--no-build-isolation` di venv yang baru dibuat: venv belum punya
+`setuptools`, sehingga build galat `BackendUnavailable`. Biarkan build
+isolation bawaan; `setuptools` diunduh otomatis.
+
+Kalau belum mau menunggu rilis PyPI, pasang langsung dari repo pada tag tertentu:
+
+```bash
+pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.34.0"
+```
+
 Paket memasang dua perintah: `novel` dan `novel-web`. Karena modulnya top-level
 (bukan package), `templates/`, `data/`, dan `webui_assets/` dikirim sebagai
 data-files ke `share/novel-co-writer/` di prefix Python. Keduanya dicari oleh
-`novel._aset()` dan `webui._folder_aset()`: pertama di samping modul (repo),
-lalu di `sys.prefix/share/novel-co-writer/`.
+`project_paths.data_share_dirs()`: pertama di samping modul (repo), lalu di
+skema "data" milik Python. Skema itu berbeda antar distro — pada Debian/Ubuntu
+`pip` menaruh data-files di `/usr/local/share`, bukan `/usr/share`.
 
 Kalau `novel init` mengeluh template tidak ditemukan pada pemasangan non-editable,
 berarti data-files tidak ikut terpasang — pasang ulang tanpa `--no-data` dan

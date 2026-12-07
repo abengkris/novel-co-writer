@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.34.1 — 2026-12-07
+
+Paket kini disiapkan untuk PyPI, supaya `pip install novel-co-writer` bisa
+dijalankan siapa pun.
+
+- `.github/workflows/publish.yml` baru: dipicu tag `v*`, membangun sdist dan
+  wheel, memeriksa metadata dengan `twine check --strict`, lalu mengunggah ke
+  PyPI lewat Trusted Publishing (OIDC) — tanpa token tersimpan di repo.
+- Penjaga versi: job gagal bila nama tag tidak sama dengan versi di
+  `pyproject.toml`, karena nomor versi PyPI tidak bisa dipakai ulang.
+- `docs/publish.md` baru: alur rilis, pendaftaran *pending publisher* sekali
+  saja, cara tulis cadangan dengan token, dan uji-coba di TestPyPI.
+- `docs/install.md`: `pip install novel-co-writer` kini jadi cara pertama;
+  catatan venv (`EXTERNALLY-MANAGED`), larangan `--no-build-isolation` di venv
+  baru, dan jalur pasang langsung dari tag Git.
+
 ## 2.34.0 — 2026-12-07
 
 Web UI menutup Kelompok A sampai D2, menyiapkan `.ncw/` sebagai tata letak

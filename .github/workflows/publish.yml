@@ -1,0 +1,92 @@
+name: publish
+
+# Publikasi ke PyPI lewat Trusted Publishing (OIDC), tanpa token tersimpan.
+#
+# Pemicu: hanya tag rilis `v*`. Alur rilisnya:
+#   1. Commit rilis (versi di novel.py, pyproject.toml, SKILL.md + CHANGELOG).
+#   2. `git tag -a vX.Y.Z -m "Novel Co-Writer X.Y.Z"` lalu `git push origin vX.Y.Z`.
+#   3. Job `build` membuat sdist + wheel, job `publish` mengunggahnya.
+#
+# Prasyarat sekali di https://pypi.org/manage/account/publishing/ (pendaftaran
+# "pending publisher": tanpa itu nama proyek belum dipesan):
+#   Project name : novel-co-writer
+#   Owner        : abengkris
+#   Repository   : novel-co-writer
+#   Workflow     : publish.yml
+#   Environment  : pypi
+#
+# Setelah dipakai unggah pertama, pending publisher berubah jadi publisher
+# biasa dan tidak ada konfigurasi tambahan. Cadangan manual (mis. kalau
+# pending publisher belum didaftarkan) ada di docs/publish.md dan memakai
+# token sekali pakai — jangan pernah menyimpannya di repo.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sdist + wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # actions/checkout v7.0.1 (lightweight tag v7 → commit 3d3c42e)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-python v7.1.0 (lightweight tag v7 → commit 6d4fd22b)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Pasang tooling build
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade build twine
+      - name: Pastikan tag cocok dengan versi paket
+        # Rilis yang salah nomor tidak boleh sampai ke PyPI: nomor versi tidak
+        # bisa dipakai ulang, jadi salah unggah berarti naik versi lagi.
+        run: |
+          python - <<'PY'
+          import os, re, tomllib
+          tag = os.environ["GITHUB_REF_NAME"]
+          versi = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          assert tag == f"v{versi}", f"tag {tag} != v{versi}"
+          print("tag cocok dengan versi:", versi)
+          PY
+      - name: Build sdist + wheel
+        run: python -m build --outdir dist
+      - name: Periksa metadata artefak
+        run: python -m twine check --strict dist/*
+      - name: Unggah artifact build
+        # actions/upload-artifact v7.0.2 (lightweight tag v7 → commit cf430e0; runtime Node.js 24)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Unggah ke PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/novel-co-writer
+    permissions:
+      id-token: write  # wajib untuk Trusted Publishing (OIDC)
+    steps:
+      - name: Unduh artifact build
+        # actions/download-artifact v8.0.2 (lightweight tag v8 → commit 9000827; runtime Node.js 24)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dist
+          path: dist/
+      - name: Unggah ke PyPI
+        # pypa/gh-action-pypi-publish v1.14.3 (commit aef6c9b)
+        uses: pypa/gh-action-pypi-publish@aef6c9b6e301dc803e1bc9133e9ce67ae9b0906b
+        with:
+          packages-dir: dist/
