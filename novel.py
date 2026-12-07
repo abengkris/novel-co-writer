@@ -39,7 +39,7 @@ import messages
 import project_paths
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.33.1"
+VERSI = "2.34.0"
 
 
 def _aset(nama):

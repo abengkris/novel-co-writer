@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — Rapi panel kanan "Asisten & Periksa"
+## 2.34.0 — 2026-12-07
+
+Web UI menutup Kelompok A sampai D2, menyiapkan `.ncw/` sebagai tata letak
+proyek baru, dan merapikan panel kanan. Tidak ada perintah CLI yang berubah
+perilakunya.
+
+### Panel Asisten yang lebih rapi
 
 Panel kanan tadinya menumpuk sembilan blok dalam satu gulungan panjang dan
 terasa padat di kolom 340px. Sekarang dibagi menjadi dua grup dengan bagian
@@ -18,7 +24,7 @@ yang bisa dilipat.
   checkbox cakupan refactor jadi satu baris, input kata tongkat + tombol satu
   baris, dan Voice Guide menempel ke textarea.
 
-## Unreleased — `.ncw/` project layout, portable preferences
+### `.ncw/` layout proyek dan preferensi portabel
 
 Configuration, portable UI state, and snapshot history now live inside a
 `.ncw/` directory at the novel root (the `.obsidian/` pattern), so a whole book
@@ -64,7 +70,7 @@ projects keep working untouched.
   full reload with `localStorage` cleared. Existing fixtures were migrated to
   read/write `.ncw/` via `tests/_fixtures.py`.
 
-## Unreleased — Web UI, kontrol tampilan di ponsel
+### Kontrol tampilan tetap terjangkau di ponsel
 
 Font, Theme, and Language were unreachable on phones: the header hid the whole
 typography block below `1000px`, and the locale switcher was dropped below
@@ -93,9 +99,8 @@ typography block below `1000px`, and the locale switcher was dropped below
   all four control groups are visible, and changing theme, language, and font
   from the phone actually takes effect. `test_kontras_pilihan_aktif_di_popover`
   recomputes the active-option contrast in all three themes and fails below
-  4.5:1. Desktop tests now open the popover before clicking those controls.
 
-## Unreleased — Web UI, perbaikan header
+### Header atas tidak lagi melebar atau terpotong
 
 The top header no longer stretches, overlaps, or clips its own controls.
 
@@ -117,7 +122,7 @@ The top header no longer stretches, overlaps, or clips its own controls.
   control escapes the header, and checks that the title never grows past its
   own text.
 
-## Unreleased — Web UI, Kelompok D2
+### Web UI Kelompok D2: refactor lintas bab dan kehadiran tokoh
 
 A rename can now be previewed before it touches the book, and the Inspector
 shows how often each character actually appears.
@@ -151,7 +156,7 @@ shows how often each character actually appears.
   content before changing it, that `Arumah` survives a rename of `Arum`, and
   that presence counts and `max_gap` are exact.
 
-## Unreleased — Web UI, Kelompok D1
+### Web UI Kelompok D1: mesin tik, catatan revisi, cek diksi
 
 Three editor ergonomics that never touch a paid API: a typewriter mode, a
 revision-notes board backed by HTML comments, and an offline diction checker.
@@ -184,7 +189,7 @@ revision-notes board backed by HTML comments, and an offline diction checker.
   jumping to a note leaves the chapter bytes unchanged and that the diction
   toggle actually renders marks.
 
-## Unreleased — Web UI, Kelompok C
+### Web UI Kelompok C: binder tiga tingkat, kartu adegan, audit kontinuitas
 
 The binder now goes three levels deep, and the inspector can audit a chapter
 against the story's own notes before the writer spends money on a model.
@@ -236,7 +241,7 @@ against the story's own notes before the writer spends money on a model.
   that refuses to answer unless the mixed-thread block is present), and 3
   Playwright tests in `tests/test_vis_webui.py`.
 
-## Unreleased — Web UI, Kelompok B
+### Web UI Kelompok B: Codex dua lapis, variasi, sisip frasa
 
 The AI selection actions now know which Codex entries they are actually about,
 and `novel write` stops guessing from a bare list of names. No new commands,
@@ -277,7 +282,7 @@ no new dependencies.
 - Catalogs gain `ui.ai.context`, `ui.ai.context_direct`, `ui.ai.context_nearby`,
   `ui.ai.edit_hint`, and `ui.ai.insert_phrase` (187 keys per language).
 
-## Unreleased — Web UI, Kelompok A
+### Web UI Kelompok A: kontrol prosa, BYOK, ekspor Markdown, Expand Beat
 
 The Web UI now closes the four gaps that `DESIGN.md` had already approved, in
 the order the spec lists them. No command-line behaviour changed.
