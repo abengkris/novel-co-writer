@@ -44,6 +44,19 @@ Sebelum proyeknya ada di PyPI, daftarkan *pending publisher* di
 | Workflow name | `publish.yml` |
 | Environment name | `pypi` |
 
+Nilai itu bukan tebakan: Run `publish` mencetak klaim OIDC-nya, dan kelima
+kolom di atas persis mencocokkannya —
+
+```text
+repository       : abengkris/novel-co-writer
+repository_owner : abengkris
+workflow_ref     : abengkris/novel-co-writer/.github/workflows/publish.yml@refs/tags/v2.34.1
+environment      : pypi
+```
+
+Kalau kolom environment dikosongkan di formulir PyPI, `environment: pypi` di
+`publish.yml` harus dihapus juga — keduanya harus sepakat.
+
 Pending publisher **tidak** memesan nama sampai benar-benar dipakai unggah
 pertama; kalau orang lain mendaftarkan nama itu lebih dulu, pendaftaran ini
 batal. Karena itu segera jalankan rilis setelah mendaftar.
