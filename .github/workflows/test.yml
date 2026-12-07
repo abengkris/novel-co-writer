@@ -96,8 +96,11 @@ jobs:
 
           # Ambil versi dari metadata proyek (job build memakai Python 3.12 → tomllib tersedia),
           # bukan hardcode, agar tidak rapuh saat bump versi.
-          VERSION = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
-          MODS = ["novel.py", "publishing.py", "detect.py", "webui.py", "writer.py"]
+          PROYEK = tomllib.load(open("pyproject.toml", "rb"))
+          VERSION = PROYEK["project"]["version"]
+          # Daftar modul inti diambil dari metadata paket, bukan ditulis ulang di
+          # sini: modul baru (mis. project_paths.py) langsung ikut divalidasi.
+          MODS = sorted(m + ".py" for m in PROYEK["tool"]["setuptools"]["py-modules"])
           sds = glob.glob("dist/*.tar.gz")
           whls = glob.glob("dist/*.whl")
           assert len(sds) == 1, f"harus tepat 1 sdist, dapat {sds}"
@@ -136,22 +139,33 @@ jobs:
           t = tarfile.open(sd)
           pref = t.getnames()[0].split("/")[0]
           files = [m.name[len(pref)+1:] for m in t.getmembers() if m.isfile() and m.name.startswith(pref+"/")]
-          def cnt(pred): return sum(1 for f in files if pred(f))
-          docs = cnt(lambda f: f.startswith("docs/") and f.endswith(".md"))
-          refs = cnt(lambda f: f.startswith("references/") and f.endswith(".md"))
-          tmpl = cnt(lambda f: f.startswith("templates/"))
-          data = cnt(lambda f: f.startswith("data/"))
-          wua = cnt(lambda f: f.startswith("webui_assets/"))
-          assert docs == 15, f"sdist docs != 15 ({docs})"
-          assert refs == 7, f"sdist references != 7 ({refs})"
-          assert tmpl == 16, f"sdist templates != 16 ({tmpl})"
-          assert data == 1, f"sdist data != 1 ({data})"
-          assert wua == 1, f"sdist webui_assets != 1 ({wua})"
+
+          def pohon(akar, akhiran=""):
+              # Berkas di pohon kerja yang seharusnya ikut sdist, dihitung dari
+              # isi repo (bukan angka hardcode) agar tidak basi saat menambah
+              # dokumentasi, templat, atau katalog pesan baru.
+              hasil = []
+              for root, dirs, nama in os.walk(akar):
+                  dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+                  for n in sorted(nama):
+                      if n.endswith(akhiran) and not n.endswith((".pyc", ".pyo")):
+                          hasil.append(os.path.join(root, n).replace(os.sep, "/"))
+              return hasil
+
+          docs = pohon("docs", ".md")
+          refs = pohon("references", ".md")
+          tmpl = pohon("templates")
+          data = pohon("data", ".json")
+          wua = pohon("webui_assets")
+          wajib = docs + refs + tmpl + data + wua
+          hilang = [f for f in wajib if f not in files]
+          assert not hilang, f"sdist: berkas hilang {hilang[:5]} (total {len(hilang)})"
           assert all(m in files for m in MODS), "sdist: modul inti hilang"
           badsd = [f for f in files if any(x in f.lower() for x in
                    (".env", "/.env", ".key", ".pem", ".pyc", "__pycache__", ".bak", ".orig"))]
           assert not badsd, f"sdist: file terlarang {badsd}"
-          print(f"sdist OK: docs={docs} references={refs} templates={tmpl} data={data} webui_assets={wua}, modul inti lengkap")
+          print(f"sdist OK: docs={len(docs)} references={len(refs)} templates={len(tmpl)} "
+                f"data={len(data)} webui_assets={len(wua)}, modul inti lengkap")
           print("SEMUA VALIDASI ARTEFAK LULUS")
           PY
       - name: Unggah artifact build

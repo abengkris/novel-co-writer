@@ -5,6 +5,7 @@ Jalankan dari akar repo:  python3 tests/test_novel.py
 Hanya memakai standard library, jadi jalan tanpa instalasi tambahan.
 """
 
+import ast
 import errno
 import json
 import os
@@ -548,6 +549,29 @@ class KemasanTest(unittest.TestCase):
     def setUp(self):
         self.toml = (AKAR / "pyproject.toml").read_text(encoding="utf-8")
 
+    def _impor_transitif(self, *awal):
+        """Modul akar repo yang diimpor (transitif) oleh berkas `awal`."""
+        hasil, antre = set(), list(awal)
+        while antre:
+            nama = antre.pop()
+            if nama in hasil:
+                continue
+            hasil.add(nama)
+            pohon = ast.parse((AKAR / nama).read_text(encoding="utf-8"))
+            for node in ast.walk(pohon):
+                if isinstance(node, ast.Import):
+                    kandidat = [a.name.split(".")[0] for a in node.names]
+                elif (isinstance(node, ast.ImportFrom)
+                      and node.level == 0 and node.module):
+                    kandidat = [node.module.split(".")[0]]
+                else:
+                    continue
+                for k in kandidat:
+                    berkas = k + ".py"
+                    if (AKAR / berkas).is_file() and berkas not in hasil:
+                        antre.append(berkas)
+        return sorted(hasil)
+
     def test_versi_sama_di_tiga_tempat(self):
         m = re.search(r'^version = "([^"]+)"', self.toml, re.M)
         self.assertIsNotNone(m)
@@ -590,10 +614,12 @@ class KemasanTest(unittest.TestCase):
 
     def test_install_sh_menyalin_semua_modul_inti(self):
         # Instalasi skill dijalankan dari salinan; setiap modul yang diimpor
-        # `novel.py` dan `detect.py` harus ikut tersalin.
+        # (transitif) oleh `novel.py` harus ikut tersalin. Daftarnya dihitung
+        # dari kode, bukan ditulis manual, agar modul baru tidak lolos.
+        modul = self._impor_transitif("novel.py")
+        self.assertIn("project_paths.py", modul)
         skrip = (AKAR / "install.sh").read_text(encoding="utf-8")
-        for nama in ("novel.py", "project_paths.py", "publishing.py",
-                     "detect.py", "writer.py", "messages.py"):
+        for nama in modul:
             self.assertIn(nama, skrip, nama)
         tmp = Path(tempfile.mkdtemp(prefix="ncw-instal-"))
         try:
@@ -601,6 +627,8 @@ class KemasanTest(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             dest = tmp / "skills" / "novel-co-writer"
+            for nama in modul:
+                self.assertTrue((dest / nama).is_file(), nama)
             r = subprocess.run([sys.executable, "-B", str(dest / "novel.py"), "--version"],
                                cwd=str(tmp), capture_output=True, text=True,
                                env={"PATH": os.environ.get("PATH", "")})
@@ -609,6 +637,16 @@ class KemasanTest(unittest.TestCase):
             self.assertIn(novel.VERSI, r.stdout)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_py_modules_mencakup_semua_modul_yang_diimpor(self):
+        # Modul yang diimpor tetapi tidak terdaftar di `py-modules` tidak akan
+        # masuk wheel, sehingga `pip install` gagal saat dijalankan.
+        m = re.search(r"^py-modules = \[(.+)\]$", self.toml, re.M)
+        self.assertIsNotNone(m)
+        terdaftar = {n + ".py" for n in re.findall(r'"([^"]+)"', m.group(1))}
+        for nama in self._impor_transitif("novel.py", "webui.py"):
+            self.assertIn(nama, terdaftar,
+                          f"{nama} diimpor tetapi tidak ada di py-modules")
 
     def test_lisensi_spdx_bukan_tabel(self):
         self.assertIn('license = "MIT"', self.toml)

@@ -13,8 +13,18 @@ instalasi gagal impor (`ModuleNotFoundError`) karena `novel.py` dan `detect.py`
 mengimpor modul itu. Skrip kini menyalinnya, cek isi wheel mencatatnya, dan
 `tests/test_novel.py` menambah `test_install_sh_menyalin_semua_modul_inti` yang
 menjalankan `install.sh` sungguhan lalu memanggil `novel.py --version` dari
-salinan. Versi tetap 2.34.0 karena tag `v2.34.0` dipindahkan ke commit rilis
-final sebelum ada yang memasangnya.
+salinan.
+
+Validasi artefak di `.github/workflows/test.yml` juga tidak lagi menulis daftar
+modul dan jumlah berkas secara manual. Daftar modul dibaca dari `py-modules` di
+`pyproject.toml`, dan isi sdist (docs, references, templates, data,
+webui_assets) dicocokkan dengan pohon kerja, sehingga modul atau katalog baru
+tidak bisa lolos tanpa ikut terpaket. `KemasanTest` menambah
+`test_py_modules_mencakup_semua_modul_yang_diimpor`, yang menelusuri impor
+transitif dan gagal bila sebuah modul diimpor tetapi tidak terdaftar.
+
+Versi tetap 2.34.0 karena tag `v2.34.0` dipindahkan ke commit rilis final
+sebelum ada yang memasangnya.
 
 ### Panel Asisten yang lebih rapi
 
