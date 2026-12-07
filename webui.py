@@ -84,8 +84,8 @@ def _kunci_tulis_eksekusi(akar):
 
 def _folder_aset():
     """webui_assets/ di samping modul (repo) atau di share/ (pip install)."""
-    for kandidat in (BASE / "webui_assets",
-                     Path(sys.prefix) / "share" / "novel-co-writer" / "webui_assets"):
+    for kandidat in [BASE / "webui_assets"] + [
+            akar / "webui_assets" for akar in project_paths.data_share_dirs()]:
         if kandidat.is_dir():
             return kandidat
     return BASE / "webui_assets"

@@ -25,6 +25,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+import project_paths
+
 # Editable installs (PEP 660) map only the modules known at install time. A
 # module added later, like `messages`, would then be invisible even though it
 # sits next to this file. Keep sibling imports working without a reinstall.
@@ -42,8 +44,9 @@ def _asset_dir(name):
     """Locate a bundled asset directory in a repo clone or an install."""
     candidates = [
         Path(__file__).resolve().parent / name,
-        Path(sys.prefix) / "share" / "novel-co-writer" / name,
     ]
+    for akar in project_paths.data_share_dirs():
+        candidates.append(akar / name)
     for candidate in candidates:
         if candidate.exists():
             return candidate

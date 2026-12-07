@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _fixtures  # noqa: E402
 import detect  # noqa: E402
 import novel  # noqa: E402
+import project_paths  # noqa: E402
 import publishing  # noqa: E402
 
 
@@ -660,6 +661,24 @@ class KemasanTest(unittest.TestCase):
                      '"templates/serial/*.json"',
                      '"webui_assets/index.html"'):
             self.assertIn(pola, self.toml)
+
+    def test_data_share_dirs_mencakup_skema_debian(self):
+        # `pip` menaruh data-files di skema "data" milik Python, yang pada
+        # Debian/Ubuntu berada di `/usr/local/share` walau `sys.prefix`
+        # adalah `/usr`. Pencarian yang hanya memakai `sys.prefix` akan
+        # melewatkan templates/data/webui_assets hasil pemasangan.
+        dirs = [str(d) for d in project_paths.data_share_dirs()]
+        self.assertTrue(any(d.endswith("share/novel-co-writer") for d in dirs),
+                        dirs)
+
+    def test_aset_dan_katalog_memakai_pencarian_bersama(self):
+        # Semua pencari resource harus lewat `project_paths.data_share_dirs()`,
+        # bukan menulis `sys.prefix / "share"` sendiri, supaya skema Debian
+        # tidak terlewat oleh satu modul pun.
+        for nama in ("novel.py", "publishing.py", "webui.py", "messages.py"):
+            isi = (AKAR / nama).read_text(encoding="utf-8")
+            self.assertNotIn('sys.prefix) / "share" / "novel-co-writer"', isi,
+                             f"{nama} masih mencari di sys.prefix saja")
 
     def test_versi_bisa_dicetak_dari_cli(self):
         kode, keluar, _ = novel.run(["--version"])

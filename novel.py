@@ -45,8 +45,9 @@ VERSI = "2.34.0"
 def _aset(nama):
     kandidat = [
         Path(__file__).resolve().parent / nama,
-        Path(sys.prefix) / "share" / "novel-co-writer" / nama,
     ]
+    for akar in project_paths.data_share_dirs():
+        kandidat.append(akar / nama)
     for k in kandidat:
         if k.exists():
             return k

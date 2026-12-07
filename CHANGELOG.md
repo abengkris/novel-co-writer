@@ -26,6 +26,15 @@ transitif dan gagal bila sebuah modul diimpor tetapi tidak terdaftar.
 Versi tetap 2.34.0 karena tag `v2.34.0` dipindahkan ke commit rilis final
 sebelum ada yang memasangnya.
 
+Pencarian data-files juga diperbaiki. `pip` menaruh data-files di skema "data"
+milik Python, yang pada Debian/Ubuntu berada di `/usr/local/share` sementara
+`sys.prefix` adalah `/usr`; keempat pencari (`novel._aset`, `publishing._asset_dir`,
+`webui._folder_aset`, `messages._catalog_dir`) hanya melihat `sys.prefix/share`,
+sehingga `novel init` gagal menemukan templates pada instalasi global. Kini
+semuanya lewat `project_paths.data_share_dirs()`, yang memakai `sysconfig` bila
+tersedia lalu jatuh ke `sys.prefix/share`. Dua tes menjaga: pencarian skema
+Debian dan larangan menulis `sys.prefix / "share"` sendiri.
+
 ### Panel Asisten yang lebih rapi
 
 Panel kanan tadinya menumpuk sembilan blok dalam satu gulungan panjang dan

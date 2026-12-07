@@ -15,7 +15,13 @@ Hanya ``pathlib``, ``json``, dan ``os`` yang dibutuhkan di sini.
 
 import json
 import os
+import sys
 from pathlib import Path
+
+try:
+    import sysconfig
+except ImportError:  # pragma: no cover - stdlib selalu ada
+    sysconfig = None
 
 NCW_DIR = ".ncw"
 LEGACY_NOVEL = "novel.json"
@@ -32,6 +38,31 @@ HISTORY_DIR = "history"
 #: Baris yang wajib ada di ``.ncw/.gitignore``. State UI dan rahasia tidak
 #: boleh ikut ter-commit: diff scroll/lipatan akan berisik dan kunci bocor.
 GITIGNORE_LINES = ("workspace.json", "history/", "secrets.env")
+
+
+def data_share_dirs():
+    """Direktori data-files paket, urut dari yang paling mungkin ada.
+
+    ``pip`` menaruh data-files di skema "data" milik Python, yang pada
+    Debian/Ubuntu berpangkalan ``/usr/local`` walau ``sys.prefix`` adalah
+    ``/usr``. Karena itu ``sysconfig`` dipakai lebih dulu; ``sys.prefix/share``
+    tetap disisipkan sebagai cadangan untuk prefix lain (venv, Termux, macOS).
+    """
+    kandidat = []
+    if sysconfig is not None:
+        for kunci in ("data", "prefix"):
+            try:
+                akar = sysconfig.get_path(kunci)
+            except (KeyError, AttributeError):
+                continue
+            if akar:
+                jalur = Path(akar) / "share" / "novel-co-writer"
+                if jalur not in kandidat:
+                    kandidat.append(jalur)
+    cadangan = Path(sys.prefix) / "share" / "novel-co-writer"
+    if cadangan not in kandidat:
+        kandidat.append(cadangan)
+    return kandidat
 
 #: Kunci ``workspace.json`` yang boleh diisi lewat ``PUT /api/workspace``.
 WORKSPACE_KEYS = (

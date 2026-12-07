@@ -14,6 +14,8 @@ import os
 import sys
 from pathlib import Path
 
+import project_paths
+
 DEFAULT = "id"
 CODES = ("id", "en")
 _ACTIVE = DEFAULT
@@ -23,8 +25,9 @@ _CATALOG = {}
 def _catalog_dir():
     candidates = [
         Path(__file__).resolve().parent / "data" / "messages",
-        Path(sys.prefix) / "share" / "novel-co-writer" / "data" / "messages",
     ]
+    for akar in project_paths.data_share_dirs():
+        candidates.append(akar / "data" / "messages")
     for candidate in candidates:
         if candidate.is_dir():
             return candidate
