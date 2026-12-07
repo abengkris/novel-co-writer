@@ -279,6 +279,9 @@ class TataLetakBaruTest(unittest.TestCase):
     def test_desktop_llm_dan_ekspor_markdown(self):
         halaman, galat = self.buka({"width": 1280, "height": 900})
         halaman.click("#tab-assistant")
+        # Pengaturan LLM ada di grup "Pengaturan" yang dilipat; buka dulu.
+        halaman.click("#llm-block > summary")
+        halaman.wait_for_selector("#llm-block[open]", timeout=3000)
         self.assertFalse(halaman.is_hidden("#llm-block"))
         halaman.fill("#llm-model", "model-uji")
         self.assertEqual(halaman.get_attribute("#llm-key", "type"), "password")
@@ -1302,6 +1305,8 @@ class RefactorPresenceD2Test(unittest.TestCase):
     def test_presence_grid_klik_sel(self):
         halaman, galat = self.buka()
         halaman.click("#tab-assistant")
+        halaman.click("#presence-block > summary")
+        halaman.wait_for_selector("#presence-block[open]", timeout=3000)
         halaman.wait_for_selector('[data-testid="presence-grid"] table.presence-table',
                                   timeout=8000)
         self.assertEqual(halaman.locator("table.presence-table th").count(), 5)
@@ -1320,6 +1325,8 @@ class RefactorPresenceD2Test(unittest.TestCase):
     def test_pratinjau_lalu_terapkan_refactor(self):
         halaman, galat = self.buka()
         halaman.click("#tab-assistant")
+        halaman.click("#refactor-block > summary")
+        halaman.wait_for_selector("#refactor-block[open]", timeout=3000)
         halaman.fill("#refactor-old", "Arum")
         halaman.fill("#refactor-new", "Aruna")
         halaman.click('[data-testid="refactor-preview-btn"]')

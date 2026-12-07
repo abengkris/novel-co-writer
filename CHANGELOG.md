@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — Rapi panel kanan "Asisten & Periksa"
+
+Panel kanan tadinya menumpuk sembilan blok dalam satu gulungan panjang dan
+terasa padat di kolom 340px. Sekarang dibagi menjadi dua grup dengan bagian
+yang bisa dilipat.
+
+- **Dua grup jelas.** **Kerja** (selalu terbuka: Pemeriksa Kontinuitas, Catatan
+  Revisi, Cek Diksi) dan **Pengaturan** (terlipat: Voice Guide, Refactor Nama,
+  Kehadiran Tokoh, LLM, Deteksi AI, Riwayat Snapshot).
+- **Accordion native `<details>`.** Tanpa JavaScript baru; chevron berputar,
+  seluruh baris judul bisa diklik, dan semua `id`/`data-testid` lama tetap.
+- **Badge ringkas per bagian.** Jumlah temuan, jumlah catatan, kata tongkat,
+  status kunci LLM, skor AI, jumlah snapshot, dan jumlah kecocokan refactor
+  terbaca dari baris judul walau bagian dilipat.
+- **Baris lebih rapat.** Estimasi kontinuitas jadi satu baris chip (bukan tabel),
+  checkbox cakupan refactor jadi satu baris, input kata tongkat + tombol satu
+  baris, dan Voice Guide menempel ke textarea.
+
 ## Unreleased — `.ncw/` project layout, portable preferences
 
 Configuration, portable UI state, and snapshot history now live inside a

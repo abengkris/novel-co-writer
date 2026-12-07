@@ -50,9 +50,15 @@ Dokumen pendamping: `docs/webui/roadmap.md` (riwayat teknis Web UI) dan
 >   read-only di atas naskah (POV, keinginan, konflik, hasil, target kata). Kartu itu
 >   hanya tampilan: isi `chapters/` tidak pernah disentuh. Tombol lipat per bab aktif
 >   tanpa membuka bab lain, dan keadaan pohon disimpan di `localStorage`.
+> - **Tab Asisten dibagi dua grup** agar panel 340px tidak penuh. **Kerja** selalu
+>   terbuka (Pemeriksa Kontinuitas, Catatan Revisi, Cek Diksi); **Pengaturan** terlipat
+>   (Voice Guide, Refactor Nama, Kehadiran Tokoh, LLM, Deteksi AI, Snapshot). Tiap
+>   bagian memakai `<details>`/`<summary>` native dengan chevron dan badge ringkas
+>   (jumlah temuan/catatan/snapshot, status kunci LLM, skor AI) yang tetap terbaca
+>   saat terlipat. Semua `id`/`data-testid` lama dipertahankan.
 > - **Pemeriksa Kontinuitas AI** di tab Asisten memilih bab serta model audit opsional.
->   Prakiraan karakter, token, dan biaya muncul otomatis (tanpa memanggil API); model
->   yang tak ada di tabel harga tampil `harga tidak diketahui`. Setelah diperiksa,
+>   Prakiraan karakter, token, dan biaya muncul otomatis sebagai baris chip (tanpa
+>   memanggil API); model yang tak ada di tabel harga tampil `harga tidak diketahui`. Setelah diperiksa,
 >   temuan tampil read-only dengan tombol **Lompat ke Kutipan** (memilih kalimat di
 >   editor tanpa menyimpan) dan **Abaikan** (disimpan per proyek dan bab di
 >   `localStorage`).

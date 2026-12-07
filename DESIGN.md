@@ -174,12 +174,19 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
   - **Right Inspector (`width: 340px`, collapsible):**
     - Two segmented tabs at top:
       1. **`Codex`:** Category filter (`All`, `Characters`, `Locations`, `Lore`), search input, `+ New Entry` form, and entity cards persisted to `.ncw/codex.json` (legacy: `novel.json`).
-      2. **`Assistant & Check`:**
-         - *Voice & Style Guide* editor (persisted under `voice_guide` in `.ncw/project.json`, or `novel.json` in legacy mode).
-         - **LLM Settings (BYOK)** card bound to `/api/settings/llm`: API key status (masked/configured), Base URL input, Model selector/input, and a `Test Connection` button (`POST /api/settings/test`).
-         - *AI Detection (Pangram)* trigger button (`POST /api/detect` via `detect.py`) displaying human vs. AI probability score.
-         - **AI Continuity Checker (`[data-testid="continuity-block"]`, `Updated for Group C`):** chapter scope picker, optional cheaper audit model, an auto-updating token and cost estimate, and a read-only findings list with `Jump to Quote` and `Ignore`.
-         - *Snapshot History* list enabling one-click rollback from `.ncw/history/` (legacy: `.novel_history/`).
+      2. **`Assistant & Check`:** split into two labelled groups so the busy panel stays calm:
+         - **`Kerja` (always visible, expanded):** the daily revision tools.
+           1. **AI Continuity Checker (`#continuity-block`, a `<details open>` `[data-testid="continuity-block"]`):** chapter scope picker, optional cheaper audit model, a compact one-line token/cost estimate (`#continuity-estimate`), and a read-only findings list with `Jump to Quote` and `Ignore`. The `<summary>` carries a live badge with the finding count.
+           2. **Revision Notes (`#notes-block`):** inline HTML comments grouped by chapter, with a badge showing the note count.
+           3. **Diction Check (`#diction-block`):** echo/crutch-word highlight toggle plus the crutch-word chip editor on one row; badge shows the crutch-word count.
+         - **`Pengaturan` (collapsed `<details>` by default):** occasional setup and one-off tools. Each `<summary>` shows a status badge so the state reads even while folded.
+           - *Voice & Style Guide* (`#voice-block`).
+           - *Safe Name Refactor* (`#refactor-block`): old/new fields, scope checkboxes on one wrapping row, Preview/Apply, and a result badge.
+           - *Character Presence* (`#presence-block`): presence grid, badge with the character total.
+           - **LLM Settings (BYOK)** (`#llm-block`, collapsed): bound to `/api/settings/llm`, with a badge showing whether the server holds a key.
+           - *AI Detection (Pangram)* (`#detect-block`): trigger `POST /api/detect`; badge shows the AI percentage after a run.
+           - *Snapshot History* (`#snapshots-block`): list with one-click rollback from `.ncw/history/` (legacy: `.novel_history/`); badge shows the snapshot count.
+         - Sections use the native `<details>`/`<summary>` markup (no scripted accordion): the chevron rotates, the row is the whole tap target, and every `id`/`data-testid` from the flat layout is preserved so the Playwright hooks keep working.
 - **Bottom Status Bar (`height: 32px`):**
   - **Left:** Auto-save status (`Saved` / `Saving...` / `Save failed`) synced with `PUT /api/chapters/<id>`.
   - **Right:** Live word count, character count, estimated reading time (`words / 200` min), and daily word goal progress bar.

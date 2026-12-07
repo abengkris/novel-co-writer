@@ -267,8 +267,56 @@ table.presence-table { border-collapse: collapse; font-size: 11px; }
 .tabs { margin: 10px; flex: 0 0 auto; }
 .tabs button { flex: 1 1 0; }
 .panel { overflow: auto; padding: 0 12px 20px; min-height: 0; }
-.block { border-top: 1px solid var(--border-subtle); padding: 14px 0; }
-.block h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin-bottom: 8px; }
+/* Panel Asisten: dua grup (kerja vs pengaturan) dengan bagian yang bisa dilipat. */
+.assist-group { display: flex; flex-direction: column; }
+.assist-group + .assist-group { margin-top: 4px; }
+.assist-eyebrow {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0; padding: 14px 0 6px;
+  font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.assist-eyebrow::after {
+  content: ""; flex: 1 1 auto; height: 1px; margin-left: 10px;
+  background: var(--border-subtle);
+}
+.section { border-top: 1px solid var(--border-subtle); }
+.section:first-of-type { border-top: 0; }
+.section > summary {
+  display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer;
+  padding: 12px 0; font-size: 12px; font-weight: 600; color: var(--text-primary);
+  user-select: none;
+}
+.section > summary::-webkit-details-marker { display: none; }
+.section > summary::before {
+  content: "\25B8"; flex: 0 0 auto; color: var(--text-muted);
+  transition: transform 120ms ease;
+}
+.section[open] > summary::before { transform: rotate(90deg); }
+.section > summary:hover { color: var(--accent-on-soft); }
+.section > summary:focus-visible {
+  outline: 2px solid var(--accent-primary); outline-offset: 2px; border-radius: 4px;
+}
+.section-badge {
+  margin-left: auto; font-size: 11px; font-weight: 400; white-space: nowrap;
+  color: var(--text-muted);
+}
+.section-badge[hidden] { display: none; }
+/* Saat terbuka, isi bagian sudah memuat angka yang sama: badge disembunyikan. */
+.section[open] > summary .section-badge { display: none; }
+.section-body { padding: 2px 0 14px; }
+.section-body > .muted:first-child { margin-top: 0; }
+.section-body .muted { font-size: 11px; line-height: 1.4; }
+.stack > * + * { margin-top: 8px; }
+.check-row { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 8px; }
+.check-row label {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--text-secondary); cursor: pointer;
+}
+#panel-assistant .check-row label { flex-direction: row; margin: 0; }
+.check-row input[type="checkbox"] { width: auto; margin: 0; }
+#panel-assistant .crutch-row label { margin-bottom: 0; }
+#panel-assistant .crutch-row button { flex: 0 0 auto; align-self: flex-end; }
 #panel-assistant label {
   display: flex; flex-direction: column; gap: 4px;
   font-size: 12px; color: var(--text-secondary); margin-bottom: 8px;
@@ -306,6 +354,21 @@ textarea { resize: vertical; }
 #snapshot-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .snapshot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding: 6px 0; border-bottom: 1px dashed var(--border-subtle); }
 .muted { color: var(--text-muted); font-size: 12px; margin-top: 6px; }
+.muted:empty { display: none; }
+.estimate-line {
+  display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.estimate-line > * {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  padding: 2px 7px; border-radius: 4px; background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.estimate-line .est-key { color: var(--text-muted); }
+.estimate-line .est-value { color: var(--text-primary); font-weight: 600; }
+.estimate-line .est-cost { background: var(--accent-soft); color: var(--accent-on-soft); }
+.estimate-line .est-cost .est-value { color: var(--accent-on-soft); }
+.estimate-line .est-model { color: var(--text-muted); background: transparent; padding-left: 2px; }
 
 #status-bar {
   height: 32px; flex: 0 0 32px; display: flex; align-items: center; gap: 12px;
@@ -346,9 +409,7 @@ textarea { resize: vertical; }
 #diff-proposal { width: 100%; min-height: 96px; border: 1px solid transparent; font-family: inherit; resize: vertical; }
 #diff-proposal:focus { outline: none; border-color: var(--accent-primary); }
 .diff-hint { font-size: 10px; color: var(--text-muted); margin-top: 6px; }
-.estimate-rows { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0; font-size: 12px; }
-.estimate-rows dt { color: var(--text-muted); }
-.estimate-rows dd { margin: 0; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
 .finding-card {
   border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 10px;
   margin: 8px 0; background: var(--bg-elevated); font-size: 12px;
@@ -585,112 +646,144 @@ textarea { resize: vertical; }
       </div>
 
       <div class="panel" id="panel-assistant" hidden>
-        <section class="block">
-          <h3 id="voice-title">Voice &amp; Style Guide</h3>
-          <div class="bible-note" id="voice-source" hidden><span id="voice-source-text"></span></div>
-          <textarea id="voice-guide" placeholder="Aturan yang harus dipatuhi AI..."></textarea>
-          <div style="margin-top:8px"><button class="primary small" id="btn-save-voice">Simpan Voice Guide</button></div>
-        </section>
-        <section class="block" id="continuity-block" data-testid="continuity-block">
-          <h3 id="continuity-title">Pemeriksa Kontinuitas AI</h3>
-          <div class="muted" id="continuity-hint"></div>
-          <label><span id="continuity-chapter-label">Bab yang diperiksa</span>
-            <select id="continuity-chapter" data-testid="continuity-chapter"></select>
-          </label>
-          <label><span id="continuity-model-label">Model audit opsional</span>
-            <input type="text" id="continuity-model" autocomplete="off">
-          </label>
-          <div class="muted" id="continuity-model-hint"></div>
-          <div id="continuity-estimate" data-testid="continuity-estimate"></div>
-          <div class="form-actions">
-            <button class="primary small" id="continuity-run" data-testid="continuity-run">Periksa Kontinuitas</button>
-          </div>
-          <div class="muted" id="continuity-status"></div>
-          <div id="continuity-findings" data-testid="continuity-findings"></div>
-        </section>
-        <section class="block" id="notes-block">
-          <h3 id="notes-title">Catatan Revisi</h3>
-          <div class="muted" id="notes-hint"></div>
-          <div class="muted" id="notes-count"></div>
-          <div id="notes-list" data-testid="notes-list"></div>
-        </section>
-        <section class="block" id="diction-block">
-          <h3 id="diction-title">Cek Diksi</h3>
-          <div class="muted" id="diction-hint"></div>
-          <div class="form-actions">
-            <button class="ghost small" id="toggle-diction-check"
-                    data-testid="toggle-diction-check" aria-pressed="false">Cek Diksi</button>
-          </div>
-          <div class="muted" id="diction-status"></div>
-          <label><span id="crutch-title">Kata tongkat</span>
-            <input type="text" id="crutch-input" autocomplete="off">
-          </label>
-          <div class="form-actions">
-            <button class="ghost small" id="crutch-add">Tambah</button>
-          </div>
-          <div id="crutch-list"></div>
-        </section>
-        <section class="block" id="refactor-block">
-          <h3 id="refactor-title">Refactor Nama Aman</h3>
-          <div class="muted" id="refactor-hint"></div>
-          <label><span id="refactor-old-label">Nama lama</span>
-            <input type="text" id="refactor-old" autocomplete="off">
-          </label>
-          <label><span id="refactor-new-label">Nama baru</span>
-            <input type="text" id="refactor-new" autocomplete="off">
-          </label>
-          <div class="muted" id="refactor-scope-label">Cakupan</div>
-          <label class="check"><input type="checkbox" id="refactor-scope-chapters"
-                 checked disabled><span id="refactor-scope-chapters-label">Bab</span></label>
-          <label class="check"><input type="checkbox" id="refactor-scope-scenes"
-                 checked><span id="refactor-scope-scenes-label">Kartu Adegan</span></label>
-          <label class="check"><input type="checkbox" id="refactor-scope-codex"
-                 checked><span id="refactor-scope-codex-label">Codex</span></label>
-          <label class="check"><input type="checkbox" id="refactor-case">
-            <span id="refactor-case-label">Bedakan huruf besar/kecil</span></label>
-          <div class="form-actions">
-            <button class="ghost small" id="refactor-preview-btn"
-                    data-testid="refactor-preview-btn">Pratinjau</button>
-            <button class="primary small" id="refactor-apply-btn"
-                    data-testid="refactor-apply-btn" disabled>Terapkan &amp; Buat Snapshot</button>
-          </div>
-          <div class="muted" id="refactor-status"></div>
-          <div id="refactor-preview" data-testid="refactor-preview"></div>
-        </section>
-        <section class="block" id="presence-block">
-          <h3 id="presence-title">Kehadiran Tokoh</h3>
-          <div class="muted" id="presence-hint"></div>
-          <div class="presence-wrap" id="presence-grid" data-testid="presence-grid"></div>
-        </section>
-        <section class="block" id="llm-block">
-          <h3 id="llm-title">Pengaturan LLM (BYOK)</h3>
-          <div class="muted" id="llm-status"></div>
-          <label><span id="llm-base-label">Base URL</span>
-            <input type="text" id="llm-base" placeholder="https://api.openai.com/v1" autocomplete="off">
-          </label>
-          <label><span id="llm-model-label">Model</span>
-            <input type="text" id="llm-model" placeholder="gpt-4.1-mini" autocomplete="off">
-          </label>
-          <label><span id="llm-key-label">API Key</span>
-            <input type="password" id="llm-key" placeholder="Kosongkan untuk mempertahankan kunci" autocomplete="new-password">
-          </label>
-          <div class="form-actions">
-            <button class="primary small" id="btn-save-llm">Simpan</button>
-            <button class="ghost small" id="btn-test-llm">Tes Koneksi</button>
-            <button class="ghost small" id="btn-clear-llm">Hapus Kunci</button>
-          </div>
-          <div class="muted" id="llm-result"></div>
-        </section>
-        <section class="block">
-          <h3 id="detect-title">Deteksi AI (Pangram)</h3>
-          <button class="ghost small" id="btn-detect">Periksa bab ini</button>
-          <div class="muted" id="detect-result"></div>
-        </section>
-        <section class="block">
-          <h3 id="snapshots-title">Riwayat Snapshot</h3>
-          <button class="ghost small" id="btn-snapshot">Buat snapshot</button>
-          <div id="snapshot-list"></div>
-        </section>
+        <div class="assist-group">
+          <div class="assist-eyebrow" id="assist-group-work">Kerja</div>
+
+          <details class="section" id="continuity-block" data-testid="continuity-block" open>
+            <summary><span id="continuity-title">Pemeriksa Kontinuitas AI</span><span class="section-badge" id="continuity-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="continuity-hint"></div>
+              <label><span id="continuity-chapter-label">Bab yang diperiksa</span>
+                <select id="continuity-chapter" data-testid="continuity-chapter"></select>
+              </label>
+              <label><span id="continuity-model-label">Model audit opsional</span>
+                <input type="text" id="continuity-model" autocomplete="off">
+              </label>
+              <div class="muted" id="continuity-model-hint"></div>
+              <div id="continuity-estimate" data-testid="continuity-estimate"></div>
+              <div class="form-actions">
+                <button class="primary small" id="continuity-run" data-testid="continuity-run">Periksa Kontinuitas</button>
+              </div>
+              <div class="muted" id="continuity-status"></div>
+              <div id="continuity-findings" data-testid="continuity-findings"></div>
+            </div>
+          </details>
+
+          <details class="section" id="notes-block" open>
+            <summary><span id="notes-title">Catatan Revisi</span><span class="section-badge" id="notes-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="notes-hint"></div>
+              <div class="muted" id="notes-count"></div>
+              <div id="notes-list" data-testid="notes-list"></div>
+            </div>
+          </details>
+
+          <details class="section" id="diction-block" open>
+            <summary><span id="diction-title">Cek Diksi</span><span class="section-badge" id="diction-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="diction-hint"></div>
+              <div class="form-actions">
+                <button class="ghost small" id="toggle-diction-check"
+                        data-testid="toggle-diction-check" aria-pressed="false">Cek Diksi</button>
+              </div>
+              <div class="muted" id="diction-status"></div>
+              <div class="form-row crutch-row">
+                <label><span id="crutch-title">Kata tongkat</span>
+                  <input type="text" id="crutch-input" autocomplete="off">
+                </label>
+                <button class="ghost small" id="crutch-add">Tambah</button>
+              </div>
+              <div id="crutch-list"></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="assist-group">
+          <div class="assist-eyebrow" id="assist-group-settings">Pengaturan</div>
+
+          <details class="section" id="voice-block">
+            <summary><span id="voice-title">Voice &amp; Style Guide</span></summary>
+            <div class="section-body stack">
+              <div class="bible-note" id="voice-source" hidden><span id="voice-source-text"></span></div>
+              <textarea id="voice-guide" placeholder="Aturan yang harus dipatuhi AI..."></textarea>
+              <div class="form-actions"><button class="primary small" id="btn-save-voice">Simpan Voice Guide</button></div>
+            </div>
+          </details>
+
+          <details class="section" id="refactor-block">
+            <summary><span id="refactor-title">Refactor Nama Aman</span><span class="section-badge" id="refactor-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="refactor-hint"></div>
+              <label><span id="refactor-old-label">Nama lama</span>
+                <input type="text" id="refactor-old" autocomplete="off">
+              </label>
+              <label><span id="refactor-new-label">Nama baru</span>
+                <input type="text" id="refactor-new" autocomplete="off">
+              </label>
+              <div class="muted" id="refactor-scope-label">Cakupan</div>
+              <div class="check-row">
+                <label><input type="checkbox" id="refactor-scope-chapters" checked disabled><span id="refactor-scope-chapters-label">Bab</span></label>
+                <label><input type="checkbox" id="refactor-scope-scenes" checked><span id="refactor-scope-scenes-label">Kartu Adegan</span></label>
+                <label><input type="checkbox" id="refactor-scope-codex" checked><span id="refactor-scope-codex-label">Codex</span></label>
+                <label><input type="checkbox" id="refactor-case"><span id="refactor-case-label">Bedakan huruf besar/kecil</span></label>
+              </div>
+              <div class="form-actions">
+                <button class="ghost small" id="refactor-preview-btn"
+                        data-testid="refactor-preview-btn">Pratinjau</button>
+                <button class="primary small" id="refactor-apply-btn"
+                        data-testid="refactor-apply-btn" disabled>Terapkan &amp; Buat Snapshot</button>
+              </div>
+              <div class="muted" id="refactor-status"></div>
+              <div id="refactor-preview" data-testid="refactor-preview"></div>
+            </div>
+          </details>
+
+          <details class="section" id="presence-block">
+            <summary><span id="presence-title">Kehadiran Tokoh</span><span class="section-badge" id="presence-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="presence-hint"></div>
+              <div class="presence-wrap" id="presence-grid" data-testid="presence-grid"></div>
+            </div>
+          </details>
+
+          <details class="section" id="llm-block">
+            <summary><span id="llm-title">Pengaturan LLM (BYOK)</span><span class="section-badge" id="llm-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="llm-status"></div>
+              <label><span id="llm-base-label">Base URL</span>
+                <input type="text" id="llm-base" placeholder="https://api.openai.com/v1" autocomplete="off">
+              </label>
+              <label><span id="llm-model-label">Model</span>
+                <input type="text" id="llm-model" placeholder="gpt-4.1-mini" autocomplete="off">
+              </label>
+              <label><span id="llm-key-label">API Key</span>
+                <input type="password" id="llm-key" placeholder="Kosongkan untuk mempertahankan kunci" autocomplete="new-password">
+              </label>
+              <div class="form-actions">
+                <button class="primary small" id="btn-save-llm">Simpan</button>
+                <button class="ghost small" id="btn-test-llm">Tes Koneksi</button>
+                <button class="ghost small" id="btn-clear-llm">Hapus Kunci</button>
+              </div>
+              <div class="muted" id="llm-result"></div>
+            </div>
+          </details>
+
+          <details class="section" id="detect-block">
+            <summary><span id="detect-title">Deteksi AI (Pangram)</span><span class="section-badge" id="detect-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <button class="ghost small" id="btn-detect">Periksa bab ini</button>
+              <div class="muted" id="detect-result"></div>
+            </div>
+          </details>
+
+          <details class="section" id="snapshots-block">
+            <summary><span id="snapshots-title">Riwayat Snapshot</span><span class="section-badge" id="snapshots-badge" hidden></span></summary>
+            <div class="section-body stack">
+              <button class="ghost small" id="btn-snapshot">Buat snapshot</button>
+              <div id="snapshot-list"></div>
+            </div>
+          </details>
+        </div>
       </div>
     </aside>
   </main>
@@ -1684,6 +1777,7 @@ textarea { resize: vertical; }
       var on = llm.key_set;
       $('llm-status').textContent = on ? t('ui.llm.status_set') : t('ui.llm.status_unset');
       $('llm-status').className = 'muted';
+      setSectionBadge('llm-badge', on ? t('ui.llm.badge_set') : t('ui.llm.badge_unset'));
       var clear = $('btn-clear-llm');
       if (clear) clear.disabled = !on;
     }).catch(function (e) {
@@ -1707,6 +1801,7 @@ textarea { resize: vertical; }
         $('llm-model').value = data.model || $('llm-model').value;
         $('llm-status').textContent = data.key_set ? t('ui.llm.status_set') : t('ui.llm.status_unset');
         out.textContent = t('ui.llm.saved');
+        setSectionBadge('llm-badge', data.key_set ? t('ui.llm.badge_set') : t('ui.llm.badge_unset'));
         $('btn-clear-llm').disabled = !data.key_set;
       })
       .catch(function (e) { out.textContent = t('ui.llm.error') + ': ' + e.message; });
@@ -1719,6 +1814,7 @@ textarea { resize: vertical; }
       .then(function () {
         $('llm-status').textContent = t('ui.llm.status_unset');
         $('btn-clear-llm').disabled = true;
+        setSectionBadge('llm-badge', t('ui.llm.badge_unset'));
         out.textContent = t('ui.llm.cleared');
       })
       .catch(function (e) { out.textContent = t('ui.llm.error') + ': ' + e.message; });
@@ -1740,6 +1836,8 @@ textarea { resize: vertical; }
 
   function renderSnapshots(list) {
     state.snapshots = list || [];
+    setSectionBadge('snapshots-badge', state.snapshots.length
+      ? t('ui.snapshots.count', { n: state.snapshots.length }) : '');
     var box = $('snapshot-list');
     box.innerHTML = '';
     if (!state.snapshots.length) {
@@ -1800,12 +1898,14 @@ textarea { resize: vertical; }
     if (!state.chapter) return;
     var out = $('detect-result');
     out.textContent = t('ui.detect.running');
+    setSectionBadge('detect-badge', '');
     api('/api/detect', { method: 'POST', body: { chapter: state.chapter.id } })
       .then(function (data) {
         var res = (data.result && data.result.results && data.result.results[0]) || data.result || {};
         var label = res.prediction_short || res.prediction || t('ui.detect.unknown');
         var ai = typeof res.fraction_ai === 'number' ? Math.round(res.fraction_ai * 100) : null;
         out.textContent = label + (ai != null ? ' · AI ' + ai + '%' : '');
+        setSectionBadge('detect-badge', ai != null ? 'AI ' + ai + '%' : label);
       }).catch(function (e) { out.textContent = e.message; });
   }
   // -------------------------------------------------------------------- AI
@@ -2257,6 +2357,7 @@ textarea { resize: vertical; }
     var daftar = state.notes || [];
     $('notes-count').textContent = daftar.length
       ? t('ui.notes.count', { n: daftar.length }) : '';
+    setSectionBadge('notes-badge', daftar.length ? t('ui.notes.count', { n: daftar.length }) : '');
     if (!daftar.length) {
       box.textContent = t('ui.notes.empty');
       return;
@@ -2380,6 +2481,8 @@ textarea { resize: vertical; }
       ? t('ui.diction.echoes', { n: s.echo }) + ' \u00b7 ' +
         t('ui.diction.crutch_count', { n: s.crutch })
       : '';
+    setSectionBadge('diction-badge',
+      state.diction ? t('ui.diction.crutch_count', { n: s.crutch }) : '');
   }
 
   function escapeRegex(teks) {
@@ -2514,6 +2617,8 @@ textarea { resize: vertical; }
       $('refactor-status').textContent = data.total
         ? t('ui.refactor.matches', { n: data.total, files: data.files.length })
         : t('ui.refactor.no_match');
+      setSectionBadge('refactor-badge', data.total
+        ? t('ui.refactor.file_count', { n: data.total }) : '');
     }).catch(function (e) {
       $('refactor-status').textContent = t('ui.refactor.error', { pesan: e.message });
       toast(e.message, 6000);
@@ -2559,6 +2664,7 @@ textarea { resize: vertical; }
           $('refactor-status').textContent = ringkas + ' ' +
             t('ui.refactor.snapshot', { path: data.backup_dir });
           renderRefactorPreview(data);
+          setSectionBadge('refactor-badge', t('ui.refactor.file_count', { n: data.total }));
           state.refactor.preview = null;
           state.refactor.signature = '';
           toast(ringkas);
@@ -2596,8 +2702,8 @@ textarea { resize: vertical; }
     box.innerHTML = '';
     var chapters = (data && data.chapters) || [];
     var tokoh = (data && data.characters) || [];
-    if (!chapters.length) { box.textContent = t('ui.presence.no_chapters'); return; }
-    if (!tokoh.length) { box.textContent = t('ui.presence.empty'); return; }
+    if (!chapters.length) { box.textContent = t('ui.presence.no_chapters'); setSectionBadge('presence-badge', ''); return; }
+    if (!tokoh.length) { box.textContent = t('ui.presence.empty'); setSectionBadge('presence-badge', ''); return; }
     var table = document.createElement('table');
     table.className = 'presence-table';
     var thead = document.createElement('thead');
@@ -2650,6 +2756,7 @@ textarea { resize: vertical; }
     });
     table.appendChild(tbody);
     box.appendChild(table);
+    setSectionBadge('presence-badge', t('ui.presence.badge', { n: tokoh.length }));
   }
 
   function toggleTypography(force) {
@@ -2667,9 +2774,20 @@ textarea { resize: vertical; }
     });
   }
 
+  // Badge ringkas di kanan judul bagian (terlihat walau bagian dilipat).
+  function setSectionBadge(id, teks) {
+    var el = $(id);
+    if (!el) return;
+    if (teks) { el.textContent = teks; el.hidden = false; }
+    else { el.textContent = ''; el.hidden = true; }
+  }
+
   function applyTranslations() {
     document.documentElement.lang = state.locale;
     $('binder-title').textContent = t('ui.binder.title');
+    var gw = $('assist-group-work'), gs = $('assist-group-settings');
+    if (gw) gw.textContent = t('ui.group.work');
+    if (gs) gs.textContent = t('ui.group.settings');
     $('btn-new-chapter').textContent = t('ui.binder.new');
     var temaKeys = ['ui.theme.sepia', 'ui.theme.dark', 'ui.theme.light'];
     Array.prototype.forEach.call($('theme-switch').querySelectorAll('button'),
@@ -2921,31 +3039,40 @@ textarea { resize: vertical; }
     judul.className = 'muted';
     judul.textContent = t('ui.continuity.estimate_title');
     box.appendChild(judul);
-    var baris = [
-      ['ui.continuity.chars', String(data.chars || 0)],
-      ['ui.continuity.tokens_in', String(data.input_tokens || 0)],
-      ['ui.continuity.tokens_out', String(data.output_tokens || 0)],
-      ['ui.continuity.cost', data.price
-        ? formatUSD(data.price.total_usd) + ' (' + t('ui.continuity.estimate_label') + ')'
-        : t('ui.continuity.unknown_price')]
-    ];
-    var dl = document.createElement('dl');
-    dl.className = 'estimate-rows';
-    baris.forEach(function (r) {
-      var dt = document.createElement('dt');
-      dt.textContent = t(r[0]);
-      var dd = document.createElement('dd');
-      dd.setAttribute('data-field', r[0]);
-      dd.textContent = r[1];
-      dl.appendChild(dt); dl.appendChild(dd);
-    });
-    box.appendChild(dl);
-    if (data.model) {
-      var model = document.createElement('div');
-      model.className = 'muted';
-      model.textContent = data.model;
-      box.appendChild(model);
+    var line = document.createElement('div');
+    line.className = 'estimate-line';
+    // Satu metrik = label kecil + angka tebal, dipisah garis tipis.
+    function seg(label, nilai, cls, field) {
+      var s = document.createElement('span');
+      if (cls) s.className = cls;
+      if (field) s.setAttribute('data-field', field);
+      var k = document.createElement('span');
+      k.className = 'est-key';
+      k.textContent = label;
+      var v = document.createElement('span');
+      v.className = 'est-value';
+      v.textContent = nilai;
+      s.appendChild(k);
+      s.appendChild(v);
+      line.appendChild(s);
+      return s;
     }
+    seg(t('ui.continuity.chars'), String(data.chars || 0), '', 'ui.continuity.chars');
+    seg(t('ui.continuity.tokens_in'), String(data.input_tokens || 0), '',
+        'ui.continuity.tokens_in');
+    seg(t('ui.continuity.tokens_out'), String(data.output_tokens || 0), '',
+        'ui.continuity.tokens_out');
+    seg(t('ui.continuity.cost'), data.price
+      ? formatUSD(data.price.total_usd)
+      : t('ui.continuity.unknown_price'), 'est-cost', 'ui.continuity.cost');
+    if (data.model) {
+      var m = document.createElement('span');
+      m.className = 'est-model';
+      m.setAttribute('data-field', 'model');
+      m.textContent = data.model;
+      line.appendChild(m);
+    }
+    box.appendChild(line);
   }
 
   function copyWithoutShifts(teks) {
@@ -3052,6 +3179,7 @@ textarea { resize: vertical; }
       jumlah.textContent += ' · ' + t('ui.continuity.ignored', { n: daftar.length - tampil });
     }
     box.insertBefore(jumlah, box.firstChild);
+    setSectionBadge('continuity-badge', tampil ? t('ui.continuity.count', { n: tampil }) : '');
   }
 
   function runContinuity() {
