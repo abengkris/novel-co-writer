@@ -14,8 +14,6 @@ import os
 import sys
 from pathlib import Path
 
-import project_paths
-
 DEFAULT = "id"
 CODES = ("id", "en")
 _ACTIVE = DEFAULT
@@ -26,7 +24,16 @@ def _catalog_dir():
     candidates = [
         Path(__file__).resolve().parent / "data" / "messages",
     ]
-    for akar in project_paths.data_share_dirs():
+    # Cadangan: `messages` bisa dimuat sendirian (mis. dari finder editable
+    # lama) tanpa akar repo di sys.path. Impor malas supaya modul ini tetap
+    # bisa berdiri sendiri, dan jatuh ke jalur di samping berkas bila
+    # `project_paths` tak terjangkau.
+    try:
+        import project_paths
+        akar_paket = project_paths.data_share_dirs()
+    except ImportError:  # pragma: no cover - hanya pada pemuatan terpisah
+        akar_paket = []
+    for akar in akar_paket:
         candidates.append(akar / "data" / "messages")
     for candidate in candidates:
         if candidate.is_dir():
