@@ -86,7 +86,10 @@ jobs:
           name: dist
           path: dist/
       - name: Unggah ke PyPI
-        # pypa/gh-action-pypi-publish v1.14.3 (commit aef6c9b)
-        uses: pypa/gh-action-pypi-publish@aef6c9b6e301dc803e1bc9133e9ce67ae9b0906b
+        # Aksi ini menurunkan tag gambar Docker-nya dari `github.action_ref`,
+        # jadi mematen ke SHA penuh justru gagal (`ghcr.io/...:<sha>: not found`).
+        # Tag versi dipakai sebagai gantinya: tak mengambang seperti branch, dan
+        # gambar `v1.14.3` benar-benar ada di ghcr.io.
+        uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: dist/

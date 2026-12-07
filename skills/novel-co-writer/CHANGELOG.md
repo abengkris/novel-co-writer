@@ -12,6 +12,11 @@ dijalankan siapa pun.
   `pyproject.toml`, karena nomor versi PyPI tidak bisa dipakai ulang.
 - `docs/publish.md` baru: alur rilis, pendaftaran *pending publisher* sekali
   saja, cara tulis cadangan dengan token, dan uji-coba di TestPyPI.
+- Aksi publikasi dipaten ke `pypa/gh-action-pypi-publish@v1.14.3`, bukan ke
+  SHA. Aksi itu menurunkan tag gambar Docker-nya dari `github.action_ref`,
+  sehingga paten SHA membuat unggahan gagal dengan
+  `ghcr.io/...:<sha>: not found`; tag versi tidak mengambang dan gambarnya ada.
+  `tests/test_publish.py` menjaga agar tak ada `uses:` yang mengambang.
 - `docs/install.md`: `pip install novel-co-writer` kini jadi cara pertama;
   catatan venv (`EXTERNALLY-MANAGED`), larangan `--no-build-isolation` di venv
   baru, dan jalur pasang langsung dari tag Git.

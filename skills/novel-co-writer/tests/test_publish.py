@@ -35,13 +35,18 @@ class PublikasiTest(unittest.TestCase):
         self.assertNotIn("PYPI_API_TOKEN", self.teks)
         self.assertNotIn("password:", self.teks)
 
-    def test_aksi_dipaten_di_sha_bukan_tag_mengambang(self):
+    def test_aksi_dipaten_bukan_tag_mengambang(self):
+        # Semua `uses:` harus dipaten: baik ke tag versi (`@v1.14.3`) maupun ke
+        # SHA penuh. Branch mengambang seperti `@main`/`@release/v1` ditolak,
+        # dan `@v1`/`@v2` juga ditolak karena bergerak antar rilis.
         for baris in self.teks.splitlines():
             if "uses:" in baris:
                 rujukan = baris.split("uses:", 1)[1].strip()
                 with self.subTest(rujukan=rujukan):
-                    self.assertRegex(rujukan, r"@[0-9a-f]{40}$",
-                                     f"{rujukan} harus dipaten ke SHA penuh")
+                    self.assertRegex(
+                        rujukan,
+                        r"@([0-9a-f]{40}|v\d+\.\d+\.\d+)$",
+                        f"{rujukan} harus dipaten ke SHA atau tag versi penuh")
 
     def test_nama_proyek_cocok_dengan_metadata(self):
         nama = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["name"]
