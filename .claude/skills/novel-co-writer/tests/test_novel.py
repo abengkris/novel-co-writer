@@ -578,12 +578,35 @@ class KemasanTest(unittest.TestCase):
             proyek = tmp / "buku"
             assert novel.run(["init", "--vendored", str(proyek),
                               "--title", "S", "--author", "A"])[0] == 0
-            for nama in ("novel.py", "publishing.py", "messages.py"):
+            for nama in ("novel.py", "project_paths.py", "publishing.py",
+                         "messages.py"):
                 self.assertTrue((proyek / nama).exists(), nama)
             r = subprocess.run([sys.executable, "-B", str(proyek / "novel.py"), "doctor"],
                                cwd=str(proyek), capture_output=True, text=True)
             self.assertNotIn("ModuleNotFoundError", r.stderr)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_install_sh_menyalin_semua_modul_inti(self):
+        # Instalasi skill dijalankan dari salinan; setiap modul yang diimpor
+        # `novel.py` dan `detect.py` harus ikut tersalin.
+        skrip = (AKAR / "install.sh").read_text(encoding="utf-8")
+        for nama in ("novel.py", "project_paths.py", "publishing.py",
+                     "detect.py", "writer.py", "messages.py"):
+            self.assertIn(nama, skrip, nama)
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-instal-"))
+        try:
+            r = subprocess.run(["bash", str(AKAR / "install.sh"), str(tmp / "skills")],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            dest = tmp / "skills" / "novel-co-writer"
+            r = subprocess.run([sys.executable, "-B", str(dest / "novel.py"), "--version"],
+                               cwd=str(tmp), capture_output=True, text=True,
+                               env={"PATH": os.environ.get("PATH", "")})
+            self.assertNotIn("ModuleNotFoundError", r.stderr)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn(novel.VERSI, r.stdout)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

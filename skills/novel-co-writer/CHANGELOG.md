@@ -6,6 +6,16 @@ Web UI menutup Kelompok A sampai D2, menyiapkan `.ncw/` sebagai tata letak
 proyek baru, dan merapikan panel kanan. Tidak ada perintah CLI yang berubah
 perilakunya.
 
+### Perbaikan pasca-rilis
+
+`install.sh` tidak menyalin `project_paths.py`, sehingga paket skill hasil
+instalasi gagal impor (`ModuleNotFoundError`) karena `novel.py` dan `detect.py`
+mengimpor modul itu. Skrip kini menyalinnya, cek isi wheel mencatatnya, dan
+`tests/test_novel.py` menambah `test_install_sh_menyalin_semua_modul_inti` yang
+menjalankan `install.sh` sungguhan lalu memanggil `novel.py --version` dari
+salinan. Versi tetap 2.34.0 karena tag `v2.34.0` dipindahkan ke commit rilis
+final sebelum ada yang memasangnya.
+
 ### Panel Asisten yang lebih rapi
 
 Panel kanan tadinya menumpuk sembilan blok dalam satu gulungan panjang dan
