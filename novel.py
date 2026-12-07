@@ -9,7 +9,8 @@ Perintah:
     python3 novel.py compare lama.md baru.md [--ketat]
     python3 novel.py kit 6
 
-Semua perintah dijalankan dari akar proyek novel (folder yang berisi novel.json).
+Semua perintah dijalankan dari akar proyek novel (folder yang berisi .ncw/,
+atau novel.json untuk proyek lama).
 """
 
 import argparse
@@ -35,6 +36,7 @@ import publishing
 import detect
 import writer
 import messages
+import project_paths
 
 AKAR = Path(__file__).resolve().parent
 VERSI = "2.33.1"
@@ -93,11 +95,27 @@ def tulis(path, teks):
 
 
 def muat(project="."):
-    p = Path(project) / "novel.json"
-    if not p.exists():
+    akar = Path(project).resolve()
+    jalur = project_paths.resolve_paths(akar)
+    if not jalur.project_file.is_file():
         sys.exit(messages.t("common.no_novel"))
-    cfg = publishing.gabung(BAWAAN, publishing.muat_json(p))
-    cfg["_akar"] = Path(project).resolve()
+    # `publishing.muat_json` memberi pesan galat yang menyebut berkas dan baris,
+    # jadi JSON rusak di `.ncw/project.json` sama jelasnya dengan di novel.json.
+    data = publishing.muat_json(jalur.project_file)
+    if not isinstance(data, dict):
+        sys.exit(messages.t("common.no_novel"))
+    if jalur.has_ncw:
+        # Mode `.ncw/` memisahkan codex ke berkasnya sendiri.
+        codex = publishing.muat_json(jalur.codex_file) if jalur.codex_file.is_file() else []
+    else:
+        codex = data.pop("codex", None)
+    cfg = publishing.gabung(BAWAAN, data)
+    # Satukan lagi supaya pemanggil lama tetap melihat `cfg["codex"]` tanpa
+    # tahu tata letaknya. Mode lama sudah memuatnya di dalam novel.json.
+    if isinstance(codex, list) and codex:
+        cfg["codex"] = codex
+    cfg["_akar"] = akar
+    cfg["_paths"] = jalur
     return cfg
 
 
@@ -217,20 +235,33 @@ def cmd_init(args):
         "date": args.date,
         "uuid": f"urn:uuid:{uuid.uuid4()}",
     })
-    tulis(dest / "novel.json", json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+    # Proyek baru memakai `.ncw/` sejak awal. Codex kosong dibuat sebagai `[]`
+    # supaya lokasinya jelas dan tidak perlu ditebak saat pertama kali diisi.
+    codex_awal = cfg.pop("codex", [])
+    if not isinstance(codex_awal, list):
+        codex_awal = []
+    jalur = project_paths.init_ncw(dest)
+    project_paths.write_json(jalur / project_paths.PROJECT_FILE, cfg)
+    project_paths.write_json(jalur / project_paths.CODEX_FILE, codex_awal)
+    sumber_pub = TEMPLATE / "publishing.json"
+    if sumber_pub.is_file():
+        tulis(jalur / project_paths.PUBLISHING_FILE,
+              sumber_pub.read_text(encoding="utf-8"))
+    project_paths.write_json(jalur / project_paths.WORKSPACE_FILE, {})
 
     tulis(dest / ".gitignore",
           "output/\ndrafts/\nrewrite/\nrevisions/\n"
-          ".novel.lock\n.novel.lock.hold\n*.novel-tmp\n.novel-history/\n")
+          ".novel.lock\n.novel.lock.hold\n*.novel-tmp\n")
     if args.vendored:
         for nama in ("novel.py", "publishing.py", "detect.py", "writer.py",
-                     "messages.py"):
+                     "messages.py", "project_paths.py"):
             src = AKAR / nama
             if src.exists():
                 shutil.copy2(src, dest / nama)
         if (AKAR / "data").exists():
             shutil.copytree(AKAR / "data", dest / "data", dirs_exist_ok=True)
     print(messages.t("init.done", path=dest))
+    print(messages.t("init.ncw"))
     print(messages.t("init.next"))
     perintah = f"{sys.executable} {AKAR / 'novel.py'}"
     for i in range(1, 3):
@@ -265,7 +296,7 @@ def _deteksi_metadata(akar):
 def _tambah_gitignore(akar):
     jalur = akar / ".gitignore"
     butuh = ["output/", "drafts/", "rewrite/", "revisions/",
-             ".novel.lock", ".novel.lock.hold", "*.novel-tmp", ".novel-history/"]
+             ".novel.lock", ".novel.lock.hold", "*.novel-tmp"]
     lama = jalur.read_text(encoding="utf-8").splitlines() if jalur.is_file() else []
     baru = [b for b in butuh if b not in lama]
     if not baru and jalur.is_file():
@@ -278,7 +309,7 @@ def cmd_adopsi(args):
     akar = Path(args.folder).expanduser().resolve()
     if not akar.is_dir():
         sys.exit(messages.t("adopsi.no_folder", path=akar))
-    if (akar / "novel.json").exists():
+    if (akar / "novel.json").exists() or project_paths.has_ncw(akar):
         sys.exit(messages.t("adopsi.exists"))
     if not ((akar / "chapters").is_dir() or (akar / "bible").is_dir()):
         sys.exit(messages.t("adopsi.not_project"))
@@ -292,10 +323,12 @@ def cmd_adopsi(args):
         "date": args.date or time.strftime("%Y-%m-%d"),
         "uuid": uuid_ada or f"urn:uuid:{uuid.uuid4()}",
     })
-    tulis(akar / "novel.json", json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
-
-    if not (akar / "publishing.json").exists() and (TEMPLATE / "publishing.json").is_file():
-        tulis(akar / "publishing.json",
+    ncw = project_paths.init_ncw(akar)
+    project_paths.write_json(ncw / project_paths.PROJECT_FILE, cfg)
+    project_paths.write_json(ncw / project_paths.CODEX_FILE, [])
+    project_paths.write_json(ncw / project_paths.WORKSPACE_FILE, {})
+    if not (ncw / project_paths.PUBLISHING_FILE).exists() and (TEMPLATE / "publishing.json").is_file():
+        tulis(ncw / project_paths.PUBLISHING_FILE,
               (TEMPLATE / "publishing.json").read_text(encoding="utf-8"))
     for nama in ("output", "drafts", "scenes"):
         (akar / nama).mkdir(exist_ok=True)
@@ -312,6 +345,116 @@ def cmd_adopsi(args):
     perintah = f"{sys.executable} {AKAR / 'novel.py'}"
     print(f"  {perintah} check")
     print(f"  {perintah} build")
+
+
+# ---------------------------------------------------------------- migrate
+
+def _salin_terverifikasi(sumber, tujuan):
+    """Salin berkas lalu pastikan isinya identik sebelum sumber dihapus."""
+    tujuan.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(sumber, tujuan)
+    if sumber.read_bytes() != tujuan.read_bytes():
+        raise RuntimeError(f"Salinan tidak cocok: {sumber} -> {tujuan}")
+    return tujuan
+
+
+def _pindah_pohon(sumber, tujuan):
+    """Salin seluruh isi direktori dengan verifikasi, tanpa menghapus sumber.
+
+    Sumber baru dihapus pemanggil setelah pergantian direktori berhasil, agar
+    kegagalan di tengah jalan tidak pernah menghilangkan data riwayat lama.
+    """
+    if not sumber.is_dir():
+        return 0
+    jumlah = 0
+    for p in sorted(sumber.rglob("*")):
+        if p.is_dir():
+            continue
+        rel = p.relative_to(sumber)
+        _salin_terverifikasi(p, tujuan / rel)
+        jumlah += 1
+    return jumlah
+
+
+def cmd_migrate_ncw(args):
+    """Pindahkan proyek mode lama ke tata letak ``.ncw/`` tanpa kehilangan data."""
+    akar = Path(args.folder).expanduser().resolve()
+    if not akar.is_dir():
+        sys.exit(messages.t("migrate.no_folder", path=akar))
+    if project_paths.has_ncw(akar):
+        sys.exit(messages.t("migrate.sudah", path=akar / project_paths.NCW_DIR))
+    sumber = project_paths.resolve_paths(akar)
+    if not sumber.project_file.is_file():
+        sys.exit(messages.t("migrate.bukan_legacy", path=sumber.project_file))
+
+    try:
+        data = json.loads(sumber.project_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        sys.exit(messages.t("migrate.rusak", path=sumber.project_file, galat=e))
+    if not isinstance(data, dict):
+        sys.exit(messages.t("migrate.rusak", path=sumber.project_file,
+                            galat="bukan objek JSON"))
+
+    terbakar = getattr(args, "dry_run", False)
+    if terbakar:
+        print(messages.t("migrate.preview", path=akar))
+        print(f"  novel.json    -> .ncw/project.json + .ncw/codex.json")
+        if sumber.legacy_publishing_file.is_file():
+            print("  publishing.json -> .ncw/publishing.json")
+        if sumber.legacy_history_dir.is_dir():
+            jumlah = sum(1 for p in sumber.legacy_history_dir.rglob("*") if p.is_file())
+            print(f"  .novel_history/ -> .ncw/history/ ({jumlah} berkas)")
+        print(messages.t("migrate.preview_next"))
+        return 0
+
+    # Tulis ke folder sementara lebih dulu: kalau ada galat di tengah jalan,
+    # proyek lama tetap utuh dan bisa dijalankan seperti biasa.
+    sementara = akar / (".ncw-migrasi-%s" % uuid.uuid4().hex[:8])
+    try:
+        sementara.mkdir(parents=True, exist_ok=False)
+        meta = dict(data)
+        codex = meta.pop("codex", [])
+        if not isinstance(codex, list):
+            codex = []
+        project_paths.write_json(sementara / project_paths.PROJECT_FILE, meta)
+        project_paths.write_json(sementara / project_paths.CODEX_FILE, codex)
+        project_paths.write_json(sementara / project_paths.WORKSPACE_FILE, {})
+        project_paths.ensure_ncw_gitignore(sementara)
+        (sementara / project_paths.HISTORY_DIR).mkdir(exist_ok=True)
+
+        if sumber.legacy_publishing_file.is_file():
+            _salin_terverifikasi(sumber.legacy_publishing_file,
+                                 sementara / project_paths.PUBLISHING_FILE)
+        if sumber.legacy_history_dir.is_dir():
+            _pindah_pohon(sumber.legacy_history_dir,
+                          sementara / project_paths.HISTORY_DIR)
+
+        # Verifikasi akhir sebelum mengumumkan keberhasilan.
+        for nama in (project_paths.PROJECT_FILE, project_paths.CODEX_FILE,
+                     project_paths.WORKSPACE_FILE):
+            if not (sementara / nama).is_file():
+                raise RuntimeError(f"Berkas hasil migrasi hilang: {nama}")
+        project_paths.read_json(sementara / project_paths.PROJECT_FILE, {})
+        if json.loads((sementara / project_paths.PROJECT_FILE).read_text(
+                encoding="utf-8")) != meta:
+            raise RuntimeError("project.json hasil migrasi tidak cocok")
+
+        tujuan = akar / project_paths.NCW_DIR
+        os.replace(sementara, tujuan)
+    except Exception as e:
+        shutil.rmtree(sementara, ignore_errors=True)
+        sys.exit(messages.t("migrate.gagal", galat=e))
+
+    # Baru sekarang berkas lama boleh dihapus: `.ncw/` sudah berisi semuanya.
+    sumber.legacy_novel_file.unlink()
+    if sumber.legacy_publishing_file.is_file():
+        sumber.legacy_publishing_file.unlink()
+    if sumber.legacy_history_dir.is_dir():
+        shutil.rmtree(sumber.legacy_history_dir, ignore_errors=True)
+    _tambah_gitignore(akar)
+    print(messages.t("migrate.done", path=akar / project_paths.NCW_DIR))
+    print(messages.t("migrate.next"))
+    return 0
 
 
 # ---------------------------------------------------------------- build
@@ -812,7 +955,21 @@ def cmd_riset(args):
 
 
 SNAPSHOT_FOLDER = ("chapters", "bible", "scenes")
-SNAPSHOT_BERKAS = ("novel.json", "publishing.json")
+
+
+def _berkas_snapshot_cfg(akar):
+    """Berkas konfigurasi yang ikut snapshot, sesuai mode tata letak.
+
+    Di mode ``.ncw/`` ketiganya ada di dalam direktori itu; di mode lama
+    keduanya di akar. ``history/`` dan ``workspace.json`` sengaja tidak ikut:
+    keduanya lokal mesin dan bisa sangat besar.
+    """
+    jalur = project_paths.resolve_paths(akar)
+    if jalur.has_ncw:
+        kandidat = [jalur.project_file, jalur.codex_file, jalur.publishing_file]
+    else:
+        kandidat = [jalur.project_file, jalur.publishing_file]
+    return [(p.relative_to(jalur.root).as_posix(), p) for p in kandidat if p.is_file()]
 
 
 def _label_snapshot(label=None):
@@ -841,13 +998,11 @@ def _berkas_snapshot(dasar):
             rel = p.relative_to(dasar).as_posix()
             data = p.read_bytes()
             daftar[rel] = (len(data), hashlib.sha256(data).hexdigest())
-    for nama in SNAPSHOT_BERKAS:
-        p = dasar / nama
-        if p.exists():
-            if not p.is_file():
-                raise RuntimeError(f"Bukan berkas valid: {nama}")
-            data = p.read_bytes()
-            daftar[nama] = (len(data), hashlib.sha256(data).hexdigest())
+    for rel, p in _berkas_snapshot_cfg(dasar):
+        if not p.is_file():
+            raise RuntimeError(f"Bukan berkas valid: {rel}")
+        data = p.read_bytes()
+        daftar[rel] = (len(data), hashlib.sha256(data).hexdigest())
     return daftar
 
 
@@ -879,21 +1034,19 @@ def _validasi_sumber_restore(src):
     src = Path(src)
     if not src.is_dir():
         raise RuntimeError(f"Snapshot tidak ditemukan: {src}")
-    ada_isi = any((src / sub).is_dir() for sub in SNAPSHOT_FOLDER) or any(
-        (src / nama).is_file() for nama in SNAPSHOT_BERKAS
+    ada_isi = any((src / sub).is_dir() for sub in SNAPSHOT_FOLDER) or bool(
+        _berkas_snapshot_cfg(src)
     )
     if not ada_isi:
         raise RuntimeError(f"Snapshot kosong atau rusak: {src}")
     berkas = _berkas_snapshot(src)
     if not berkas:
         raise RuntimeError(f"Snapshot tidak berisi berkas yang dapat dipulihkan: {src}")
-    for nama in SNAPSHOT_BERKAS:
-        p = src / nama
-        if p.exists():
-            try:
-                json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as e:
-                raise RuntimeError(f"Berkas {nama} di snapshot rusak: {e}") from e
+    for rel, p in _berkas_snapshot_cfg(src):
+        try:
+            json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            raise RuntimeError(f"Berkas {rel} di snapshot rusak: {e}") from e
     return True
 
 
@@ -915,10 +1068,10 @@ def buat_snapshot(akar, label=None):
             src = akar / sub
             if src.exists():
                 shutil.copytree(src, tmp / sub)
-        for nama in SNAPSHOT_BERKAS:
-            src = akar / nama
-            if src.exists():
-                shutil.copy2(src, tmp / nama)
+        for rel, src in _berkas_snapshot_cfg(akar):
+            tujuan = tmp / rel
+            tujuan.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, tujuan)
         verifikasi_snapshot(akar, tmp)
         os.replace(tmp, dest)
         verifikasi_snapshot(akar, dest)
@@ -966,9 +1119,10 @@ def cmd_snapshot(args):
         for sub in SNAPSHOT_FOLDER:
             if (src / sub).exists():
                 shutil.copytree(src / sub, akar / sub, dirs_exist_ok=True)
-        for nama in SNAPSHOT_BERKAS:
-            if (src / nama).exists():
-                shutil.copy2(src / nama, akar / nama)
+        for rel, _ in _berkas_snapshot_cfg(src):
+            tujuan = akar / rel
+            tujuan.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src / rel, tujuan)
         print(f"Dipulihkan dari {src.name}. Cadangan sebelumnya: {cadangan.name}")
         return 0
 
@@ -2215,7 +2369,9 @@ def cmd_doctor(args):
     print(f"{'ok  ' if DATA.exists() else 'WARN'} kbbi: {DATA.name}")
     try:
         cfg = muat(args.dir)
-        print(f"ok   novel.json: {cfg['title']}")
+        jalur_aktif = cfg.get("_paths") or project_paths.resolve_paths(cfg["_akar"])
+        label_cfg = jalur_aktif.project_file.relative_to(cfg["_akar"]).as_posix()
+        print(f"ok   {label_cfg}: {cfg['title']}")
         for k in ("glossary", "timeline", "voice_card"):
             p = cfg["_akar"] / cfg[k]
             print(f"{'ok  ' if p.exists() else 'WARN'} {k}: {p.name}")
@@ -2237,7 +2393,8 @@ PERINTAH_MENULIS = frozenset({
     # "write" menulis drafts/bab-NN.md lalu memanggil context; lock reentrant
     # membuat context (yang juga mengunci bila berdiri sendiri) aman di dalamnya.
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
-    "pacing", "pdf", "pitch", "promote", "report", "review", "riset", "serial",
+    "migrate-ncw", "pacing", "pdf", "pitch", "promote", "report", "review",
+    "riset", "serial",
     "sinopsis", "snapshot", "write",
 })
 
@@ -2249,7 +2406,7 @@ def _jalankan(args):
     # global flag counts for terminal messages (stored as message_lang).
     messages.select(getattr(args, "message_lang", None), messages.project_language(akar))
     nama = getattr(args, "cmd", "")
-    pakai_lock = nama in PERINTAH_MENULIS and (akar / "novel.json").exists()
+    pakai_lock = nama in PERINTAH_MENULIS and project_paths.projects_present(akar)
     if not pakai_lock:
         hasil = args.func(args)
         return hasil if isinstance(hasil, int) else 0
@@ -2298,14 +2455,14 @@ def main(argv=None):
     )
     ap.add_argument("--dir", default=".", help="akar proyek novel (default: direktori saat ini)")
     ap.add_argument("--lang", help="bahasa pesan terminal: id atau en "
-                                   "(default: NOVEL_LANG, lalu language di novel.json)")
+                                   "(default: NOVEL_LANG, lalu language di .ncw/project.json atau novel.json)")
     ap.add_argument("--version", action="version", version=f"novel-co-writer {VERSI}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser(
         "init",
         help="buat proyek novel baru",
-        description="Membuat struktur proyek, novel.json, dan template bible.",
+        description="Membuat struktur proyek, .ncw/ berisi konfigurasi, dan template bible.",
         epilog="Contoh: novel init ./buku --title \"Judul\" --author \"Nama\" --lang id",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -2320,9 +2477,9 @@ def main(argv=None):
 
     p = sub.add_parser(
         "adopsi",
-        help="pakai folder proyek lama tanpa novel.json",
-        description=("Membuat novel.json (dan publishing.json) untuk folder yang sudah "
-                     "berisi chapters/ atau bible/, tanpa mengubah naskah."),
+        help="pakai folder proyek lama tanpa konfigurasi",
+        description=("Membuat .ncw/ (project.json, codex.json, publishing.json) untuk "
+                     "folder yang sudah berisi chapters/ atau bible/, tanpa mengubah naskah."),
         epilog='Contoh: novel adopsi ~/novel/buku-lama --author "Nama"',
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -2333,6 +2490,21 @@ def main(argv=None):
     p.add_argument("--lang", default="id", help="kode bahasa (default: id)")
     p.add_argument("--date", help="tanggal ISO (default: hari ini)")
     p.set_defaults(func=cmd_adopsi)
+
+    p = sub.add_parser(
+        "migrate-ncw",
+        help="pindahkan proyek lama ke direktori .ncw/",
+        description=("Memindahkan novel.json, publishing.json, dan riwayat ke dalam "
+                     ".ncw/ agar konfigurasi ikut pindah bersama folder buku. "
+                     "Proyek yang sudah memakai .ncw/ ditolak."),
+        epilog="Contoh: novel migrate-ncw   |   novel migrate-ncw ~/novel/buku --dry-run",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("folder", nargs="?", default=".",
+                   help="akar proyek lama (default: direktori saat ini)")
+    p.add_argument("--dry-run", action="store_true",
+                   help="tampilkan rencana migrasi tanpa menulis apa pun")
+    p.set_defaults(func=cmd_migrate_ncw)
 
     p = sub.add_parser(
         "build",

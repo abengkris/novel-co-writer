@@ -32,7 +32,9 @@ _ENV = getattr(os, "environ")
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import _fixtures  # noqa: E402
 import novel  # noqa: E402
 import webui  # noqa: E402
 import messages  # noqa: E402
@@ -626,7 +628,7 @@ class WebUITest(unittest.TestCase):
         self.assertGreater(data["kata"], 0)
 
     def test_file_akar_diizinkan(self):
-        status, data = self.json_get("/api/file?path=novel.json")
+        status, data = self.json_get("/api/file?path=.ncw/project.json")
         self.assertEqual(status, 200)
         self.assertIn("Warung Uji", data["isi"])
 
@@ -1466,8 +1468,8 @@ class ApiBaruWebTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["codex"][0]["id"], "aria")
         self.assertEqual(data["codex"][0]["aliases"], ["Ar"])
-        tersimpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
-        self.assertEqual(tersimpan["codex"][0]["name"], "Aria")
+        tersimpan = _fixtures.baca_codex(self.proyek)
+        self.assertEqual(tersimpan[0]["name"], "Aria")
 
     def test_pdf_font_disimpan_dan_dikembalikan_bootstrap(self):
         status, data = self.server.kirim(
@@ -1476,7 +1478,7 @@ class ApiBaruWebTest(unittest.TestCase):
         self.assertEqual(status, 200)
         status, boot, _ = self.server.get_json("/api/bootstrap")
         self.assertEqual(boot["pdf_font"], "DejaVu Serif")
-        tersimpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        tersimpan = _fixtures.baca_project(self.proyek)
         self.assertEqual(tersimpan["pdf_font"], "DejaVu Serif")
         self.assertIn("pdf_font", boot)
 
@@ -1529,7 +1531,7 @@ class KonteksAITest(unittest.TestCase):
         self.isi = ("# Bab 1\n\nArum membuka warung. Hujan turun di Pasar Sari.\n"
                     "Arum menutup pintu, lalu pergi.\n")
         (self.proyek / "chapters" / "bab-01.md").write_text(self.isi, encoding="utf-8")
-        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg = _fixtures.baca_full(self.proyek)
         cfg["voice_guide"] = "Kalimat pendek, dialog dengan tanda kutip lurus."
         cfg["codex"] = [
             {"id": "arum", "name": "Arum", "type": "character",
@@ -1539,8 +1541,7 @@ class KonteksAITest(unittest.TestCase):
             {"id": "tak-muncul", "name": "Zubair", "type": "character",
              "summary": "Tidak ada di bab ini.", "aliases": []},
         ]
-        (self.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(self.proyek, cfg)
 
     def test_context_window_memotong_sekitar_pilihan(self):
         teks = self.isi
@@ -1741,13 +1742,12 @@ class CodexBibleTest(unittest.TestCase):
         self._tulis("bible/voice-penulis.md", "# Voice\n\nKalimat pendek, dialogue tajam.\n")
 
     def _cfg(self):
-        return json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        return _fixtures.baca_full(self.proyek)
 
     def _set_cfg(self, **kw):
         cfg = self._cfg()
         cfg.update(kw)
-        (self.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(self.proyek, cfg)
 
     def test_entri_diturunkan_dengan_tipe_dan_alias_benar(self):
         codex = webui._bible_codex(self.proyek)
@@ -1875,7 +1875,7 @@ class SnapshotLamaTest(unittest.TestCase):
                          .read_text(encoding="utf-8"), self.isi_lama)
         # Pemulihan tidak memindahkan berkas lama, dan versi sekarang disnapshot.
         self.assertTrue(self.salinan.is_file())
-        self.assertTrue(any((self.proyek / ".novel_history").glob("bab-01_*.md")))
+        self.assertTrue(any(_fixtures.history_dir(self.proyek).glob("bab-01_*.md")))
 
     def test_nama_snapshot_lama_tidak_boleh_traversal(self):
         for nama in ("../bab-01.md", "../../novel.json", "x.md", ""):
@@ -2092,11 +2092,11 @@ class UnduhPdfTest(unittest.TestCase):
         self.assertIn("bab-01.pdf", kepala["Content-Disposition"])
 
     def test_tolak_berkas_di_luar_output(self):
-        status, _, _ = self._ambil("/api/unduh?path=novel.json")
+        status, _, _ = self._ambil("/api/unduh?path=chapters/bab-01.md")
         self.assertEqual(status, 403)
 
     def test_tolak_traversal(self):
-        status, _, _ = self._ambil("/api/unduh?path=output/../novel.json")
+        status, _, _ = self._ambil("/api/unduh?path=output/../chapters/bab-01.md")
         self.assertIn(status, (400, 403))
 
     def test_tolak_tipe_tidak_didukung(self):
@@ -2248,8 +2248,8 @@ class PohonBertingkatTest(unittest.TestCase):
         bab = pohon["chapters"][0]
         self.assertEqual(bab["rel"], bab["nama"])
         akar = {b["nama"]: b for b in pohon["akar"]}
-        self.assertIn("novel.json", akar)
-        self.assertEqual(akar["novel.json"]["rel"], "novel.json")
+        self.assertIn("project.json", akar)
+        self.assertEqual(akar["project.json"]["rel"], ".ncw/project.json")
 
     def test_bible_punya_subfolder(self):
         _, data, _ = self.server.get_json("/api/tree")
@@ -3793,7 +3793,7 @@ class CatatanRevisiTest(unittest.TestCase):
         })
         self.assertEqual(status, 200, data)
         self.assertEqual(data["crutch_words"], ["sangat", "kata panjang"])
-        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        simpan = _fixtures.baca_project(self.proyek)
         self.assertEqual(simpan["crutch_words"], ["sangat", "kata panjang"])
         status, boot, _ = self.server.get_json("/api/bootstrap")
         self.assertEqual(status, 200, boot)
@@ -3809,7 +3809,7 @@ class CatatanRevisiTest(unittest.TestCase):
                                          {"crutch_words": "hujan"})
         self.assertEqual(status, 400, data)
         self.assertEqual(data["error"]["kode"], "crutch_tidak_valid")
-        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        simpan = _fixtures.baca_project(self.proyek)
         self.assertNotIn("crutch_words", simpan)
 
     def test_html_ergonomi_d1_ada(self):
@@ -3846,15 +3846,14 @@ class RefactorAmanTest(unittest.TestCase):
                                                                   encoding="utf-8")
         (self.proyek / "scenes" / "bab-01.md").write_text(
             "# Rencana Adegan — Bab 1\n\n- POV: Arum\n", encoding="utf-8")
-        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg = _fixtures.baca_full(self.proyek)
         cfg["codex"] = [
             {"name": "Arum", "type": "character",
              "summary": "Arum tokoh utama.", "aliases": ["Ar"]},
             {"name": "Sari", "type": "character",
              "summary": "Sari tokoh kedua.", "aliases": []},
         ]
-        (self.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(self.proyek, cfg)
         self.server = ServerUji(self.proyek)
         self._hub.tambah_server(self.server)
 
@@ -3862,7 +3861,7 @@ class RefactorAmanTest(unittest.TestCase):
         jalur = []
         for pola in ("chapters/*.md", "scenes/*.md"):
             jalur.extend(sorted(self.proyek.glob(pola)))
-        jalur.append(self.proyek / "novel.json")
+        jalur.append(_fixtures.path_codex(self.proyek))
         return {p.relative_to(self.proyek).as_posix(): p.read_bytes()
                 for p in jalur}
 
@@ -3877,7 +3876,7 @@ class RefactorAmanTest(unittest.TestCase):
         self.assertEqual(data["total"], 6)
         jalur = {f["path"] for f in data["files"]}
         self.assertEqual(jalur, {"chapters/bab-01.md", "chapters/bab-03.md",
-                                 "scenes/bab-01.md", "novel.json"})
+                                 "scenes/bab-01.md", ".ncw/codex.json"})
         bab1 = [f for f in data["files"] if f["path"] == "chapters/bab-01.md"][0]
         self.assertEqual(bab1["count"], 2)
         self.assertEqual(bab1["lines"][0]["line"], 3)
@@ -3912,7 +3911,7 @@ class RefactorAmanTest(unittest.TestCase):
         })
         self.assertEqual(status, 200, data)
         self.assertEqual(data["total"], 6)
-        self.assertTrue(data["backup_dir"].startswith(".novel_history/refactor/"))
+        self.assertTrue(data["backup_dir"].startswith(".ncw/history/refactor/"))
         self.assertEqual(len(data["backups"]), 4)
         for rel in data["backups"]:
             cadangan = self.proyek / rel
@@ -3927,10 +3926,10 @@ class RefactorAmanTest(unittest.TestCase):
             "# Bab 3 — Pasar\n\nSari kembali.\n")
         self.assertIn("POV: Sari",
                       (self.proyek / "scenes" / "bab-01.md").read_text(encoding="utf-8"))
-        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["codex"][0]["name"], "Sari")
-        self.assertEqual(cfg["codex"][0]["summary"], "Sari tokoh utama.")
-        self.assertEqual(cfg["codex"][0]["aliases"], ["Ar"])
+        cfg = _fixtures.baca_codex(self.proyek)
+        self.assertEqual(cfg[0]["name"], "Sari")
+        self.assertEqual(cfg[0]["summary"], "Sari tokoh utama.")
+        self.assertEqual(cfg[0]["aliases"], ["Ar"])
 
     def test_apply_kosong_ditolak_tanpa_cadangan(self):
         status, data = self.server.kirim("POST", "/api/refactor/apply", {
@@ -3938,7 +3937,7 @@ class RefactorAmanTest(unittest.TestCase):
         })
         self.assertEqual(status, 400, data)
         self.assertEqual(data["error"]["kode"], "refactor_kosong")
-        self.assertFalse((self.proyek / ".novel_history" / "refactor").exists())
+        self.assertFalse((self.proyek / ".ncw" / "history" / "refactor").exists())
 
     def test_apply_payload_tidak_valid(self):
         status, data = self.server.kirim("POST", "/api/refactor/apply", {
@@ -3967,11 +3966,10 @@ class RefactorAmanTest(unittest.TestCase):
         self.assertEqual(sari["max_gap"], 7)
 
     def test_presence_hanya_tokoh_character(self):
-        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg = _fixtures.baca_full(self.proyek)
         cfg["codex"].append({"name": "Pasar Sari", "type": "location",
                              "summary": "Lokasi.", "aliases": []})
-        (self.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(self.proyek, cfg)
         status, data, _ = self.server.get_json("/api/analytics/presence")
         self.assertEqual(status, 200, data)
         self.assertEqual([c["name"] for c in data["characters"]],

@@ -19,6 +19,7 @@ TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AKAR))
 sys.path.insert(0, str(TESTS))
 
+import _fixtures  # noqa: E402
 import novel  # noqa: E402
 from test_webui import ServerUji  # noqa: E402
 
@@ -88,7 +89,7 @@ class TataLetakBaruTest(unittest.TestCase):
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
         (cls.proyek / "chapters" / "bab-02.md").write_text(ISIBAB2, encoding="utf-8")
-        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg = _fixtures.baca_full(cls.proyek)
         cfg["target_kata"] = 500
         cfg["daily_word_target"] = 500
         cfg["voice_guide"] = "Kalimat pendek. Dialog memakai tanda kutip lurus."
@@ -98,8 +99,7 @@ class TataLetakBaruTest(unittest.TestCase):
             {"id": "pasar-sari", "name": "Pasar Sari", "type": "location",
              "summary": "Pasar di ujung gang.", "aliases": []},
         ]
-        (cls.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(cls.proyek, cfg)
         cls.server = ServerUji(cls.proyek, token=TOKEN)
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
@@ -110,6 +110,12 @@ class TataLetakBaruTest(unittest.TestCase):
         cls.pw.stop()
         cls.server.tutup()
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        # State workspace kini persist di server, bukan hanya localStorage per
+        # konteks. Reset agar tiap tes mulai dari awal (bab-01 berisi 'Arum'),
+        # seperti isolasi localStorage lama.
+        (self.proyek / ".ncw" / "workspace.json").write_text("{}", encoding="utf-8")
 
     def buka(self, viewport, ponsel=False):
         konteks = self.browser.new_context(
@@ -492,8 +498,8 @@ class TataLetakBaruTest(unittest.TestCase):
         halaman.wait_for_function(
             "(n) => document.querySelectorAll('[data-testid=codex-card]').length > n",
             arg=awal, timeout=5000)
-        data = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
-        self.assertTrue(any(e.get("name") == "Warung Sari" for e in data["codex"]))
+        data = _fixtures.baca_codex(self.proyek)
+        self.assertTrue(any(e.get("name") == "Warung Sari" for e in data))
 
     def test_desktop_pintasan_zen_dan_toolbar(self):
         halaman, galat = self.buka({"width": 1280, "height": 900})
@@ -759,8 +765,8 @@ class CodexBibleVisTest(unittest.TestCase):
         halaman.wait_for_function(
             "() => document.querySelector('#codex-source').hidden === true",
             timeout=15000)
-        cfg = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
-        self.assertTrue(cfg.get("codex"), "impor harus menulis novel.json")
+        cfg = _fixtures.baca_full(self.proyek)
+        self.assertTrue(cfg.get("codex"), "impor harus menulis codex")
         self.assertIn("Kalimat pendek", cfg.get("voice_guide", ""))
         self.assertEqual(halaman.input_value("#voice-guide").strip(),
                          cfg["voice_guide"].strip())
@@ -805,13 +811,12 @@ class PohonAdeganKontinuitasTest(unittest.TestCase):
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
         (cls.proyek / "chapters" / "bab-02.md").write_text(ISIBAB2, encoding="utf-8")
         (cls.proyek / "scenes" / "bab-01.md").write_text(SCENES1, encoding="utf-8")
-        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg = _fixtures.baca_full(cls.proyek)
         cfg["codex"] = [
             {"id": "arum", "name": "Arum", "type": "character",
              "summary": "Penjual ayam yang ingin menulis lagi.", "aliases": []},
         ]
-        (cls.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(cls.proyek, cfg)
         cls.server = ServerUji(cls.proyek, token=TOKEN)
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
@@ -964,6 +969,146 @@ class PohonAdeganKontinuitasTest(unittest.TestCase):
         self.assertEqual(galat, [])
 
 
+class WorkspacePersistVisTest(unittest.TestCase):
+    """Theme, typografi, dan `Abaikan` bertahan setelah reload penuh.
+
+    Bukti inti untuk `.ncw/workspace.json`: localStorage dibersihkan sebelum
+    reload, jadi satu-satunya tempat nilai itu bisa bertahan adalah berkas
+    server.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        if not ada_chromium():
+            raise unittest.SkipTest("chromium untuk playwright belum terpasang")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-ws-"))
+        cls.proyek = cls.tmp / "buku"
+        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Workspace",
+                                "--author", "Uji"])
+        assert kode == 0, kode
+        (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
+        cfg = _fixtures.baca_full(cls.proyek)
+        cfg["codex"] = [
+            {"id": "arum", "name": "Arum", "type": "character",
+             "summary": "Penjual ayam.", "aliases": []},
+        ]
+        _fixtures.tulis_full(cls.proyek, cfg)
+        cls.server = ServerUji(cls.proyek, token=TOKEN)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    KUTIP = "Arum berdiri di ambang pintu warung ibunya."
+
+    def _rute_kontinuitas(self, halaman):
+        halaman.route(
+            lambda url: "/api/continuity/estimate" in url,
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps({"chapter": "bab-01", "title": "Bab 1 — Hujan",
+                                 "model": "gpt-4.1-mini", "price_known": True,
+                                 "chars": 4200, "input_tokens": 1050,
+                                 "output_tokens": 540, "sections": {},
+                                 "price": {"input_usd": 0.00042,
+                                           "output_usd": 0.000864,
+                                           "total_usd": 0.001284,
+                                           "currency": "USD"}})))
+        halaman.route(
+            lambda url: "/api/continuity/check" in url,
+            lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps({"chapter": "bab-01", "model": "gpt-4.1-mini",
+                                 "findings": [{
+                                     "category": "timeline",
+                                     "severity": "high",
+                                     "quote": self.KUTIP,
+                                     "issue": "Waktu tidak cocok dengan timeline.",
+                                     "reference": "bible/timeline.md",
+                                     "found": True}]})))
+
+    def _buka(self):
+        konteks = self.browser.new_context(viewport={"width": 1280, "height": 900})
+        konteks.set_extra_http_headers({"Authorization": "Bearer " + TOKEN})
+        halaman = konteks.new_page()
+        galat = []
+        halaman.on("pageerror", lambda e: galat.append(str(e)))
+        halaman.on("console", lambda m: m.type == "error" and galat.append(m.text))
+        self._rute_kontinuitas(halaman)
+        halaman.goto("http://127.0.0.1:%d/" % self.server.port,
+                     wait_until="networkidle")
+        halaman.wait_for_function(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t && t.value.includes('Arum'); }", timeout=15000)
+        self.addCleanup(konteks.close)
+        return halaman, galat
+
+    def _buka_tipografi(self, halaman):
+        if halaman.is_hidden('[data-testid="typography-popover"]'):
+            halaman.click('[data-testid="typography-button"]')
+            halaman.wait_for_selector('[data-testid="typography-popover"]',
+                                      state="visible", timeout=4000)
+
+    def test_tema_font_prosa_dan_abaikan_bertahan_setelah_reload(self):
+        halaman, galat = self._buka()
+
+        # 1) Ubah tema, font, dan ukuran prosa lewat popover.
+        self._buka_tipografi(halaman)
+        halaman.click('#theme-switch button[data-theme="dark"]')
+        halaman.click('#font-switch button[data-font="mono"]')
+        for _ in range(2):
+            halaman.click('[data-testid="prose-size-plus"]')
+        self.assertEqual(halaman.get_attribute("html", "data-theme"), "dark")
+        self.assertEqual(halaman.get_attribute("#workspace", "data-font"), "mono")
+
+        # 2) Abaikan satu temuan kontinuitas.
+        halaman.click("#tab-assistant")
+        halaman.click('[data-testid="continuity-run"]')
+        halaman.wait_for_selector('[data-testid="finding-card"]', timeout=8000)
+        halaman.click('[data-testid="finding-ignore"]')
+        halaman.wait_for_selector('[data-testid="finding-card"]',
+                                  state="detached", timeout=3000)
+
+        # 3) Tunggu debounce 500ms menulis ke server, lalu verifikasi disk.
+        halaman.wait_for_timeout(1200)
+        disk = json.loads((self.proyek / ".ncw" / "workspace.json")
+                          .read_text(encoding="utf-8"))
+        self.assertEqual(disk.get("theme"), "dark")
+        self.assertEqual(disk.get("font"), "mono")
+        self.assertEqual(disk.get("prose_size"), 20)
+        self.assertTrue(disk.get("ignored_findings"), "abaikan harus tersimpan")
+
+        # 4) Bersihkan localStorage lalu reload penuh: hanya server yang tersisa.
+        halaman.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
+        halaman.reload(wait_until="networkidle")
+        halaman.wait_for_function(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " return t && t.value.includes('Arum'); }", timeout=15000)
+
+        self.assertEqual(halaman.get_attribute("html", "data-theme"), "dark")
+        self.assertEqual(halaman.get_attribute("#workspace", "data-font"), "mono")
+        ukuran = halaman.evaluate(
+            "() => getComputedStyle(document.querySelector('#editor-textarea')).fontSize")
+        self.assertEqual(ukuran, "20px")
+        # localStorage benar-benar kosong untuk nilai itu; yang memulihkan server.
+        self.assertIn(halaman.evaluate("() => localStorage.getItem('ncw.theme')"),
+                      (None, "", "dark"))
+
+        # 5) Temuan yang diabaikan tetap tersembunyi setelah reload.
+        halaman.click("#tab-assistant")
+        halaman.click('[data-testid="continuity-run"]')
+        halaman.wait_for_timeout(500)
+        self.assertEqual(
+            halaman.locator('[data-testid="finding-card"]').count(), 0,
+            "temuan yang diabaikan harus tetap tersembunyi via workspace.json")
+        self.assertEqual(galat, [])
+
+
 def _manuskrip_d1():
     baris = ["# Bab 1 — Hujan", "",
              "Pagi itu hujan turun tipis. Arum membuka warung ibunya.", "",
@@ -989,10 +1134,9 @@ class ErgonomiD1Test(unittest.TestCase):
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(
             _manuskrip_d1(), encoding="utf-8")
-        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg = _fixtures.baca_full(cls.proyek)
         cfg["crutch_words"] = []
-        (cls.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(cls.proyek, cfg)
         cls.server = ServerUji(cls.proyek, token=TOKEN)
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
@@ -1083,7 +1227,7 @@ class ErgonomiD1Test(unittest.TestCase):
         halaman.click("#crutch-add")
         halaman.wait_for_selector("mark.diction-crutch", timeout=5000)
         self.assertGreater(halaman.locator("mark.diction-crutch").count(), 0)
-        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        simpan = _fixtures.baca_project(self.proyek)
         self.assertEqual(simpan.get("crutch_words"), ["warung"])
 
         # Hapus lagi; sorotan kata tongkat hilang.
@@ -1091,7 +1235,7 @@ class ErgonomiD1Test(unittest.TestCase):
         halaman.wait_for_function(
             "() => document.querySelectorAll('mark.diction-crutch').length === 0",
             timeout=5000)
-        simpan = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        simpan = _fixtures.baca_project(self.proyek)
         self.assertEqual(simpan.get("crutch_words"), [])
         self.assertEqual(galat, [])
 
@@ -1119,7 +1263,7 @@ class RefactorPresenceD2Test(unittest.TestCase):
                 teks, encoding="utf-8")
         (cls.proyek / "scenes" / "bab-01.md").write_text(
             "# Rencana Adegan — Bab 1\n\n- POV: Arum\n", encoding="utf-8")
-        cfg = json.loads((cls.proyek / "novel.json").read_text(encoding="utf-8"))
+        cfg = _fixtures.baca_full(cls.proyek)
         cfg["codex"] = [
             {"name": "Arum", "type": "character", "summary": "Tokoh utama.",
              "aliases": ["Ar"]},
@@ -1128,8 +1272,7 @@ class RefactorPresenceD2Test(unittest.TestCase):
             {"name": "Jaka", "type": "character", "summary": "Tokoh yang hilang.",
              "aliases": []},
         ]
-        (cls.proyek / "novel.json").write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _fixtures.tulis_full(cls.proyek, cfg)
         cls.server = ServerUji(cls.proyek, token=TOKEN)
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
@@ -1202,7 +1345,7 @@ class RefactorPresenceD2Test(unittest.TestCase):
                       (self.proyek / "chapters" / "bab-03.md").read_text(encoding="utf-8"))
         self.assertIn("POV: Aruna",
                       (self.proyek / "scenes" / "bab-01.md").read_text(encoding="utf-8"))
-        folder = list((self.proyek / ".novel_history" / "refactor").iterdir())
+        folder = list((self.proyek / ".ncw" / "history" / "refactor").iterdir())
         self.assertEqual(len(folder), 1)
         self.assertTrue((folder[0] / "chapters" / "bab-01.md").is_file())
         self.assertIn("Arum pergi",

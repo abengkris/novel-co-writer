@@ -21,7 +21,9 @@ from unittest import mock
 
 AKAR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AKAR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import _fixtures  # noqa: E402
 import detect  # noqa: E402
 import novel  # noqa: E402
 import publishing  # noqa: E402
@@ -350,7 +352,7 @@ class RunTest(unittest.TestCase):
         self.assertIn("invalid choice", galat)
 
     def test_json_rusak_tidak_melempar(self):
-        (self.proyek / "novel.json").write_text("{rusak", encoding="utf-8")
+        _fixtures.tulis_project_raw(self.proyek, "{rusak")
         kode, _, galat = novel.run(["--dir", str(self.proyek), "check"])
         self.assertEqual(kode, 1)
         self.assertIn("bukan JSON yang valid", galat)
@@ -501,8 +503,12 @@ class GitignoreInitTest(unittest.TestCase):
                 check=True, capture_output=True, text=True,
             )
             isi = (proyek / ".gitignore").read_text(encoding="utf-8")
-            for entri in (".novel.lock", "*.novel-tmp", ".novel-history/"):
+            for entri in (".novel.lock", "*.novel-tmp"):
                 self.assertIn(entri, isi)
+            # Riwayat kini lokal di `.ncw/` dan di-ignore di sana.
+            ncw_ignore = (proyek / ".ncw" / ".gitignore").read_text(encoding="utf-8")
+            for entri in ("workspace.json", "history/", "secrets.env"):
+                self.assertIn(entri, ncw_ignore)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -625,11 +631,12 @@ class AdopsiTest(unittest.TestCase):
         cfg = novel.muat(str(akar))
         self.assertEqual(cfg["title"], "Buku Lama")
         self.assertEqual((akar / "chapters" / "bab-01.md").read_text(encoding="utf-8"), asli)
-        self.assertTrue((akar / "publishing.json").is_file())
+        # `adopsi` kini memakai `.ncw/`: konfigurasi dan publishing pindah ke sana.
+        self.assertTrue((akar / ".ncw" / "project.json").is_file())
+        self.assertTrue((akar / ".ncw" / "publishing.json").is_file())
         self.assertTrue(cfg["uuid"].startswith("urn:uuid:"))
         gitignore = (akar / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("output/", gitignore)
-        self.assertIn(".novel-history/", gitignore)
 
     def test_judul_penulis_uuid_dari_berkas_lama(self):
         akar = self._proyek_lama()
@@ -1414,8 +1421,8 @@ class DetectEksperimenTest(unittest.TestCase):
         self.assertNotIn("Dibatalkan", keluar)
 
     def test_bahasa_inggris_tidak_diperingatkan(self):
-        (self.proyek / "novel.json").write_text(
-            json.dumps({"title": "D", "author": "A", "language": "en"}), encoding="utf-8")
+        _fixtures.tulis_project(self.proyek,
+                                {"title": "D", "author": "A", "language": "en"})
         _, keluar, _ = novel.run(["--dir", str(self.proyek), "detect", "--chapter", "1"])
         self.assertNotIn("tidak didukung Pangram", keluar)
 
@@ -1444,14 +1451,14 @@ class MessageLanguageTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _tanpa_language(self):
-        data = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        data = _fixtures.baca_project(self.proyek)
         data.pop("language", None)
-        (self.proyek / "novel.json").write_text(json.dumps(data), encoding="utf-8")
+        _fixtures.tulis_project(self.proyek, data)
 
     def _set_language(self, kode):
-        data = json.loads((self.proyek / "novel.json").read_text(encoding="utf-8"))
+        data = _fixtures.baca_project(self.proyek)
         data["language"] = kode
-        (self.proyek / "novel.json").write_text(json.dumps(data), encoding="utf-8")
+        _fixtures.tulis_project(self.proyek, data)
 
     def test_proyek_lama_tanpa_language_tetap_indonesia(self):
         self._tanpa_language()

@@ -39,6 +39,7 @@ if _HERE not in sys.path:
 import detect
 import messages
 import novel
+import project_paths
 import publishing
 import writer
 
@@ -118,8 +119,13 @@ TEKS_UNDUH = {
 }
 JENIS_TEKS = {".md", ".txt", ".json", ".html", ".css", ".csv", ".svg"}
 
-DIIZINKAN_BACA = {"chapters", "bible", "scenes", "drafts", "rewrite-kit", "output", "revisions"}
+DIIZINKAN_BACA = {"chapters", "bible", "scenes", "drafts", "rewrite-kit", "output",
+                  "revisions", ".ncw"}
+# Berkas akar yang boleh dibaca. `novel.json`/`publishing.json` tetap ada untuk
+# proyek lama; di mode `.ncw/` padanannya ada di dalam `.ncw/` (lihat `.ncw`
+# di DIIZINKAN_BACA) dan `workspace.json`/`secrets.env` tidak ikut terdaftar.
 BERKAS_AKAR = {"novel.json", "publishing.json", "allowlist.txt"}
+BERKAS_AKAR_NCW = {"project.json", "codex.json", "publishing.json"}
 DITOLAK_DI_NAMA = {"__pycache__", ".git", ".novel-history", ".novel_history"}
 
 # Tulis dibatasi: runtime (novel.py, data/, templates/) tidak boleh disentuh
@@ -165,12 +171,19 @@ class GalatAPI(Exception):
 
 
 def _path_aman(akar, rel):
-    """Resolve ``rel`` di dalam ``akar``; tolak traversal dan nama tersembunyi."""
+    """Resolve ``rel`` di dalam ``akar``; tolak traversal dan nama tersembunyi.
+
+    Satu pengecualian sempit: berkas konfigurasi di ``.ncw/`` boleh dibaca
+    lewat API karena itu data buku (``project.json``, ``codex.json``,
+    ``publishing.json``). ``workspace.json``, ``history/``, dan
+    ``secrets.env`` tetap ditolak di ``_cek_baca``.
+    """
     if not rel or "\x00" in rel:
         raise GalatAPI(400, "path_kosong", "Parameter path wajib diisi.")
     rel = unquote(rel).lstrip("/")
     bagian = Path(rel).parts
-    if any(b in DITOLAK_DI_NAMA or b.startswith(".") for b in bagian):
+    ncw = len(bagian) == 2 and bagian[0] == ".ncw" and bagian[1] in BERKAS_AKAR_NCW
+    if any(b in DITOLAK_DI_NAMA or (b.startswith(".") and not ncw) for b in bagian):
         raise GalatAPI(400, "path_terlarang", "Path tersembunyi tidak boleh dibaca.")
     calon = (akar / rel).resolve()
     if calon != akar and not calon.is_relative_to(akar):
@@ -188,6 +201,12 @@ def _cek_baca(akar, rel):
     if len(bagian) == 1:
         if bagian[0] not in BERKAS_AKAR:
             raise GalatAPI(403, "tidak_diizinkan", f"Berkas akar tidak bisa dibaca lewat API: {rel}")
+    elif bagian[0] == ".ncw":
+        # `workspace.json`, `history/`, dan `secrets.env` tidak boleh dibaca
+        # lewat API: state lokal mesin dan rahasia.
+        if len(bagian) != 2 or bagian[1] not in BERKAS_AKAR_NCW:
+            raise GalatAPI(403, "tidak_diizinkan",
+                           f"Berkas .ncw/ ini tidak bisa dibaca lewat API: {rel}")
     elif bagian[0] not in DIIZINKAN_BACA:
         raise GalatAPI(403, "tidak_diizinkan", f"Folder tidak diizinkan: {bagian[0]}/")
     return p
@@ -241,7 +260,15 @@ def _cek_tulis(akar, rel):
 
 
 def _folder_riwayat(akar, p):
+    """Folder versi lama berkas ``p``.
+
+    Mode ``.ncw/`` menyimpannya di ``.ncw/history/editor/`` (Git-ignored);
+    mode lama tetap di ``.novel-history/`` agar proyek lama tidak berubah.
+    """
     rel = p.relative_to(akar)
+    jalur = project_paths.resolve_paths(akar)
+    if jalur.has_ncw:
+        return jalur.history_dir / "editor" / rel.parent / p.stem
     return akar / RIWAYAT / rel.parent / p.stem
 
 
@@ -596,18 +623,18 @@ def _pratinjau(teks):
 
 
 def _proyek(akar):
-    cfg_path = akar / "novel.json"
-    if not cfg_path.exists():
+    jalur = project_paths.resolve_paths(akar)
+    if not jalur.project_file.exists():
         raise GalatAPI(409, "bukan_proyek", "novel.json tidak ada di folder ini.")
-    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    bab = sorted((akar / cfg.get("chapters", "chapters")).glob("bab-*.md"))
+    data, _ = project_paths.load_project(akar)
+    bab = sorted((akar / data.get("chapters", "chapters")).glob("bab-*.md"))
     return {
         "akar": str(akar),
-        "judul": cfg.get("title", ""),
-        "penulis": cfg.get("author", ""),
-        "bahasa": cfg.get("language", "id"),
+        "judul": data.get("title", ""),
+        "penulis": data.get("author", ""),
+        "bahasa": data.get("language", "id"),
         "bab": len(bab),
-        "target_kata": cfg.get("target_kata", 0),
+        "target_kata": data.get("target_kata", 0),
         "batas_kata_bab": CHAPTER_WORD_LIMIT,
         "batas_segmen": SEGMENT_WORD_THRESHOLD,
     }
@@ -722,7 +749,8 @@ def _snapshot_stamp():
 
 
 def _snapshot_dir(akar):
-    return akar / SNAPSHOT_DIR
+    """Folder snapshot UI, mengikuti tata letak ``.ncw/`` atau lama."""
+    return project_paths.resolve_paths(akar).history_dir
 
 
 def _snapshot_save(akar, chapter_id, text):
@@ -805,13 +833,24 @@ def _legacy_snapshot_path(akar, cid, name):
 
 
 def _novel_raw(akar):
-    p = akar / "novel.json"
+    """Metadata proyek sebagai dict, dengan ``codex`` dari berkasnya.
+
+    Mode ``.ncw/`` memisahkan codex ke ``codex.json``; di sini keduanya
+    disatukan lagi supaya pemanggil lama tidak perlu tahu tata letaknya.
+    """
+    jalur = project_paths.resolve_paths(akar)
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(jalur.project_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise GalatAPI(409, "novel_rusak", "novel.json tidak bisa dibaca: %s" % e)
     if not isinstance(data, dict):
         raise GalatAPI(409, "novel_rusak", "novel.json bukan objek JSON.")
+    # Hanya mode `.ncw/` yang memisahkan codex ke `codex.json`; di mode lama
+    # `codex_file` sama dengan `novel.json`, jadi jangan dibaca terpisah.
+    codex = project_paths.read_json(jalur.codex_file, None) if jalur.has_ncw else None
+    if codex is None:
+        codex = data.get("codex")
+    data["codex"] = codex if isinstance(codex, list) else []
     return data
 
 
@@ -884,8 +923,78 @@ def _write_novel(akar, updates):
             raise GalatAPI(400, "crutch_tidak_valid",
                            "crutch_words wajib berupa daftar kata.")
         data["crutch_words"] = _normalise_crutch(updates.get("crutch_words"))
-    publishing.tulis(akar / "novel.json",
-                     json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    # Mode `.ncw/` menaruh codex di `codex.json`; mode lama tetap di `novel.json`.
+    jalur = project_paths.resolve_paths(akar)
+    meta = dict(data)
+    codex = meta.pop("codex", [])
+    project_paths.write_json(jalur.project_file, meta)
+    if jalur.has_ncw:
+        project_paths.write_json(jalur.codex_file, codex)
+    else:
+        meta["codex"] = codex
+        project_paths.write_json(jalur.project_file, meta)
+    return data
+
+
+def _workspace_raw(akar):
+    """State UI portabel dari ``.ncw/workspace.json``; ``{}`` bila belum ada."""
+    data = project_paths.read_json(project_paths.resolve_paths(akar).workspace_file, {})
+    return data if isinstance(data, dict) else {}
+
+
+def _workspace_normalise(nilai):
+    """Saring state UI agar hanya kunci yang dikenal yang disimpan.
+
+    Nilai sengaja tidak divalidasi ketat: berkas ini lokal mesin dan bukan data
+    buku, jadi tipe yang aneh cukup diabaikan alih-alih menggagalkan simpan.
+    """
+    if not isinstance(nilai, dict):
+        return {}
+    hasil = {}
+    for kunci in project_paths.WORKSPACE_KEYS:
+        if kunci not in nilai:
+            continue
+        v = nilai[kunci]
+        if kunci == "prose_size":
+            try:
+                v = max(10, min(40, int(v)))
+            except (TypeError, ValueError):
+                continue
+        elif kunci in ("typewriter", "diction_check"):
+            v = bool(v)
+        elif kunci == "binder_collapsed" and not isinstance(v, dict):
+            continue
+        elif kunci == "ignored_findings":
+            # Diterima sebagai list (bentuk lama) atau peta
+            # `{"<akar>::<bab>": [id, ...]}` (bentuk portabel per bab).
+            if isinstance(v, dict):
+                v = {str(k)[:400]: [str(x)[:400] for x in (vals or [])[:500]]
+                     for k, vals in list(v.items())[:100] if isinstance(vals, list)}
+            elif isinstance(v, list):
+                v = [str(x)[:400] for x in v[:500]]
+            else:
+                continue
+        elif kunci in ("theme", "font", "prose_leading", "prose_measure",
+                       "active_chapter", "active_scene"):
+            if not isinstance(v, (str, int, float)) and v is not None:
+                continue
+            v = "" if v is None else str(v)[:80]
+        hasil[kunci] = v
+    return hasil
+
+
+def _workspace_save(akar, nilai):
+    """Simpan state UI; no-op untuk proyek lama yang belum punya ``.ncw/``.
+
+    Proyek legacy tetap bersih: membuat ``.ncw/`` diam-diam akan mengubah mode
+    pembacaan proyek itu. Migrasi dilakukan eksplisit lewat ``novel migrate-ncw``.
+    """
+    jalur = project_paths.resolve_paths(akar)
+    if not jalur.has_ncw:
+        return {}
+    data = _workspace_normalise(nilai)
+    project_paths.ensure_ncw_gitignore(jalur.ncw_dir)
+    project_paths.write_json(jalur.workspace_file, data)
     return data
 
 
@@ -916,6 +1025,8 @@ def _bootstrap(akar):
         "translations": katalog,
         "fonts": _system_fonts(),
         "snapshots": _snapshot_list(akar),
+        "workspace": _workspace_raw(akar),
+        "ncw": project_paths.resolve_paths(akar).has_ncw,
     }
 
 
@@ -1121,7 +1232,8 @@ def _refactor_berkas(akar, args):
                 if p.is_file():
                     hasil.append((p, "scene"))
     if args["include_codex"]:
-        p = akar / "novel.json"
+        # Refactor menyentuh berkas Codex di lokasi mode aktifnya.
+        p = project_paths.resolve_paths(akar).codex_file
         if p.is_file():
             hasil.append((p, "codex"))
     return hasil
@@ -1229,10 +1341,11 @@ def _refactor_apply(akar, payload):
             raise GalatAPI(400, "refactor_kosong",
                            "Tidak ada kecocokan untuk diganti.")
         stamp = _snapshot_stamp()
-        folder = akar / SNAPSHOT_DIR / "refactor" / stamp
+        dasar_refactor = project_paths.resolve_paths(akar).history_dir / "refactor"
+        folder = dasar_refactor / stamp
         urutan = 2
         while folder.exists():
-            folder = akar / SNAPSHOT_DIR / "refactor" / (stamp + "-%d" % urutan)
+            folder = dasar_refactor / (stamp + "-%d" % urutan)
             urutan += 1
         # Semua cadangan ditulis dan diverifikasi sebelum satu berkas diubah.
         backups = []
@@ -1922,11 +2035,20 @@ def _pohon(akar):
                                "nama": p.name, "rel": rel, "jenis": jenis.lstrip("."),
                                "teks": jenis in JENIS_TEKS, "kata": kata})
         hasil[nama] = berkas
-    for nama in ("publishing.json", "allowlist.txt", "novel.json"):
-        if (akar / nama).exists():
-            hasil.setdefault("akar", []).append({"path": nama, "nama": nama, "rel": nama,
-                                                 "jenis": "json" if nama.endswith(".json") else "txt",
-                                                 "teks": True, "kata": 0})
+    # Berkas konfigurasi di akar proyek atau di `.ncw/`, tergantung mode.
+    jalur = project_paths.resolve_paths(akar)
+    kandidat = [jalur.project_file, jalur.codex_file, jalur.publishing_file,
+                akar / "allowlist.txt"]
+    terlihat = set()
+    for p in kandidat:
+        if not p.exists() or p in terlihat:
+            continue
+        terlihat.add(p)
+        rel = p.relative_to(akar).as_posix()
+        hasil.setdefault("akar", []).append({
+            "path": rel, "nama": p.name, "rel": rel,
+            "jenis": "json" if p.suffix == ".json" else "txt",
+            "teks": True, "kata": 0})
     return hasil
 
 
@@ -2334,6 +2456,16 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 self._cek_asal()
                 data = self._badan()
                 jalur = urlparse(self.path).path
+                if jalur == "/api/workspace":
+                    # State UI portabel. Proyek legacy yang belum punya `.ncw/`
+                    # mengembalikan 200 no-op agar folder lama tidak berubah
+                    # mode hanya karena membuka Web UI.
+                    with _kunci_tulis(self.akar):
+                        tersimpan = _workspace_save(self.akar, data.get("workspace", data))
+                    return self._json(200, {
+                        "workspace": tersimpan,
+                        "ncw": project_paths.resolve_paths(self.akar).has_ncw,
+                    })
                 if jalur.startswith("/api/chapters/"):
                     cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
                     isi = data.get("isi")
@@ -2750,7 +2882,8 @@ def _perintah_mesin_pdf():
 
 def _info_proyek(p):
     try:
-        cfg = json.loads((Path(p) / "novel.json").read_text(encoding="utf-8"))
+        cfg = json.loads(project_paths.resolve_paths(p).project_file.read_text(
+            encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {"path": str(p), "judul": "(tidak terbaca)"}
     return {"path": str(p), "judul": cfg.get("title", "(tanpa judul)"),
@@ -2767,7 +2900,7 @@ def _daftar_proyek(roots):
         except OSError:
             continue
         for c in kandidat:
-            if (c / "novel.json").exists() and c not in hasil:
+            if project_paths.projects_present(c) and c not in hasil:
                 hasil.append(c)
     return sorted(hasil, key=lambda x: str(x).lower())
 
@@ -2872,7 +3005,7 @@ def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None,
     akar = Path(akar).resolve()
     if not akar.is_dir():
         raise GalatAPI(400, "folder_tidak_ada", f"Folder proyek tidak ada: {akar}")
-    if not (akar / "novel.json").exists():
+    if not project_paths.projects_present(akar):
         raise GalatAPI(409, "bukan_proyek",
                        f"novel.json tidak ditemukan di {akar}. "
                        f"Jalankan `novel adopsi {akar}` untuk menjadikannya proyek.")

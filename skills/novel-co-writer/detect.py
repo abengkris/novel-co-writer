@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 import publishing
+import project_paths
 
 BASE = os.environ.get("PANGRAM_BASE_URL", "https://text.external-api.pangram.com")
 HARGA_PER_UNIT = 0.05
@@ -39,18 +40,7 @@ _PROJECT_DIR = None
 
 
 def _dari_berkas(path):
-    try:
-        for baris in Path(path).read_text(encoding="utf-8").splitlines():
-            baris = baris.strip()
-            if baris.startswith("export "):
-                baris = baris[7:].strip()
-            if baris.startswith("PANGRAM_API_KEY="):
-                nilai = baris.split("=", 1)[1].strip().strip('"').strip("'")
-                if nilai:
-                    return nilai
-    except OSError:
-        return None
-    return None
+    return project_paths.read_env_file(path).get("PANGRAM_API_KEY") or None
 
 
 def kunci():
@@ -61,6 +51,8 @@ def kunci():
     if _KEY_FILE:
         kandidat.append(Path(_KEY_FILE))
     if _PROJECT_DIR:
+        # `.ncw/secrets.env` menimpa `.env` di akar proyek.
+        kandidat.append(project_paths.project_secrets_file(_PROJECT_DIR))
         kandidat.append(Path(_PROJECT_DIR) / ".env")
     kandidat += [Path(".env"), Path.home() / ".config" / "novel-co-writer" / "env"]
     for p in kandidat:

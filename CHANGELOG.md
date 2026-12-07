@@ -1,5 +1,51 @@
 # Changelog
 
+## Unreleased — `.ncw/` project layout, portable preferences
+
+Configuration, portable UI state, and snapshot history now live inside a
+`.ncw/` directory at the novel root (the `.obsidian/` pattern), so a whole book
+folder moves between machines or clones with its settings intact. Legacy
+projects keep working untouched.
+
+- **`project_paths.py` (new, stdlib-only).** Single owner of the layout
+  decision: `<root>/.ncw/` present means `.ncw` mode (`project.json`,
+  `codex.json`, `publishing.json`, `workspace.json`, `history/`,
+  `secrets.env`); otherwise legacy mode (`novel.json`, `publishing.json`,
+  `.novel_history/`). Imported by `novel.py`, `webui.py`, `writer.py`,
+  `publishing.py`, and `detect.py`; never imports `novel.py`.
+- **`novel init` creates `.ncw/`** with `project.json`, `codex.json`,
+  `publishing.json`, an empty `workspace.json`, `history/`, and a nested
+  `.ncw/.gitignore`. `workspace.json`, `history/`, and `secrets.env` are
+  Git-ignored; the three JSON configs and the `.gitignore` are tracked.
+- **`novel migrate-ncw` (new).** Validates a legacy project, writes a
+  temporary `.ncw/` staging tree, verifies every file, then atomically swaps
+  it in and only then deletes the root `novel.json` / `publishing.json`.
+  `--dry-run` prints the plan without writing. Re-running on an `.ncw/`
+  project is refused.
+- **Mode-aware reads/writes.** Project metadata, Codex, publishing settings,
+  editor history, and snapshots all resolve through `resolve_paths`. In
+  `.ncw` mode Codex goes to `codex.json`; in legacy mode it stays inside
+  `novel.json["codex"]`.
+- **`PUT /api/workspace` (new) and `bootstrap.workspace`.** Theme, font, prose
+  size/leading/measure, typewriter, diction check, binder fold, active
+  chapter/scene, and ignored continuity findings hydrate from
+  `bootstrap.workspace` and save to `.ncw/workspace.json` through a debounced
+  `PUT`. `localStorage` stays the offline fallback. A legacy project with no
+  `.ncw/` answers `200` as a no-op, so opening the Web UI never flips the
+  layout.
+- **`.ncw/secrets.env`.** Per-project LLM/Pangram keys slot in at the
+  project tier (below `os.environ`, below the user config, above `.env`), so a
+  project can carry its own key without touching global config or breaking
+  `NOVEL_CONFIG_DIR` test isolation.
+- **Messages.** Added `init.ncw` and `migrate.*` keys to both `id` and `en`
+  (302 keys each, parity intact).
+- **Tests.** New `tests/test_ncw.py` covers `resolve_paths` both modes,
+  `init`'s `.ncw/` + `.gitignore`, `migrate-ncw` data preservation,
+  bootstrap/PUT roundtrip, and the `secrets.env` precedence chain.
+  `WorkspacePersistVisTest` proves theme, typography, and `Abaikan` survive a
+  full reload with `localStorage` cleared. Existing fixtures were migrated to
+  read/write `.ncw/` via `tests/_fixtures.py`.
+
 ## Unreleased — Web UI, kontrol tampilan di ponsel
 
 Font, Theme, and Language were unreachable on phones: the header hid the whole

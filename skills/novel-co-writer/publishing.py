@@ -290,18 +290,32 @@ BAWAAN_PROYEK = {
 }
 
 
+def _jalur_proyek(project):
+    akar = Path(project).resolve()
+    try:
+        import project_paths
+    except ImportError:  # pragma: no cover - sdist lama tanpa modul ini
+        return akar, akar / "novel.json", akar / "publishing.json"
+    jalur = project_paths.resolve_paths(akar)
+    return akar, jalur.project_file, jalur.publishing_file
+
 def muat_cfg(project):
     """Muat novel.json dengan nilai bawaan, sama seperti novel.muat()."""
-    p = Path(project) / "novel.json"
-    if not p.exists():
-        sys.exit(f"novel.json tidak ditemukan di {Path(project).resolve()}.")
-    cfg = gabung(BAWAAN_PROYEK, muat_json(p))
-    cfg["_akar"] = Path(project).resolve()
+    akar, sumber, _ = _jalur_proyek(project)
+    if not sumber.exists():
+        sys.exit(f"novel.json tidak ditemukan di {akar}.")
+    cfg = gabung(BAWAAN_PROYEK, muat_json(sumber))
+    cfg["_akar"] = akar
     return cfg
 
 
 def muat_pub(cfg):
-    p = cfg["_akar"] / cfg.get("publishing", "publishing.json")
+    akar, _, bawaan = _jalur_proyek(cfg["_akar"])
+    # `publishing` di novel.json tetap dipakai sebagai nama relatif, tapi
+    # di mode `.ncw/` berkasnya berada di dalam direktori itu.
+    p = akar / cfg.get("publishing", "publishing.json")
+    if not p.exists():
+        p = bawaan
     pub = dict(BAWAAN)
     if p.exists():
         pub = gabung(pub, muat_json(p))
@@ -1244,7 +1258,8 @@ def cmd_sinopsis(args):
 def cek(cfg):
     pub = muat_pub(cfg)
     akar = cfg["_akar"]
-    print(f"{'ok  ' if (akar / cfg.get('publishing', 'publishing.json')).exists() else 'WARN'} publishing.json")
+    _, _, pub_path = _jalur_proyek(akar)
+    print(f"{'ok  ' if pub_path.exists() else 'WARN'} publishing.json")
     cover = akar / pub["cover"]
     if cover.exists():
         ukuran = ukuran_gambar(cover)

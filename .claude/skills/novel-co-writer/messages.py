@@ -95,6 +95,15 @@ def select(flag=None, project=None):
 
 
 def project_language(root):
+    """Bahasa proyek dari `.ncw/project.json` atau `novel.json` lama."""
+    try:
+        import project_paths
+    except ImportError:  # pragma: no cover - dipakai saat dimuat terpisah
+        project_paths = None
+    if project_paths is not None:
+        meta, _ = project_paths.load_project(root)
+        value = meta.get("language")
+        return value if isinstance(value, str) and value.strip() else None
     try:
         data = json.loads((Path(root) / "novel.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

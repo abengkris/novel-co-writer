@@ -22,7 +22,7 @@ novel = "novel:main"
 novel-web = "webui:main"
 
 [tool.setuptools]
-py-modules = ["novel", "publishing", "detect", "webui", "writer", "messages"]
+py-modules = ["novel", "project_paths", "publishing", "detect", "webui", "writer", "messages"]
 
 [tool.setuptools.data-files]
 "share/novel-co-writer" = ["README.md", "LICENSE", "SKILL.md"]

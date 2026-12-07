@@ -8,12 +8,14 @@ dilakukan manusia (CLI: salin manual, Web UI: tombol Promote).
 Konfigurasi (urutan prioritas, pertama menang):
 1. variabel lingkungan ``LLM_API_KEY``, ``LLM_BASE_URL``, ``LLM_MODEL``
 2. ``~/.config/novel-co-writer/env`` (konfigurasi pengguna)
-3. ``.env`` di folder proyek (hanya CLI / ``sertakan_proyek=True``)
+3. ``.ncw/secrets.env`` proyek, lalu ``.env`` di akar proyek
+   (hanya CLI / ``sertakan_proyek=True``)
 4. default aplikasi
 
 Nilai kosong dianggap "tidak disetel" dan dilanjutkan ke sumber berikutnya.
 Web UI memakai ``konfigurasi(..., sertakan_proyek=False)`` sehingga hanya
-kredensial server (env proses + pengguna + default), tidak pernah ``.env`` proyek.
+kredensial server (env proses + pengguna + default), tidak pernah berkas env
+proyek (``.env`` maupun ``.ncw/secrets.env``).
 
 Contoh:
     novel write 13
@@ -31,6 +33,7 @@ import urllib.request
 from pathlib import Path
 
 import publishing
+import project_paths
 
 BASE_BAWAAN = "https://api.openai.com/v1"
 MODEL_BAWAAN = "gpt-4.1-mini"
@@ -48,19 +51,7 @@ def config_dir():
 
 def _dari_berkas(path):
     """Ambil pasangan KEY=VALUE dari berkas gaya .env."""
-    nilai = {}
-    try:
-        for baris in Path(path).read_text(encoding="utf-8").splitlines():
-            baris = baris.strip()
-            if baris.startswith("export "):
-                baris = baris[7:].strip()
-            if not baris or baris.startswith("#") or "=" not in baris:
-                continue
-            k, v = baris.split("=", 1)
-            nilai[k.strip()] = v.strip().strip('"').strip("'")
-    except OSError:
-        return {}
-    return nilai
+    return project_paths.read_env_file(path)
 
 
 def _timeout_valid(mentah, bawaan):
@@ -72,19 +63,37 @@ def _timeout_valid(mentah, bawaan):
     return nilai if nilai > 0 else bawaan
 
 
+def _berkas_proyek(akar):
+    """Berkas env tingkat proyek, urut prioritas tinggi -> rendah.
+
+    ``.ncw/secrets.env`` menimpa ``.env`` di akar proyek supaya satu proyek
+    bisa memakai kunci berbeda tanpa mengubah konfigurasi pengguna global.
+    """
+    hasil = []
+    rahasia = project_paths.project_secrets_file(akar)
+    if rahasia.is_file():
+        hasil.append(rahasia)
+    hasil.append(Path(akar) / ".env")
+    return hasil
+
+
 def konfigurasi(akar=None, *, sertakan_proyek=True):
     """Gabungkan sumber konfigurasi, prioritas pertama menang.
 
-    Urutan: env proses > konfigurasi pengguna > konfigurasi proyek > default.
-    ``sertakan_proyek=False`` (dipakai Web UI) melewatkan ``<akar>/.env`` sehingga
-    hanya kredensial server yang dipakai. ``./.env`` (working directory) sengaja
-    TIDAK dibaca. Nilai kosong dianggap tidak disetel dan dilanjutkan ke sumber
-    berikutnya. Kunci tidak pernah dicetak.
+    Urutan: env proses > konfigurasi pengguna > ``.ncw/secrets.env`` proyek >
+    ``<akar>/.env`` > default. ``secrets.env`` sengaja Git-ignored sehingga
+    kunci per proyek tidak ikut ter-commit dan tidak mengganggu isolasi
+    ``NOVEL_CONFIG_DIR`` di tes.
+    ``sertakan_proyek=False`` (dipakai Web UI) melewatkan berkas proyek
+    sehingga hanya kredensial server yang dipakai. ``./.env`` (working
+    directory) sengaja TIDAK dibaca. Nilai kosong dianggap tidak disetel dan
+    dilanjutkan ke sumber berikutnya. Kunci tidak pernah dicetak.
     """
     sumber = []  # tiap item: {nama: nilai} — diurut prioritas tinggi -> rendah
     sumber.append(_dari_berkas(config_dir() / "env"))          # pengguna (lebih tinggi)
     if akar and sertakan_proyek:
-        sumber.append(_dari_berkas(Path(akar) / ".env"))       # proyek (lebih rendah)
+        for berkas in _berkas_proyek(akar):
+            sumber.append(_dari_berkas(berkas))                # proyek (lebih rendah)
 
     def ambil(nama, bawaan=""):
         dari_env = os.environ.get(nama)
@@ -111,7 +120,7 @@ def _wajib_key(konf):
             "Isi salah satu (prioritas: env > pengguna > proyek):\n"
             "  variabel lingkungan LLM_API_KEY\n"
             "  ~/.config/novel-co-writer/env\n"
-            "  .env di folder proyek\n"
+            "  .ncw/secrets.env atau .env di folder proyek\n"
             "Web UI punya panel Pengaturan untuk menyimpan kredensial server."
         )
 

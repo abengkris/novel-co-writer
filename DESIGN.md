@@ -7,6 +7,43 @@ This UI runs inside a zero-dependency Python 3.9+ standard library application (
 - **Lossless Markdown Persistence:** Chapters are stored as plain Markdown files (`chapters/bab-NN.md`). The editor MUST never inject raw HTML tags into saved chapter files.
 - **Bilingual Support:** All static UI labels must resolve through dynamic translation keys loaded from `data/messages/{id,en}.json` via `messages.py` (English values below represent the `en` catalog defaults).
 
+### Project Data Layout (`.ncw/`)
+New projects keep their configuration, portable UI state, and snapshot history
+inside a `.ncw/` directory at the novel root, mirroring the `.obsidian/` pattern.
+Everything the book needs travels with the folder in one move or one Git clone.
+
+```
+buku/
+  chapters/  bible/  scenes/  output/ ...   ← manuscript, tracked
+  .ncw/
+    project.json     ← metadata (title, author, language, voice, crutch words)
+    codex.json       ← Codex entries
+    publishing.json  ← export/print settings
+    workspace.json   ← portable UI state (theme, font, prose, binder, ignores)
+    history/         ← UI snapshots and refactor backups
+    secrets.env      ← per-project LLM / Pangram keys
+    .gitignore       ← ignores workspace.json, history/, secrets.env
+```
+
+- **Git-tracked:** `.ncw/project.json`, `.ncw/codex.json`,
+  `.ncw/publishing.json`, and `.ncw/.gitignore`.
+- **Git-ignored:** `.ncw/workspace.json`, `.ncw/history/`, and
+  `.ncw/secrets.env`. Per-machine state and secrets stay out of the diff, so
+  scroll/leading churn never pollutes history and keys never leak.
+- **Backward compatibility (hard rule):** a project without a `.ncw/` directory
+  is read and written in its legacy layout (`novel.json` in the root,
+  `publishing.json` in the root, `.novel_history/`), with zero changes and no
+  forced migration. `project_paths.py` is the single owner of this decision:
+  if `<root>/.ncw/` exists the project is in `.ncw` mode, otherwise it is in
+  legacy mode. `novel migrate-ncw` performs the one-way move explicitly and
+  verifies every write before deleting the root originals.
+- **Portable UI state (`PUT /api/workspace`):** the browser hydrates from
+  `bootstrap.workspace` and mirrors theme, font, prose size/leading/measure,
+  typewriter, diction check, binder fold, active chapter/scene, and ignored
+  continuity findings to `.ncw/workspace.json`. A legacy project with no
+  `.ncw/` answers `200` as a no-op so opening the Web UI never flips a project
+  into the new layout. `localStorage` remains the offline fallback.
+
 ## 2. UX Principles & Anti-Patterns (Updated)
 - **Writer Sovereignty:** AI never auto-completes while typing. AI triggers only when the writer explicitly selects text or invokes a targeted scene action.
 - **Flow Preservation:** Sidebars and status bars collapse cleanly into Zen Mode (`Ctrl+\`).
@@ -98,16 +135,18 @@ Switch fonts dynamically via `data-font="serif" | "sans" | "mono"` on `#workspac
 - **Sans:** `'Inter', 'Liberation Sans', 'Noto Sans', system-ui, sans-serif`
 - **Mono:** `'JetBrains Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace`
 
-**Customizable Prose Controls (persisted in `localStorage`):**
+**Customizable Prose Controls (persisted in `.ncw/workspace.json`, `localStorage` fallback):**
 - Font family (`data-font`): `serif` (default) | `sans` | `mono`
 - Font size (`--prose-size`): `16px` to `22px` via `A-` / `A+` controls (default `18px`)
 - Line height (`--prose-leading`): `1.6` | `1.85` (default) | `2.0`
 - Column measure (`--prose-measure`): `64ch` | `68ch` (default) | `72ch`
 
 These three values are written as inline custom properties on `#workspace`
-(`style="--prose-size: 18px; --prose-leading: 1.85; --prose-measure: 68ch"`) and
-persisted under the `localStorage` keys `ncw.prose_size`, `ncw.prose_leading`, and
-`ncw.prose_measure`. `#editor-column`, `#editor-backdrop`, and `#editor-textarea`
+(`style="--prose-size: 18px; --prose-leading: 1.85; --prose-measure: 68ch"`).
+They persist in `.ncw/workspace.json` (via the debounced `PUT /api/workspace`)
+so they travel with the book, with the `localStorage` keys `ncw.prose_size`,
+`ncw.prose_leading`, and `ncw.prose_measure` kept as an offline fallback.
+`#editor-column`, `#editor-backdrop`, and `#editor-textarea`
 all read the same properties, so the Codex underline layer never desyncs from the
 textarea. The measure is applied as `max-width: var(--prose-measure)` on the centered
 column inside `#editor-scroll-container`; `72ch` is a hard ceiling. Zen Mode MUST
@@ -115,18 +154,18 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
 
 ## 5. Application Shell Layout (`100vh`) (Updated Additions)
 - **Top Header (`height: 48px`, `border-bottom: 1px solid var(--border-subtle)`):**
-  - **Left:** Toggle Left Binder button (`[data-testid="toggle-left"]`), Novel Title (loaded from `novel.json`), active `bab-NN.md` filename badge.
+  - **Left:** Toggle Left Binder button (`[data-testid="toggle-left"]`), Novel Title (loaded from `.ncw/project.json`, or `novel.json` in a legacy project), active `bab-NN.md` filename badge.
   - **Center:** A single typography popover (`[data-testid="typography-button"]`) that owns every writing-display control: size (`A-`/`A+`), line-height, measure, Font (`Serif | Sans | Mono`), Theme (`Sepia | Dark | Light`), Language (`ID | EN`), and Typewriter. Putting them in one popover keeps them reachable on phones, where the old inline bars had to be hidden.
   - **Right:** `Export` button (opens `publishing.py` modal), Zen Mode toggle (`Ctrl+\`, `[data-testid="toggle-zen"]`), Toggle Right Inspector (`[data-testid="toggle-right"]`).
   - **Flex rules:** the identity block is `flex: 0 0 auto` sized to its contents, and the typography block uses `margin-left: auto` so the `Aa` button sits against the right group. The right group is `flex: 0 0 auto`. The title truncates with an ellipsis instead of pushing controls off the header. Below `560px` the active-chapter badge is dropped and the title keeps at least `56px`. No control may overflow the header at any width (`tests/test_vis_webui.py::HeaderShellTest`).
   - **Popover placement:** anchored to the right edge of the `Aa` button (`right: 0`, `max-width: calc(100vw - 24px)`). Below `1000px` it switches to `position: fixed`, `top: 52px`, `right: 12px` so it cannot be clipped by the header. Every Font, Theme, and Language button must stay visible and clickable on a phone (`test_ponsel_semua_kontrol_tampil_di_popover`).
 - **3-Column Main Workspace (`height: calc(100vh - 80px)`):**
   - **Left Binder (`width: 256px`, collapsible) — 3-tier navigation tree (Updated for Group C):**
-    - **Tier 1 — Novel:** a single root row showing the project title from `novel.json`, always expanded.
-    - **Tier 2 — Bab:** every `chapters/bab-NN.md` sorted numerically, with chapter title (leading `# Heading` or `novel.json`), filename badge, and live word count. Each chapter row carries a collapse toggle (`[data-testid="binder-toggle"]`, `aria-expanded`) that hides or shows its scenes **without opening another chapter**.
+    - **Tier 1 — Novel:** a single root row showing the project title from `project.json` (or `novel.json` in legacy mode), always expanded.
+    - **Tier 2 — Bab:** every `chapters/bab-NN.md` sorted numerically, with chapter title (leading `# Heading` or project metadata), filename badge, and live word count. Each chapter row carries a collapse toggle (`[data-testid="binder-toggle"]`, `aria-expanded`) that hides or shows its scenes **without opening another chapter**.
     - **Tier 3 — Adegan:** scene rows parsed from `scenes/bab-NN.md` (`## Adegan N` headings). Clicking one loads that chapter and opens its **Scene Beat Card**; clicking the chapter row loads the chapter without opening a scene.
     - `+ New Chapter` button creates the next sequential `chapters/bab-NN.md` file.
-    - Tree state (`ncw.binder.collapsed`) and the selected scene (`ncw.binder.scene`) persist in `localStorage`, so a reload returns to the same beat.
+    - Tree state (`binder_collapsed`) and the selected scene (`active_scene`) persist in `.ncw/workspace.json`, so a reload returns to the same beat even when `localStorage` is cleared; the `ncw.binder.collapsed`/`ncw.binder.scene` keys remain the offline fallback.
   - **Center Editor Canvas (`flex: 1`):**
     - **Scene Beat Card (`[data-testid="scene-beat-card"]`, `Updated for Group C`):** a read-only strip above the manuscript column, rendered only while a binder scene is selected. Shows the scene heading, POV, goal, conflict, outcome, and target words from `scenes/bab-NN.md`, with a fold control (`[data-testid="beat-fold"]`). It is presentation only: selecting a scene never injects text into `chapters/bab-NN.md`, and the editor textarea stays byte-identical.
     - Centered column (`max-width: var(--prose-measure)`, default `68ch`) housing a synchronized **Transparent Backdrop + Textarea Stack**:
@@ -134,13 +173,13 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
       - `#editor-textarea`: `background: transparent`, `color: var(--text-primary)`, `caret-color: var(--accent-primary)`, `resize: none`, auto-expanding height inside the outer scroll container so both layers never desync on scroll.
   - **Right Inspector (`width: 340px`, collapsible):**
     - Two segmented tabs at top:
-      1. **`Codex`:** Category filter (`All`, `Characters`, `Locations`, `Lore`), search input, `+ New Entry` form, and entity cards persisted to `novel.json`.
+      1. **`Codex`:** Category filter (`All`, `Characters`, `Locations`, `Lore`), search input, `+ New Entry` form, and entity cards persisted to `.ncw/codex.json` (legacy: `novel.json`).
       2. **`Assistant & Check`:**
-         - *Voice & Style Guide* editor (persisted in `novel.json` under `voice_guide`).
+         - *Voice & Style Guide* editor (persisted under `voice_guide` in `.ncw/project.json`, or `novel.json` in legacy mode).
          - **LLM Settings (BYOK)** card bound to `/api/settings/llm`: API key status (masked/configured), Base URL input, Model selector/input, and a `Test Connection` button (`POST /api/settings/test`).
          - *AI Detection (Pangram)* trigger button (`POST /api/detect` via `detect.py`) displaying human vs. AI probability score.
          - **AI Continuity Checker (`[data-testid="continuity-block"]`, `Updated for Group C`):** chapter scope picker, optional cheaper audit model, an auto-updating token and cost estimate, and a read-only findings list with `Jump to Quote` and `Ignore`.
-         - *Snapshot History* list enabling one-click rollback from `.novel_history/`.
+         - *Snapshot History* list enabling one-click rollback from `.ncw/history/` (legacy: `.novel_history/`).
 - **Bottom Status Bar (`height: 32px`):**
   - **Left:** Auto-save status (`Saved` / `Saving...` / `Save failed`) synced with `PUT /api/chapters/<id>`.
   - **Right:** Live word count, character count, estimated reading time (`words / 200` min), and daily word goal progress bar.
@@ -187,7 +226,7 @@ respect the user's chosen `--prose-size`, `--prose-leading`, and `--prose-measur
 
 ### F. AI Continuity Checker (`[data-testid="continuity-block"]`) (New in Group C)
 
-The Inspector's **Assistant & Check** tab audits one chapter against the rest of the story. It reads; it never writes to `chapters/` or `novel.json`.
+The Inspector's **Assistant & Check** tab audits one chapter against the rest of the story. It reads; it never writes to `chapters/` or project metadata.
 
 - **Audit context (`writer.kumpulkan_konteks_audit`):** the full `chapters/bab-NN.md` text, the relevant Codex profiles resolved from that text, `bible/timeline.md` up to and including this chapter, the `bible/plot-threads.md` table, and the opening/closing sentences of earlier chapters. Plot-thread rows are split by status: open rows and *mixed* rows such as `Tertutup — dialihkan` are kept, because a transferred thread is still a live reference even though its own column says closed.
 
@@ -197,10 +236,10 @@ The Inspector's **Assistant & Check** tab audits one chapter against the rest of
 
 - **Finding card (read-only):** severity badge, quoted line in `--diff-add-bg`-adjacent styling, the issue, and the reference to canon. Two actions:
   - **`Lompat ke Kutipan` (`[data-testid="finding-jump"]`):** finds the quote in `#editor-textarea`, scrolls the manuscript to it, selects `[start, end]`, and focuses the textarea. It does **not** mark the document dirty and does **not** trigger a save; the file hash is unchanged. Disabled when `found` is false.
-  - **`Abaikan`:** hides the finding locally. Ignored findings are stored in `localStorage` under `ncw.continuity.ignored`, scoped by project path and chapter id, so no new field is added to `novel.json`.
+  - **`Abaikan`:** hides the finding locally. Ignored findings are stored in `.ncw/workspace.json` under `ignored_findings` (a map keyed by `<project>::<chapter>`), so they survive a full reload even when `localStorage` is cleared; `localStorage` under `ncw.continuity.ignored` remains the offline fallback. No new field is added to `project.json`.
 
 ### G. Typewriter Scroll (`ncw.editor.typewriter`)
-- **Toggle:** Button in the editor typography bar (`[data-testid="toggle-typewriter"]`), persisted in `localStorage`.
+- **Toggle:** Button in the editor typography bar (`[data-testid="toggle-typewriter"]`), persisted as `typewriter` in `.ncw/workspace.json`; `localStorage` stays the offline fallback.
 - **Behavior:** Adds `50vh` bottom padding to `#editor-scroll-container` and smoothly centers the active cursor line vertically (`50%` viewport height) on input/navigation using the existing offscreen mirror `<div>`. Keep `#editor-textarea` text color opaque (`var(--text-primary)`) to avoid backdrop ghosting.
 
 ### H. Inline Revision Notes Board (`<!-- ... -->`)
@@ -209,12 +248,12 @@ The Inspector's **Assistant & Check** tab audits one chapter against the rest of
 
 ### I. Offline Word Echoes & Crutch Words Detector
 - **Zero-API Execution:** Runs purely client-side in `webui_assets/index.html` when `[data-testid="toggle-diction-check"]` is enabled.
-- **Highlights:** Renders subtle dashed underlines in `#editor-backdrop` for repeated non-stopwords within a `100`-word sliding window and user-editable crutch phrases stored in `novel.json` (`crutch_words`).
+- **Highlights:** Renders subtle dashed underlines in `#editor-backdrop` for repeated non-stopwords within a `100`-word sliding window and user-editable crutch phrases stored in `.ncw/project.json` (`crutch_words`; legacy: `novel.json`).
 
 ### J. Safe Cross-Chapter Entity Refactor
 - **Two-Step Workflow:**
-  1. `POST /api/refactor/preview` accepts `{old_name, new_name, case_sensitive, include_scenes, include_codex}`, matches with word boundaries (`\b` semantics), and returns `{total, files: [{path, kind, count, lines: [{line, text}]}]}` without writing anything. Chapters are always in scope; scene cards and `novel.json` are optional.
-  2. `POST /api/refactor/apply` recomputes the same plan, writes a backup of every affected file to `.novel_history/refactor/<stamp>/<relative path>` **before** writing any change, then replaces atomically. `novel.json` is edited structurally (string values only) so JSON keys and syntax cannot be corrupted.
+  1. `POST /api/refactor/preview` accepts `{old_name, new_name, case_sensitive, include_scenes, include_codex}`, matches with word boundaries (`\b` semantics), and returns `{total, files: [{path, kind, count, lines: [{line, text}]}]}` without writing anything. Chapters are always in scope; scene cards and `codex.json` are optional.
+  2. `POST /api/refactor/apply` recomputes the same plan, writes a backup of every affected file to `.ncw/history/refactor/<stamp>/<relative path>` **before** writing any change, then replaces atomically. `codex.json` is edited structurally (string values only) so JSON keys and syntax cannot be corrupted.
 - **Validation:** empty names, names longer than 120 characters, or `old_name == new_name` return `400`; a plan with no matches returns `400 refactor_kosong` and creates no backup directory.
 
 ### K. Character Presence Grid

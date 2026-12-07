@@ -31,6 +31,7 @@ BERKAS = [
     "pyproject.toml",
     "install.sh",
     "novel.py",
+    "project_paths.py",
     "publishing.py",
     "detect.py",
     "writer.py",
