@@ -3984,5 +3984,64 @@ class RefactorAmanTest(unittest.TestCase):
             self.assertIn(tanda, html)
 
 
+class TautanCloudTest(unittest.TestCase):
+    """M0.7: tautan Early Access di panel Pengaturan, tanpa telemetri.
+
+    Diperiksa dari berkas, bukan dari server: yang perlu dibuktikan adalah bahwa
+    tautannya ada, mengarah ke situs, membuka tab baru dengan `noopener`, dan
+    punya teks di kedua bahasa. Server tidak menambah apa pun di sini.
+    """
+
+    def setUp(self):
+        self.html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        self.id = json.loads((AKAR / "data" / "messages" / "id.json").read_text(encoding="utf-8"))
+        self.en = json.loads((AKAR / "data" / "messages" / "en.json").read_text(encoding="utf-8"))
+
+    def test_tautan_ada_di_panel_pengaturan(self):
+        self.assertIn('id="cloud-block"', self.html)
+        self.assertIn('data-testid="cloud-link"', self.html)
+        # Panel Pengaturan, bukan panel kerja: tautan ini bukan alat menulis.
+        awal_pengaturan = self.html.index('id="assist-group-settings"')
+        self.assertGreater(self.html.index('id="cloud-block"'), awal_pengaturan)
+
+    def test_tautan_ke_situs_buka_tab_baru_dengan_noopener(self):
+        cocok = re.search(r'<a id="cloud-link"[^>]*>', self.html)
+        self.assertIsNotNone(cocok, "anchor tautan cloud tidak ditemukan")
+        tag = cocok.group(0)
+        self.assertIn('href="https://novelcowriter.com/"', tag)
+        self.assertIn('target="_blank"', tag)
+        self.assertIn("noopener", tag)
+        self.assertIn("noreferrer", tag)
+
+    def test_tidak_ada_pelacakan_di_tautan(self):
+        tag = re.search(r'<a id="cloud-link"[^>]*>', self.html).group(0)
+        href = re.search(r'href="([^"]*)"', tag).group(1)
+        # Diperiksa pada nilai href saja. Memindai seluruh tag pernah menandai
+        # `noreferrer` sebagai parameter `ref=`, yang salah.
+        self.assertNotIn("?", href, "tautan tidak boleh membawa query string pelacak")
+        self.assertEqual(href, "https://novelcowriter.com/")
+        for jejak in ("utm_", "gclid", "fbclid"):
+            self.assertNotIn(jejak, href)
+
+    def test_teks_ada_di_kedua_bahasa(self):
+        for kunci in ("ui.cloud.title", "ui.cloud.body", "ui.cloud.link"):
+            self.assertIn(kunci, self.id)
+            self.assertIn(kunci, self.en)
+            self.assertNotEqual(self.id[kunci].strip(), "")
+            self.assertNotEqual(self.en[kunci].strip(), "")
+            self.assertNotEqual(self.id[kunci], self.en[kunci],
+                                f"{kunci} tidak diterjemahkan")
+
+    def test_isi_tidak_menjanjikan_di_luar_kenyataan(self):
+        # Fitur cloud belum bisa dibeli; teks tidak boleh menyiratkan bisa.
+        gabungan = (self.id["ui.cloud.body"] + " " + self.id["ui.cloud.link"]).lower()
+        for kata in ("berlangganan sekarang", "beli sekarang", "gratis 30 hari", "diskon"):
+            self.assertNotIn(kata, gabungan)
+
+    def test_terjemahan_diterapkan_di_antarmuka(self):
+        for kunci in ("ui.cloud.title", "ui.cloud.body", "ui.cloud.link"):
+            self.assertIn(f"t('{kunci}')", self.html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

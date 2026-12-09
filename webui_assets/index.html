@@ -783,6 +783,16 @@ textarea { resize: vertical; }
               <div id="snapshot-list"></div>
             </div>
           </details>
+          <details class="section" id="cloud-block">
+            <summary><span id="cloud-title">Sinkronisasi Cloud</span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="cloud-body"></div>
+              <p class="muted">
+                <a id="cloud-link" href="https://novelcowriter.com/" target="_blank"
+                   rel="noopener noreferrer" data-testid="cloud-link"></a>
+              </p>
+            </div>
+          </details>
         </div>
       </div>
     </aside>
@@ -2832,6 +2842,9 @@ textarea { resize: vertical; }
     $('detect-title').textContent = t('ui.detect.title');
     $('btn-detect').textContent = t('ui.detect.button');
     $('snapshots-title').textContent = t('ui.snapshots.title');
+    $('cloud-title').textContent = t('ui.cloud.title');
+    $('cloud-body').textContent = t('ui.cloud.body');
+    $('cloud-link').textContent = t('ui.cloud.link');
     $('btn-snapshot').textContent = t('ui.snapshots.create');
     $('continuity-title').textContent = t('ui.continuity.title');
     $('continuity-hint').textContent = t('ui.continuity.hint');
