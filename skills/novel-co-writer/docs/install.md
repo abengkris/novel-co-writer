@@ -35,7 +35,7 @@ isolation bawaan; `setuptools` diunduh otomatis.
 Kalau belum mau menunggu rilis PyPI, pasang langsung dari repo pada tag tertentu:
 
 ```bash
-pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.35.0"
+pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.36.0"
 ```
 
 Paket memasang dua perintah: `novel` dan `novel-web`. Karena modulnya top-level

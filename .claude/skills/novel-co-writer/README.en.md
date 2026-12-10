@@ -65,7 +65,7 @@ the system Python (`EXTERNALLY-MANAGED`). If the newest version is not on PyPI
 yet, install straight from a Git tag:
 
 ```bash
-pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.35.0"
+pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.36.0"
 ```
 
 ## Quick start

@@ -1,24 +1,31 @@
 # Changelog
 
-## Belum dirilis
+## 2.36.0 — 2026-12-10
 
-Penggabungan konflik dan aset merek.
+Sinkronisasi yang bisa dipakai lebih dari satu perangkat, dan jalan pulang kalau
+frasa sandi lupa.
 
-- `sync_merge.py` baru: penggabungan tiga arah tingkat baris (M2.6). Suntingan di
-  paragraf berbeda digabung bersih; suntingan di paragraf yang sama menghasilkan
-  `<nama>.conflict.md` berisi kedua versi utuh, dan berkas asli tidak ditimpa.
-  Diuji dengan 400 kombinasi acak yang memeriksa tidak ada baris hilang.
-- `sync_client.py` kini menggabung lebih dulu sebelum menyerah. Basis bersama
-  disimpan di `.ncw/history/<nama>.base`.
-- Logo dipasang: favicon SVG/ICO, apple-touch-icon, logo di badge sidebar, dan
-  logo di kedua README.
-- `webui.py`: `_aset` mengenal png/ico/webp/jpg/webmanifest, dan server punya
-  `do_HEAD` (sebelumnya setiap HEAD dijawab 501 sebelum routing).
-- Katalog paket menyertakan modul dan ikon baru.
+- Perintah baru di `sync_client.py`: `devices`, `revoke`, `recovery`, `recover`.
+- Perangkat kedua membuka DEK proyek tanpa menyalin berkas apa pun. DEK dibungkus
+  kunci turunan frasa sandi (`PBKDF2` → `HKDF('ncw-dek-wrap')`), dan server hanya
+  menyimpan salt serta bungkusnya: bisa menghapus, tidak bisa membuka.
+- Mencabut perangkat menghapus bungkusnya saja. Perangkat yang sudah menyimpan DEK
+  tetap memegangnya, jadi ini menghentikan sinkronisasi berikutnya, bukan menghapus
+  naskah di disk itu — dan tidak diklaim lebih dari itu.
+- Kode pemulihan 20 byte dalam base32, ditulis pengguna di kertas, untuk frasa
+  sandi yang lupa. Dibungkus dengan salt sendiri (`recovery_salt`), karena kalau
+  memakai salt frasa sandi, jalan keluar terikat pada hal yang justru dilupakan.
+- `SyncIndexKey` kini diturunkan dari DEK, bukan dari frasa sandi. Sebelumnya
+  perangkat yang pulih memakai kode pemulihan menghitung `content_id` berbeda untuk
+  teks yang sama, sehingga seluruh manuskrip dilaporkan berkonflik: pemulihan
+  berhasil, sinkronisasi mustahil.
+- `recover` menyimpan salt proyek juga, supaya `push` berikutnya tidak gagal.
+- Permintaan tanpa body tidak lagi mengirim `content-type: application/json`;
+  sebelumnya DELETE ditolak `400 malformed request` sebelum rute dijalankan.
 
 ## 2.35.0 — 2026-12-10
 
-Sinkronisasi `.ncw/` terenkripsi dan penggabungan konflik.
+Sinkronisasi `.ncw/` terenkripsi, penggabungan konflik tiga arah, dan aset merek.
 
 - `sync_client.py` baru: susun manifes lokal, minta `/plan` ke ncw-cloud, unggah
   ciphertext langsung ke R2 lewat URL presigned, lalu `/commit`. Server hanya
@@ -34,6 +41,17 @@ Sinkronisasi `.ncw/` terenkripsi dan penggabungan konflik.
   `.ncw/history/` lebih dulu dan unggahan dibatalkan.
 - `.ncw/workspace.json`, `.ncw/history/`, dan `.ncw/secrets.env` tidak pernah ikut
   tersinkron. Kunci proyek (DEK) disimpan di `secrets.env` dengan mode 600.
+- `sync_merge.py` baru: penggabungan tiga arah tingkat baris. Suntingan di paragraf
+  berbeda digabung bersih; suntingan di paragraf yang sama menghasilkan
+  `<nama>.conflict.md` berisi kedua versi utuh, dan berkas asli tidak ditimpa.
+  Diuji dengan 400 kombinasi acak yang memeriksa tidak ada baris hilang.
+- `sync_client.py` menggabung lebih dulu sebelum menyerah. Basis bersama disimpan
+  di `.ncw/history/<nama>.base`.
+- Logo dipasang: favicon SVG/ICO, apple-touch-icon, logo di badge sidebar, dan logo
+  di kedua README.
+- `webui.py`: `_aset` mengenal png/ico/webp/jpg/webmanifest, dan server punya
+  `do_HEAD` (sebelumnya setiap HEAD dijawab 501 sebelum routing).
+- Katalog paket menyertakan modul dan ikon baru.
 
 ## 2.34.1 — 2026-12-07
 

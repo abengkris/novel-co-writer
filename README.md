@@ -87,7 +87,7 @@ Python sistem (`EXTERNALLY-MANAGED`). Kalau versi terbaru belum terbit di PyPI,
 pasang langsung dari tag Git:
 
 ```bash
-pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.35.0"
+pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.36.0"
 ```
 
 Cara utama tetap `./install.sh` atau menjalankan `novel.py` langsung. Pemasangan pip berguna untuk memakai perintah `novel` dari mana saja.
