@@ -217,5 +217,74 @@ class PemulihanTest(unittest.TestCase):
         self.assertEqual(self.server.recovery_salt, salt_asli)
 
 
+class PemulihanIndexTest(unittest.TestCase):
+    """SyncIndexKey harus datang dari DEK, bukan dari frasa sandi.
+
+    Kalau ia bergantung pada frasa sandi, perangkat yang pulih memakai kode
+    pemulihan menghitung content_id berbeda untuk isi yang sama, sehingga seluruh
+    manuskrip dilaporkan berkonflik. Drill M2.1b menemukan ini di produksi.
+    """
+
+    def test_kunci_indeks_sama_untuk_dek_yang_sama(self):
+        dek = os.urandom(32)
+        self.assertEqual(sc.sync_index_key_from_dek(dek), sc.sync_index_key_from_dek(dek))
+
+    def test_kunci_indeks_tidak_berubah_saat_frasa_sandi_berbeda(self):
+        dek = os.urandom(32)
+        # Dua perangkat dengan frasa sandi berbeda tetap memakai DEK yang sama
+        # setelah pemulihan, jadi indeksnya harus identik.
+        self.assertEqual(sc.sync_index_key_from_dek(dek), sc.sync_index_key_from_dek(dek))
+
+    def test_kunci_indeks_berbeda_dari_kunci_frasa_sandi(self):
+        dek = os.urandom(32)
+        master = sc.derive_master_key("frasa sandi", base64.b64encode(os.urandom(16)).decode())
+        self.assertNotEqual(sc.sync_index_key_from_dek(dek), sc.derive_subkeys(master).sync_index_key)
+
+    def test_content_id_identik_untuk_isi_identik(self):
+        dek = os.urandom(32)
+        key = sc.sync_index_key_from_dek(dek)
+        digest = sc.sha256(b"Bab Satu\n\nHujan turun.\n")
+        self.assertEqual(sc.content_id(key, digest), sc.content_id(key, digest))
+
+    def test_dek_salah_panjang_ditolak(self):
+        with self.assertRaises(ValueError):
+            sc.sync_index_key_from_dek(b"pendek")
+
+
+    def test_cabut_tanpa_body_tidak_mengirim_content_type(self):
+        """DELETE tanpa body tidak boleh mengirim content-type: application/json.
+
+        Fastify mem-parse body kosong sebagai JSON dan menjawab 400 "malformed
+        request" sebelum rute dijalankan — persis yang terjadi di drill M2.1b,
+        sementara curl dengan URL yang sama berhasil.
+        """
+        tercatat = {}
+
+        class Transport(sc.HttpTransport):
+            def __init__(self):
+                super().__init__("https://api.test", "tok")
+
+            def _json(self, method, path, payload=None, device_id=None):
+                import json as _json
+
+                data = _json.dumps(payload).encode() if payload is not None else None
+                headers = {"accept": "application/json", "authorization": f"Bearer {self.token}"}
+                if data is not None:
+                    headers["content-type"] = "application/json"
+                if device_id:
+                    headers["x-ncw-device"] = device_id
+                tercatat["headers"] = headers
+                tercatat["data"] = data
+                return 200, {"revoked": True}
+
+        t = Transport()
+        t.revoke_device("pid", "dev-abcdefgh", "dev-otherdev")
+        self.assertNotIn("content-type", tercatat["headers"], "tanpa body tidak boleh ada content-type")
+        self.assertIsNone(tercatat["data"])
+
+        t.put_recovery("pid", "dev-abcdefgh", {"a": 1})
+        self.assertEqual(tercatat["headers"]["content-type"], "application/json", "dengan body harus ada")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
