@@ -1,5 +1,24 @@
 # Changelog
 
+## Belum dirilis
+
+Sinkronisasi `.ncw/` terenkripsi ujung ke ujung (`sync_client.py`, M2.5).
+
+- `sync_client.py` baru: susun manifes lokal, minta `/plan` ke ncw-cloud, unggah
+  ciphertext langsung ke R2 lewat URL presigned, lalu `/commit`. Server hanya
+  menerima `content_id` (HMAC ber-kunci klien) dan ciphertext, tidak pernah
+  plaintext.
+- Turunan kunci dan `content_id` memakai standard library saja dan diuji terhadap
+  vektor yang dihitung dengan implementasi TypeScript acuan, jadi CLI, browser,
+  dan server menghasilkan kunci yang sama.
+- Enkripsi AES-256-GCM tersedia lewat extra `pip install novel-co-writer[sync]`.
+  Tanpa paket itu, perintah lain tetap berjalan; `sync_client` menolak mengunggah
+  alih-alih diam-diam mengirim plaintext.
+- Konflik tidak pernah ditimpa diam-diam: versi lokal disalin ke
+  `.ncw/history/` lebih dulu dan unggahan dibatalkan.
+- `.ncw/workspace.json`, `.ncw/history/`, dan `.ncw/secrets.env` tidak pernah ikut
+  tersinkron. Kunci proyek (DEK) disimpan di `secrets.env` dengan mode 600.
+
 ## 2.34.1 — 2026-12-07
 
 Paket kini disiapkan untuk PyPI, supaya `pip install novel-co-writer` bisa

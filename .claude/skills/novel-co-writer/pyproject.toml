@@ -21,8 +21,14 @@ classifiers = [
 novel = "novel:main"
 novel-web = "webui:main"
 
+[project.optional-dependencies]
+# Sinkronisasi .ncw/ terenkripsi butuh AES-256-GCM. Tanpa extra ini, semua
+# perintah lain tetap berjalan dengan standard library saja; `sync_client`
+# menolak mengunggah alih-alih diam-diam mengirim plaintext.
+sync = ["cryptography>=42"]
+
 [tool.setuptools]
-py-modules = ["novel", "project_paths", "publishing", "detect", "webui", "writer", "messages"]
+py-modules = ["novel", "project_paths", "publishing", "detect", "webui", "writer", "messages", "sync_client"]
 
 [tool.setuptools.data-files]
 "share/novel-co-writer" = ["README.md", "LICENSE", "SKILL.md"]
