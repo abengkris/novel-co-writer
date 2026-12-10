@@ -2173,6 +2173,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             for k, v in (tambahan or {}).items():
                 self.send_header(k, v)
             self.end_headers()
+            if getattr(self, "_tanpa_badan", False):
+                return
             try:
                 self.wfile.write(badan)
             except (BrokenPipeError, ConnectionResetError):
@@ -2275,6 +2277,14 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 raise GalatAPI(400, "json_rusak", "Badan permintaan bukan JSON valid.")
 
         # ------------------------------------------------------------ routing
+        def do_HEAD(self):
+            # BaseHTTPRequestHandler menjawab 501 untuk metode tanpa `do_HEAD`, dan
+            # itu terjadi sebelum routing mana pun: pemeriksa tautan, `curl -I`, dan
+            # beberapa crawler melihat 501 padahal GET-nya 200. Menjawab lewat
+            # do_GET lalu membuang badannya memberi header yang identik.
+            self._tanpa_badan = True
+            self.do_GET()
+
         def do_GET(self):
             self.akar = ctx["akar"]
             try:
@@ -2305,6 +2315,11 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 ".css": "text/css; charset=utf-8",
                 ".js": "text/javascript; charset=utf-8",
                 ".svg": "image/svg+xml",
+                ".png": "image/png",
+                ".ico": "image/x-icon",
+                ".webp": "image/webp",
+                ".jpg": "image/jpeg",
+                ".webmanifest": "application/manifest+json",
             }.get(calon.suffix, "application/octet-stream")
             self._kirim(200, calon.read_bytes(), tipe)
 

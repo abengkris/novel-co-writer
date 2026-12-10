@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/ncw-logo.svg" width="96" height="96" alt="Novel Co-Writer">
+</p>
+
 # Novel Co-Writer
 
 A toolkit for writing a novel with a split story bible, automatic voice and fact checks, rewrite kits, and export to Markdown, DOCX, and EPUB.

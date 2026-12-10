@@ -32,7 +32,7 @@ py-modules = ["novel", "project_paths", "publishing", "detect", "webui", "writer
 
 [tool.setuptools.data-files]
 "share/novel-co-writer" = ["README.md", "LICENSE", "SKILL.md"]
-"share/novel-co-writer/webui_assets" = ["webui_assets/index.html"]
+"share/novel-co-writer/webui_assets" = ["webui_assets/index.html", "webui_assets/*.svg", "webui_assets/*.png", "webui_assets/*.ico"]
 "share/novel-co-writer/data" = ["data/*.json"]
 "share/novel-co-writer/data/messages" = ["data/messages/*.json"]
 "share/novel-co-writer/templates" = ["templates/*.json", "templates/*.txt"]

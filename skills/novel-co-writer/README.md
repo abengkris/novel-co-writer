@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/ncw-logo.svg" width="96" height="96" alt="Novel Co-Writer">
+</p>
+
 # Novel Co-Writer
 
 English quickstart: [`README.en.md`](README.en.md).

@@ -1620,10 +1620,13 @@ class KonteksAITest(unittest.TestCase):
 
 
     def test_aset_dan_katalog_terdaftar_di_paket(self):
-        """novel-web butuh index.html dan data/messages; keduanya wajib terkirim."""
+        """novel-web butuh index.html, ikon, dan data/messages; semuanya wajib terkirim."""
         pyproject = (AKAR / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('"share/novel-co-writer/webui_assets" = ["webui_assets/index.html"]',
-                      pyproject)
+        # Ikon ikut dikirim karena `index.html` merujuk favicon dan logo; tanpa baris
+        # ini UI memasang ikon yang 404 di instalasi pip.
+        for pola in ('"webui_assets/index.html"', '"webui_assets/*.svg"',
+                     '"webui_assets/*.png"', '"webui_assets/*.ico"'):
+            self.assertIn(pola, pyproject, f"pyproject tidak menyertakan {pola}")
         self.assertIn('"share/novel-co-writer/data/messages" = ["data/messages/*.json"]',
                       pyproject)
         manifest = (AKAR / "MANIFEST.in").read_text(encoding="utf-8")
