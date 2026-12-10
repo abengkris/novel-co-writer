@@ -1,0 +1,221 @@
+"""M2.1b: mencabut perangkat, dan kode pemulihan saat frasa sandi lupa."""
+
+import base64
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import sync_client as sc  # noqa: E402
+
+
+class ServerTiruan:
+    def __init__(self):
+        self.salt = None
+        self.recovery_salt = None
+        self.wraps = {}          # device_id -> (iv, ct), hanya kind=device
+        self.recovery_wrap = None  # (iv, ct)
+
+    def get_key(self, project_id, device_id):
+        if device_id in self.wraps:
+            iv, ct = self.wraps[device_id]
+            return {"kdf_salt": self.salt, "recovery_salt": self.recovery_salt, "device_id": device_id,
+                    "has_recovery": self.recovery_wrap is not None,
+                    "wrap": {"iv": iv, "ciphertext": ct, "device_id": device_id}}
+        if self.wraps:
+            other, (iv, ct) = sorted(self.wraps.items())[-1]
+            return {"kdf_salt": self.salt, "recovery_salt": self.recovery_salt, "device_id": device_id,
+                    "has_recovery": self.recovery_wrap is not None,
+                    "wrap": {"iv": iv, "ciphertext": ct, "device_id": other}}
+        return {"kdf_salt": self.salt, "recovery_salt": self.recovery_salt, "device_id": device_id,
+                "has_recovery": self.recovery_wrap is not None, "wrap": None}
+
+    def post_key(self, project_id, device_id, payload):
+        if self.salt is not None and self.salt != payload["kdf_salt"]:
+            raise sc.SyncHttpError(409, "salt_conflict", {})
+        self.salt = payload.get("kdf_salt") or self.salt
+        if device_id in self.wraps:
+            return {"status": "unchanged"}
+        self.wraps[device_id] = (payload["wrap_iv"], payload["wrapped_dek"])
+        return {"status": "created"}
+
+    def list_devices(self, project_id, device_id):
+        rows = [{"device_id": d, "kind": "device", "created_at": "2026-12-10T00:00:00Z"} for d in sorted(self.wraps)]
+        if self.recovery_wrap:
+            rows.append({"device_id": "recovery", "kind": "recovery", "created_at": "2026-12-10T00:00:00Z"})
+        return {"devices": rows}
+
+    def revoke_device(self, project_id, device_id, target):
+        existed = self.wraps.pop(target, None) is not None
+        return {"revoked": existed, "device_id": target}
+
+    def get_recovery(self, project_id, device_id):
+        if not self.recovery_wrap:
+            return {"recovery_salt": self.recovery_salt, "wrap": None}
+        iv, ct = self.recovery_wrap
+        return {"recovery_salt": self.recovery_salt, "wrap": {"iv": iv, "ciphertext": ct}}
+
+    def put_recovery(self, project_id, device_id, payload):
+        if self.recovery_salt is not None and self.recovery_salt != payload["recovery_salt"]:
+            raise sc.SyncHttpError(409, "salt_conflict", {})
+        self.recovery_salt = payload["recovery_salt"]
+        self.recovery_wrap = (payload["wrap_iv"], payload["wrapped_dek"])
+        return {"status": "stored"}
+
+
+def _proyek(tmp, nama):
+    root = Path(tmp) / nama
+    (root / "chapters").mkdir(parents=True)
+    (root / ".ncw").mkdir(parents=True)
+    (root / "chapters" / "01.md").write_text("Bab Satu\n\nHujan turun.\n", encoding="utf-8")
+    return root
+
+
+def _nilai(root, kunci):
+    return sc._read_env_value(root / ".ncw" / "secrets.env", kunci)
+
+
+class CabutPerangkatTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.server = ServerTiruan()
+        self.pid = "11111111-2222-3333-4444-555555555555"
+
+    def klien(self, root):
+        return sc.SyncClient(root, self.pid, self.server)
+
+    def _dua_perangkat(self):
+        a = _proyek(self.tmp, "a")
+        b = _proyek(self.tmp, "b")
+        self.klien(a).open_key("frasa sandi panjang")
+        self.klien(b).open_key("frasa sandi panjang")
+        return a, b
+
+    def test_daftar_perangkat_menyebut_keduanya(self):
+        a, b = self._dua_perangkat()
+        rows = self.klien(a).list_devices()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r["kind"] == "device" for r in rows))
+
+    def test_cabut_menghapus_bungkusnya_saja(self):
+        a, b = self._dua_perangkat()
+        target = self.klien(b).device_id()
+
+        self.assertTrue(self.klien(a).revoke_device(target))
+        self.assertNotIn(target, self.server.wraps)
+        # Perangkat A tetap punya bungkusnya sendiri.
+        self.assertEqual(len(self.server.wraps), 1)
+
+    def test_cabut_dua_kali_bukan_kesalahan(self):
+        a, b = self._dua_perangkat()
+        target = self.klien(b).device_id()
+        klien = self.klien(a)
+        self.assertTrue(klien.revoke_device(target))
+        self.assertFalse(klien.revoke_device(target), "mencabut yang sudah hilang bukan error")
+
+    def test_tidak_bisa_mencabut_diri_sendiri(self):
+        a, _ = self._dua_perangkat()
+        klien = self.klien(a)
+        with self.assertRaises(ValueError) as ctx:
+            klien.revoke_device(klien.device_id())
+        self.assertIn("perangkat ini", str(ctx.exception))
+        self.assertEqual(len(self.server.wraps), 2, "tidak ada yang terhapus")
+
+    def test_tidak_bisa_mencabut_bungkus_pemulihan_lewat_jalur_perangkat(self):
+        a, _ = self._dua_perangkat()
+        with self.assertRaises(ValueError) as ctx:
+            self.klien(a).revoke_device("recovery")
+        self.assertIn("pemulihan", str(ctx.exception))
+
+
+class PemulihanTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.server = ServerTiruan()
+        self.pid = "11111111-2222-3333-4444-555555555555"
+
+    def klien(self, root):
+        return sc.SyncClient(root, self.pid, self.server)
+
+    def test_kode_pemulihan_membuka_dek_tanpa_frasa_sandi(self):
+        a = _proyek(self.tmp, "a")
+        dek_asli = self.klien(a).open_key("frasa sandi panjang")
+        code = self.klien(a).set_recovery()
+
+        # Perangkat baru: tidak punya DEK, dan TIDAK diberi frasa sandi.
+        c = _proyek(self.tmp, "c")
+        dek_pulih = self.klien(c).recover(code)
+        self.assertEqual(dek_pulih, dek_asli)
+        self.assertEqual(base64.b64decode(_nilai(c, "NCW_SYNC_DEK")), dek_asli)
+
+    def test_kode_salah_tidak_menulis_apa_pun(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi panjang")
+        code = self.klien(a).set_recovery()
+        salah = "A" * 32 if not code.replace("-", "").startswith("A") else "B" * 32
+
+        c = _proyek(self.tmp, "c")
+        with self.assertRaises(ValueError) as ctx:
+            self.klien(c).recover(salah)
+        self.assertIn("tidak cocok", str(ctx.exception))
+        self.assertIsNone(_nilai(c, "NCW_SYNC_DEK"))
+
+    def test_pemulihan_tanpa_kode_tersimpan_ditolak_dengan_jelas(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi panjang")
+        c = _proyek(self.tmp, "c")
+        with self.assertRaises(ValueError) as ctx:
+            self.klien(c).recover("A" * 32)
+        self.assertIn("belum punya kode pemulihan", str(ctx.exception))
+
+    def test_kode_dinormalkan_jadi_huruf_besar_tanpa_tanda_hubung(self):
+        c = sc.SyncClient.normalize_recovery_code("54uj-q46y-rqth-a4yo-x4c3-iyov-yvfb-l3f6")
+        self.assertEqual(c, "54UJQ46YRQTHA4YOX4C3IYOVYVFB L3F6".replace(" ", ""))
+
+    def test_kode_terlalu_pendek_ditolak(self):
+        with self.assertRaises(ValueError):
+            sc.SyncClient.normalize_recovery_code("ABC-DEF")
+
+    def test_bungkus_pemulihan_tidak_muncul_sebagai_perangkat(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi panjang")
+        self.klien(a).set_recovery()
+
+        rows = self.klien(a).list_devices()
+        jenis = sorted(r["kind"] for r in rows)
+        self.assertEqual(jenis, ["device", "recovery"])
+
+    def test_bungkus_pemulihan_tidak_dipakai_sebagai_bungkus_perangkat(self):
+        """GET /key tidak boleh mengembalikan bungkus pemulihan ke perangkat baru."""
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi panjang")
+        self.klien(a).set_recovery()
+
+        # Server tiruan menegakkan aturan yang sama: hanya kind=device.
+        remote = self.server.get_key(self.pid, "dev-barudevice")
+        self.assertIsNotNone(remote["wrap"], "masih ada bungkus perangkat milik A")
+        self.assertEqual(remote["wrap"]["device_id"], self.klien(a).device_id())
+
+    def test_salt_pemulihan_tidak_bisa_diganti(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi panjang")
+        self.klien(a).set_recovery()
+        salt_asli = self.server.recovery_salt
+
+        # Paksa klien mengirim salt berbeda dengan mengosongkan simpanan lokal.
+        b = _proyek(self.tmp, "b")
+        self.klien(b).open_key("frasa sandi panjang")
+        asli_get = self.server.get_recovery
+        self.server.get_recovery = lambda pid, dev: {"recovery_salt": None, "wrap": None}
+        with self.assertRaises(ValueError) as ctx:
+            self.klien(b).set_recovery()
+        self.assertIn("salt pemulihan", str(ctx.exception))
+        self.server.get_recovery = asli_get
+        self.assertEqual(self.server.recovery_salt, salt_asli)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
