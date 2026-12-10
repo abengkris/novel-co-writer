@@ -688,6 +688,15 @@ class SyncClient:
         secrets = self.root / ".ncw" / "secrets.env"
         _write_env_value(secrets, "NCW_SYNC_DEK", base64.b64encode(dek).decode("ascii"))
         _write_env_value(secrets, "NCW_RECOVERY_SALT", salt)
+        # Ambil juga salt frasa sandi proyek. DEK sudah pulih, tetapi push masih
+        # menurunkan SyncIndexKey dari frasa sandi, jadi salt itu wajib ada di sini.
+        # Kalau frasa sandi yang dimasukkan salah, sync_index_key akan berbeda dan
+        # content_id tidak cocok dengan yang tersimpan: server akan menjawab konflik,
+        # bukan menimpa, jadi kesalahan ini tidak merusak data.
+        if not _read_env_value(secrets, "NCW_SYNC_KDF_SALT"):
+            project_salt = self.transport.get_key(self.project_id, self.device_id()).get("kdf_salt")
+            if project_salt:
+                _write_env_value(secrets, "NCW_SYNC_KDF_SALT", project_salt)
         self._dek = dek
         return dek
 
