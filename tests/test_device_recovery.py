@@ -251,5 +251,40 @@ class PemulihanIndexTest(unittest.TestCase):
             sc.sync_index_key_from_dek(b"pendek")
 
 
+    def test_cabut_tanpa_body_tidak_mengirim_content_type(self):
+        """DELETE tanpa body tidak boleh mengirim content-type: application/json.
+
+        Fastify mem-parse body kosong sebagai JSON dan menjawab 400 "malformed
+        request" sebelum rute dijalankan — persis yang terjadi di drill M2.1b,
+        sementara curl dengan URL yang sama berhasil.
+        """
+        tercatat = {}
+
+        class Transport(sc.HttpTransport):
+            def __init__(self):
+                super().__init__("https://api.test", "tok")
+
+            def _json(self, method, path, payload=None, device_id=None):
+                import json as _json
+
+                data = _json.dumps(payload).encode() if payload is not None else None
+                headers = {"accept": "application/json", "authorization": f"Bearer {self.token}"}
+                if data is not None:
+                    headers["content-type"] = "application/json"
+                if device_id:
+                    headers["x-ncw-device"] = device_id
+                tercatat["headers"] = headers
+                tercatat["data"] = data
+                return 200, {"revoked": True}
+
+        t = Transport()
+        t.revoke_device("pid", "dev-abcdefgh", "dev-otherdev")
+        self.assertNotIn("content-type", tercatat["headers"], "tanpa body tidak boleh ada content-type")
+        self.assertIsNone(tercatat["data"])
+
+        t.put_recovery("pid", "dev-abcdefgh", {"a": 1})
+        self.assertEqual(tercatat["headers"]["content-type"], "application/json", "dengan body harus ada")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

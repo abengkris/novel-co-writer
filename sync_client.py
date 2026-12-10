@@ -354,10 +354,14 @@ class HttpTransport:
     def _json(self, method: str, path: str, payload: Optional[dict] = None, device_id: Optional[str] = None) -> Tuple[int, dict]:
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
         headers = {
-            "content-type": "application/json",
             "accept": "application/json",
             "authorization": f"Bearer {self.token}",
         }
+        # Hanya kirim content-type bila memang ada body. DELETE tanpa body disertai
+        # content-type: application/json membuat Fastify mencoba mem-parse body kosong
+        # dan menjawab 400 "malformed request" sebelum rute dijalankan.
+        if data is not None:
+            headers["content-type"] = "application/json"
         if device_id:
             headers["x-ncw-device"] = device_id
         request = urllib.request.Request(
