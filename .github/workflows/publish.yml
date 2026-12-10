@@ -31,7 +31,7 @@ permissions:
 jobs:
   build:
     name: Build sdist + wheel
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # actions/checkout v7.0.1 (lightweight tag v7 → commit 3d3c42e)
@@ -71,7 +71,7 @@ jobs:
   publish:
     name: Unggah ke PyPI
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:
       name: pypi

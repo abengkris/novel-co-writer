@@ -23,15 +23,15 @@ jobs:
           - python-version: "3.9"
             os: ubuntu-24.04
           - python-version: "3.10"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.11"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.12"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.13"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.14"
-            os: ubuntu-latest
+            os: ubuntu-24.04
     steps:
       # actions/checkout v7.0.1 (lightweight tag v7 → commit 3d3c42e)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -74,7 +74,7 @@ jobs:
   # lalu mengunggah keduanya sebagai artifact "novel-co-writer-dist".
   # ---------------------------------------------------------------------------
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       # actions/checkout v7.0.1 (lightweight tag v7 → commit 3d3c42e)
@@ -192,15 +192,15 @@ jobs:
           - python-version: "3.9"
             os: ubuntu-24.04
           - python-version: "3.10"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.11"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.12"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.13"
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - python-version: "3.14"
-            os: ubuntu-latest
+            os: ubuntu-24.04
     steps:
       # actions/setup-python v7.1.0 (lightweight tag v7 → commit 6d4fd22b)
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
