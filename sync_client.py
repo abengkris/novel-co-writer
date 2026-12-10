@@ -49,6 +49,11 @@ HKDF_INFO = {
     "project_wrap": "ncw-dek-wrap",
     "sync_index": "ncw-sync-index",
     "recovery": "ncw-recovery",
+    # SyncIndexKey kini diturunkan dari DEK, bukan dari frasa sandi. Kalau ia
+    # bergantung pada frasa sandi, perangkat yang pulih dengan kode pemulihan
+    # menghasilkan content_id yang berbeda untuk isi yang sama, sehingga seluruh
+    # manuskrip tampak berkonflik. Label baru, karena kunci lamanya berbeda.
+    "sync_index_from_dek": "ncw-sync-index-dek",
 }
 
 #: Yang disinkronkan, relatif terhadap akar proyek.
@@ -129,6 +134,22 @@ def derive_subkeys(master_key: bytes) -> Subkeys:
         sync_index_key=_hkdf_sha256(master_key, b"", HKDF_INFO["sync_index"].encode(), KEY_BYTES),
         recovery_key=_hkdf_sha256(master_key, b"", HKDF_INFO["recovery"].encode(), KEY_BYTES),
     )
+
+
+def sync_index_key_from_dek(dek: bytes) -> bytes:
+    """SyncIndexKey dari DEK, bukan dari frasa sandi.
+
+    ``content_id`` adalah yang dibandingkan server untuk memutuskan apa yang berubah.
+    Kalau kuncinya bergantung pada frasa sandi, perangkat yang pulih memakai kode
+    pemulihan akan menghitung id berbeda untuk isi yang sama, dan seluruh manuskrip
+    dilaporkan sebagai konflik — persis yang terjadi di drill M2.1b.
+
+    DEK adalah identitas proyek yang sebenarnya: ia bertahan saat frasa sandi
+    diganti, dan hanya pemegangnya yang bisa menurunkannya.
+    """
+    if len(dek) != KEY_BYTES:
+        raise ValueError(f"dek harus {KEY_BYTES} byte, bukan {len(dek)}")
+    return _hkdf_sha256(dek, b"", HKDF_INFO["sync_index_from_dek"].encode(), KEY_BYTES)
 
 
 def sha256(data: bytes) -> bytes:
@@ -1164,9 +1185,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             # belum punya bungkus di server; tanpa ini perangkat kedua tetap
             # tidak bisa membukanya.
             client.register_wrap(passphrase, resolved_salt)
-            master = derive_master_key(passphrase, resolved_salt)
-            keys = derive_subkeys(master)
-            summary = client.push(keys.sync_index_key)
+            # content_id diturunkan dari DEK, bukan frasa sandi, supaya perangkat
+            # yang pulih dengan kode pemulihan mengenali berkas yang sama.
+            summary = client.push(sync_index_key_from_dek(client.dek()))
         except ValueError as error:
             sys.stderr.write(f"gagal: {error}\n")
             return 5
