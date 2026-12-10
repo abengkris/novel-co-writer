@@ -2,7 +2,23 @@
 
 ## Belum dirilis
 
-Sinkronisasi `.ncw/` terenkripsi ujung ke ujung (`sync_client.py`, M2.5).
+Penggabungan konflik dan aset merek.
+
+- `sync_merge.py` baru: penggabungan tiga arah tingkat baris (M2.6). Suntingan di
+  paragraf berbeda digabung bersih; suntingan di paragraf yang sama menghasilkan
+  `<nama>.conflict.md` berisi kedua versi utuh, dan berkas asli tidak ditimpa.
+  Diuji dengan 400 kombinasi acak yang memeriksa tidak ada baris hilang.
+- `sync_client.py` kini menggabung lebih dulu sebelum menyerah. Basis bersama
+  disimpan di `.ncw/history/<nama>.base`.
+- Logo dipasang: favicon SVG/ICO, apple-touch-icon, logo di badge sidebar, dan
+  logo di kedua README.
+- `webui.py`: `_aset` mengenal png/ico/webp/jpg/webmanifest, dan server punya
+  `do_HEAD` (sebelumnya setiap HEAD dijawab 501 sebelum routing).
+- Katalog paket menyertakan modul dan ikon baru.
+
+## 2.35.0 — 2026-12-10
+
+Sinkronisasi `.ncw/` terenkripsi dan penggabungan konflik.
 
 - `sync_client.py` baru: susun manifes lokal, minta `/plan` ke ncw-cloud, unggah
   ciphertext langsung ke R2 lewat URL presigned, lalu `/commit`. Server hanya

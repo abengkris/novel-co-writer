@@ -44,10 +44,27 @@ HTTP.
 
 ## Konflik
 
-Bila berkas yang sama berubah di dua perangkat, klien **tidak** menimpa. Versi
-lokal disalin ke `.ncw/history/<path>.<stempel>.local`, lalu proses berhenti
-dengan kode `3`. Pull dan gabungkan secara sadar; penggabungan baris-per-baris
-otomatis ada di M2.6.
+Bila berkas yang sama berubah di dua perangkat, klien **mencoba menggabung lebih
+dulu**, bukan langsung menyerah.
+
+Penggabungan tiga arah memakai basis bersama: isi berkas pada revisi terakhir yang
+disepakati, disimpan di `.ncw/history/<nama>.base`. Dua suntingan di paragraf
+berbeda digabung bersih, dan keduanya naik ke server pada putaran yang sama.
+
+Bila dua sisi menyunting paragraf yang sama, penggabungan tidak mungkin tanpa
+membuang tulisan seseorang. Klien lalu:
+
+1. menyalin versi lokal ke `.ncw/history/<nama>.<stempel>.local`,
+2. menulis `<nama>.conflict.md` berisi kedua versi utuh dengan penanda
+   `<<<<<<< lokal` / `=======` / `>>>>>>> server`,
+3. berhenti dengan kode keluar `3`.
+
+Berkas asli **tidak ditimpa**. Tidak ada kata yang hilang: yang lokal tetap di
+tempatnya, dan versi server ada di berkas konflik.
+
+Aturan yang membuat ini aman: satu paragraf satu baris. Teks yang di-hard-wrap
+membuat penggabungan tingkat baris kehilangan presisinya, jadi UI memperingatkan
+hal itu.
 
 ## Format objek di R2
 

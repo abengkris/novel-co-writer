@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+import sync_merge
+
 # BLUEPRINT 5.1: parameter yang sama dengan implementasi TypeScript dan browser.
 PBKDF2_ITERATIONS = 600_000
 KEY_BYTES = 32
@@ -421,6 +423,10 @@ class PushSummary:
     deleted: List[str] = field(default_factory=list)
     downloaded: List[str] = field(default_factory=list)
     unchanged: int = 0
+    #: Konflik yang berhasil digabung otomatis (nol kata hilang).
+    merged: List[str] = field(default_factory=list)
+    #: Konflik yang tidak bisa digabung; `<path>.conflict.md` ditulis untuk tiap ini.
+    conflicted: List[str] = field(default_factory=list)
 
 
 class SyncClient:
@@ -456,6 +462,14 @@ class SyncClient:
         return generated
 
     def push(self, sync_index_key: bytes) -> PushSummary:
+        # Dua putaran paling banyak: putaran kedua hanya ada bila yang pertama
+        # berhasil menggabungkan konflik, karena isi berkas berubah dan rencana
+        # yang diterima server harus dihitung ulang dari isi yang baru.
+        summary, _ = self._push_once(sync_index_key, allow_merge=True)
+        return summary
+
+    def _push_once(self, sync_index_key: bytes, *, allow_merge: bool) -> Tuple[PushSummary, bool]:
+        """Satu putaran push. Kembalian kedua menandai bahwa gabungan terjadi."""
         state = SyncState.load(self.root)
         manifest = build_manifest(self.root, sync_index_key)
         on_disk = {item.path for item in manifest}
@@ -473,20 +487,44 @@ class SyncClient:
         # Unduhan hanya diterapkan bila berkas lokal belum berubah sejak sinkron
         # terakhir. Kalau lokal juga berubah, itu konflik, bukan timpa.
         by_path = {item.path: item for item in manifest}
-        pending_downloads = []
+        pending_downloads: List[dict] = []
         for entry in downloads:
             path = entry["path"]
             local = by_path.get(path)
             known = state.files.get(path)
             if local is not None and known is not None and local.content_id != known:
-                conflicts.append({"path": path, "server_revision": entry.get("revision")})
+                conflicts.append({"path": path, "server_revision": entry.get("revision"), "url": entry.get("url")})
             else:
                 pending_downloads.append(entry)
 
+        merged: List[str] = []
+        conflicted: List[str] = []
         if conflicts:
+            # Coba gabung lebih dulu: konflik nyata pada manuskrip jauh lebih sering
+            # berupa dua suntingan di paragraf berbeda daripada tabrakan kalimat.
+            sisa = []
             for conflict in conflicts:
-                self._backup_local(conflict["path"])
-            raise SyncConflict(conflicts, latest_revision)
+                if allow_merge and self._try_merge(conflict, local_by_path=by_path):
+                    merged.append(conflict["path"])
+                else:
+                    sisa.append(conflict)
+            if sisa:
+                for conflict in sisa:
+                    self._backup_local(conflict["path"])
+                    self._write_conflict_file(conflict, local_by_path=by_path)
+                    conflicted.append(conflict["path"])
+                raise SyncConflict(sisa, latest_revision)
+
+        if merged:
+            # Menggabung berarti isi lokal sekarang memuat perubahan server, jadi
+            # basis lokal berpindah ke revisi server yang baru saja dibaca. Tanpa
+            # langkah ini, commit berikutnya dikirim dengan basis lama dan server
+            # menjawab 409 meski tidak ada yang bertabrakan.
+            state.base_revision = latest_revision
+            state.save(self.root)
+            berikut, _ = self._push_once(sync_index_key, allow_merge=False)
+            berikut.merged = merged + berikut.merged
+            return berikut, True
 
         uploaded: List[str] = []
         downloaded: List[str] = []
@@ -526,17 +564,28 @@ class SyncClient:
         if deleted:
             commit_files.extend({"path": path, "content_id": "", "ciphertext_sha256": ""} for path in deleted)
 
-        result = self.transport.commit(self.project_id, state.base_revision, commit_files)
-
-        state.base_revision = int(result.get("revision", latest_revision))
+        if commit_files:
+            result = self.transport.commit(self.project_id, state.base_revision, commit_files)
+            state.base_revision = int(result.get("revision", latest_revision))
+        else:
+            # Tidak ada yang perlu dikirim. Memanggil /commit dengan basis lama hanya
+            # menghasilkan 409 meski isi lokal sudah sama dengan server, jadi basis
+            # disamakan dengan revisi server dan tidak ada permintaan dikirim.
+            state.base_revision = latest_revision
         for item in manifest:
             state.files[item.path] = item.content_id
+            # Basis untuk putaran berikutnya: yang baru saja disepakati server.
+            self._save_base(item.path)
         for entry in pending_downloads:
             path = entry["path"]
             if (self.root / path).exists():
                 state.files[path] = content_id(sync_index_key, sha256((self.root / path).read_bytes()))
+                self._save_base(path)
         for path in deleted:
             state.files.pop(path, None)
+            basis = self.root / ".ncw" / "history" / (path.replace("/", "__") + ".base")
+            if basis.exists():
+                basis.unlink()
         state.save(self.root)
 
         return PushSummary(
@@ -545,7 +594,9 @@ class SyncClient:
             deleted=deleted,
             downloaded=downloaded,
             unchanged=max(0, len(manifest) - len(uploaded)),
-        )
+            merged=merged,
+            conflicted=conflicted,
+        ), False
 
     def _backup_local(self, path: str) -> None:
         """Salin versi lokal ke .ncw/history/ sebelum apa pun bisa menimpanya."""
@@ -557,6 +608,110 @@ class SyncClient:
         stamp = time_now_stamp()
         safe = path.replace("/", "__")
         (history / f"{safe}.{stamp}.local").write_bytes(source.read_bytes())
+
+    def _try_merge(self, conflict: dict, *, local_by_path: Dict[str, LocalFile]) -> bool:
+        """Gabungkan satu konflik bila dasarnya diketahui. True bila berhasil.
+
+        Basis bersama adalah salinan terakhir yang disepakati kedua sisi, dan itu
+        disimpan di `.ncw/history/`. Tanpa basis, penggabungan tiga arah tidak
+        mungkin: memilih salah satu versi berarti membuang tulisan orang, jadi
+        pemanggil menulis `.conflict.md` dan berhenti.
+        """
+        path = conflict["path"]
+        target = self.root / path
+        local_file = local_by_path.get(path)
+        if local_file is None or not target.exists():
+            return False
+
+        base_text = self._base_snapshot(path)
+        if base_text is None:
+            return False
+
+        url = conflict.get("url")
+        if not url:
+            return False
+        server = self.transport.get_presigned(url)
+        if server is None:
+            return False
+
+        dek = self.dek()
+        aad = file_aad(self.project_id, path, file_uuid_for(self.project_id, path))
+        ivlen = getattr(self.cipher, "iv_prefix_len", IV_BYTES)
+        iv_b64 = base64.b64encode(server[:ivlen]).decode("ascii") if ivlen else ""
+        body_b64 = base64.b64encode(server[ivlen:]).decode("ascii")
+        remote_text = self.cipher.open(dek, iv_b64, body_b64, aad)
+
+        base_lines = base_text.decode("utf-8").splitlines(keepends=True)
+        local_lines = target.read_bytes().decode("utf-8").splitlines(keepends=True)
+        remote_lines = remote_text.decode("utf-8").splitlines(keepends=True)
+
+        hasil = sync_merge.merge3(base_lines, local_lines, remote_lines)
+        if not hasil.clean:
+            return False
+
+        # Hasil gabungan ditulis ke berkas lokal; unggahan berikutnya akan membawa
+        # versi gabungan itu, bukan versi pra-gabung.
+        target.write_bytes(hasil.text().encode("utf-8"))
+        return True
+
+    def _base_snapshot(self, path: str) -> Optional[bytes]:
+        """Basis bersama: isi berkas pada revisi terakhir yang disepakati.
+
+        Disimpan di `.ncw/history/<path>.base` saat commit berhasil. Sengaja bukan
+        salinan `.local`: itu versi yang baru saja disunting dan belum disepakati,
+        sehingga memakainya sebagai basis membuat setiap suntingan tampak seperti
+        suntingan kedua sisi.
+        """
+        basis = self.root / ".ncw" / "history" / (path.replace("/", "__") + ".base")
+        if not basis.is_file():
+            return None
+        return basis.read_bytes()
+
+    def _save_base(self, path: str) -> None:
+        """Simpan isi yang baru saja di-commit sebagai basis untuk putaran berikutnya."""
+        source = self.root / path
+        if not source.exists():
+            return
+        history = self.root / ".ncw" / "history"
+        history.mkdir(parents=True, exist_ok=True)
+        (history / (path.replace("/", "__") + ".base")).write_bytes(source.read_bytes())
+
+    def _write_conflict_file(self, conflict: dict, *, local_by_path: Dict[str, LocalFile]) -> None:
+        """Tulis `<nama>.conflict.md` berisi kedua versi utuh.
+
+        Ini jalur terakhir: penggabungan gagal, jadi kedua versi disimpan berdampingan
+        supaya penulis memilih sendiri. Tidak ada yang ditimpa, dan tidak ada yang
+        dibuang.
+        """
+        path = conflict["path"]
+        target = self.root / path
+        if not target.exists():
+            return
+        lokal = target.read_bytes().decode("utf-8", errors="replace")
+
+        remote = ""
+        url = conflict.get("url")
+        if url:
+            try:
+                raw = self.transport.get_presigned(url)
+                dek = self.dek()
+                aad = file_aad(self.project_id, path, file_uuid_for(self.project_id, path))
+                ivlen = getattr(self.cipher, "iv_prefix_len", IV_BYTES)
+                iv_b64 = base64.b64encode(raw[:ivlen]).decode("ascii") if ivlen else ""
+                body_b64 = base64.b64encode(raw[ivlen:]).decode("ascii")
+                remote = self.cipher.open(dek, iv_b64, body_b64, aad).decode("utf-8", errors="replace")
+            except Exception:  # noqa: BLE001 - tanpa versi server pun, versi lokal tetap disimpan
+                remote = "(versi server tidak bisa dibaca)\n"
+
+        nama = Path(path)
+        berkas = nama.with_name(nama.stem + ".conflict.md")
+        isi = sync_merge.conflict_file(
+            lokal.splitlines(keepends=True),
+            remote.splitlines(keepends=True),
+            local_label="lokal",
+            remote_label="server",
+        )
+        (self.root / berkas).write_text(isi, encoding="utf-8")
 
 
 def time_now_stamp() -> str:

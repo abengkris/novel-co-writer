@@ -141,9 +141,12 @@ class TransportPalsu:
         self.commits = []
         self.gets = {}
         self.plan_calls = []
+        self.plans = []  # rencana berikutnya untuk panggilan /plan ke-2 dan seterusnya
 
     def plan(self, project_id, base_revision, files):
         self.plan_calls.append((project_id, base_revision, [dict(f) for f in files]))
+        if len(self.plan_calls) > 1 and self.plans:
+            return self.plans.pop(0)
         return self._plan
 
     def commit(self, project_id, base_revision, files):
