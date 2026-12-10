@@ -26,6 +26,35 @@ Penjaga versi: `publish.yml` gagal kalau nama tag tidak sama dengan versi di
 `pyproject.toml`. Ini sengaja — nomor versi PyPI tidak bisa dipakai ulang, jadi
 salah unggah berarti harus naik versi lagi.
 
+## Verifikasi paket yang benar-benar terpasang
+
+Langkah ini mudah dilewati, dan kalau dilewati hasilnya menipu: sebuah uji bisa
+mengaku "paket rilis lulus" padahal yang dijalankan adalah kode repo.
+
+Sebabnya `python -m` menaruh direktori kerja di `sys.path[0]`. Menjalankan
+`python -m sync_client` dari akar repo membuat `sync_client.py` lokal menang atas
+yang terpasang dari PyPI. `novel --version` pun bisa menipu dengan cara yang sama,
+karena ia mengimpor `novel.py` dari cwd.
+
+Jalankan dari **luar repo**, dengan `PYTHONPATH` dikosongkan, dan berhenti kalau
+jalur modul bukan `site-packages`:
+
+```bash
+cd /tmp && rm -rf v && python3 -m venv v
+./v/bin/pip install "novel-co-writer[sync]==X.Y.Z"
+PYTHONPATH= ./v/bin/python - <<'PY'
+import novel, sync_client, sync_merge
+for m in (novel, sync_client, sync_merge):
+    assert "site-packages" in m.__file__, f"{m.__name__} dari {m.__file__}, bukan paket terpasang"
+    print(f"{m.__name__:12s} -> {m.__file__}")
+print("versi:", novel.VERSI)
+PY
+```
+
+Asersi itu bukan formalitas. Ia menangkap dua kegagalan yang hasilnya terlihat
+benar: uji yang berjalan di repo, dan uji yang berjalan pada versi lama yang
+terpasang di sistem.
+
 ## Publikasi ke PyPI (Trusted Publishing)
 
 Paket diunggah lewat OIDC, tanpa token tersimpan di repo. Workflow publikasi

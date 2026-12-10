@@ -61,6 +61,18 @@ class PublikasiTest(unittest.TestCase):
         self.assertIn("tomllib", self.teks)
         self.assertIn("twine check --strict", self.teks)
 
+    def test_runbook_memuat_penjaga_paket_terpasang(self):
+        # `python -m` menaruh cwd di sys.path[0], sehingga uji yang dijalankan dari
+        # akar repo mengimpor modul lokal dan bisa melaporkan "paket rilis lulus"
+        # untuk kode yang tidak pernah dipasang. Runbook harus menyuruh memeriksa
+        # bahwa jalur modul ada di site-packages.
+        docs = (AKAR / "docs" / "publish.md").read_text(encoding="utf-8")
+        self.assertIn("site-packages", docs)
+        self.assertIn("PYTHONPATH", docs)
+        self.assertIn("__file__", docs)
+        # Perintahnya harus dijalankan dari luar repo, bukan dari akarnya.
+        self.assertNotIn("cd . && python3 -m venv", docs)
+
 
 if __name__ == "__main__":
     unittest.main()
