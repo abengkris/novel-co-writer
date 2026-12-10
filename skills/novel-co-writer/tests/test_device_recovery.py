@@ -65,6 +65,17 @@ class ServerTiruan:
         self.recovery_wrap = (payload["wrap_iv"], payload["wrapped_dek"])
         return {"status": "stored"}
 
+    def post_passphrase(self, project_id, device_id, payload):
+        if self.salt != payload["old_salt"]:
+            raise sc.SyncHttpError(409, "salt_mismatch", {})
+        existing = set(self.wraps)
+        incoming = {w["device_id"] for w in payload["wraps"]}
+        if existing != incoming:
+            raise sc.SyncHttpError(409, "device_mismatch", {"expected_devices": sorted(existing)})
+        self.wraps = {w["device_id"]: (w["wrap_iv"], w["wrapped_dek"]) for w in payload["wraps"]}
+        self.salt = payload["new_salt"]
+        return {"status": "changed", "devices": len(payload["wraps"])}
+
 
 def _proyek(tmp, nama):
     root = Path(tmp) / nama
@@ -284,6 +295,110 @@ class PemulihanIndexTest(unittest.TestCase):
 
         t.put_recovery("pid", "dev-abcdefgh", {"a": 1})
         self.assertEqual(tercatat["headers"]["content-type"], "application/json", "dengan body harus ada")
+
+
+class GantiFrasaSandiTest(unittest.TestCase):
+    """Mengganti frasa sandi tanpa mengganti kunci isi.
+
+    Inilah satu-satunya cara mengunci perangkat yang sudah menyimpan DEK: bungkus
+    lamanya tidak bisa dibuka dengan frasa sandi baru.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.server = ServerTiruan()
+        self.pid = "11111111-2222-3333-4444-555555555555"
+
+    def klien(self, root):
+        return sc.SyncClient(root, self.pid, self.server)
+
+    def test_dek_tidak_berubah_dan_naskah_tetap_terbaca(self):
+        a = _proyek(self.tmp, "a")
+        dek_lama = self.klien(a).open_key("frasa sandi lama yang panjang")
+
+        hasil = self.klien(a).change_passphrase("frasa sandi baru yang panjang")
+        self.assertEqual(hasil["devices"], 1)
+
+        dek_baru = self.klien(a).open_key("frasa sandi baru yang panjang")
+        self.assertEqual(dek_baru, dek_lama, "DEK harus sama; hanya bungkusnya yang berubah")
+        # Kunci indeks ikut sama, jadi berkas yang sudah ada tetap dikenali.
+        self.assertEqual(
+            sc.sync_index_key_from_dek(dek_lama), sc.sync_index_key_from_dek(dek_baru)
+        )
+
+    def test_frasa_sandi_lama_tidak_bisa_lagi(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi lama yang panjang")
+        self.klien(a).change_passphrase("frasa sandi baru yang panjang")
+
+        b = _proyek(self.tmp, "b")
+        with self.assertRaises(ValueError) as ctx:
+            self.klien(b).open_key("frasa sandi lama yang panjang")
+        self.assertIn("tidak cocok", str(ctx.exception))
+        self.assertIsNone(_nilai(b, "NCW_SYNC_DEK"))
+
+    def test_perangkat_lain_memakai_frasa_sandi_baru(self):
+        a = _proyek(self.tmp, "a")
+        b = _proyek(self.tmp, "b")
+        dek_a = self.klien(a).open_key("frasa sandi lama yang panjang")
+        self.klien(b).open_key("frasa sandi lama yang panjang")
+
+        # A mengganti frasa sandi; B ikut disegel ulang karena masih terdaftar.
+        self.assertEqual(self.klien(a).change_passphrase("frasa sandi baru yang panjang")["devices"], 2)
+
+        c = _proyek(self.tmp, "c")
+        self.assertEqual(self.klien(c).open_key("frasa sandi baru yang panjang"), dek_a)
+
+    def test_salt_lokal_ikut_berganti(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi lama yang panjang")
+        salt_lama = _nilai(a, "NCW_SYNC_KDF_SALT")
+
+        self.klien(a).change_passphrase("frasa sandi baru yang panjang")
+        salt_baru = _nilai(a, "NCW_SYNC_KDF_SALT")
+        self.assertNotEqual(salt_lama, salt_baru)
+        self.assertEqual(salt_baru, self.server.salt)
+
+    def test_salt_lama_ditolak_server(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi lama yang panjang")
+        # Tiru klien basi: salt lokal tidak sesuai server.
+        sc._write_env_value(a / ".ncw" / "secrets.env", "NCW_SYNC_KDF_SALT", base64.b64encode(os.urandom(16)).decode())
+        with self.assertRaises(sc.SyncHttpError) as ctx:
+            self.klien(a).change_passphrase("frasa sandi baru yang panjang")
+        self.assertEqual(ctx.exception.status, 409)
+
+    def test_frasa_sandi_baru_terlalu_pendek_ditolak_sebelum_jaringan(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi lama yang panjang")
+        with self.assertRaises(ValueError) as ctx:
+            self.klien(a).change_passphrase("pendek")
+        self.assertIn("minimal 12", str(ctx.exception))
+        self.assertEqual(self.server.salt, _nilai(a, "NCW_SYNC_KDF_SALT"), "tidak ada yang berubah")
+
+    def test_bungkus_pemulihan_tetap_berlaku_setelah_ganti_frasa_sandi(self):
+        a = _proyek(self.tmp, "a")
+        self.klien(a).open_key("frasa sandi lama yang panjang")
+        kode = self.klien(a).set_recovery()
+        dek = self.klien(a).dek()
+
+        self.klien(a).change_passphrase("frasa sandi baru yang panjang")
+
+        # Pemulihan memakai salt sendiri, jadi tidak tersentuh rotasi frasa sandi.
+        d = _proyek(self.tmp, "d")
+        self.assertEqual(self.klien(d).recover(kode), dek)
+
+    def test_perangkat_yang_dicabut_tidak_ikut_disegel_ulang(self):
+        a = _proyek(self.tmp, "a")
+        b = _proyek(self.tmp, "b")
+        self.klien(a).open_key("frasa sandi lama yang panjang")
+        self.klien(b).open_key("frasa sandi lama yang panjang")
+        target = self.klien(b).device_id()
+
+        self.assertTrue(self.klien(a).revoke_device(target))
+        hasil = self.klien(a).change_passphrase("frasa sandi baru yang panjang")
+        self.assertEqual(hasil["devices"], 1, "hanya perangkat yang masih terdaftar")
+        self.assertNotIn(target, self.server.wraps)
 
 
 if __name__ == "__main__":

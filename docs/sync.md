@@ -29,7 +29,8 @@ python3 -m sync_client push --project /jalur/ke/novel
 Keluaran: `revisi N: X diunggah, Y dihapus, Z diunduh, W tidak berubah`.
 
 Kode keluar: `0` berhasil, `2` variabel lingkungan kurang, `3` konflik, `4` galat
-HTTP.
+HTTP, `5` masukan ditolak sebelum menyentuh jaringan (misalnya frasa sandi baru
+terlalu pendek).
 
 ## Apa yang terjadi saat push
 
@@ -78,3 +79,28 @@ dibutuhkan untuk membukanya, jadi tidak ada tabel samping yang bisa hilang.
 dipakai untuk `content_id`. `ProjectDEK` disimpan di `.ncw/secrets.env`
 (`NCW_SYNC_DEK`, mode 600) dan tidak pernah diunggah. Turunan kunci diuji
 terhadap vektor TypeScript acuan, jadi hasilnya sama dengan browser dan server.
+
+## Mengganti frasa sandi
+
+```bash
+NCW_SYNC_PASSPHRASE='frasa lama' \
+NCW_SYNC_NEW_PASSPHRASE='frasa baru yang panjang' \
+python3 -m sync_client passphrase --project /jalur/ke/novel
+```
+
+DEK tidak berubah, jadi naskah di disk tetap terbaca dan kode pemulihan tetap
+berlaku. Yang berubah: salt frasa sandi (`kdf_salt`) dan bungkus setiap
+perangkat, karena semuanya disegel di bawah kunci turunan frasa sandi.
+
+Inilah satu-satunya cara benar-benar mengunci perangkat yang sudah menyimpan DEK.
+`revoke` hanya menghapus bungkus tersimpan; perangkat yang sudah memegang DEK
+masih bisa membukanya lewat bungkus perangkat lain selama frasa sandi sama.
+Setelah frasa sandi berganti, bungkus lama tidak bisa dibuka dengan frasa sandi
+baru.
+
+Batas jujur: perangkat lain ikut disegel ulang hanya bila masih terdaftar.
+Perangkat yang tidak terjangkau saat rotasi (offline, belum menyegarkan) tetap
+memegang DEK lama di disknya dan naskah yang sudah ia miliki; rotasi menghentikan
+akses server berikutnya, bukan menghapus berkas di mesin itu. Server menolak
+rotasi yang tidak menyebut tepat seluruh perangkat terdaftar, supaya satu
+perangkat tidak tercoret tanpa disadari.

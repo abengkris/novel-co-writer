@@ -407,6 +407,9 @@ class HttpTransport:
     def put_recovery(self, project_id: str, device_id: str, payload: dict) -> dict:
         return self._json("PUT", f"/v1/sync/{project_id}/recovery", payload, device_id)[1]
 
+    def post_passphrase(self, project_id: str, device_id: str, payload: dict) -> dict:
+        return self._json("POST", f"/v1/sync/{project_id}/passphrase", payload, device_id)[1]
+
     def put_presigned(self, url: str, headers: Dict[str, str], body: bytes) -> None:
         request = urllib.request.Request(url, data=body, method="PUT", headers=dict(headers))
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
@@ -738,6 +741,57 @@ class SyncClient:
             )
         result = self.transport.revoke_device(self.project_id, self.device_id(), target)
         return bool(result.get("revoked"))
+
+    def change_passphrase(self, new_passphrase: str) -> dict:
+        """Ganti frasa sandi proyek tanpa mengganti kunci isi.
+
+        DEK tidak berubah, jadi naskah yang sudah terenkripsi tetap terbaca dan
+        bungkus pemulihan tetap berlaku (ia memakai salt sendiri). Yang berubah
+        hanya salt frasa sandi dan bungkus setiap perangkat, karena semuanya
+        disegel di bawah kunci turunan frasa sandi.
+
+        Inilah satu-satunya cara benar-benar mengunci perangkat yang sudah
+        menyimpan DEK: setelah frasa sandi berganti, bungkus lama tidak bisa
+        dibuka dengan frasa sandi baru, dan bungkus baru hanya ada di perangkat
+        yang ikut disegel ulang.
+        """
+        if len(new_passphrase) < 12:
+            raise ValueError("frasa sandi baru minimal 12 karakter")
+        if new_passphrase.strip() == "":
+            raise ValueError("frasa sandi baru tidak boleh kosong")
+
+        secrets = self.root / ".ncw" / "secrets.env"
+        old_salt = _read_env_value(secrets, "NCW_SYNC_KDF_SALT")
+        if not old_salt:
+            old_salt = self.transport.get_key(self.project_id, self.device_id()).get("kdf_salt")
+        if not old_salt:
+            raise ValueError("proyek ini belum punya frasa sandi; tidak ada yang bisa diganti")
+
+        # DEK harus sudah terbuka: tanpa itu tidak ada yang bisa disegel ulang,
+        # dan menebak akan mengunci semua perangkat keluar dari naskahnya.
+        dek = self.dek()
+
+        perangkat = [d for d in self.list_devices() if d.get("kind") == "device"]
+        if not perangkat:
+            raise ValueError("tidak ada perangkat terdaftar untuk disegel ulang")
+
+        new_salt = base64.b64encode(os.urandom(16)).decode("ascii")
+        new_key = derive_subkeys(derive_master_key(new_passphrase, new_salt)).project_wrap_key
+
+        wraps = []
+        for d in perangkat:
+            iv_b64, wrapped_b64 = self.cipher.seal(new_key, dek, self._wrap_aad())
+            wraps.append({"device_id": d["device_id"], "wrap_iv": iv_b64, "wrapped_dek": wrapped_b64})
+
+        hasil = self.transport.post_passphrase(
+            self.project_id,
+            self.device_id(),
+            {"old_salt": old_salt, "new_salt": new_salt, "wraps": wraps},
+        )
+        # Salt lokal ikut berganti, kalau tidak push berikutnya memakai salt lama
+        # dan menghasilkan content_id yang tidak cocok dengan yang tersimpan.
+        _write_env_value(secrets, "NCW_SYNC_KDF_SALT", new_salt)
+        return {"devices": int(hasil.get("devices", len(wraps)))}
 
     def register_wrap(self, passphrase: str, kdf_salt_b64: str) -> bool:
         """Daftarkan bungkus untuk DEK yang sudah dimiliki perangkat ini.
@@ -1071,6 +1125,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     revoke.add_argument("--device", required=True, help="device_id yang dicabut")
     recovery = sub.add_parser("recovery", help="buat atau ganti kode pemulihan")
     recovery.add_argument("--project", required=True)
+    ganti = sub.add_parser("passphrase", help="ganti frasa sandi proyek")
+    ganti.add_argument("--project", required=True)
     recover = sub.add_parser("recover", help="buka kunci dengan kode pemulihan (frasa sandi lupa)")
     recover.add_argument("--project", required=True)
     recover.add_argument("--code", required=True, help="kode pemulihan yang Anda tulis")
@@ -1106,6 +1162,43 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except SyncHttpError as error:
             sys.stderr.write(f"gagal: {error}\n")
             return 4
+
+    if args.command == "passphrase":
+        base = os.environ.get("NCW_API_BASE")
+        token = os.environ.get("NCW_API_TOKEN")
+        project_id = os.environ.get("NCW_PROJECT_ID")
+        lama = os.environ.get("NCW_SYNC_PASSPHRASE")
+        baru = os.environ.get("NCW_SYNC_NEW_PASSPHRASE")
+        missing = [
+            n
+            for n, v in (
+                ("NCW_API_BASE", base),
+                ("NCW_API_TOKEN", token),
+                ("NCW_PROJECT_ID", project_id),
+                ("NCW_SYNC_PASSPHRASE", lama),
+                ("NCW_SYNC_NEW_PASSPHRASE", baru),
+            )
+            if not v
+        ]
+        if missing:
+            sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
+            return 2
+        assert base and token and project_id and lama and baru
+        client = SyncClient(Path(args.project), project_id, HttpTransport(base, token))
+        try:
+            client.open_key(lama)
+            hasil = client.change_passphrase(baru)
+        except ValueError as error:
+            sys.stderr.write(f"gagal: {error}\n")
+            return 5
+        except SyncHttpError as error:
+            sys.stderr.write(f"gagal: {error}\n")
+            return 4
+        sys.stdout.write(
+            f"frasa sandi diganti; {hasil['devices']} perangkat disegel ulang dengan salt baru\n"
+        )
+        sys.stdout.write("perangkat yang tidak ikut diganti tidak bisa membuka naskah lagi\n")
+        return 0
 
     if args.command == "recover":
         base = os.environ.get("NCW_API_BASE")

@@ -26,6 +26,18 @@ Penjaga versi: `publish.yml` gagal kalau nama tag tidak sama dengan versi di
 `pyproject.toml`. Ini sengaja — nomor versi PyPI tidak bisa dipakai ulang, jadi
 salah unggah berarti harus naik versi lagi.
 
+### Pesan commit yang mengutip perintah
+
+Jangan menaruh backtick di dalam `git commit -m "..."`. Shell di dalam tanda kutip
+ganda tetap menjalankan isi backtick, jadi sebuah kalimat seperti "sebabnya
+`python -m` menaruh cwd" berubah menjadi "sebabnya  menaruh cwd" — perintahnya
+dieksekusi dan hasilnya disisipkan sebagai teks. Yang lebih buruk, `` `novel
+--version` `` menyisipkan keluaran versi apa pun yang kebetulan terpasang.
+
+Tulis pesan ke berkas lalu pakai `git commit -F`, atau pakai tanda kutip tunggal
+untuk pesan pendek tanpa variabel. Kalau pesan sudah terlanjur salah dan belum
+dibagikan, `git commit --amend -F` memperbaikinya.
+
 ## Verifikasi paket yang benar-benar terpasang
 
 Langkah ini mudah dilewati, dan kalau dilewati hasilnya menipu: sebuah uji bisa

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.37.0 — 2026-12-11
+
+Mengganti frasa sandi tanpa mengganti kunci naskah.
+
+- Perintah baru di `sync_client.py`: `passphrase`. Ia menyegel ulang DEK yang sama
+  untuk setiap perangkat terdaftar di bawah kunci turunan frasa sandi baru dan
+  salt baru, lalu menulis salt baru ke `.ncw/secrets.env`.
+- DEK tidak berubah, jadi naskah yang sudah terenkripsi tetap terbaca dan kode
+  pemulihan tetap berlaku: bungkus pemulihan memakai salt sendiri dan tidak pernah
+  terikat pada salt frasa sandi.
+- Inilah cara mengunci perangkat yang sudah menyimpan DEK. `revoke` (2.36.0) hanya
+  menghapus bungkus tersimpan; perangkat yang sudah memegang DEK masih bisa
+  membukanya lewat bungkus perangkat lain selama frasa sandi sama.
+- Server: `POST /v1/sync/:projectId/passphrase` menolak `old_salt` yang tidak cocok
+  (409), menolak daftar perangkat yang tidak tepat sama dengan perangkat terdaftar
+  (409), dan menerapkan hapus, sisip, dan ubah salt dalam satu transaksi.
+- Batas jujur: rotasi menghentikan akses server berikutnya oleh perangkat yang tidak
+  disegel ulang; ia tidak menghapus naskah yang sudah ada di disk perangkat itu.
+
 ## 2.36.0 — 2026-12-10
 
 Sinkronisasi yang bisa dipakai lebih dari satu perangkat, dan jalan pulang kalau
