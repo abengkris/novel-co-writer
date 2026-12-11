@@ -16,8 +16,17 @@ Mengganti frasa sandi tanpa mengganti kunci naskah.
 - Server: `POST /v1/sync/:projectId/passphrase` menolak `old_salt` yang tidak cocok
   (409), menolak daftar perangkat yang tidak tepat sama dengan perangkat terdaftar
   (409), dan menerapkan hapus, sisip, dan ubah salt dalam satu transaksi.
-- Batas jujur: rotasi menghentikan akses server berikutnya oleh perangkat yang tidak
-  disegel ulang; ia tidak menghapus naskah yang sudah ada di disk perangkat itu.
+- **Batas yang sudah diuji, bukan dikira-kira:** rotasi frasa sandi TIDAK mengunci
+  perangkat yang sudah memegang DEK. `open_key` berhenti lebih dulu bila
+  `NCW_SYNC_DEK` ada di disk, sehingga perangkat itu tetap bisa push/pull dengan
+  frasa sandi apa pun (frasa lama pun diterima dan tidak diperiksa). Mengeluarkan
+  perangkat seperti itu menuntut rotasi kunci isi (DEK baru, seluruh naskah disegel
+  ulang), yang belum ada. Yang benar-benar didapat dari rotasi: perangkat tanpa
+  salinan DEK tidak bisa lagi membuka naskah, dan bungkus lama tidak bisa dibuka
+  dengan frasa sandi baru.
+- **Bila DEK di disk terhapus** pada perangkat yang salt lokalnya masih lama,
+  perangkat itu tidak bisa menurunkan ulang DEK sampai salt-nya diambil dari server
+  (`GET /v1/sync/<id>/key`). Ini hanya jalur pemulihan, bukan penghalang harian.
 
 ## 2.36.0 — 2026-12-10
 

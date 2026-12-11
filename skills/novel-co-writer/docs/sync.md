@@ -92,15 +92,26 @@ DEK tidak berubah, jadi naskah di disk tetap terbaca dan kode pemulihan tetap
 berlaku. Yang berubah: salt frasa sandi (`kdf_salt`) dan bungkus setiap
 perangkat, karena semuanya disegel di bawah kunci turunan frasa sandi.
 
-Inilah satu-satunya cara benar-benar mengunci perangkat yang sudah menyimpan DEK.
-`revoke` hanya menghapus bungkus tersimpan; perangkat yang sudah memegang DEK
-masih bisa membukanya lewat bungkus perangkat lain selama frasa sandi sama.
-Setelah frasa sandi berganti, bungkus lama tidak bisa dibuka dengan frasa sandi
-baru.
+Setelah rotasi, perangkat yang masih terdaftar memakai frasa sandi **baru**.
+Perangkat yang tidak ikut disegel ulang tidak punya bungkus yang bisa dibuka
+frasa sandi baru, jadi ia tidak bisa masuk lagi lewat server.
 
-Batas jujur: perangkat lain ikut disegel ulang hanya bila masih terdaftar.
-Perangkat yang tidak terjangkau saat rotasi (offline, belum menyegarkan) tetap
-memegang DEK lama di disknya dan naskah yang sudah ia miliki; rotasi menghentikan
-akses server berikutnya, bukan menghapus berkas di mesin itu. Server menolak
-rotasi yang tidak menyebut tepat seluruh perangkat terdaftar, supaya satu
-perangkat tidak tercoret tanpa disadari.
+### Batas yang lebih sempit dari yang mudah dikira
+
+Rotasi menghentikan perangkat yang **belum punya salinan DEK** dari membuka
+naskah. Ia **tidak** mencabut perangkat yang sudah memegang DEK, karena alasan
+yang sudah diuji langsung ke produksi:
+
+1. `open_key` berhenti lebih dulu bila `NCW_SYNC_DEK` ada di disk. Perangkat yang
+   pernah sinkron tetap bisa `push`/`pull` dengan frasa sandi **apa pun** — frasa
+   lama pun diterima, karena frasa tidak diperiksa lagi ketika DEK sudah ada.
+   Rotasi tidak menyentuh berkas di mesin itu.
+2. `NCW_SYNC_KDF_SALT` di perangkat itu tetap nilai lama. Selama DEK-nya ada, itu
+   tidak menghalangi apa pun. Baru menjadi masalah bila DEK hilang dan perangkat
+   harus menurunkan ulang: salt lama tidak cocok dengan salt server. Perbaikannya
+   adalah mengambil salt dari server (`GET /v1/sync/<id>/key`) lalu menjalankan
+   lagi dengan frasa baru.
+
+Jadi cara mengeluarkan perangkat yang sudah memegang DEK bukan rotasi frasa sandi,
+melainkan rotasi **kunci isi** (DEK baru, seluruh naskah disegel ulang). Itu belum
+ada, dan tidak diklaim ada.
