@@ -135,3 +135,19 @@ def t(key, **values):
         return text.format(**values)
     except (KeyError, IndexError):
         return text
+
+
+def render(code, key, **values):
+    """Message in an explicit language, independent of the one in use.
+
+    Document bodies follow the manuscript language (`novel.json.language`), not the
+    interface language: an English-speaking writer working on an Indonesian novel
+    still wants an Indonesian report, and an English novel should not get Indonesian
+    headings just because the terminal was left at its default.
+    """
+    catalog = CATALOG.get((code or "").split("-")[0].lower()) or {}
+    text = catalog.get(key) or CATALOG.get(DEFAULT, {}).get(key) or key
+    try:
+        return text.format(**values)
+    except (KeyError, IndexError):
+        return text

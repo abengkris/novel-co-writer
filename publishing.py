@@ -415,43 +415,45 @@ def _titik(teks):
 
 
 def materi_depan(cfg, pub):
+    doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     baris = []
     holder = pub.get("copyright_holder") or cfg.get("author", "")
     tahun = pub.get("copyright_year") or str(cfg.get("date", ""))[:4]
     if pub.get("isbn") or pub.get("imprint") or pub.get("publisher") or pub.get("copyright_holder"):
-        baris += ["# Hak Cipta", ""]
-        baris.append(f"Hak cipta © {tahun} {holder}.")
-        baris.append("Hak cipta dilindungi undang-undang.")
+        baris += [doc("doc.front.copyright_title"), ""]
+        baris.append(doc("doc.front.copyright_line", tahun=tahun, holder=holder))
+        baris.append(doc("doc.front.rights"))
         if pub.get("publisher"):
-            baris.append(f"Penerbit: {_titik(pub['publisher'])}")
+            baris.append(doc("doc.front.publisher", nilai=_titik(pub["publisher"])))
         if pub.get("imprint"):
-            baris.append(f"Imprint: {_titik(pub['imprint'])}")
+            baris.append(doc("doc.front.imprint", nilai=_titik(pub["imprint"])))
         if pub.get("isbn"):
-            baris.append(f"ISBN: {pub['isbn']}.")
+            baris.append(doc("doc.front.isbn", nilai=pub["isbn"]))
         if pub.get("edition"):
-            baris.append(_titik(pub['edition']))
+            baris.append(_titik(pub["edition"]))
         if pub.get("bisac"):
-            baris.append("Kategori: " + ", ".join(pub["bisac"]) + ".")
+            baris.append(doc("doc.front.category", nilai=", ".join(pub["bisac"])))
         if pub.get("keywords"):
-            baris.append("Kata kunci: " + ", ".join(pub["keywords"]) + ".")
+            baris.append(doc("doc.front.keywords", nilai=", ".join(pub["keywords"])))
         if pub.get("cover_credit"):
-            baris.append(f"Sampul: {_titik(pub['cover_credit'])}")
+            baris.append(doc("doc.front.cover_credit", nilai=_titik(pub["cover_credit"])))
         if pub.get("website"):
             baris.append(pub["website"])
         baris += ["", ""]
     if pub.get("dedication"):
-        baris += ["# Persembahan", "", pub["dedication"].strip(), "", ""]
+        baris += [doc("doc.front.dedication_title"), "", pub["dedication"].strip(), "", ""]
     return "\n".join(baris)
 
 
 def materi_belakang(cfg, pub):
+    doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     baris = []
     if pub.get("acknowledgments"):
-        baris += ["# Ucapan Terima Kasih", "", pub["acknowledgments"].strip(), ""]
+        baris += [doc("doc.back.thanks_title"), "", pub["acknowledgments"].strip(), ""]
     if pub.get("author_bio"):
-        baris += ["# Tentang Penulis", "", pub["author_bio"].strip(), ""]
+        baris += [doc("doc.back.about_title"), "", pub["author_bio"].strip(), ""]
     if pub.get("also_by"):
-        baris += ["# Karya Lain", ""] + [f"- {x}" for x in pub["also_by"]] + [""]
+        baris += [doc("doc.back.also_title"), ""] + [f"- {x}" for x in pub["also_by"]] + [""]
     return "\n".join(baris)
 
 
@@ -1301,8 +1303,8 @@ def cmd_package(args):
     pub = muat_pub(cfg)
     out = cfg["_akar"] / cfg["output"]
     out.mkdir(exist_ok=True)
-    depan = materi_depan(cfg, pub) or "[Belum ada materi depan.]\n"
-    belakang = materi_belakang(cfg, pub) or "[Belum ada materi belakang.]\n"
+    depan = materi_depan(cfg, pub) or messages.render(cfg.get("language") or messages.DEFAULT, "doc.placeholder.front")
+    belakang = materi_belakang(cfg, pub) or messages.render(cfg.get("language") or messages.DEFAULT, "doc.placeholder.back")
     _write_safe(out / "materi-depan.md", depan, getattr(args, "force", False))
     _write_safe(out / "materi-belakang.md", belakang, getattr(args, "force", False))
     print(messages.t("pub.front_matter", path=out / "materi-depan.md"))
@@ -1316,11 +1318,12 @@ def cmd_package(args):
 
 def cmd_report(args):
     cfg = muat_cfg(args.dir)
+    doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     bab = berkas_bab(cfg)
     if not bab:
         sys.exit(messages.t("pub.no_chapters"))
-    baris = ["# Laporan Naskah", ""]
-    baris += ["| Bab | Kata | Kalimat | Rata2 | Dialog |", "|---|---:|---:|---:|---:|"]
+    baris = [doc("doc.report.title"), ""]
+    baris += [doc("doc.report.columns"), "|---|---:|---:|---:|---:|"]
     total = 0
     kata_bab = []
     for p in bab:
@@ -1332,15 +1335,14 @@ def cmd_report(args):
 
     rata = total / len(bab)
     menit = total / 220
-    baris += ["", f"Total: **{total} kata**, sekitar **{menit:.0f} menit baca** "
-                  f"(220 kata per menit).", "",
-              f"Rata-rata per bab: **{rata:.0f} kata**.", ""]
+    baris += ["", doc("doc.report.total", kata=total, menit=f"{menit:.0f}"), "",
+              doc("doc.report.average", rata=f"{rata:.0f}"), ""]
 
     timpang = [(n, k) for n, k in kata_bab if k > rata * 1.25 or k < rata * 0.75]
     if timpang:
-        baris += ["## Bab yang timpang", ""]
+        baris += [doc("doc.report.unbalanced"), ""]
         for n, k in timpang:
-            baris.append(f"- {n}: {k} kata ({k / rata:.2f}x rata-rata)")
+            baris.append(doc("doc.report.unbalanced_item", nama=n, kata=k, rasio=f"{k / rata:.2f}"))
         baris.append("")
 
     pt = cfg["_akar"] / "bible" / "plot-threads.md"
@@ -1348,8 +1350,8 @@ def cmd_report(args):
         terbuka = [x.strip() for x in pt.read_text(encoding="utf-8").splitlines()
                    if x.strip().startswith("|") and "terbuka" in x.lower()
                    and "---" not in x]
-        baris += ["## Benang yang masih terbuka", ""]
-        baris += terbuka or ["- Tidak ada."]
+        baris += [doc("doc.report.open_threads"), ""]
+        baris += terbuka or [doc("doc.report.none")]
         baris.append("")
 
     riset_dir = cfg["_akar"] / "bible" / "riset"
@@ -1366,20 +1368,20 @@ def cmd_report(args):
 
             entri.append((berkas.name, ambil("Status").lower(), ambil("Dipakai di")))
         if entri:
-            baris += ["## Riset", ""]
+            baris += [doc("doc.report.research"), ""]
             hitung = {}
             for _, status, _ in entri:
                 kunci = status or "belum diisi"
                 hitung[kunci] = hitung.get(kunci, 0) + 1
             for kunci in ("terverifikasi", "perlu cek", "asumsi", "belum diisi"):
                 if kunci in hitung:
-                    baris.append(f"- {kunci}: {hitung[kunci]}")
+                    baris.append(doc("doc.report.research_count", status=kunci, jumlah=hitung[kunci]))
             perlu = [(n, d) for n, s, d in entri if s == "perlu cek"]
             if perlu:
                 baris.append("")
-                baris.append("Perlu cek:")
+                baris.append(doc("doc.report.needs_check"))
                 for n, d in perlu:
-                    baris.append(f"- {n} ({d or 'bab belum dicatat'})")
+                    baris.append(doc("doc.report.research_item", nama=n, lokasi=d or doc("doc.report.chapter_missing")))
             baris.append("")
 
     teks = "\n".join(baris)
@@ -1560,6 +1562,7 @@ def cmd_pitch(args):
     cfg = muat_cfg(args.dir)
     pub = muat_pub(cfg)
     akar = cfg["_akar"]
+    doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
 
     def ambil(kunci, bawaan):
         p = akar / cfg.get(kunci, bawaan)
@@ -1576,87 +1579,23 @@ def cmd_pitch(args):
             return [nilai] if nilai.strip() else []
         return list(nilai or [])
 
-    sinopsis_tampil = sinopsis or """Target 500-700 kata. Jangan menyalin blurb. Sebut ending.
+    sinopsis_tampil = sinopsis or doc("doc.pitch.sinopsis")
+    bisac = ", ".join(daftar(pub.get("bisac"))) or doc("doc.pitch.bisac_ph")
+    kata_kunci = ", ".join(daftar(pub.get("keywords"))) or doc("doc.pitch.keywords_ph")
+    bio = pub.get("author_bio") or doc("doc.pitch.bio_ph")
 
-### Tokoh utama
-- Nama:
-- Usia:
-- Pekerjaan:
-- Keinginan:
-- Ketakutan:
-
-### Kondisi awal
-[ ... ]
-
-### Pemicu
-[ ... ]
-
-### Titik balik
-[ ... ]
-
-### Krisis
-[ ... ]
-
-### Pilihan
-[ ... ]
-
-### Akhir
-[ ... ]"""
-
-    bisac = ", ".join(daftar(pub.get("bisac"))) or "[isi BISAC]"
-    kata_kunci = ", ".join(daftar(pub.get("keywords"))) or "[isi kata kunci]"
-    bio = pub.get("author_bio") or "[bio penulis 2-3 kalimat]"
-
-    isi = f"""# Paket Pitching — {cfg['title']}
-
-## Logline
-
-{logline or '[25-30 kata: tokoh utama, keinginan, hambatan, taruhan.]'}
-
-## Blurb
-
-{blurb or '[Isi blurb 150-200 kata.]'}
-
-## Sinopsis Satu Halaman
-
-{sinopsis_tampil}
-
-## Query Letter
-
-Kepada [Nama Agen],
-
-[Paragraf 1: hook, genre, jumlah kata.]
-
-[Paragraf 2: tokoh, konflik, taruhan.]
-
-[Paragraf 3: bio, comp titles.]
-
-Terima kasih atas waktu dan pertimbangannya.
-
-Hormat saya,
-{cfg['author']}
-
----
-
-- Judul: {cfg['title']}
-- Penulis: {cfg['author']}
-- Genre/BISAC: {bisac}
-- Kata kunci: {kata_kunci}
-- Jumlah kata: {total}
-- Bio: {bio}
-- AI disclosure: [sesuaikan dengan kebijakan agen atau penerbit]
-
-## Checklist sebelum kirim
-
-- [ ] Nama agen dan alasan memilihnya sudah spesifik.
-- [ ] Logline 25-30 kata.
-- [ ] Blurb tidak membocorkan ending.
-- [ ] Sinopsis 500-700 kata dan menyebut ending.
-- [ ] Query letter di bawah 350 kata.
-- [ ] Comp titles relevan dan terbit 3-5 tahun terakhir.
-- [ ] Bio singkat, bukan riwayat hidup.
-- [ ] AI disclosure sesuai kebijakan.
-"""
+    isi = doc(
+        "doc.pitch.body",
+        judul=cfg["title"],
+        penulis=cfg["author"],
+        logline=logline or doc("doc.pitch.logline_ph"),
+        blurb=blurb or doc("doc.pitch.blurb_ph"),
+        sinopsis=sinopsis_tampil,
+        bisac=bisac,
+        kata_kunci=kata_kunci,
+        total=total,
+        bio=bio,
+    )
     out = akar / cfg["output"] / "pitch.md"
     tulis(out, isi)
     print(messages.t("pub.pitch_path", path=out))
