@@ -34,6 +34,7 @@ from pathlib import Path
 
 import publishing
 import project_paths
+import messages
 
 BASE_BAWAAN = "https://api.openai.com/v1"
 MODEL_BAWAAN = "gpt-4.1-mini"
@@ -115,14 +116,7 @@ def konfigurasi(akar=None, *, sertakan_proyek=True):
 
 def _wajib_key(konf):
     if not konf["key"]:
-        sys.exit(
-            "LLM_API_KEY belum diisi.\n"
-            "Isi salah satu (prioritas: env > pengguna > proyek):\n"
-            "  variabel lingkungan LLM_API_KEY\n"
-            "  ~/.config/novel-co-writer/env\n"
-            "  .ncw/secrets.env atau .env di folder proyek\n"
-            "Web UI punya panel Pengaturan untuk menyimpan kredensial server."
-        )
+        sys.exit(messages.t("writer.key_missing"))
 
 
 def _sensor(teks, konf):
@@ -138,17 +132,14 @@ def _sensor(teks, konf):
 UA = "novel-co-writer (+https://github.com/abengkris/novel-co-writer)"
 
 SARAN_HTTP = {
-    400: "permintaan ditolak; periksa nama model",
-    401: "kunci tidak diterima; periksa API key",
-    403: ("ditolak penyedia. Kemungkinan kunci tidak punya izin untuk model itu, "
-          "base URL di balik WAF yang memblokir klien non-browser, atau endpoint salah"),
-    404: "tidak ditemukan; base URL biasanya berakhir /v1",
-    429: "kuota atau rate limit; tunggu lalu coba lagi",
-    502: ("gerbang penyedia gagal meneruskan permintaan, biasanya karena jawaban "
-          "terlalu panjang. Coba lagi, lalu turunkan --target / --maks-token"),
-    503: "layanan penyedia sedang tidak tersedia; coba lagi nanti",
-    504: ("penyedia kehabisan waktu menunggu jawaban. Turunkan --target / "
-          "--maks-token, atau pakai model yang lebih cepat"),
+    400: "writer.advice.400",
+    401: "writer.advice.401",
+    403: "writer.advice.403",
+    404: "writer.advice.404",
+    429: "writer.advice.429",
+    502: "writer.advice.502",
+    503: "writer.advice.503",
+    504: "writer.advice.504",
 }
 
 
@@ -178,17 +169,17 @@ def _pesan_http(e, url, saran=True, konf=None):
             e.close()
         except OSError:
             pass
-    pesan = f"HTTP {e.code} {e.reason} dari {url}"
+    pesan = messages.t("writer.http_error", code=e.code, reason=e.reason, url=url)
     if potongan:
-        pesan += f" — {potongan}"
-    petunjuk = SARAN_HTTP.get(e.code) if saran else None
+        pesan = messages.t("writer.http_body", pesan=pesan, potongan=potongan)
+    petunjuk = messages.t(SARAN_HTTP[e.code]) if saran and e.code in SARAN_HTTP else None
     hasil = pesan + (f" | {petunjuk}" if petunjuk else "")
     return _sensor(hasil, konf) if konf is not None else hasil
 
 
 def _pesan_url(e, url, konf=None):
     """Pesan galat koneksi (URLError); redaksi key bila ``konf`` diberikan."""
-    pesan = f"Tidak bisa menghubungi {url}: {e.reason}"
+    pesan = messages.t("writer.url_error", url=url, reason=e.reason)
     return _sensor(pesan, konf) if konf is not None else pesan
 
 
@@ -222,38 +213,36 @@ def _pesan_tanpa_isi(data, pesan, konf):
     """
     try:
         pilihan = data["choices"][0]
-        alasan = pilihan.get("finish_reason") or "tidak disebutkan"
+        alasan = pilihan.get("finish_reason") or messages.t("writer.reason_unspecified")
     except (KeyError, IndexError, TypeError):
-        alasan = "tidak disebutkan"
+        alasan = messages.t("writer.reason_unspecified")
     pakai = data.get("usage") or {}
     detail = pakai.get("completion_tokens_details") or {}
     pikir = detail.get("reasoning_tokens", pakai.get("reasoning_tokens"))
     penalaran = pesan.get("reasoning_content") if isinstance(pesan, dict) else None
 
-    baris = [f"LLM tidak mengembalikan naskah (finish_reason: {alasan})."]
+    baris = [messages.t("writer.no_draft", alasan=alasan)]
     if penalaran:
-        baris.append(
-            f"Model {konf['model']} menaruh jawabannya di penalaran: "
-            f"reasoning_content {len(penalaran)} karakter"
-            + (f", {_angka(pikir)} token penalaran dari "
-               f"{_angka(pakai.get('completion_tokens'))} token yang dipakai."
-               if pikir else ".")
+        rinci = (
+            messages.t(
+                "writer.reasoning_tokens",
+                pikir=_angka(pikir),
+                total=_angka(pakai.get("completion_tokens")),
+            )
+            if pikir
+            else ""
         )
         baris.append(
-            "Isi content null karena anggaran token habis saat model berpikir."
+            messages.t("writer.reasoning_only", model=konf["model"], karakter=len(penalaran), detail=rinci)
+        )
+        baris.append(
+            messages.t("writer.content_null_length")
             if alasan == "length"
-            else "Isi content null walau model sudah berhenti."
+            else messages.t("writer.content_null_stopped")
         )
-        baris.append(
-            "Langkah: naikkan anggaran (--maks-token, mis. 8000), turunkan --target, "
-            "atau pakai model tanpa penalaran lewat --model. Beberapa penyedia "
-            "menolak anggaran besar dengan galat 502."
-        )
+        baris.append(messages.t("writer.advice_raise_budget"))
     else:
-        baris.append(
-            "Balasan kosong. Coba lagi; bila tetap kosong, ganti model dengan --model "
-            "atau naikkan --maks-token."
-        )
+        baris.append(messages.t("writer.advice_empty_reply"))
     return "\n".join(baris)
 
 
@@ -270,13 +259,13 @@ def panggil(chat, konf, timeout=None):
                                     timeout=timeout or konf["timeout"]) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        sys.exit(f"LLM menolak permintaan. {_pesan_http(e, url, konf=konf)}")
+        sys.exit(messages.t("writer.reply_rejected", detail=_pesan_http(e, url, konf=konf)))
     except urllib.error.URLError as e:
         sys.exit(_pesan_url(e, konf["base"], konf=konf))
     try:
         pesan = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
-        sys.exit("Balasan LLM tidak berisi choices[0].message.content.")
+        sys.exit(messages.t("writer.reply_no_content"))
     isi = pesan.get("content") if isinstance(pesan, dict) else None
     if isinstance(isi, str) and isi.strip():
         return isi
@@ -301,7 +290,7 @@ def daftar_model(konf):
         try:
             _uji_chat(konf)
         except RuntimeError as e2:
-            raise RuntimeError(f"{pesan_models} | uji chat juga gagal: {e2}") from e
+            raise RuntimeError(messages.t("writer.chat_probe_failed", pesan=pesan_models, galat=e2)) from e
         return []
     except urllib.error.URLError as e:
         raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
@@ -713,7 +702,7 @@ def _instruksi(bab, maks_kata):
 
 def _bersihkan(jawaban, bab, judul):
     if not isinstance(jawaban, str) or not jawaban.strip():
-        sys.exit("LLM mengembalikan naskah kosong; draf tidak ditulis.")
+        sys.exit(messages.t("writer.empty_draft"))
     teks = jawaban.strip()
     teks = re.sub(r"^```(?:markdown|md)?\s*", "", teks)
     teks = re.sub(r"\s*```$", "", teks).strip()
@@ -738,7 +727,7 @@ def cmd_write(args):
     akar = cfg["_akar"]
     bab = int(args.bab)
     if bab < 1:
-        sys.exit("Nomor bab harus 1 atau lebih.")
+        sys.exit(messages.t("writer.bab_invalid"))
 
     konf = konfigurasi(akar)
     if args.model:
@@ -750,7 +739,7 @@ def cmd_write(args):
          "--maks-kata", str(args.maks_kata)]
     )
     if kode != 0:
-        sys.exit((galat or konteks or "context gagal").strip())
+        sys.exit((galat or konteks or messages.t("writer.context_failed")).strip())
 
     judul = _judul_dari_konteks(konteks, bab)
     pesan = [{"role": "system", "content": SISTEM}]
@@ -766,14 +755,14 @@ def cmd_write(args):
     perkiraan = sum(len(m["content"].split()) for m in pesan) * 1.4
     maks_token = args.maks_token if args.maks_token else max(600, int(args.target * 2.2))
     if args.dry_run:
-        print(f"Model   : {konf['model']}")
-        print(f"Base URL: {konf['base']}")
-        print(f"Prompt  : {len(konteks.split())} kata konteks, ~{int(perkiraan)} token")
-        print(f"Jawaban : max_tokens {maks_token}, target {args.target} kata")
-        print("Mode kering: tidak ada panggilan API.")
+        print(messages.t("writer.dryrun_model", model=konf["model"]))
+        print(messages.t("writer.dryrun_base", base=konf["base"]))
+        print(messages.t("writer.dryrun_prompt", kata=len(konteks.split()), token=int(perkiraan)))
+        print(messages.t("writer.dryrun_answer", maks_token=maks_token, target=args.target))
+        print(messages.t("writer.dryrun_notice"))
         return 0
 
-    print(f"Meminta draf Bab {bab} dari {konf['model']} …")
+    print(messages.t("writer.requesting", bab=bab, model=konf["model"]))
     percobaan = max(1, args.coba)
     jawaban = ""
     for i in range(1, percobaan + 1):
@@ -787,12 +776,12 @@ def cmd_write(args):
         except TanpaNaskah as e:
             if i == percobaan:
                 sys.exit(str(e))
-            print(f"Balasan tanpa naskah (percobaan {i}/{percobaan}); mencoba lagi …")
+            print(messages.t("writer.retry_empty", i=i, n=percobaan))
     teks = _bersihkan(jawaban, bab, judul)
     out = akar / "drafts" / f"bab-{bab:02d}.md"
     publishing.tulis(out, teks)
-    print(f"Draf: {out} ({len(teks.split())} kata)")
-    print("Belum masuk chapters/. Bandingkan dulu, lalu promosikan.")
+    print(messages.t("writer.draft_saved", jalur=out, kata=len(teks.split())))
+    print(messages.t("writer.draft_not_promoted"))
     return 0
 
 
@@ -1086,11 +1075,11 @@ def panggil_aman(chat, konf, timeout=None):
     except urllib.error.URLError as e:
         raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
     except (OSError, ValueError) as e:
-        raise RuntimeError(_sensor("Balasan LLM tidak bisa dibaca: %s" % e, konf)) from e
+        raise RuntimeError(_sensor(messages.t("writer.reply_unreadable", galat=e), konf)) from e
     try:
         pesan = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
-        raise RuntimeError("Balasan LLM tidak berisi choices[0].message.content.")
+        raise RuntimeError(messages.t("writer.reply_no_content"))
     isi = pesan.get("content") if isinstance(pesan, dict) else None
     if isinstance(isi, str) and isi.strip():
         return isi
