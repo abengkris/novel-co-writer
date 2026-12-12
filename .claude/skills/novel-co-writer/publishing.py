@@ -180,7 +180,7 @@ def kunci_proyek(akar, tunggu=30.0):
                     break
                 if time.time() >= batas:
                     fh.close()
-                    raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
+                    raise TimeoutError(messages.t("pub.locked", akar=akar))
                 time.sleep(0.05)
         if fcntl is not None:
             tumpukan[akar] = [fh, 1]
@@ -209,7 +209,7 @@ def kunci_proyek(akar, tunggu=30.0):
                 hold.unlink(missing_ok=True)
                 continue
             if time.time() >= batas:
-                raise TimeoutError(f"Proyek sedang dipakai proses lain: {akar}")
+                raise TimeoutError(messages.t("pub.locked", akar=akar))
             time.sleep(0.05)
     tumpukan[akar] = [hold, 1]
     try:
@@ -241,12 +241,16 @@ def muat_json(path):
         return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         sys.exit(
-            f"{path} bukan JSON yang valid: {e.msg} "
-            f"(baris {e.lineno}, kolom {e.colno}).\n"
-            "Perbaiki tanda kutip, koma, atau kurung kurawal di berkas itu."
+            messages.t(
+                "pub.invalid_json",
+                path=path,
+                galat=e.msg,
+                baris=e.lineno,
+                kolom=e.colno,
+            )
         )
     except OSError as e:
-        sys.exit(f"Tidak bisa membaca {path}: {e.strerror}.")
+        sys.exit(messages.t("pub.read_failed", path=path, galat=e.strerror))
 
 
 MESIN_PDF = ("xelatex", "lualatex", "tectonic")
@@ -305,7 +309,7 @@ def muat_cfg(project):
     """Muat novel.json dengan nilai bawaan, sama seperti novel.muat()."""
     akar, sumber, _ = _jalur_proyek(project)
     if not sumber.exists():
-        sys.exit(f"novel.json tidak ditemukan di {akar}.")
+        sys.exit(messages.t("pub.no_project", akar=akar))
     cfg = gabung(BAWAAN_PROYEK, muat_json(sumber))
     cfg["_akar"] = akar
     return cfg
@@ -569,11 +573,11 @@ def tambah_metadata_epub(path, pub):
     opf = "EPUB/content.opf"
     with zipfile.ZipFile(path) as zin:
         if opf not in zin.namelist():
-            raise RuntimeError(f"EPUB tanpa {opf}")
+            raise RuntimeError(messages.t("pub.epub_no_opf", opf=opf))
         akar = ET.fromstring(zin.read(opf).decode("utf-8"))
     metadata = akar.find(f"{{{OPF_NS}}}metadata")
     if metadata is None:
-        raise RuntimeError("content.opf tanpa blok metadata; ISBN tidak bisa disisipkan")
+        raise RuntimeError(messages.t("pub.opf_no_metadata"))
     for tag, teks in tambahan:
         el = ET.SubElement(metadata, tag)
         el.text = teks
@@ -880,7 +884,7 @@ def cmd_serial(args):
     chapter_path = (cfg["_akar"] / cfg.get("chapters", "chapters")
                     / f"bab-{bab:02d}.md")
     if not chapter_path.exists():
-        sys.exit(f"Tidak ada {chapter_path}")
+        sys.exit(messages.t("pub.chapter_missing", path=chapter_path))
     profile_name = (getattr(args, "profil", "") or "karyakarsa").strip()
     profile = _serial_profile(cfg, profile_name)
     raw = chapter_path.read_text(encoding="utf-8")
@@ -895,14 +899,14 @@ def cmd_serial(args):
         input=clean, capture_output=True, text=True,
     )
     if html_result.returncode != 0:
-        print("pandoc gagal: " + (html_result.stderr or "").strip()[:300])
+        print(messages.t("pub.pandoc_failed", galat=(html_result.stderr or "").strip()[:300]))
         return 1
     plain_result = subprocess.run(
         ["pandoc", "-f", "markdown", "-t", "plain", "--wrap=none"],
         input=clean, capture_output=True, text=True,
     )
     if plain_result.returncode != 0:
-        print("pandoc gagal: " + (plain_result.stderr or "").strip()[:300])
+        print(messages.t("pub.pandoc_failed", galat=(plain_result.stderr or "").strip()[:300]))
         return 1
 
     words = metrik(clean)["kata"]
@@ -1261,22 +1265,33 @@ def cek(cfg):
     pub = muat_pub(cfg)
     akar = cfg["_akar"]
     _, _, pub_path = _jalur_proyek(akar)
-    print(f"{'ok  ' if pub_path.exists() else 'WARN'} publishing.json")
+    print(
+        messages.t(
+            "pub.check_publishing_json",
+            tanda=messages.t("pub.status_ok") if pub_path.exists() else messages.t("pub.status_warn"),
+        )
+    )
     cover = akar / pub["cover"]
     if cover.exists():
         ukuran = ukuran_gambar(cover)
         if ukuran:
             w, h = ukuran
-            tanda = "ok  " if w >= 1200 and h >= 1800 else "WARN"
-            print(f"{tanda} sampul {w}x{h} px")
+            tanda = messages.t("pub.status_ok") if w >= 1200 and h >= 1800 else messages.t("pub.status_warn")
+            print(messages.t("pub.cover_size", tanda=tanda, w=w, h=h))
         else:
-            print(f"WARN sampul tidak terbaca: {cover}")
+            print(messages.t("pub.cover_unreadable", cover=cover))
     else:
-        print("WARN sampul belum ada")
+        print(messages.t("pub.cover_missing"))
     jenis, _ = cari_epubcheck()
-    print(f"{'ok  ' if jenis else 'WARN'} epubcheck")
+    print(messages.t("pub.check_epubcheck", tanda=messages.t("pub.status_ok") if jenis else messages.t("pub.status_warn")))
     mesin = mesin_pdf()
-    print(f"{'ok  ' if mesin else 'WARN'} pdf: {mesin or 'tidak ada'}")
+    print(
+        messages.t(
+            "pub.check_pdf",
+            tanda=messages.t("pub.status_ok") if mesin else messages.t("pub.status_warn"),
+            mesin=mesin or messages.t("pub.none"),
+        )
+    )
 
 
 # ---------------------------------------------------------------- perintah
@@ -1290,12 +1305,12 @@ def cmd_package(args):
     belakang = materi_belakang(cfg, pub) or "[Belum ada materi belakang.]\n"
     _write_safe(out / "materi-depan.md", depan, getattr(args, "force", False))
     _write_safe(out / "materi-belakang.md", belakang, getattr(args, "force", False))
-    print(f"materi depan  : {out / 'materi-depan.md'}")
-    print(f"materi belakang: {out / 'materi-belakang.md'}")
+    print(messages.t("pub.front_matter", path=out / "materi-depan.md"))
+    print(messages.t("pub.back_matter", path=out / "materi-belakang.md"))
     kurang = [k for k in ("isbn", "publisher", "bisac", "keywords", "author_bio")
               if not pub.get(k)]
     if kurang:
-        print("Belum diisi:", ", ".join(kurang))
+        print(messages.t("pub.missing_items", daftar=", ".join(kurang)))
     return 0
 
 
@@ -1303,7 +1318,7 @@ def cmd_report(args):
     cfg = muat_cfg(args.dir)
     bab = berkas_bab(cfg)
     if not bab:
-        sys.exit("Tidak ada bab.")
+        sys.exit(messages.t("pub.no_chapters"))
     baris = ["# Laporan Naskah", ""]
     baris += ["| Bab | Kata | Kalimat | Rata2 | Dialog |", "|---|---:|---:|---:|---:|"]
     total = 0
@@ -1371,7 +1386,7 @@ def cmd_report(args):
     out = cfg["_akar"] / cfg["output"] / "laporan.md"
     tulis(out, teks + "\n")
     print(teks)
-    print(f"\nDisimpan ke {out}")
+    print(messages.t("pub.saved_to", path=out))
     return 0
 
 
@@ -1395,15 +1410,18 @@ def cmd_validate(args):
     nama = cfg.get("basename", "buku")
     epub = cfg["_akar"] / cfg["output"] / f"{nama}.epub"
     if not epub.exists():
-        sys.exit(f"Belum ada output/{nama}.epub. Jalankan build dulu.")
+        sys.exit(messages.t("pub.no_epub", nama=nama))
     ok, keluaran = validasi_epub(epub)
     if ok is None:
-        print("epubcheck tidak ditemukan.")
-        print("Pasang dari https://github.com/w3c/epubcheck lalu jalankan ulang,")
-        print("atau set EPUBCHECK_JAR=/path/epubcheck.jar bila Java tersedia.")
+        print(messages.t("pub.epubcheck_missing"))
         return 2
     print(keluaran[-4000:])
-    print("STATUS:", "valid" if ok else "ada masalah")
+    print(
+        messages.t(
+            "pub.epub_status",
+            status=messages.t("pub.valid") if ok else messages.t("pub.problem"),
+        )
+    )
     return 0 if ok else 1
 
 
@@ -1456,11 +1474,11 @@ def cmd_pdf(args):
     cfg = muat_cfg(args.dir)
     pub = muat_pub(cfg)
     if not shutil.which("pandoc"):
-        print("pandoc tidak ditemukan. Pasang pandoc dulu, lalu jalankan ulang.")
+        print(messages.t("pub.pandoc_missing"))
         return 2
     engine = mesin_pdf()
     if not engine:
-        print("Mesin PDF tidak ditemukan. Pasang xelatex (TeX Live) atau tectonic.")
+        print(messages.t("pub.pdf_engine_missing"))
         return 2
 
     trim = pub.get("trim", {})
@@ -1522,20 +1540,19 @@ def cmd_pdf(args):
             log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
             log += (hasil.stdout or "") + "\n" + (hasil.stderr or "") + "\n"
             tulis(log_path, log)
-            print("Gagal membuat PDF. Mesin LaTeX ada, tetapi font atau template bermasalah.")
-            print(f"Log perintah dan keluaran LaTeX: {log_path}")
+            print(messages.t("pub.pdf_failed"))
+            print(messages.t("pub.pdf_log", path=log_path))
             return 1
     log_path.unlink(missing_ok=True)
-    print(f"PDF {target} ({target.stat().st_size} byte)")
+    print(messages.t("pub.pdf_written", path=target, ukuran=target.stat().st_size))
     if crop:
-        print(f"Tanda potong A4, blok halaman {w:g}x{h:g} cm di tengah kertas.")
+        print(messages.t("pub.pdf_crop_marks", w=f"{w:g}", h=f"{h:g}"))
         if bleed:
-            print(f"Bleed {bleed:g} mm disiapkan percetakan di luar blok halaman.")
+            print(messages.t("pub.pdf_bleed", mm=f"{bleed:g}"))
     else:
-        print("PDF baca, belum file cetak: tanpa tanda potong. Set trim atau bleed_mm")
-        print("di publishing.json untuk mendapatkan tanda potong A4.")
+        print(messages.t("pub.pdf_no_marks"))
     if gutter:
-        print(f"Gutter {gutter:g} mm dipindah ke sisi dalam.")
+        print(messages.t("pub.pdf_gutter", mm=f"{gutter:g}"))
     return 0
 
 
@@ -1642,8 +1659,8 @@ Hormat saya,
 """
     out = akar / cfg["output"] / "pitch.md"
     tulis(out, isi)
-    print(f"Pitch: {out}")
-    print(f"{total} kata | {len(bab)} bab | {bisac}")
+    print(messages.t("pub.pitch_path", path=out))
+    print(messages.t("pub.pitch_summary", kata=total, bab=len(bab), bisac=bisac))
     return 0
 
 
