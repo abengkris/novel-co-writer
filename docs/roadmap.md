@@ -98,6 +98,32 @@ kunci `novel.json`, `publishing.json`, `allowlist.txt`, header HTTP, endpoint
 Mengganti nama itu memutus skrip penulis, template lama, dan uji yang ada,
 tanpa menambah pengalaman baru bagi penulis.
 
+**Keputusan pemilik (2026-12-12): dituntaskan, bukan per fase.** Seluruh nama
+kode pindah ke bahasa Inggris — fungsi, kelas, variabel, konstanta, komentar,
+docstring, dan pesan internal. Pengecualian hanya teks yang dibaca pengguna:
+UI `id`/`en`, pesan terminal, dan dokumen (`README`, `docs/**`, `SKILL.md`).
+Artinya F7.7 naik dari "dibersihkan saat disentuh" menjadi pekerjaan yang
+memang harus selesai, dan `tests/test_bahasa.py` dijalankan untuk **seluruh**
+berkas, bukan hanya yang bertanda.
+
+Urutan yang disepakati:
+1. Tandai `# language: en` per berkas **saat berkas itu disentuh**, bukan
+   serentak; `writer.py` lebih dulu karena ia satu-satunya modul besar yang
+   masih tanpa penanda.
+2. Di `writer.py`: `panggil` → `complete`, `panggil_aman` → `complete_safe`.
+   Nama yang benar untuk satu POST `/chat/completions` adalah `complete`,
+   bukan `call` (ambigu dengan `__call__`) dan bukan `calling` (gerund).
+3. Setiap rename wajib lewat `scripts/sync_skill.py`, karena `writer.py` ada
+   dalam tiga salinan (akar, `skills/`, `.claude/skills/`) dan CI memeriksa
+   ketiganya identik.
+4. Pemanggil ikut diperbarui dalam commit yang sama: `webui.py`
+   (`panggil_aman`, `stream_chat`) dan tes yang menyebut nama lama.
+
+**Belum diputuskan:** nama kontrak yang sekarang dilindungi K-1 — perintah CLI,
+kunci `novel.json`/`publishing.json`, path `/api/`, kelas CSS, id DOM, kunci
+`localStorage`, dan nama berkas proyek. Mengganti itu memutus skrip penulis dan
+template lama; sampai ada keputusan lain, daftar itu tetap dikecualikan.
+
 **Skala awal (diukur 2.30.0):** sekitar 187 fungsi dan kelas, 156 `print()`,
 55 `sys.exit`/`raise`, dan 56 flag CLI berbahasa Indonesia di lima berkas
 Python. Ukuran ini alasan celah dipakai, bukan fase tersendiri.
