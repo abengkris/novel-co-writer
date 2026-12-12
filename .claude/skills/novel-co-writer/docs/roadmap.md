@@ -105,11 +105,12 @@ mengalahkan K-2: kamus `data/messages/id.json` tidak lagi dipakai untuk pesan
 terminal. Satu-satunya pengecualian yang tersisa adalah teks UI di dalam
 aplikasi, yang tetap mengikuti pilihan `id`/`en`.
 
-Konsekuensi yang belum diputuskan: `--lang`, `NOVEL_LANG`, dan
-`novel.json.language` tadinya mengatur bahasa pesan terminal. Kalau pesan
-terminal selalu Inggris, ketiganya hanya bisa mengatur teks UI — apakah
-dipertahankan untuk UI atau dipensiunkan belum ditentukan, dan flag itu sendiri
-tetap nama kontrak yang dibekukan sampai ada keputusan lain.
+Konsekuensi: `--lang`, `NOVEL_LANG`, dan `novel.json.language` tetap hidup, tetapi
+hanya mengatur **teks UI** — `webui.py` memang sudah memakai
+`messages.active()` sebagai `locale` katalog yang dikirim ke browser
+(`webui.py:1004,1015`). Kamus `data/messages/id.json` tidak jadi mati; ia
+berhenti melayani pesan terminal dan tetap melayani UI. Jadi tidak ada flag yang
+perlu dipensiunkan, dan nama kontraknya tetap utuh.
 
 **Dokumen ikut Inggris** (mengalahkan tabel K-1 pada baris dokumen):
 `README.md`, `docs/**`, dan `SKILL.md` ditulis Inggris, lalu `README.en.md`
