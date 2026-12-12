@@ -100,8 +100,16 @@ tanpa menambah pengalaman baru bagi penulis.
 
 **Keputusan pemilik (2026-12-12): dituntaskan, bukan per fase.** Seluruh nama
 kode pindah ke bahasa Inggris — fungsi, kelas, variabel, konstanta, komentar,
-docstring, dan pesan internal. Pengecualian hanya teks yang dibaca pengguna saat
-memakai produk: UI `id`/`en` dan pesan terminal.
+docstring, dan pesan internal. **Pesan terminal juga bahasa Inggris.** Ini
+mengalahkan K-2: kamus `data/messages/id.json` tidak lagi dipakai untuk pesan
+terminal. Satu-satunya pengecualian yang tersisa adalah teks UI di dalam
+aplikasi, yang tetap mengikuti pilihan `id`/`en`.
+
+Konsekuensi yang belum diputuskan: `--lang`, `NOVEL_LANG`, dan
+`novel.json.language` tadinya mengatur bahasa pesan terminal. Kalau pesan
+terminal selalu Inggris, ketiganya hanya bisa mengatur teks UI — apakah
+dipertahankan untuk UI atau dipensiunkan belum ditentukan, dan flag itu sendiri
+tetap nama kontrak yang dibekukan sampai ada keputusan lain.
 
 **Dokumen ikut Inggris** (mengalahkan tabel K-1 pada baris dokumen):
 `README.md`, `docs/**`, dan `SKILL.md` ditulis Inggris, lalu `README.en.md`

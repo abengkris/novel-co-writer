@@ -47,8 +47,8 @@ opsional — tanpa itu, langkah terkait dilewati otomatis.
 ## Gaya kode
 
 - Hanya pustaka standar Python.
-- Pesan pengguna dalam bahasa Indonesia.
-- Nama fungsi dan variabel boleh Indonesia atau Inggris, yang penting konsisten dalam satu berkas.
+- Kode, komentar, docstring, dan pesan terminal dalam bahasa Inggris. Teks UI mengikuti pilihan `id`/`en`. Lihat keputusan pemilik 2026-12-12 di `docs/roadmap.md` (K-1).
+- Nama fungsi, kelas, dan variabel dalam bahasa Inggris. Nama kontrak dibekukan: perintah CLI, kunci JSON, path `/api/`, kelas CSS, id DOM, kunci `localStorage`, nama berkas proyek.
 - Jangan menaruh path absolut.
 - Jangan menambah dependensi tanpa alasan kuat.
 - Jangan menulis prosa atau kalimat novel ke dalam kode.
@@ -63,18 +63,18 @@ opsional — tanpa itu, langkah terkait dilewati otomatis.
 
 ## Dokumentasi
 
-- Dokumen utama berbahasa Indonesia.
+- Dokumen berbahasa Inggris: `README.md`, `docs/**`, dan `SKILL.md`. `README.en.md` dihapus setelah isinya diserap (keputusan pemilik 2026-12-12).
 - `description` di frontmatter `SKILL.md` tetap bahasa Inggris agar mudah ditemukan agent.
 - Setiap perintah baru wajib punya contoh dan kode keluar di `docs/commands.md`.
 - Perubahan perilaku wajib masuk `CHANGELOG.md`.
 
 ## Commit
 
-Pesan singkat, kalimat perintah, bahasa Indonesia:
+Pesan singkat, kalimat perintah, bahasa Inggris:
 
 ```
-Tambah perintah report
-Perbaiki deteksi epubcheck JAR
+Add the report command
+Fix the epubcheck JAR detection
 ```
 
 Satu commit satu maksud. Jangan mencampur refactor besar dengan perbaikan kecil.
