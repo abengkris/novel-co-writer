@@ -1569,6 +1569,27 @@ class MessageLanguageTest(unittest.TestCase):
         self.assertIn("The word 'died' often appears near the end", teks)
         self.assertNotIn("'meninggal'", teks)
 
+    def test_spoiler_words_dari_berkas_proyek(self):
+        self._set_language("en")
+        data = _fixtures.baca_project(self.proyek)
+        data["spoiler_words"] = ["resurrection"]
+        _fixtures.tulis_project(self.proyek, data)
+        (self.proyek / "bible").mkdir(exist_ok=True)
+        (self.proyek / "bible" / "blurb.md").write_text(
+            "She came back. It was a resurrection.\n", encoding="utf-8")
+        novel.run(["--dir", str(self.proyek), "sinopsis"])
+        teks = (self.proyek / "output" / "sinopsis" / "wattpad.md").read_text(
+            encoding="utf-8")
+        self.assertIn("The word 'resurrection' often appears near the end", teks)
+
+    def test_spoiler_words_bukan_daftar_ditolak(self):
+        data = _fixtures.baca_project(self.proyek)
+        data["spoiler_words"] = "resurrection"
+        _fixtures.tulis_project(self.proyek, data)
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "sinopsis"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("daftar teks", keluar + galat)
+
     def test_dokumen_mengikuti_bahasa_naskah_bukan_terminal(self):
         # Dua sumbu: terminal ikut --lang, isi dokumen ikut novel.json.language.
         self._set_language("en")

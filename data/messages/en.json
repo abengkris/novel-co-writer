@@ -145,6 +145,7 @@
   "pub.problem": "problems found",
   "pub.read_failed": "Could not read {path}: {galat}.",
   "pub.saved_to": "\nSaved to {path}",
+  "pub.spoiler_words_invalid": "`spoiler_words` in the project file must be a list of strings.",
   "pub.status_ok": "ok  ",
   "pub.status_warn": "WARN",
   "pub.valid": "valid",

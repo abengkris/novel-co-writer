@@ -308,6 +308,9 @@ def _jalur_proyek(project):
 def muat_cfg(project):
     """Muat novel.json dengan nilai bawaan, sama seperti novel.muat()."""
     akar, sumber, _ = _jalur_proyek(project)
+    # Pemanggil langsung (Web UI, tes) tidak lewat novel.run, jadi bahasa proyek
+    # dipilih di sini; --lang/NOVEL_LANG tetap menang di messages.use_project.
+    messages.use_project(messages.project_language(akar))
     if not sumber.exists():
         sys.exit(messages.t("pub.no_project", akar=akar))
     cfg = gabung(BAWAAN_PROYEK, muat_json(sumber))
@@ -1070,13 +1073,22 @@ def _tension_map(cfg):
     return scores
 
 
+def _spoiler_words(cfg):
+    """Built-in markers for the manuscript language, plus the writer's own list."""
+    bahasa = (cfg.get("language") or messages.DEFAULT).split("-")[0].lower()
+    bawaan = SPOILER_WORDS.get(bahasa, SPOILER_WORDS["id"])
+    tambahan = cfg.get("spoiler_words") or []
+    if not isinstance(tambahan, list) or not all(isinstance(x, str) for x in tambahan):
+        sys.exit(messages.t("pub.spoiler_words_invalid"))
+    return bawaan + tuple(x.strip().lower() for x in tambahan if x.strip())
+
+
 def _spoiler_warnings(blurb, cfg):
     """Deterministic spoiler lint: a prompt to check, not a verdict."""
     doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     warnings = []
     text = (blurb or "").lower()
-    bahasa = (cfg.get("language") or messages.DEFAULT).split("-")[0].lower()
-    for word in SPOILER_WORDS.get(bahasa, SPOILER_WORDS["id"]):
+    for word in _spoiler_words(cfg):
         if word in text:
             warnings.append(doc("doc.sinopsis.spoiler_word", kata=word))
     threads = cfg["_akar"] / "bible" / "plot-threads.md"

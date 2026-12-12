@@ -493,7 +493,9 @@ peringatan menyebutkannya.
 - Tautan dibuang dari versi tempel dan dilaporkan, karena Wattpad dan RoyalRoad
   menolaknya di deskripsi.
 - Peringatan spoiler menandai kata yang sering muncul di akhir cerita dan benang
-  `bible/plot-threads.md` yang sudah ditutup. Ini lint, bukan putusan.
+  `bible/plot-threads.md` yang sudah ditutup. Ini lint, bukan putusan. Daftar
+  kata mengikuti bahasa naskah; `spoiler_words` di berkas proyek menambah kata
+  sendiri.
 - `pancingan.md` memakai kalimat penutup tiap bab, dipotong paling banyak 220
   karakter, sehingga tidak membocorkan bab berikutnya.
 

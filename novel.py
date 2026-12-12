@@ -98,6 +98,9 @@ def tulis(path, teks):
 def muat(project="."):
     akar = Path(project).resolve()
     jalur = project_paths.resolve_paths(akar)
+    # Pemanggil langsung (Web UI, tes) tidak lewat CLI, jadi bahasa proyek
+    # dipilih di sini; --lang/NOVEL_LANG tetap menang di messages.use_project.
+    messages.use_project(messages.project_language(akar))
     if not jalur.project_file.is_file():
         sys.exit(messages.t("common.no_novel"))
     # `publishing.muat_json` memberi pesan galat yang menyebut berkas dan baris,

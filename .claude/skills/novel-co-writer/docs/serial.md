@@ -120,6 +120,19 @@ sering muncul di bagian akhir cerita (`ternyata`, `meninggal`, `menikah`, dan
 sejenisnya) serta benang `bible/plot-threads.md` yang sudah ditutup dan masih
 disebut di blurb. Penulis tetap pemutus akhir.
 
+Daftar kata mengikuti bahasa naskah (`language` di berkas proyek): Indonesia atau
+Inggris. Untuk kata khas naskah Anda — nama tokoh, istilah genre — tambahkan
+`spoiler_words` di berkas proyek (`novel.json` pada proyek lama, atau
+`.ncw/project.json` pada proyek baru):
+
+```json
+{ "spoiler_words": ["kebangkitan", "resurrection"] }
+```
+
+Daftar itu digabung dengan daftar bawaan, dicocokkan tanpa membedakan huruf
+besar-kecil. Nilai selain daftar teks ditolak dengan pesan galat, bukan
+diabaikan diam-diam.
+
 Bila `bible/blurb.md` masih berisi placeholder, hasilnya kerangka, bukan blurb.
 Perintah tidak mengarang sinopsis. `pancingan.md` hanya memakai kalimat penutup
 bab itu sendiri, dipotong paling banyak 220 karakter, sehingga tidak mungkin

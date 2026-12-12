@@ -104,6 +104,16 @@ def select(flag=None, project=None):
     return _ACTIVE
 
 
+def use_project(project=None):
+    """Pick the language from the project alone; an explicit --lang still wins.
+
+    Loaders call this directly (Web UI, tests), so it must not re-read
+    NOVEL_LANG over an explicit flag the way `select` would.
+    """
+    use(_EXPLICIT or os.environ.get("NOVEL_LANG") or project or DEFAULT)
+    return _ACTIVE
+
+
 def project_language(root):
     """Bahasa proyek dari `.ncw/project.json` atau `novel.json` lama."""
     try:

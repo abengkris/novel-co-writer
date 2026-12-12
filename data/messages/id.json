@@ -145,6 +145,7 @@
   "pub.problem": "ada masalah",
   "pub.read_failed": "Tidak bisa membaca {path}: {galat}.",
   "pub.saved_to": "\nDisimpan ke {path}",
+  "pub.spoiler_words_invalid": "`spoiler_words` di berkas proyek harus berupa daftar teks.",
   "pub.status_ok": "ok  ",
   "pub.status_warn": "WARN",
   "pub.valid": "valid",
