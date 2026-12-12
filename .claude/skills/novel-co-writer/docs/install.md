@@ -262,6 +262,29 @@ novel detect --chapter 1
 | `riset` | Ledger riset |
 | `detect` | Deteksi AI Pangram |
 
+## Buka sebagai vault Obsidian
+
+Akar proyek adalah akar vault. Arahkan Obsidian ke folder buku (Open folder as
+vault): `chapters/`, `bible/`, dan `output/` langsung muncul sebagai catatan
+Markdown, jadi bab bisa ditulis di Obsidian tanpa alat lain.
+
+Konfigurasi tinggal di `.ncw/`, mengikuti pola `.obsidian/`: satu folder
+tersembunyi di akar yang dibaca `novel` dan tidak mengganggu vault. Isinya
+`project.json` (metadata dan `uuid`), `publishing.json`, `codex.json`,
+`workspace.json` (state UI), `history/` (snapshot), dan `secrets.env`.
+
+`.ncw/.gitignore` sudah menutup `workspace.json`, `history/`, dan
+`secrets.env`; tidak perlu menambahkannya ke Git secara manual. Yang tetap ikut
+ter-commit adalah `project.json`, `publishing.json`, dan `codex.json`, supaya
+konfigurasi buku ikut pindah mesin.
+
+Nama berkas di `chapters/` adalah kontrak: `bab-01.md`, `bab-02.md`, dan
+seterusnya. Mengganti nama atau memindahkannya ke subfolder membuat `check`,
+`promote`, `pancingan`, dan `build` tidak menemukannya.
+
+Proyek lama yang belum punya `.ncw/` tetap jalan: konfigurasinya dibaca dari
+`novel.json` dan `publishing.json` di akar folder.
+
 ## Memperbarui
 
 ```bash

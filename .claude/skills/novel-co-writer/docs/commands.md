@@ -10,8 +10,8 @@ novel --version          # setelah pip install
 ## Bahasa pesan
 
 Pesan terminal mengikuti bahasa penulis. Urutan pemilihan: flag `--lang` sebelum
-perintah, lalu variabel lingkungan `NOVEL_LANG`, lalu `language` di `novel.json`,
-lalu `id`.
+perintah, lalu variabel lingkungan `NOVEL_LANG`, lalu `language` di berkas proyek
+(`.ncw/project.json`, atau `novel.json` pada proyek lama), lalu `id`.
 
 ```bash
 novel --lang en check
@@ -47,8 +47,9 @@ python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id --d
 | `--date` | tidak | `2026-01-01` |
 | `--vendored` | tidak | mati |
 
-Folder harus kosong atau belum ada. Perintah ini membuat `novel.json` dengan UUID
-baru, lalu menyalin template bible, `publishing.json`, dan `assets/epub.css`.
+Folder harus kosong atau belum ada. Perintah ini membuat `.ncw/project.json`
+dengan UUID baru, lalu menyalin template bible, `publishing.json`, dan
+`assets/epub.css`.
 Kode program **tidak** disalin: proyek memakai `novel` dari pemasangan, jadi ada
 satu salinan kode dan satu jalur pembaruan. Pakai `--vendored` bila proyek harus
 mandiri tanpa pemasangan; opsi itu menyalin `novel.py`, `publishing.py`,
@@ -65,12 +66,12 @@ python3 novel.py doctor
 Yang diperiksa:
 
 - `pandoc` tersedia.
-- `novel.json` bisa dibaca.
+- Berkas proyek (`novel.json` atau `.ncw/project.json`) bisa dibaca.
 - Glosarium, timeline, dan Voice Card ada.
 - Jumlah bab.
 - `publishing.json`, ukuran sampul, `epubcheck`, dan mesin PDF.
 
-Peringatan tidak menggagalkan perintah. Hanya `pandoc` dan `novel.json` yang wajib.
+Peringatan tidak menggagalkan perintah. Hanya `pandoc` dan berkas proyek yang wajib.
 
 ## `check`
 
@@ -164,7 +165,7 @@ python3 novel.py build
 | `output/<basename>.docx` | Metadata, sampul bila ada, page break sebelum setiap Heading 1 |
 | `output/<basename>.epub` | EPUB 3, metadata, sampul, TOC, CSS, deskripsi |
 
-`<basename>` diambil dari `novel.json`, default `buku`.
+`<basename>` diambil dari berkas proyek, default `buku`.
 
 Butuh `pandoc`. Sampul diambil dari `publishing.json` (`cover`), default `assets/cover.jpg`. Bila tidak ada, build tetap berjalan tanpa sampul.
 
@@ -293,7 +294,7 @@ Menyusun satu berkas konteks untuk menulis bab N di `output/konteks/bab-NN.md`. 
 
 - Kanon: `bible/canon-glossary.md` (ejaan, istilah, angka tetap).
 - Timeline hanya sampai bab N; entri bab yang belum ditulis tidak ikut.
-- Voice Card: kata Dilarang/Dibatasi plus ambang mesin dari `novel.json`.
+- Voice Card: kata Dilarang/Dibatasi plus ambang mesin dari berkas proyek.
 - Benang plot yang statusnya belum tutup.
 - Rencana bab dari `scenes/bab-NN.md` bila ada (POV, lokasi, target kata).
 - Jejak bab sebelumnya: judul, jumlah kata, kalimat pembuka dan penutup.
@@ -505,7 +506,7 @@ Kode keluar: 0 berhasil, 1 profil tidak dikenal.
 
 ## `adopsi`
 
-Memakai folder yang sudah berisi naskah tetapi belum punya `novel.json` — misalnya
+Memakai folder yang sudah berisi naskah tetapi belum punya berkas proyek — misalnya
 proyek lama yang dibangun dengan skrip sendiri.
 
 ```bash
@@ -513,10 +514,10 @@ novel adopsi ../buku-lama
 novel adopsi ../buku-lama --title "Judul" --author "Nama" --date 2026-11-27
 ```
 
-Yang dibuat: `novel.json` (metadata + uuid), `publishing.json` bila belum ada,
+Yang dibuat: `.ncw/project.json` (metadata + uuid), `publishing.json` bila belum ada,
 folder `output/`, `drafts/`, `scenes/`, dan baris `.gitignore` yang belum ada.
 Naskah, bible, dan berkas lain **tidak diubah**. Perintah menolak jalan bila
-`novel.json` sudah ada, atau bila folder tidak punya `chapters/` maupun `bible/`.
+berkas proyek sudah ada, atau bila folder tidak punya `chapters/` maupun `bible/`.
 
 Tanpa argumen, judul dibaca dari H1 `outline.md` (`# Outline — Judul`), penulis dan
 uuid dibaca dari skrip `*.sh` (`penulis="..."`, `urn:uuid:...`), lalu nama folder.
