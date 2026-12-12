@@ -100,17 +100,31 @@ tanpa menambah pengalaman baru bagi penulis.
 
 **Keputusan pemilik (2026-12-12): dituntaskan, bukan per fase.** Seluruh nama
 kode pindah ke bahasa Inggris — fungsi, kelas, variabel, konstanta, komentar,
-docstring, dan pesan internal. **Pesan terminal juga bahasa Inggris.** Ini
-mengalahkan K-2: kamus `data/messages/id.json` tidak lagi dipakai untuk pesan
-terminal. Satu-satunya pengecualian yang tersisa adalah teks UI di dalam
-aplikasi, yang tetap mengikuti pilihan `id`/`en`.
+docstring, dan pesan internal.
 
-Konsekuensi: `--lang`, `NOVEL_LANG`, dan `novel.json.language` tetap hidup, tetapi
-hanya mengatur **teks UI** — `webui.py` memang sudah memakai
-`messages.active()` sebagai `locale` katalog yang dikirim ke browser
-(`webui.py:1004,1015`). Kamus `data/messages/id.json` tidak jadi mati; ia
-berhenti melayani pesan terminal dan tetap melayani UI. Jadi tidak ada flag yang
-perlu dipensiunkan, dan nama kontraknya tetap utuh.
+**Terminal tetap dua bahasa (K-2 berlaku).** `--lang` → `NOVEL_LANG` →
+`novel.json.language` → bawaan. Bedanya: **bawaan menjadi `en`**, bukan `id`,
+dan `novel init` menawarkan pilihan bahasa saat onboarding sehingga penulis
+tidak perlu tahu flag untuk mendapat bahasa yang dia mau. `id` tetap ada dan
+tetap lengkap; ia bukan lagi bawaan.
+
+**Semua keluaran terminal lewat `t()`.** Ini syarat yang membuat dua bahasa itu
+nyata, bukan klaim. Keadaan sekarang: `novel.py` 47 `t()` vs 157
+`print`/`sys.exit`, `publishing.py` 25 vs 57, dan `writer.py`, `detect.py`,
+`webui.py` **nol** `t()` — buktinya `NOVEL_LANG=en novel … write 1` tetap
+mencetak bahasa Indonesia. Sasaran: tidak ada lagi teks terminal hardcoded;
+setiap string punya kunci di `data/messages/{id,en}.json` (kini 311 kunci,
+paritas penuh).
+
+**Urutan wajib:** pindahkan string ke `t()` lebih dulu, baru balik bawaan ke
+`en`. Membalik bawaan sebelum migrasi selesai menghasilkan keluaran campur
+Inggris-Indonesia, yang lebih buruk daripada sekarang. Setelah migrasi selesai,
+`tests/test_bahasa.py` diperluas (atau tes baru) untuk menolak `print`/`sys.exit`
+berisi literal di berkas CLI, supaya "semua lewat `t()`" dijaga mesin, bukan
+kebiasaan.
+
+Satu-satunya pengecualian bahasa manusia yang tersisa: teks UI di dalam
+aplikasi, yang mengikuti pilihan `id`/`en` dan dilayani katalog yang sama.
 
 **Dokumen ikut Inggris** (mengalahkan tabel K-1 pada baris dokumen):
 `README.md`, `docs/**`, dan `SKILL.md` ditulis Inggris, lalu `README.en.md`

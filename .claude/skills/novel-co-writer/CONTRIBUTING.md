@@ -47,7 +47,7 @@ opsional — tanpa itu, langkah terkait dilewati otomatis.
 ## Gaya kode
 
 - Hanya pustaka standar Python.
-- Kode, komentar, docstring, dan pesan terminal dalam bahasa Inggris. Teks UI mengikuti pilihan `id`/`en`. Lihat keputusan pemilik 2026-12-12 di `docs/roadmap.md` (K-1).
+- Kode, komentar, dan docstring dalam bahasa Inggris. Teks terminal dan UI dua bahasa (`id`/`en`) dan **wajib lewat `messages.t()`** — tidak ada teks terminal hardcoded. Bawaan `en`; `novel init` menawarkan pilihan bahasa. Lihat keputusan pemilik 2026-12-12 di `docs/roadmap.md` (K-1).
 - Nama fungsi, kelas, dan variabel dalam bahasa Inggris. Nama kontrak dibekukan: perintah CLI, kunci JSON, path `/api/`, kelas CSS, id DOM, kunci `localStorage`, nama berkas proyek.
 - Jangan menaruh path absolut.
 - Jangan menambah dependensi tanpa alasan kuat.
