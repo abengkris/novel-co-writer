@@ -1556,6 +1556,18 @@ class MessageLanguageTest(unittest.TestCase):
         _, keluar, _ = novel.run(["--lang", "id", "--dir", str(self.proyek), "check"])
         self.assertIn("masalah.", keluar)
 
+    def test_dokumen_mengikuti_bahasa_naskah_bukan_terminal(self):
+        # Dua sumbu: terminal ikut --lang, isi dokumen ikut novel.json.language.
+        self._set_language("en")
+        novel.run(["--lang", "id", "--dir", str(self.proyek), "report"])
+        laporan = (self.proyek / "output" / "laporan.md").read_text(encoding="utf-8")
+        self.assertIn("# Manuscript Report", laporan)
+        self.assertIn("| Chapter | Words |", laporan)
+        novel.run(["--lang", "id", "--dir", str(self.proyek), "sinopsis"])
+        pancingan = (self.proyek / "output" / "sinopsis" / "pancingan.md").read_text(
+            encoding="utf-8")
+        self.assertIn("## Chapter 1 — Uji", pancingan)
+
     def test_novel_lang_mengalahkan_novel_json(self):
         self._set_language("id")
         os.environ["NOVEL_LANG"] = "en"

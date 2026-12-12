@@ -664,12 +664,13 @@ def _write_safe(path, teks, force=False):
     return 0
 
 
-def _serial_title(teks):
+def _serial_title(teks, cfg):
     m = re.search(r"^#\s+Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
     if m:
         return m.group(1).strip()
     m = re.search(r"^#\s+(.+)$", teks, re.M)
-    return m.group(1).strip() if m else "Bab"
+    return m.group(1).strip() if m else messages.render(
+        cfg.get("language") or messages.DEFAULT, "doc.serial.untitled")
 
 
 def _clean_serial(teks, profile):
@@ -890,7 +891,7 @@ def cmd_serial(args):
     profile_name = (getattr(args, "profil", "") or "karyakarsa").strip()
     profile = _serial_profile(cfg, profile_name)
     raw = chapter_path.read_text(encoding="utf-8")
-    title = _serial_title(raw)
+    title = _serial_title(raw, cfg)
     clean = _clean_serial(raw, profile)
     if not shutil.which("pandoc"):
         print(messages.t("serial.no_pandoc"))
@@ -1064,13 +1065,13 @@ def _tension_map(cfg):
 
 def _spoiler_warnings(blurb, cfg):
     """Deterministic spoiler lint: a prompt to check, not a verdict."""
+    doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     warnings = []
     text = (blurb or "").lower()
+    # shortcut: SPOILER_WORDS is Indonesian only, add an English list when English projects need the lint
     for word in SPOILER_WORDS:
         if word in text:
-            warnings.append(
-                f"Kata '{word}' sering muncul di bagian akhir cerita. "
-                "Pastikan kalimatnya tidak membocorkan hasil.")
+            warnings.append(doc("doc.sinopsis.spoiler_word", kata=word))
     threads = cfg["_akar"] / "bible" / "plot-threads.md"
     if threads.exists():
         for line in threads.read_text(encoding="utf-8").splitlines():
@@ -1082,8 +1083,7 @@ def _spoiler_warnings(blurb, cfg):
             if not thread or thread.lower().startswith("benang"):
                 continue
             if status in {"selesai", "tertutup", "ditutup"} and thread.lower() in text:
-                warnings.append(
-                    f"Benang '{thread}' sudah ditutup; jangan sebut hasilnya di blurb.")
+                warnings.append(doc("doc.sinopsis.spoiler_thread", benang=thread))
     return warnings
 
 
@@ -1189,18 +1189,22 @@ def _advice_markdown(profile, profile_name, entries, tension):
 def cmd_sinopsis(args):
     """Write per-platform public blurbs and a per-chapter hook list."""
     cfg = muat_cfg(args.dir)
+    doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     blurb, logline, had_links = _blurb_sources(cfg)
     hooks = []
     for path in berkas_bab(cfg):
         raw = path.read_text(encoding="utf-8")
         hook = _chapter_hook(raw)
         if hook:
-            hooks.append((chapter_number(path), _serial_title(raw), hook))
-    hook_lines = ["# Pancingan per bab", "",
-                  "Satu sampai dua kalimat penutup bab, dipotong agar tidak "
-                  "membocorkan bab berikutnya.", ""]
+            hooks.append((chapter_number(path), _serial_title(raw, cfg), hook))
+    hook_lines = [doc("doc.sinopsis.hooks_title"), "",
+                  doc("doc.sinopsis.hooks_intro"), ""]
     for number, title, hook in hooks:
-        hook_lines += [f"## Bab {number} — {title}", "", f"> {hook}", ""]
+        # Untitled chapters would read "## Bab 1 — Bab"; drop the repeated word.
+        judul = "" if title == doc("doc.serial.untitled") else title
+        heading = (doc("doc.sinopsis.hook_heading", nomor=number, judul=judul) if judul
+                   else doc("doc.sinopsis.hook_heading_bare", nomor=number))
+        hook_lines += [heading, "", f"> {hook}", ""]
     out = cfg["_akar"] / cfg["output"] / "sinopsis"
     hook_path = out / "pancingan.md"
     _write_safe(hook_path, "\n".join(hook_lines).rstrip() + "\n",
@@ -1211,12 +1215,11 @@ def cmd_sinopsis(args):
     names = [name] if name else serial_profile_names(cfg)
     common = []
     if not blurb:
-        common.append("`bible/blurb.md` belum diisi. Berkas ini kerangka, bukan blurb.")
+        common.append(doc("doc.sinopsis.no_blurb"))
     if not logline:
-        common.append("`bible/logline.md` belum diisi. Logline diambil dari "
-                      "kalimat pertama blurb bila ada.")
+        common.append(doc("doc.sinopsis.no_logline"))
     if not hooks:
-        common.append("Belum ada bab di `chapters/`.")
+        common.append(doc("doc.sinopsis.no_chapters"))
 
     for profile_name in names:
         profile = _serial_profile(cfg, profile_name)
@@ -1225,36 +1228,41 @@ def cmd_sinopsis(args):
         minimum = _as_int(profile.get("sinopsis_min"))
         public, cut = _cut_at_sentence(blurb, limit)
         length = len(public)
-        lines = [f"# Sinopsis publik: {platform}", ""]
+        lines = [doc("doc.sinopsis.title", platform=platform), ""]
         if limit:
-            lines.append(f"Batas deskripsi platform: {limit} karakter. "
-                         f"Blurb publik {length} karakter"
-                         f"{' (dipotong)' if cut else ''}.")
+            lines.append(doc(
+                "doc.sinopsis.limit",
+                limit=limit,
+                panjang=length,
+                dipotong=doc("doc.sinopsis.cut_suffix") if cut else "",
+            ))
         else:
-            lines.append("Platform tidak mempublikasikan batas karakter. "
-                         f"Blurb publik {length} karakter.")
+            lines.append(doc("doc.sinopsis.no_limit", panjang=length))
         if minimum:
-            lines.append(f"Panjang minimum sinopsis platform: {minimum} karakter.")
-        lines += ["", "## Logline", "",
-                  logline or "[Isi satu kalimat: tokoh, keinginan, hambatan.]",
-                  "", "## Blurb publik (siap tempel)", "",
-                  public or "[Isi blurb 2 sampai 3 paragraf di bible/blurb.md.]",
+            lines.append(doc("doc.sinopsis.minimum", minimum=minimum))
+        lines += ["", doc("doc.sinopsis.logline_heading"), "",
+                  logline or doc("doc.sinopsis.logline_ph"),
+                  "", doc("doc.sinopsis.blurb_heading"), "",
+                  public or doc("doc.sinopsis.blurb_ph"),
                   ""]
         words = len(public.split())
         enough = BLURB_MIN_WORDS <= words <= BLURB_MAX_WORDS
-        lines += ["## Catatan panjang", "",
-                  f"{words} kata. Sasaran {BLURB_MIN_WORDS} sampai "
-                  f"{BLURB_MAX_WORDS} kata untuk blurb platform serial: "
-                  f"{'cukup' if enough else 'periksa'}.", ""]
+        lines += [doc("doc.sinopsis.notes_heading"), "",
+                  doc(
+                      "doc.sinopsis.notes",
+                      kata=words,
+                      min=BLURB_MIN_WORDS,
+                      max=BLURB_MAX_WORDS,
+                      status=doc("doc.sinopsis.enough") if enough else doc("doc.sinopsis.check"),
+                  ), ""]
         warnings = list(common)
         if had_links and profile.get("tanpa_tautan"):
-            warnings.append("Blurb memuat tautan dan sudah dibuang dari versi "
-                            "tempel. Platform ini menolak tautan di deskripsi.")
+            warnings.append(doc("doc.sinopsis.dropped_links"))
         if minimum and length < minimum:
-            warnings.append(f"Blurb {length} karakter, di bawah minimum {minimum}.")
+            warnings.append(doc("doc.sinopsis.below_minimum", panjang=length, minimum=minimum))
         warnings += _spoiler_warnings(blurb, cfg)
-        lines += ["## Peringatan", ""]
-        lines += [f"- {w}" for w in warnings] or ["- Tidak ada peringatan."]
+        lines += [doc("doc.sinopsis.warnings_heading"), ""]
+        lines += [f"- {w}" for w in warnings] or [doc("doc.sinopsis.no_warnings")]
         target = out / f"{profile_name}.md"
         _write_safe(target, "\n".join(lines).rstrip() + "\n",
                     getattr(args, "force", False))
