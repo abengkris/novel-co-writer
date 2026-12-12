@@ -988,10 +988,17 @@ def cmd_serial(args):
 
 # ---------------------------------------------------------------- sinopsis
 
-SPOILER_WORDS = (
-    "ternyata", "akhirnya", "meninggal", "tewas", "pembunuhnya", "rahasianya",
-    "menikah", "hamil", "selamat dari",
-)
+SPOILER_WORDS = {
+    "id": (
+        "ternyata", "akhirnya", "meninggal", "tewas", "pembunuhnya", "rahasianya",
+        "menikah", "hamil", "selamat dari",
+    ),
+    "en": (
+        "turns out", "finally", "at last", "died", "dies", "killed", "dead",
+        "the killer", "murderer", "the secret", "married", "marries", "pregnant",
+        "survived", "survives",
+    ),
+}
 HOOK_MAX_CHARS = 220
 BLURB_MIN_WORDS = 150
 BLURB_MAX_WORDS = 200
@@ -1068,8 +1075,8 @@ def _spoiler_warnings(blurb, cfg):
     doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     warnings = []
     text = (blurb or "").lower()
-    # shortcut: SPOILER_WORDS is Indonesian only, add an English list when English projects need the lint
-    for word in SPOILER_WORDS:
+    bahasa = (cfg.get("language") or messages.DEFAULT).split("-")[0].lower()
+    for word in SPOILER_WORDS.get(bahasa, SPOILER_WORDS["id"]):
         if word in text:
             warnings.append(doc("doc.sinopsis.spoiler_word", kata=word))
     threads = cfg["_akar"] / "bible" / "plot-threads.md"

@@ -1556,6 +1556,19 @@ class MessageLanguageTest(unittest.TestCase):
         _, keluar, _ = novel.run(["--lang", "id", "--dir", str(self.proyek), "check"])
         self.assertIn("masalah.", keluar)
 
+    def test_peringatan_spoiler_memakai_daftar_kata_bahasa_naskah(self):
+        # Daftar kata Inggris hanya berguna kalau benar-benar dipakai: blurb
+        # berbahasa Inggris tidak akan cocok dengan daftar Indonesia.
+        self._set_language("en")
+        (self.proyek / "bible").mkdir(exist_ok=True)
+        (self.proyek / "bible" / "blurb.md").write_text(
+            "He came home at last. In the end he died.\n", encoding="utf-8")
+        novel.run(["--dir", str(self.proyek), "sinopsis"])
+        teks = (self.proyek / "output" / "sinopsis" / "wattpad.md").read_text(
+            encoding="utf-8")
+        self.assertIn("The word 'died' often appears near the end", teks)
+        self.assertNotIn("'meninggal'", teks)
+
     def test_dokumen_mengikuti_bahasa_naskah_bukan_terminal(self):
         # Dua sumbu: terminal ikut --lang, isi dokumen ikut novel.json.language.
         self._set_language("en")
