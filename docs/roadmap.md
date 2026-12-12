@@ -100,8 +100,20 @@ tanpa menambah pengalaman baru bagi penulis.
 
 **Keputusan pemilik (2026-12-12): dituntaskan, bukan per fase.** Seluruh nama
 kode pindah ke bahasa Inggris — fungsi, kelas, variabel, konstanta, komentar,
-docstring, dan pesan internal. Pengecualian hanya teks yang dibaca pengguna:
-UI `id`/`en`, pesan terminal, dan dokumen (`README`, `docs/**`, `SKILL.md`).
+docstring, dan pesan internal. Pengecualian hanya teks yang dibaca pengguna saat
+memakai produk: UI `id`/`en` dan pesan terminal.
+
+**Dokumen ikut Inggris** (mengalahkan tabel K-1 pada baris dokumen):
+`README.md`, `docs/**`, dan `SKILL.md` ditulis Inggris, lalu `README.en.md`
+dihapus setelah isinya diserap. Memelihara dua bahasa untuk dokumen yang sama
+adalah beban yang tidak dibayar siapa pun.
+
+**Nama kontrak dibekukan.** Perintah CLI, kunci `novel.json`/`publishing.json`/
+`allowlist.txt`, path `/api/`, kelas CSS, id DOM, kunci `localStorage`, header
+HTTP, dan nama berkas proyek tetap seperti sekarang. Pengguna mengetiknya dan
+skrip serta template lama bergantung padanya; menerjemahkannya memutus hal yang
+tidak diminta siapa pun. Ini pengecualian kedua, dan hanya ini.
+
 Artinya F7.7 naik dari "dibersihkan saat disentuh" menjadi pekerjaan yang
 memang harus selesai, dan `tests/test_bahasa.py` dijalankan untuk **seluruh**
 berkas, bukan hanya yang bertanda.
@@ -118,11 +130,8 @@ Urutan yang disepakati:
    ketiganya identik.
 4. Pemanggil ikut diperbarui dalam commit yang sama: `webui.py`
    (`panggil_aman`, `stream_chat`) dan tes yang menyebut nama lama.
-
-**Belum diputuskan:** nama kontrak yang sekarang dilindungi K-1 — perintah CLI,
-kunci `novel.json`/`publishing.json`, path `/api/`, kelas CSS, id DOM, kunci
-`localStorage`, dan nama berkas proyek. Mengganti itu memutus skrip penulis dan
-template lama; sampai ada keputusan lain, daftar itu tetap dikecualikan.
+5. Terjemahan dokumen dikerjakan terakhir, setelah kode stabil, supaya
+   dokumentasi tidak dua kali ditulis ulang.
 
 **Skala awal (diukur 2.30.0):** sekitar 187 fungsi dan kelas, 156 `print()`,
 55 `sys.exit`/`raise`, dan 56 flag CLI berbahasa Indonesia di lima berkas
