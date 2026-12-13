@@ -17,7 +17,9 @@
   theme buttons (which carry `data-theme` as a value marker) were painted with other
   themes' colors. They are now `:root[data-theme=…]`.
 - Web UI keyboard: one `:focus-visible` rule now covers buttons, inputs, selects,
-  textareas, and `[tabindex]`, not just `summary`.
+  textareas, and `[tabindex]`, not just `summary`. The daily word goal is a real
+  `role="progressbar"` with its value, and the editor turns off the browser's
+  spellcheck squiggles because the app runs its own diction check.
 
 ## 2.38.0 — 2026-12-13
 

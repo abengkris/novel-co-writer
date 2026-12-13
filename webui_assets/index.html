@@ -607,7 +607,7 @@ textarea { resize: vertical; }
         <div id="editor-stack">
           <div id="editor-backdrop" aria-hidden="true"></div>
           <textarea id="editor-textarea" data-testid="editor-textarea"
-                    spellcheck="true" placeholder="Mulai menulis..." aria-label="Naskah bab"></textarea>
+                    spellcheck="false" placeholder="Mulai menulis..." aria-label="Naskah bab"></textarea>
         </div>
       </div>
     </section>
@@ -815,7 +815,7 @@ textarea { resize: vertical; }
       <span id="stat-words">0 kata</span>
       <span id="stat-chars">0 karakter</span>
       <span id="stat-read">0 menit baca</span>
-      <div class="goal"><div class="goal-bar"><span id="goal-fill"></span></div><span id="goal-text"></span></div>
+      <div class="goal" role="progressbar" aria-label="Progres target kata harian" aria-valuemin="0" aria-valuenow="0" aria-valuemax="100" id="goal"><div class="goal-bar"><span id="goal-fill"></span></div><span id="goal-text"></span></div>
     </div>
   </footer>
 </div>
@@ -1357,6 +1357,9 @@ textarea { resize: vertical; }
     var pct = target > 0 ? Math.min(100, Math.round(kata * 100 / target)) : 0;
     $('goal-fill').style.width = pct + '%';
     $('goal-text').textContent = target > 0 ? kata + '/' + target : '';
+    var goal = $('goal');
+    goal.setAttribute('aria-valuenow', String(Math.round(pct)));
+    goal.setAttribute('aria-valuetext', target > 0 ? kata + '/' + target : '');
   }
 
   function scheduleSave() {
