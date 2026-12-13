@@ -80,7 +80,7 @@ class UjiAsetWebui(unittest.TestCase):
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
 
-        handler = webui.buat_handler(
+        handler = webui.make_handler(
             {"akar": AKAR / "examples" / "demo-novel", "token": "", "boleh_tulis": True}
         )
         server = webui.ServerWeb(("127.0.0.1", port), handler)

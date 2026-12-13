@@ -313,7 +313,7 @@ class ServerUji:
         self._close_kegagalan = []
         self._started = False
         try:
-            self.server = webui.buat_server(self.proyek, "127.0.0.1", 0, token)
+            self.server = webui.make_server(self.proyek, "127.0.0.1", 0, token)
             self.port = self.server.server_address[1]
 
             self.thread = threading.Thread(target=self._loop, name="ServerUji",
@@ -730,7 +730,7 @@ class KonfigurasiTest(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="ncw-bukan-"))
         try:
             with self.assertRaises(webui.GalatAPI):
-                webui.buat_server(tmp, "127.0.0.1", 0)
+                webui.make_server(tmp, "127.0.0.1", 0)
         finally:
             shutil.rmtree(tmp)
 
@@ -3188,7 +3188,7 @@ class OriginIPv6Test(unittest.TestCase):
 
     def test_ipv6_loopback_origin(self):
         try:
-            srv = webui.buat_server(self.proyek, "::1", 0)  # bind IPv6 loopback
+            srv = webui.make_server(self.proyek, "::1", 0)  # bind IPv6 loopback
         except OSError:
             self.skipTest("IPv6 loopback tidak tersedia")
         port = srv.server_address[1]
@@ -3249,7 +3249,7 @@ class OriginSkemaTambahanTest(unittest.TestCase):
         self.assertEqual(st, 403)
 
     def test_https_diizinkan_bila_eksplisit(self):
-        srv = webui.buat_server(self.proyek, "127.0.0.1", 0, origin_tambahan={"https"})
+        srv = webui.make_server(self.proyek, "127.0.0.1", 0, origin_tambahan={"https"})
         port = srv.server_address[1]
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         try:

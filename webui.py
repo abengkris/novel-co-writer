@@ -1,17 +1,18 @@
+# language: en
 #!/usr/bin/env python3
-"""Server Web UI Novel Co-Writer — hanya standard library.
+"""Novel Co-Writer Web UI server — standard library only.
 
-Server untuk satu proyek: baca, sunting berkas (If-Match + riwayat), dan jalankan
-perintah berat sebagai background job. Semua perintah dijalankan lewat
-``novel.run(argv)`` supaya pesan dan kode keluarnya identik dengan terminal.
+One project per server: read, edit files (If-Match + history), and run heavy
+commands as background jobs. Every command goes through ``novel.run(argv)`` so
+its messages and exit codes match the terminal exactly.
 
-Keamanan bawaan:
-- Hanya mengikat 127.0.0.1 kecuali ``--host`` diubah dan ``NOVEL_WEB_TOKEN`` diisi.
-- Header ``Host`` divalidasi (anti DNS-rebinding).
-- Path berkas wajib berada di dalam folder proyek dan di allowlist baca.
-- Eksekusi perintah diserialisasi karena ``sys.stdout`` bersifat global.
+Built-in safety:
+- Binds 127.0.0.1 only unless ``--host`` changes it and ``NOVEL_WEB_TOKEN`` is set.
+- The ``Host`` header is validated (anti DNS-rebinding).
+- File paths must stay inside the project folder and on the read allowlist.
+- Command execution is serialized because ``sys.stdout`` is global.
 
-Jalankan:  python3 webui.py --dir /path/ke/proyek --port 8080
+Run:  python3 webui.py --dir /path/to/project --port 8080
 """
 
 import argparse
@@ -31,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
-# Sama seperti publishing: editable install lama tidak memetakan modul baru.
+# Same as publishing: old editable installs do not map new modules.
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.append(_HERE)
@@ -45,17 +46,17 @@ import writer
 
 BASE = Path(__file__).resolve().parent
 
-# Batas tunggu lock proyek untuk penulisan Web UI (detik); bisa ditimpa env.
+# Project lock wait limit for Web UI writes (seconds); can be overridden by env.
 TUNGGU_LOCK = 30.0
 
 
 @contextlib.contextmanager
 def _kunci_tulis(akar):
-    """Pegang project lock untuk satu critical section tulis endpoint Web UI.
+    """Hold the project lock for one Web UI write critical section.
 
-    ``TimeoutError`` diterjemahkan menjadi ``GalatAPI`` 503 ``proyek_terkunci``
-    supaya request yang gagal mendapat lock TIDAK mengubah berkas dan klien
-    menerima pesan yang jelas (bukan 500).
+    ``TimeoutError`` becomes ``GalatAPI`` 503 ``proyek_terkunci`` so a request
+    that fails to get the lock does NOT touch any file and the client gets a
+    clear message (not a 500).
     """
     try:
         with publishing.project_lock(akar, tunggu=TUNGGU_LOCK):
@@ -66,15 +67,15 @@ def _kunci_tulis(akar):
 
 @contextlib.contextmanager
 def _kunci_tulis_eksekusi(akar):
-    """Pegang EKSEKUSI lalu project lock — urutan global EKSEKUSI -> projlock.
+    """Hold EKSEKUSI then the project lock — the global EKSEKUSI -> projlock order.
 
-    Dipakai endpoint yang di dalam critical section-nya memanggil
-    ``_wajib_snapshot`` (yang menjalankan ``novel.run`` in-process dan meminta
-    EKSEKUSI lagi). Dengan EKSEKUSI (RLock) diakuisisi LEBIH DULU di thread yang
-    sama, permintaan ulang di dalamnya menjadi reentrant — sekaligus mencegah
-    ABBA lintas-thread: semua pemegang projlock yang akan meminta EKSEKUSI sudah
-    memegang EKSEKUSI lebih dulu. Atomicity tetap: seluruh body (baca-hash ->
-    If-Match -> snapshot -> history -> tulis) berada di bawah projlock yang sama.
+    Used by endpoints whose critical section calls ``_wajib_snapshot`` (which
+    runs ``novel.run`` in-process and asks for EKSEKUSI again). Because EKSEKUSI
+    (an RLock) is acquired FIRST on the same thread, the nested request becomes
+    reentrant — and cross-thread ABBA is prevented too: every projlock holder
+    that will ask for EKSEKUSI already holds EKSEKUSI. Atomicity holds: the
+    whole body (read-hash -> If-Match -> snapshot -> history -> write) sits
+    under the same projlock.
     """
     with EKSEKUSI:
         with _kunci_tulis(akar):
@@ -82,7 +83,7 @@ def _kunci_tulis_eksekusi(akar):
 
 
 def _folder_aset():
-    """webui_assets/ di samping modul (repo) atau di share/ (pip install)."""
+    """webui_assets/ next to the module (repo) or under share/ (pip install)."""
     for kandidat in [BASE / "webui_assets"] + [
             akar / "webui_assets" for akar in project_paths.data_share_dirs()]:
         if kandidat.is_dir():
@@ -91,12 +92,12 @@ def _folder_aset():
 
 
 ASET = _folder_aset()
-BATAS_BACA = 2 * 1024 * 1024  # 2 MB, cukup untuk bab terpanjang
-EKSEKUSI = threading.RLock()   # sys.stdout global: satu perintah pada satu waktu.
-# RLock (bukan Lock) supaya jalur yang memegang EKSEKUSI lalu (via snapshot ->
-# novel.run in-process) meminta EKSEKUSI lagi pada THREAD YANG SAMA tidak
-# self-deadlock. Ini BUKAN solusi ABBA lintas-thread; urutan global (EKSEKUSI ->
-# project lock) yang menyelesaikannya (lihat _kunci_tulis_eksekusi).
+BATAS_BACA = 2 * 1024 * 1024  # 2 MB, enough for the longest chapter
+EKSEKUSI = threading.RLock()   # sys.stdout is global: one command at a time.
+# RLock (not Lock) so a path that holds EKSEKUSI and then (via snapshot ->
+# novel.run in-process) asks for EKSEKUSI again on the SAME THREAD does not
+# self-deadlock. This is NOT the cross-thread ABBA fix; the global order
+# (EKSEKUSI -> project lock) is (see _kunci_tulis_eksekusi).
 
 KELOMPOK = (
     ("chapters", "*.md"),
@@ -105,8 +106,8 @@ KELOMPOK = (
     ("output", "**/*"),
 )
 
-# Semua berkas output/ tampil di sidebar; hanya teks yang bisa dibuka di editor.
-TEKS_UNDUH = {
+# Every output/ file shows in the sidebar; only text files can open in the editor.
+DOWNLOAD_MIME = {
     ".pdf": "application/pdf",
     ".epub": "application/epub+zip",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -120,34 +121,34 @@ JENIS_TEKS = {".md", ".txt", ".json", ".html", ".css", ".csv", ".svg"}
 
 DIIZINKAN_BACA = {"chapters", "bible", "scenes", "drafts", "rewrite-kit", "output",
                   "revisions", ".ncw"}
-# Berkas akar yang boleh dibaca. `novel.json`/`publishing.json` tetap ada untuk
-# proyek lama; di mode `.ncw/` padanannya ada di dalam `.ncw/` (lihat `.ncw`
-# di DIIZINKAN_BACA) dan `workspace.json`/`secrets.env` tidak ikut terdaftar.
-BERKAS_AKAR = {"novel.json", "publishing.json", "allowlist.txt"}
-BERKAS_AKAR_NCW = {"project.json", "codex.json", "publishing.json"}
-DITOLAK_DI_NAMA = {"__pycache__", ".git", ".novel-history", ".novel_history"}
+# Readable root files. `novel.json`/`publishing.json` remain for old projects;
+# in `.ncw/` mode their counterparts live inside `.ncw/` (see `.ncw` in
+# DIIZINKAN_BACA) and `workspace.json`/`secrets.env` are not listed.
+ROOT_FILES = {"novel.json", "publishing.json", "allowlist.txt"}
+NCW_ROOT_FILES = {"project.json", "codex.json", "publishing.json"}
+REJECTED_NAMES = {"__pycache__", ".git", ".novel-history", ".novel_history"}
 
-# Tulis dibatasi: runtime (novel.py, data/, templates/) tidak boleh disentuh
-# dari browser. novel.json ditulis lewat form di fase berikutnya, bukan editor.
-DIIZINKAN_TULIS = {"chapters", "scenes", "bible", "drafts", "rewrite-kit"}
-BERKAS_TULIS_AKAR = {"publishing.json", "allowlist.txt"}
-RIWAYAT = ".novel-history"
+# Writes are limited: runtime files (novel.py, data/, templates/) must not be
+# touched from the browser. novel.json is written by a form later, not the editor.
+WRITABLE_DIRS = {"chapters", "scenes", "bible", "drafts", "rewrite-kit"}
+WRITABLE_ROOT_FILES = {"publishing.json", "allowlist.txt"}
+LEGACY_HISTORY = ".novel-history"
 SNAPSHOT_DIR = ".novel_history"
-LEGACY_SNAPSHOT_DIR = RIWAYAT
+LEGACY_SNAPSHOT_DIR = LEGACY_HISTORY
 SNAPSHOT_MAX_LIST = 200
-MAKS_RIWAYAT = 20
-MAKS_TULIS = 5 * 1024 * 1024  # 5 MB
+MAX_HISTORY = 20
+MAX_WRITE = 5 * 1024 * 1024  # 5 MB
 CHAPTER_WORD_LIMIT = 60000  # soft warning threshold, not a hard limit
 SEGMENT_WORD_THRESHOLD = 10000  # above this the editor loads the file in parts
 
-# Job: perintah dijalankan sebagai subprocess supaya bisa dibatalkan.
+# Jobs: commands run as a subprocess so they can be cancelled.
 JOBS = {}
 JOBS_LOCK = threading.Lock()
-JOB_RUN = threading.Lock()   # satu job berat pada satu waktu
+JOB_RUN = threading.Lock()   # one heavy job at a time
 NOMOR_JOB = 0
 MAKS_JOB = 20
-JOBS_MAX_LOG = 4000          # batasi memori log per job (baris)
-JOBS_MAX_BARIS = 1000        # panjang maksimum satu baris log yang disimpan
+JOBS_MAX_LOG = 4000          # cap log memory per job (lines)
+JOBS_MAX_LINE = 1000        # maximum length of one stored log line
 PERINTAH_JOB = {
     "build", "check", "context", "serial", "snapshot", "package", "report",
     "review", "cards", "outline", "pacing", "validate", "pdf", "write",
@@ -165,32 +166,32 @@ class GalatAPI(Exception):
     """HTTP error carrying a language-neutral code and its catalog message.
 
     Callers pass the interpolation values, never the text: the message comes
-    from `ui.err.<kode>` in the active language. `pesan=` is the escape hatch
+    from `ui.err.<kode>` in the active language. `message=` is the escape hatch
     for text produced elsewhere (pandoc output, provider errors).
     """
 
-    def __init__(self, status, kode, pesan=None, varian=None, **nilai):
+    def __init__(self, status, kode, message=None, varian=None, **value):
         self.status = status
         self.kode = kode
-        kunci = "ui.err." + kode + ("." + varian if varian else "")
-        self.pesan = pesan if pesan is not None else messages.t(kunci, **nilai)
-        super().__init__(self.pesan)
+        key = "ui.err." + kode + ("." + varian if varian else "")
+        self.message = message if message is not None else messages.t(key, **value)
+        super().__init__(self.message)
 
 
 def _path_aman(akar, rel):
-    """Resolve ``rel`` di dalam ``akar``; tolak traversal dan nama tersembunyi.
+    """Resolve ``rel`` inside ``akar``; reject traversal and hidden names.
 
-    Satu pengecualian sempit: berkas konfigurasi di ``.ncw/`` boleh dibaca
-    lewat API karena itu data buku (``project.json``, ``codex.json``,
-    ``publishing.json``). ``workspace.json``, ``history/``, dan
-    ``secrets.env`` tetap ditolak di ``_cek_baca``.
+    One narrow exception: config files under ``.ncw/`` may be read through the
+    API because they are book data (``project.json``, ``codex.json``,
+    ``publishing.json``). ``workspace.json``, ``history/``, and
+    ``secrets.env`` are still rejected in ``_cek_baca``.
     """
     if not rel or "\x00" in rel:
         raise GalatAPI(400, "path_kosong")
     rel = unquote(rel).lstrip("/")
-    bagian = Path(rel).parts
-    ncw = len(bagian) == 2 and bagian[0] == ".ncw" and bagian[1] in BERKAS_AKAR_NCW
-    if any(b in DITOLAK_DI_NAMA or (b.startswith(".") and not ncw) for b in bagian):
+    parts = Path(rel).parts
+    ncw = len(parts) == 2 and parts[0] == ".ncw" and parts[1] in NCW_ROOT_FILES
+    if any(b in REJECTED_NAMES or (b.startswith(".") and not ncw) for b in parts):
         raise GalatAPI(400, "path_terlarang")
     calon = (akar / rel).resolve()
     if calon != akar and not calon.is_relative_to(akar):
@@ -204,124 +205,124 @@ def _path_aman(akar, rel):
 
 def _cek_baca(akar, rel):
     p = _path_aman(akar, rel)
-    bagian = p.relative_to(akar).parts
-    if len(bagian) == 1:
-        if bagian[0] not in BERKAS_AKAR:
+    parts = p.relative_to(akar).parts
+    if len(parts) == 1:
+        if parts[0] not in ROOT_FILES:
             raise GalatAPI(403, "tidak_diizinkan", varian="akar_baca", rel=rel)
-    elif bagian[0] == ".ncw":
-        # `workspace.json`, `history/`, dan `secrets.env` tidak boleh dibaca
-        # lewat API: state lokal mesin dan rahasia.
-        if len(bagian) != 2 or bagian[1] not in BERKAS_AKAR_NCW:
+    elif parts[0] == ".ncw":
+        # `workspace.json`, `history/`, and `secrets.env` must not be read
+        # through the API: machine-local state and secrets.
+        if len(parts) != 2 or parts[1] not in NCW_ROOT_FILES:
             raise GalatAPI(403, "tidak_diizinkan", varian="ncw", rel=rel)
-    elif bagian[0] not in DIIZINKAN_BACA:
-        raise GalatAPI(403, "tidak_diizinkan", varian="folder_baca", folder=bagian[0])
+    elif parts[0] not in DIIZINKAN_BACA:
+        raise GalatAPI(403, "tidak_diizinkan", varian="folder_baca", folder=parts[0])
     return p
 
 
-BERKAS_UNDUH = set(TEKS_UNDUH)
-BATAS_UNDUH = 60 * 1024 * 1024  # 60 MB
+DOWNLOAD_TYPES = set(DOWNLOAD_MIME)
+DOWNLOAD_LIMIT = 60 * 1024 * 1024  # 60 MB
 
 
 def _cek_unduh(akar, rel):
-    """Hanya berkas di output/ dengan tipe yang diizinkan boleh diunduh."""
+    """Only files under output/ with an allowed type may be downloaded."""
     p = _path_aman(akar, rel)
-    bagian = p.relative_to(akar).parts
-    if len(bagian) < 2 or bagian[0] != "output":
+    parts = p.relative_to(akar).parts
+    if len(parts) < 2 or parts[0] != "output":
         raise GalatAPI(403, "tidak_diizinkan", varian="unduh")
-    if p.suffix.lower() not in BERKAS_UNDUH:
+    if p.suffix.lower() not in DOWNLOAD_TYPES:
         raise GalatAPI(415, "tipe_tidak_didukung", ekstensi=p.suffix or '(tanpa ekstensi)')
     if not p.is_file():
         raise GalatAPI(404, "tidak_ada", varian="unduh", rel=rel)
-    if p.stat().st_size > BATAS_UNDUH:
+    if p.stat().st_size > DOWNLOAD_LIMIT:
         raise GalatAPI(413, "terlalu_besar")
     return p
 
 
 def _path_tulis(akar, rel):
-    """Resolve path yang boleh ditulis; berkas boleh belum ada."""
+    """Resolve a writable path; the file may not exist yet."""
     if not rel or "\x00" in rel:
         raise GalatAPI(400, "path_kosong")
     rel = unquote(rel).lstrip("/")
-    bagian = Path(rel).parts
-    if any(b in DITOLAK_DI_NAMA or b.startswith(".") for b in bagian):
+    parts = Path(rel).parts
+    if any(b in REJECTED_NAMES or b.startswith(".") for b in parts):
         raise GalatAPI(400, "path_terlarang", varian="tulis")
     calon = (akar / rel).resolve()
     if calon != akar and not calon.is_relative_to(akar):
         raise GalatAPI(400, "path_di_luar_proyek")
-    return calon, bagian
+    return calon, parts
 
 
 def _cek_tulis(akar, rel):
-    p, bagian = _path_tulis(akar, rel)
-    if len(bagian) == 1:
-        if bagian[0] not in BERKAS_TULIS_AKAR:
+    p, parts = _path_tulis(akar, rel)
+    if len(parts) == 1:
+        if parts[0] not in WRITABLE_ROOT_FILES:
             raise GalatAPI(403, "tidak_diizinkan", varian="akar_tulis", rel=rel)
-    elif bagian[0] not in DIIZINKAN_TULIS:
-        raise GalatAPI(403, "tidak_diizinkan", varian="folder_tulis", folder=bagian[0])
+    elif parts[0] not in WRITABLE_DIRS:
+        raise GalatAPI(403, "tidak_diizinkan", varian="folder_tulis", folder=parts[0])
     if p.exists() and p.is_dir():
         raise GalatAPI(400, "bukan_berkas", rel=rel)
     return p
 
 
 def _folder_riwayat(akar, p):
-    """Folder versi lama berkas ``p``.
+    """Folder of older versions of file ``p``.
 
-    Mode ``.ncw/`` menyimpannya di ``.ncw/history/editor/`` (Git-ignored);
-    mode lama tetap di ``.novel-history/`` agar proyek lama tidak berubah.
+    ``.ncw/`` mode keeps them in ``.ncw/history/editor/`` (Git-ignored); old
+    mode stays in ``.novel-history/`` so legacy projects do not change.
     """
     rel = p.relative_to(akar)
     jalur = project_paths.resolve_paths(akar)
     if jalur.has_ncw:
         return jalur.history_dir / "editor" / rel.parent / p.stem
-    return akar / RIWAYAT / rel.parent / p.stem
+    return akar / LEGACY_HISTORY / rel.parent / p.stem
 
 
-def _simpan_riwayat(akar, p, isi):
-    """Simpan versi sebelumnya secara atomik, batasi MAKS_RIWAYAT per berkas."""
+def _simpan_riwayat(akar, p, content):
+    """Save the previous version atomically, capped at MAX_HISTORY per file."""
     folder = _folder_riwayat(akar, p)
     folder.mkdir(parents=True, exist_ok=True)
     cap = time.strftime("%Y%m%d-%H%M%S")
-    nama = f"{cap}-{int(time.time() * 1000) % 1000:03d}.md"
-    tujuan = folder / nama
+    name = f"{cap}-{int(time.time() * 1000) % 1000:03d}.md"
+    tujuan = folder / name
     urutan = 2
     while tujuan.exists():
-        nama = f"{cap}-{int(time.time() * 1000) % 1000:03d}-{urutan}.md"
-        tujuan = folder / nama
+        name = f"{cap}-{int(time.time() * 1000) % 1000:03d}-{urutan}.md"
+        tujuan = folder / name
         urutan += 1
-    publishing.write_atomic(tujuan, isi)
-    if not tujuan.is_file() or tujuan.read_text(encoding="utf-8") != isi:
+    publishing.write_atomic(tujuan, content)
+    if not tujuan.is_file() or tujuan.read_text(encoding="utf-8") != content:
         raise RuntimeError(f"Gagal memverifikasi riwayat berkas: {tujuan}")
-    versi = sorted(folder.glob("*.md"))
-    for lama in versi[:-MAKS_RIWAYAT]:
+    version = sorted(folder.glob("*.md"))
+    for lama in version[:-MAX_HISTORY]:
         lama.unlink(missing_ok=True)
-    return nama
+    return name
 
 
 def _daftar_riwayat(akar, p):
     folder = _folder_riwayat(akar, p)
     if not folder.exists():
         return []
-    hasil = []
+    result = []
     for f in sorted(folder.glob("*.md"), reverse=True):
         try:
-            isi = f.read_text(encoding="utf-8")
+            content = f.read_text(encoding="utf-8")
         except OSError:
             continue
-        hasil.append({"versi": f.name, "waktu": f.stat().st_mtime,
-                      "kata": len(isi.split())})
-    return hasil
+        result.append({"versi": f.name, "waktu": f.stat().st_mtime,
+                      "kata": len(content.split())})
+    return result
 
 
 # `check` output is localized, so the panel reads the location marker from
 # both catalogs instead of hardcoding one language.
-def _pola(kunci, nama):
+def _pola(key, name):
     """Regex matching a catalog template in any language, capturing its number."""
     pola = []
     for kode in messages.CODES:
-        teks = messages.CATALOG.get(kode, {}).get(kunci)
-        if not teks or "{%s}" % nama not in teks:
+        teks = messages.CATALOG.get(kode, {}).get(key)
+        if not teks or "{%s}" % name not in teks:
             continue
-        kiri, kanan = teks.split("{%s}" % nama, 1)
+        kiri, kanan = teks.split("{%s}" % name, 1)
         pola.append(re.escape(kiri) + r"(\d+)" + re.escape(kanan))
     return "|".join(pola) or r"(?!)"
 
@@ -338,24 +339,24 @@ def _nomor(hit):
 
 
 def _parse_check(teks):
-    """Ubah keluaran ``check`` menjadi daftar bab + masalah (baris bila ada)."""
+    """Turn ``check`` output into a list of chapters + issues (with lines if any)."""
     bab, total = [], None
-    for baris in teks.splitlines():
-        m = re.match(r"^==\s+(\S+\.md)\s+\|\s*(.+)$", baris)
+    for line in teks.splitlines():
+        m = re.match(r"^==\s+(\S+\.md)\s+\|\s*(.+)$", line)
         if m:
             bab.append({"berkas": m.group(1), "status": m.group(2).strip(), "masalah": []})
             continue
-        if bab and baris.startswith("  - "):
-            pesan = baris[4:].strip()
-            hit = re.search(_BARIS_RX, pesan)
-            bab[-1]["masalah"].append({"pesan": pesan, "baris": _nomor(hit),
+        if bab and line.startswith("  - "):
+            message = line[4:].strip()
+            hit = re.search(_BARIS_RX, message)
+            bab[-1]["masalah"].append({"pesan": message, "baris": _nomor(hit),
                                        "tinjau": False})
             continue
         tinjau = messages.t("cli.check_review_item", teks="").strip()
-        if bab and baris.startswith("  " + tinjau):
-            pesan = baris.strip()[len(tinjau):].strip()
-            hit = re.search(_BARIS_RX, pesan)
-            bab[-1]["masalah"].append({"pesan": pesan, "baris": _nomor(hit),
+        if bab and line.startswith("  " + tinjau):
+            message = line.strip()[len(tinjau):].strip()
+            hit = re.search(_BARIS_RX, message)
+            bab[-1]["masalah"].append({"pesan": message, "baris": _nomor(hit),
                                        "tinjau": True})
     m = re.search(_TOTAL_RX, teks, re.M)
     if m:
@@ -378,18 +379,18 @@ def _validasi_argumen(cmd, args):
     return bersih
 
 
-def _env_positif(nama, bawaan):
-    """Baca env angka positif; nilai tidak valid -> pakai bawaan (validasi)."""
-    mentah = os.environ.get(nama)
+def _env_positif(name, bawaan):
+    """Read a positive number from env; invalid value -> use the default (validation)."""
+    mentah = os.environ.get(name)
     if mentah is None or str(mentah).strip() == "":
         return float(bawaan)
     try:
-        nilai = float(mentah)
+        value = float(mentah)
     except (TypeError, ValueError):
         return float(bawaan)
-    if nilai != nilai or nilai <= 0 or nilai == float("inf"):  # NaN/inf/<=0
+    if value != value or value <= 0 or value == float("inf"):  # NaN/inf/<=0
         return float(bawaan)
-    return nilai
+    return value
 
 
 def _job_timeout():
@@ -404,12 +405,12 @@ _PUNYA_KILLPG = hasattr(os, "killpg") and hasattr(os, "getpgid")
 
 
 def _sinyal_grup(proses, sig):
-    """Kirim ``sig`` ke seluruh process group job. Kembalikan True bila terkirim.
+    """Send ``sig`` to the whole job process group. Return True when sent.
 
-    Job dijalankan dengan ``start_new_session=True`` sehingga anak menjadi
-    pemimpin grup (pgid == pid). Kami TIDAK pernah menyinyal grup milik server
-    sendiri (guard ``pgid != pgid_self``); bila belum sempat setsid, jatuh ke
-    sinyal per-proses agar tak berisiko membunuh server.
+    Jobs start with ``start_new_session=True`` so the child leads its group
+    (pgid == pid). We NEVER signal the server's own group (guard
+    ``pgid != pgid_self``); if setsid has not run yet, fall back to a
+    per-process signal so the server cannot be killed by accident.
     """
     if proses is None or proses.poll() is not None:
         return False
@@ -436,10 +437,10 @@ def _sinyal_grup(proses, sig):
 
 
 def _hentikan_job(proses, grace):
-    """SIGTERM ke grup -> grace -> SIGKILL bila perlu.
+    """SIGTERM the group -> grace -> SIGKILL when needed.
 
-    Kembalikan ``(berhenti, dipaksa_sigkill, tersinyal)``. ``tersinyal`` False
-    berarti proses sudah mati sendiri sebelum sempat disinyal.
+    Returns ``(stopped, forced_sigkill, signalled)``. ``signalled`` False means
+    the process had already exited on its own before any signal was sent.
     """
     if proses is None:
         return True, False, False
@@ -460,17 +461,16 @@ def _hentikan_job(proses, grace):
 
 
 def _baca_aliran(proses, job):
-    """Konsumsi stdout+stderr gabungan tanpa memblokir pengawas.
+    """Consume combined stdout+stderr without blocking the supervisor.
 
-    Satu-satunya konsumen: mendrain pipe sehingga anak tidak macet di write
-    walau output membanjir (tak ada pipe deadlock). Log dipangkas agar memori
-    tetap terbatas.
+    Sole consumer: drain the pipe so the child never stalls on write even when
+    output floods (no pipe deadlock). The log is trimmed to keep memory bounded.
     """
     try:
-        for baris in proses.stdout:
-            teks = baris.rstrip("\n")
-            if len(teks) > JOBS_MAX_BARIS:
-                teks = teks[:JOBS_MAX_BARIS] + " …"
+        for line in proses.stdout:
+            teks = line.rstrip("\n")
+            if len(teks) > JOBS_MAX_LINE:
+                teks = teks[:JOBS_MAX_LINE] + " …"
             job["log"].append(teks)
             kelebihan = len(job["log"]) - JOBS_MAX_LOG
             if kelebihan > 0:
@@ -480,7 +480,7 @@ def _baca_aliran(proses, job):
 
 
 def _buka_proses(perintah):
-    """Popen dengan process group sendiri bila platform mendukung."""
+    """Popen with its own process group when the platform supports it."""
     kwargs = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                   text=True, bufsize=1, cwd=str(BASE))
     if os.name == "posix":
@@ -508,7 +508,7 @@ def _mulai_job(akar, cmd, args):
 
 def _jalankan_job(akar, jid):
     job = JOBS[jid]
-    with JOB_RUN:  # job berat antre, bukan berjalan bersamaan
+    with JOB_RUN:  # heavy jobs queue, they never run concurrently
         if job.get("diminta_batal"):
             job["status"] = "dibatalkan"
             job["selesai"] = time.time()
@@ -518,7 +518,7 @@ def _jalankan_job(akar, jid):
                  else [sys.executable, "-m", "novel"])
         perintah = dasar + ["--dir", str(akar), job["cmd"], *job["args"]]
         job["status"] = "jalan"
-        # Deadline dihitung saat EKSEKUSI dimulai, bukan saat masuk antrean.
+        # The deadline starts when EKSEKUSI begins, not when the job is queued.
         batas = _job_timeout()
         grace = _job_grace()
         tenggat = time.time() + batas
@@ -528,7 +528,7 @@ def _jalankan_job(akar, jid):
         try:
             proses = _buka_proses(perintah)
             job["pid"] = getattr(proses, "pid", None)
-            job["_proses"] = proses  # untuk sinyal cepat dari /cancel (tidak diserialisasi)
+            job["_proses"] = proses  # for the fast signal from /cancel (not serialized)
             pembaca = threading.Thread(target=_baca_aliran, args=(proses, job),
                                        daemon=True)
             pembaca.start()
@@ -569,13 +569,13 @@ def _jalankan_job(akar, jid):
                     messages.t("ui.job.timeout", batas=batas)
                     + (messages.t("ui.job.timeout_kill") if dipaksa else "."))
             elif mode == "batal" or job.get("diminta_batal"):
-                # Race: proses bisa mati karena signal pembatalan SEBELUM loop
-                # sempat melihat bendera. Permintaan batal tetap menang atas
-                # kematian alami yang terjadi bersamaan.
+                # Race: the process may die from the cancel signal BEFORE the
+                # loop sees the flag. A cancel request still wins over a
+                # natural exit that happens at the same time.
                 job["status"] = "dibatalkan"
             else:
                 job["status"] = "selesai" if kode == 0 else "gagal"
-        except Exception as e:  # jangan biarkan thread mati diam-diam
+        except Exception as e:  # never let the thread die silently
             job["log"].append(f"Gagal menjalankan perintah: {e}")
             job["status"] = "gagal"
             job["kode"] = job["kode"] if job["kode"] is not None else 1
@@ -586,13 +586,13 @@ def _jalankan_job(akar, jid):
                     pass
         finally:
             if proses is not None:
-                # Pastikan tidak ada proses tertinggal & direap.
+                # Make sure no process is left behind and all are reaped.
                 try:
                     if proses.poll() is None:
                         _hentikan_job(proses, grace)
                 except OSError:
                     pass
-                # Jangan biarkan cleanup menggantung: join terbatas, lalu tutup pipe.
+                # Never let cleanup hang: bounded join, then close the pipe.
                 if pembaca is not None:
                     pembaca.join(timeout=grace + 5.0)
                 try:
@@ -625,29 +625,29 @@ def _baca_env_server():
     return writer._dari_berkas(p)
 
 
-def _simpan_env_server(nilai):
-    """Tulis kredensial server dengan mode 600; kunci tidak pernah dikembalikan."""
+def _simpan_env_server(value):
+    """Write server credentials with mode 600; the key is never returned."""
     p = _env_server()
     p.parent.mkdir(parents=True, exist_ok=True)
-    isi = "".join(f"{k}={v}\n" for k, v in sorted(nilai.items()) if str(v).strip())
+    content = "".join(f"{k}={v}\n" for k, v in sorted(value.items()) if str(v).strip())
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(isi, encoding="utf-8")
+    tmp.write_text(content, encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, p)
     os.chmod(p, 0o600)
 
 
 def _pratinjau(teks):
-    """Markdown ke HTML memakai pandoc; tanpa pandoc kembalikan mode teks."""
+    """Markdown to HTML via pandoc; without pandoc return text mode."""
     if not shutil.which("pandoc"):
         return {"mode": "teks", "html": ""}
-    hasil = subprocess.run(
+    result = subprocess.run(
         ["pandoc", "-f", "markdown", "-t", "html", "--wrap=none"],
         input=teks, capture_output=True, text=True,
     )
-    if hasil.returncode != 0:
-        raise GalatAPI(500, "pandoc_gagal", pesan=(hasil.stderr or messages.t("ui.err.pandoc_gagal"))[:300])
-    return {"mode": "html", "html": hasil.stdout}
+    if result.returncode != 0:
+        raise GalatAPI(500, "pandoc_gagal", message=(result.stderr or messages.t("ui.err.pandoc_gagal"))[:300])
+    return {"mode": "html", "html": result.stdout}
 
 
 def _proyek(akar):
@@ -668,7 +668,7 @@ def _proyek(akar):
     }
 
 
-# ---------------------------------------------------------------- API Web UI baru
+# ------------------------------------------------------------ new Web UI API
 
 CODEX_TYPES = ("character", "location", "lore")
 CODEX_MAX_ENTRIES = 500
@@ -677,7 +677,7 @@ AI_CONTEXT_CHARS = 1200
 AI_MAX_PROMPT_CHARS = 16000
 SNAPSHOT_RE = re.compile(r"^(bab-\d{2,3})_(\d{8}-\d{6}-\d{3})(?:-\d+)?\.md$")
 LEGACY_STAMP_RE = re.compile(r"^\d{8}-\d{6}-\d{3}\.md$")
-LEGACY_BAB_RE = re.compile(r"^bab-\d{2,3}$")
+LEGACY_CHAPTER_RE = re.compile(r"^bab-\d{2,3}$")
 CHAPTER_ID_RE = re.compile(r"^bab-(\d{1,3})$")
 
 FONT_FALLBACK = {
@@ -732,15 +732,15 @@ def _chapter_entry(p):
 
 def _chapters(akar):
     folder = akar / "chapters"
-    hasil = []
+    result = []
     if folder.is_dir():
         for p in folder.glob("bab-*.md"):
             if p.is_file():
                 entri = _chapter_entry(p)
                 entri["scenes"] = _scenes_for(akar, entri["id"])["scenes"]
-                hasil.append(entri)
-    hasil.sort(key=lambda x: (x["number"], x["filename"]))
-    return hasil
+                result.append(entri)
+    result.sort(key=lambda x: (x["number"], x["filename"]))
+    return result
 
 
 def _system_fonts():
@@ -749,27 +749,27 @@ def _system_fonts():
         try:
             r = subprocess.run(["fc-list", ":", "family"],
                                capture_output=True, text=True, timeout=10)
-            for baris in r.stdout.splitlines():
-                for nama in baris.split(","):
-                    nama = nama.strip()
-                    if nama and nama not in semua:
-                        semua.append(nama)
+            for line in r.stdout.splitlines():
+                for name in line.split(","):
+                    name = name.strip()
+                    if name and name not in semua:
+                        semua.append(name)
         except (OSError, subprocess.SubprocessError):
             pass
     semua.sort(key=str.lower)
-    hasil = {"serif": [], "sans": [], "mono": [], "all": semua}
-    for nama in semua:
-        low = nama.lower()
+    result = {"serif": [], "sans": [], "mono": [], "all": semua}
+    for name in semua:
+        low = name.lower()
         if "mono" in low:
-            hasil["mono"].append(nama)
+            result["mono"].append(name)
         elif "serif" in low or "times" in low or "georgia" in low or "lora" in low:
-            hasil["serif"].append(nama)
+            result["serif"].append(name)
         elif "sans" in low or "inter" in low or "arial" in low or "helvetica" in low:
-            hasil["sans"].append(nama)
-    for kunci in ("serif", "sans", "mono"):
-        if not hasil[kunci]:
-            hasil[kunci] = list(FONT_FALLBACK[kunci])
-    return hasil
+            result["sans"].append(name)
+    for key in ("serif", "sans", "mono"):
+        if not result[key]:
+            result[key] = list(FONT_FALLBACK[key])
+    return result
 
 
 def _snapshot_stamp():
@@ -777,7 +777,7 @@ def _snapshot_stamp():
 
 
 def _snapshot_dir(akar):
-    """Folder snapshot UI, mengikuti tata letak ``.ncw/`` atau lama."""
+    """UI snapshot folder, following the ``.ncw/`` or the legacy layout."""
     return project_paths.resolve_paths(akar).history_dir
 
 
@@ -785,20 +785,20 @@ def _snapshot_save(akar, chapter_id, text):
     cid = _chapter_id(chapter_id)
     folder = _snapshot_dir(akar)
     folder.mkdir(parents=True, exist_ok=True)
-    nama = cid + "_" + _snapshot_stamp() + ".md"
-    tujuan = folder / nama
+    name = cid + "_" + _snapshot_stamp() + ".md"
+    tujuan = folder / name
     urutan = 2
     while tujuan.exists():
-        nama = cid + "_" + _snapshot_stamp() + "-%d.md" % urutan
-        tujuan = folder / nama
+        name = cid + "_" + _snapshot_stamp() + "-%d.md" % urutan
+        tujuan = folder / name
         urutan += 1
     publishing.write_atomic(tujuan, text)
-    return nama
+    return name
 
 
 def _snapshot_list(akar):
     folder = _snapshot_dir(akar)
-    hasil = []
+    result = []
     if folder.is_dir():
         for p in folder.glob("*.md"):
             if not p.is_file():
@@ -807,15 +807,15 @@ def _snapshot_list(akar):
             if not m:
                 continue
             try:
-                kata = len(p.read_text(encoding="utf-8").split())
+                words = len(p.read_text(encoding="utf-8").split())
             except (OSError, UnicodeDecodeError):
-                kata = 0
-            hasil.append({"name": p.name, "chapter_id": m.group(1),
-                          "timestamp": m.group(2), "words": kata,
+                words = 0
+            result.append({"name": p.name, "chapter_id": m.group(1),
+                          "timestamp": m.group(2), "words": words,
                           "mtime": p.stat().st_mtime, "source": "ui"})
-    hasil.extend(_snapshot_list_legacy(akar))
-    hasil.sort(key=lambda x: (x["timestamp"], x["name"]), reverse=True)
-    return hasil[:SNAPSHOT_MAX_LIST]
+    result.extend(_snapshot_list_legacy(akar))
+    result.sort(key=lambda x: (x["timestamp"], x["name"]), reverse=True)
+    return result[:SNAPSHOT_MAX_LIST]
 
 def _legacy_snapshot_dir(akar):
     return akar / LEGACY_SNAPSHOT_DIR
@@ -827,13 +827,13 @@ def _snapshot_list_legacy(akar):
     reads them in place so nothing has to be migrated before it can restore.
     """
     base = _legacy_snapshot_dir(akar) / "chapters"
-    hasil = []
+    result = []
     if not base.is_dir():
-        return hasil
+        return result
     for folder in base.iterdir():
         if not folder.is_dir():
             continue
-        m = LEGACY_BAB_RE.match(folder.name)
+        m = LEGACY_CHAPTER_RE.match(folder.name)
         if not m:
             continue
         cid = _chapter_id(folder.name)
@@ -841,13 +841,13 @@ def _snapshot_list_legacy(akar):
             if not LEGACY_STAMP_RE.match(p.name) or not p.is_file():
                 continue
             try:
-                kata = len(p.read_text(encoding="utf-8").split())
+                words = len(p.read_text(encoding="utf-8").split())
             except (OSError, UnicodeDecodeError):
-                kata = 0
-            hasil.append({"name": p.name, "chapter_id": cid,
-                          "timestamp": p.name[:-3], "words": kata,
+                words = 0
+            result.append({"name": p.name, "chapter_id": cid,
+                          "timestamp": p.name[:-3], "words": words,
                           "mtime": p.stat().st_mtime, "source": "legacy"})
-    return hasil
+    return result
 
 def _legacy_snapshot_path(akar, cid, name):
     """Resolve a legacy snapshot path, rejecting traversal and stray names."""
@@ -861,10 +861,10 @@ def _legacy_snapshot_path(akar, cid, name):
 
 
 def _novel_raw(akar):
-    """Metadata proyek sebagai dict, dengan ``codex`` dari berkasnya.
+    """Project metadata as a dict, with ``codex`` from its own file.
 
-    Mode ``.ncw/`` memisahkan codex ke ``codex.json``; di sini keduanya
-    disatukan lagi supaya pemanggil lama tidak perlu tahu tata letaknya.
+    ``.ncw/`` mode splits the codex into ``codex.json``; here both are merged
+    again so old callers need not know the layout.
     """
     jalur = project_paths.resolve_paths(akar)
     try:
@@ -873,8 +873,8 @@ def _novel_raw(akar):
         raise GalatAPI(409, "novel_rusak", galat=e)
     if not isinstance(data, dict):
         raise GalatAPI(409, "novel_rusak", varian="bukan_objek")
-    # Hanya mode `.ncw/` yang memisahkan codex ke `codex.json`; di mode lama
-    # `codex_file` sama dengan `novel.json`, jadi jangan dibaca terpisah.
+    # Only `.ncw/` mode splits the codex into `codex.json`; in old mode
+    # `codex_file` is `novel.json`, so do not read it separately.
     codex = project_paths.read_json(jalur.codex_file, None) if jalur.has_ncw else None
     if codex is None:
         codex = data.get("codex")
@@ -885,12 +885,12 @@ def _novel_raw(akar):
 def _normalise_codex(items):
     if not isinstance(items, list):
         raise GalatAPI(400, "codex_tidak_valid")
-    hasil = []
+    result = []
     for item in items[:CODEX_MAX_ENTRIES]:
         if not isinstance(item, dict):
             continue
-        nama = str(item.get("name") or "").strip()[:120]
-        if not nama:
+        name = str(item.get("name") or "").strip()[:120]
+        if not name:
             continue
         jenis = str(item.get("type") or "character").strip().lower()
         if jenis not in CODEX_TYPES:
@@ -903,33 +903,33 @@ def _normalise_codex(items):
             a = str(a).strip()[:80]
             if a and a not in bersih:
                 bersih.append(a)
-        slug = re.sub(r"[^a-z0-9]+", "-", nama.lower()).strip("-") or "entry"
-        hasil.append({"id": slug, "name": nama, "type": jenis,
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "entry"
+        result.append({"id": slug, "name": name, "type": jenis,
                       "summary": str(item.get("summary") or "")[:CODEX_MAX_TEXT],
                       "aliases": bersih})
-    return hasil
+    return result
 
 
-def _normalise_crutch(nilai):
+def _normalise_crutch(value):
     """Trim, drop blanks, and dedupe case-insensitively. Cap count and length."""
-    if not isinstance(nilai, list):
+    if not isinstance(value, list):
         return []
-    hasil = []
+    result = []
     terlihat = set()
-    for item in nilai:
+    for item in value:
         if not isinstance(item, str):
             continue
         teks = " ".join(item.split())[:60].strip()
         if not teks:
             continue
-        kunci = teks.lower()
-        if kunci in terlihat:
+        key = teks.lower()
+        if key in terlihat:
             continue
-        terlihat.add(kunci)
-        hasil.append(teks)
-        if len(hasil) >= 100:
+        terlihat.add(key)
+        result.append(teks)
+        if len(result) >= 100:
             break
-    return hasil
+    return result
 
 
 def _write_novel(akar, updates):
@@ -950,7 +950,7 @@ def _write_novel(akar, updates):
         if not isinstance(updates.get("crutch_words"), list):
             raise GalatAPI(400, "crutch_tidak_valid")
         data["crutch_words"] = _normalise_crutch(updates.get("crutch_words"))
-    # Mode `.ncw/` menaruh codex di `codex.json`; mode lama tetap di `novel.json`.
+    # `.ncw/` mode puts the codex in `codex.json`; old mode keeps it in `novel.json`.
     jalur = project_paths.resolve_paths(akar)
     meta = dict(data)
     codex = meta.pop("codex", [])
@@ -964,36 +964,36 @@ def _write_novel(akar, updates):
 
 
 def _workspace_raw(akar):
-    """State UI portabel dari ``.ncw/workspace.json``; ``{}`` bila belum ada."""
+    """Portable UI state from ``.ncw/workspace.json``; ``{}`` when absent."""
     data = project_paths.read_json(project_paths.resolve_paths(akar).workspace_file, {})
     return data if isinstance(data, dict) else {}
 
 
-def _workspace_normalise(nilai):
-    """Saring state UI agar hanya kunci yang dikenal yang disimpan.
+def _workspace_normalise(value):
+    """Filter UI state so only known keys are stored.
 
-    Nilai sengaja tidak divalidasi ketat: berkas ini lokal mesin dan bukan data
-    buku, jadi tipe yang aneh cukup diabaikan alih-alih menggagalkan simpan.
+    Values are deliberately not validated strictly: this file is machine-local
+    and not book data, so odd types are ignored instead of failing the save.
     """
-    if not isinstance(nilai, dict):
+    if not isinstance(value, dict):
         return {}
-    hasil = {}
-    for kunci in project_paths.WORKSPACE_KEYS:
-        if kunci not in nilai:
+    result = {}
+    for key in project_paths.WORKSPACE_KEYS:
+        if key not in value:
             continue
-        v = nilai[kunci]
-        if kunci == "prose_size":
+        v = value[key]
+        if key == "prose_size":
             try:
                 v = max(10, min(40, int(v)))
             except (TypeError, ValueError):
                 continue
-        elif kunci in ("typewriter", "diction_check"):
+        elif key in ("typewriter", "diction_check"):
             v = bool(v)
-        elif kunci == "binder_collapsed" and not isinstance(v, dict):
+        elif key == "binder_collapsed" and not isinstance(v, dict):
             continue
-        elif kunci == "ignored_findings":
-            # Diterima sebagai list (bentuk lama) atau peta
-            # `{"<akar>::<bab>": [id, ...]}` (bentuk portabel per bab).
+        elif key == "ignored_findings":
+            # Accepted as a list (old shape) or a map
+            # `{"<akar>::<bab>": [id, ...]}` (portable per-chapter shape).
             if isinstance(v, dict):
                 v = {str(k)[:400]: [str(x)[:400] for x in (vals or [])[:500]]
                      for k, vals in list(v.items())[:100] if isinstance(vals, list)}
@@ -1001,25 +1001,25 @@ def _workspace_normalise(nilai):
                 v = [str(x)[:400] for x in v[:500]]
             else:
                 continue
-        elif kunci in ("theme", "font", "prose_leading", "prose_measure",
+        elif key in ("theme", "font", "prose_leading", "prose_measure",
                        "active_chapter", "active_scene"):
             if not isinstance(v, (str, int, float)) and v is not None:
                 continue
             v = "" if v is None else str(v)[:80]
-        hasil[kunci] = v
-    return hasil
+        result[key] = v
+    return result
 
 
-def _workspace_save(akar, nilai):
-    """Simpan state UI; no-op untuk proyek lama yang belum punya ``.ncw/``.
+def _workspace_save(akar, value):
+    """Save UI state; no-op for old projects that have no ``.ncw/``.
 
-    Proyek legacy tetap bersih: membuat ``.ncw/`` diam-diam akan mengubah mode
-    pembacaan proyek itu. Migrasi dilakukan eksplisit lewat ``novel migrate-ncw``.
+    Legacy projects stay clean: silently creating ``.ncw/`` would change that
+    project's read mode. Migration is explicit via ``novel migrate-ncw``.
     """
     jalur = project_paths.resolve_paths(akar)
     if not jalur.has_ncw:
         return {}
-    data = _workspace_normalise(nilai)
+    data = _workspace_normalise(value)
     project_paths.ensure_ncw_gitignore(jalur.ncw_dir)
     project_paths.write_json(jalur.workspace_file, data)
     return data
@@ -1061,11 +1061,11 @@ def _codex_hits(codex, text):
     low = text.lower()
     hits = []
     for item in codex:
-        for nama in [item.get("name")] + list(item.get("aliases") or []):
-            nama = str(nama or "").strip()
-            if len(nama) < 2:
+        for name in [item.get("name")] + list(item.get("aliases") or []):
+            name = str(name or "").strip()
+            if len(name) < 2:
                 continue
-            pola = r"(?<!\w)" + re.escape(nama.lower()) + r"(?!\w)"
+            pola = r"(?<!\w)" + re.escape(name.lower()) + r"(?!\w)"
             if re.search(pola, low):
                 hits.append(item)
                 break
@@ -1102,16 +1102,16 @@ _SCENE_PREFIX_FIELDS = (
 )
 
 
-def _scene_value(nilai):
-    nilai = " ".join(str(nilai or "").split())
-    if len(nilai) > SCENE_MAX_VALUE:
-        return nilai[:SCENE_MAX_VALUE - 1].rstrip() + "…"
-    return nilai
+def _scene_value(value):
+    value = " ".join(str(value or "").split())
+    if len(value) > SCENE_MAX_VALUE:
+        return value[:SCENE_MAX_VALUE - 1].rstrip() + "…"
+    return value
 
 
-def _scene_number(nilai):
-    """Last number in the value: "sekitar 1.200 kata" -> 1200."""
-    angka = re.findall(r"\d+", str(nilai or "").replace(".", "").replace(",", ""))
+def _scene_number(value):
+    """Last number in the value: "sekitar 1.200 kata" -> 1200 (about 1,200 words)."""
+    angka = re.findall(r"\d+", str(value or "").replace(".", "").replace(",", ""))
     return int(angka[-1]) if angka else 0
 
 
@@ -1122,53 +1122,53 @@ def parse_scene_cards(teks, bab):
     with no fields still becomes a row so an unfinished plan keeps its shape.
     """
     teks = teks or ""
-    hasil = {"ada": bool(teks.strip()), "number": int(bab or 0), "judul": "",
+    result = {"ada": bool(teks.strip()), "number": int(bab or 0), "judul": "",
              "status": "", "scenes": []}
     m = re.search(r"^#\s*Rencana Adegan\s*—\s*Bab\s+\d+\s*—\s*(.+)$", teks, re.M)
     if m:
-        hasil["judul"] = m.group(1).strip()
+        result["judul"] = m.group(1).strip()
     m = re.search(r"^Status:[ \t]*(.*)$", teks, re.M)
     if m:
-        hasil["status"] = m.group(1).strip()
+        result["status"] = m.group(1).strip()
     potongan = re.split(r"^##\s*Adegan\s+(\d+)\s*$", teks, flags=re.M)
     for i in range(1, len(potongan), 2):
-        if len(hasil["scenes"]) >= SCENE_MAX_CARDS:
+        if len(result["scenes"]) >= SCENE_MAX_CARDS:
             break
         nomor = int(potongan[i])
-        isi = re.split(r"^##\s", potongan[i + 1], maxsplit=1, flags=re.M)[0]
-        kartu = {"number": nomor, "title": "Adegan %d" % nomor,
+        content = re.split(r"^##\s", potongan[i + 1], maxsplit=1, flags=re.M)[0]
+        card = {"number": nomor, "title": "Adegan %d" % nomor,
                  "pov": "", "goal": "", "conflict": "", "outcome": "",
                  "target_words": 0, "hook": "", "location": "", "opening": "",
                  "tension": 0, "notes": ""}
-        for baris in isi.splitlines():
-            m = re.match(r"^-\s*([^:]+):\s*(.*)$", baris)
+        for line in content.splitlines():
+            m = re.match(r"^-\s*([^:]+):\s*(.*)$", line)
             if not m:
                 continue
-            kunci = m.group(1).strip().lower()
-            nilai = m.group(2).strip()
+            key = m.group(1).strip().lower()
+            value = m.group(2).strip()
             cocok = False
             for medan, kunci_kunci in _SCENE_FIELDS:
-                if any(kunci.startswith(k) for k in kunci_kunci):
-                    kartu[medan] = _scene_value(nilai)
+                if any(key.startswith(k) for k in kunci_kunci):
+                    card[medan] = _scene_value(value)
                     cocok = True
                     break
             if cocok:
                 continue
             for medan, awalan in _SCENE_PREFIX_FIELDS:
-                if not kunci.startswith(awalan):
+                if not key.startswith(awalan):
                     continue
                 if medan in ("tension", "target_words"):
-                    kartu[medan] = _scene_number(nilai)
+                    card[medan] = _scene_number(value)
                 else:
-                    kartu[medan] = _scene_value(nilai)
+                    card[medan] = _scene_value(value)
                 break
-        m = re.search(r"^Catatan:[ \t]*(.*)$", isi, re.M)
+        m = re.search(r"^Catatan:[ \t]*(.*)$", content, re.M)
         if m:
-            sisa = isi[m.end():].strip()
-            kartu["notes"] = _scene_value(" ".join(
+            sisa = content[m.end():].strip()
+            card["notes"] = _scene_value(" ".join(
                 x for x in (m.group(1).strip(), sisa) if x))
-        hasil["scenes"].append(kartu)
-    return hasil
+        result["scenes"].append(card)
+    return result
 
 
 def _scenes_for(akar, cid):
@@ -1199,15 +1199,15 @@ def _notes_for(akar):
         except (OSError, UnicodeDecodeError):
             continue
         for m in NOTE_RE.finditer(teks):
-            isi = m.group(1).strip()
-            if not isi:
+            content = m.group(1).strip()
+            if not content:
                 continue
             catatan.append({
                 "chapter_id": entri["id"],
                 "chapter_title": entri["title"],
                 "line": teks.count("\n", 0, m.start()) + 1,
                 "raw_match": m.group(0),
-                "text": isi,
+                "text": content,
             })
             if len(catatan) >= NOTE_MAX:
                 return catatan
@@ -1219,10 +1219,10 @@ REFACTOR_MAX_SNIPPETS = 20
 REFACTOR_MAX_NAME = 120
 
 
-def _refactor_pola(nama, case_sensitive):
+def _refactor_pola(name, case_sensitive):
     """Word-boundary match that also works for names with punctuation."""
     flags = 0 if case_sensitive else re.IGNORECASE
-    return re.compile(r"(?<!\w)" + re.escape(nama) + r"(?!\w)", flags)
+    return re.compile(r"(?<!\w)" + re.escape(name) + r"(?!\w)", flags)
 
 
 def _refactor_args(payload):
@@ -1245,34 +1245,34 @@ def _refactor_args(payload):
 
 
 def _refactor_berkas(akar, args):
-    hasil = []
+    result = []
     folder = akar / "chapters"
     if folder.is_dir():
         for p in sorted(folder.glob("bab-*.md")):
             if p.is_file():
-                hasil.append((p, "chapter"))
+                result.append((p, "chapter"))
     if args["include_scenes"]:
         folder = akar / "scenes"
         if folder.is_dir():
             for p in sorted(folder.glob("bab-*.md")):
                 if p.is_file():
-                    hasil.append((p, "scene"))
+                    result.append((p, "scene"))
     if args["include_codex"]:
-        # Refactor menyentuh berkas Codex di lokasi mode aktifnya.
+        # Refactor touches the Codex file wherever the active mode keeps it.
         p = project_paths.resolve_paths(akar).codex_file
         if p.is_file():
-            hasil.append((p, "codex"))
-    return hasil
+            result.append((p, "codex"))
+    return result
 
 
 def _refactor_snippets(teks, pola):
-    hasil = []
-    for nomor, baris in enumerate(teks.splitlines(), 1):
-        if pola.search(baris):
-            hasil.append({"line": nomor, "text": baris.strip()[:REFACTOR_MAX_TEXT]})
-            if len(hasil) >= REFACTOR_MAX_SNIPPETS:
+    result = []
+    for nomor, line in enumerate(teks.splitlines(), 1):
+        if pola.search(line):
+            result.append({"line": nomor, "text": line.strip()[:REFACTOR_MAX_TEXT]})
+            if len(result) >= REFACTOR_MAX_SNIPPETS:
                 break
-    return hasil
+    return result
 
 
 def _refactor_entry(akar, p, kind, teks, pola, count):
@@ -1313,25 +1313,25 @@ def _refactor_preview(akar, payload):
     }
 
 
-def _ganti_json(nilai, pola, baru):
+def _ganti_json(value, pola, baru):
     """Replace matches inside JSON string values only, never keys or syntax."""
-    if isinstance(nilai, str):
-        return pola.sub(lambda m: baru, nilai), len(pola.findall(nilai))
-    if isinstance(nilai, list):
-        hasil, total = [], 0
-        for item in nilai:
+    if isinstance(value, str):
+        return pola.sub(lambda m: baru, value), len(pola.findall(value))
+    if isinstance(value, list):
+        result, total = [], 0
+        for item in value:
             baru_item, jumlah = _ganti_json(item, pola, baru)
-            hasil.append(baru_item)
+            result.append(baru_item)
             total += jumlah
-        return hasil, total
-    if isinstance(nilai, dict):
-        hasil, total = {}, 0
-        for kunci, item in nilai.items():
+        return result, total
+    if isinstance(value, dict):
+        result, total = {}, 0
+        for key, item in value.items():
             baru_item, jumlah = _ganti_json(item, pola, baru)
-            hasil[kunci] = baru_item
+            result[key] = baru_item
             total += jumlah
-        return hasil, total
-    return nilai, 0
+        return result, total
+    return value, 0
 
 
 def _refactor_rencana(akar, args):
@@ -1350,12 +1350,12 @@ def _refactor_rencana(akar, args):
                 continue
             baru, jumlah = _ganti_json(data, pola, args["new"])
             if jumlah:
-                hasil = json.dumps(baru, indent=2, ensure_ascii=False) + "\n"
-                rencana.append((p, kind, teks, hasil, jumlah))
+                result = json.dumps(baru, indent=2, ensure_ascii=False) + "\n"
+                rencana.append((p, kind, teks, result, jumlah))
             continue
-        hasil, jumlah = pola.subn(lambda m: args["new"], teks)
+        result, jumlah = pola.subn(lambda m: args["new"], teks)
         if jumlah:
-            rencana.append((p, kind, teks, hasil, jumlah))
+            rencana.append((p, kind, teks, result, jumlah))
     return pola, rencana
 
 
@@ -1372,7 +1372,7 @@ def _refactor_apply(akar, payload):
         while folder.exists():
             folder = dasar_refactor / (stamp + "-%d" % urutan)
             urutan += 1
-        # Semua cadangan ditulis dan diverifikasi sebelum satu berkas diubah.
+        # Every backup is written and verified before any file is changed.
         backups = []
         for p, kind, lama, baru, jumlah in rencana:
             tujuan = folder / p.relative_to(akar)
@@ -1400,23 +1400,23 @@ def _refactor_apply(akar, payload):
 def _presence(akar):
     data = _novel_raw(akar)
     codex = _normalise_codex(data.get("codex") or [])
-    tokoh = [c for c in codex if c.get("type") == "character"]
+    characters = [c for c in codex if c.get("type") == "character"]
     chapters = _chapters(akar)
-    isi = []
+    content = []
     for c in chapters:
         try:
-            isi.append((akar / "chapters" / c["filename"]).read_text(encoding="utf-8"))
+            content.append((akar / "chapters" / c["filename"]).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
-            isi.append("")
-    hasil = []
-    for c in tokoh:
-        istilah = []
-        for nama in [c["name"]] + list(c.get("aliases") or []):
-            nama = str(nama or "").strip()
-            if nama and nama.lower() not in [x.lower() for x in istilah]:
-                istilah.append(nama)
-        pola = [_refactor_pola(nama, False) for nama in istilah]
-        counts = [sum(len(p.findall(teks)) for p in pola) for teks in isi]
+            content.append("")
+    result = []
+    for c in characters:
+        terms = []
+        for name in [c["name"]] + list(c.get("aliases") or []):
+            name = str(name or "").strip()
+            if name and name.lower() not in [x.lower() for x in terms]:
+                terms.append(name)
+        pola = [_refactor_pola(name, False) for name in terms]
+        counts = [sum(len(p.findall(teks)) for p in pola) for teks in content]
         max_gap = run = 0
         for n in counts:
             if n == 0:
@@ -1424,7 +1424,7 @@ def _presence(akar):
                 max_gap = max(max_gap, run)
             else:
                 run = 0
-        hasil.append({
+        result.append({
             "id": c["id"],
             "name": c["name"],
             "aliases": c.get("aliases") or [],
@@ -1435,7 +1435,7 @@ def _presence(akar):
     return {
         "chapters": [{"id": c["id"], "number": c["number"], "title": c["title"]}
                      for c in chapters],
-        "characters": hasil,
+        "characters": result,
     }
 
 
@@ -1502,7 +1502,7 @@ def _continuity_check(akar, payload):
     try:
         jawaban = writer.complete_safe(chat, konf)
     except RuntimeError as e:
-        raise GalatAPI(502, "audit_gagal", pesan=str(e)) from e
+        raise GalatAPI(502, "audit_gagal", message=str(e)) from e
     return {"chapter": bahan["cid"], "title": bahan["judul"],
             "model": konf["model"],
             "findings": writer.parse_temuan(jawaban, bahan["naskah"])}
@@ -1530,37 +1530,37 @@ def _ai_chat(akar, payload):
     instruksi = MODE_INSTRUKSI[mode] or str(payload.get("instruction") or "").strip()
     if mode == "custom" and not instruksi:
         raise GalatAPI(400, "instruksi_kosong")
-    kartu_adegan = ""
+    scene_card = ""
     if mode == "expand":
-        dari_kartu = str(payload.get("scenes") or "").strip()
-        if dari_kartu:
-            kartu_adegan = dari_kartu[:AI_MAX_PROMPT_CHARS]
+        from_card = str(payload.get("scenes") or "").strip()
+        if from_card:
+            scene_card = from_card[:AI_MAX_PROMPT_CHARS]
         else:
             scene_p = akar / "scenes" / (cid + ".md")
             if scene_p.is_file():
-                kartu_adegan = scene_p.read_text(encoding="utf-8")[:8000]
+                scene_card = scene_p.read_text(encoding="utf-8")[:8000]
             else:
                 raise GalatAPI(404, "adegan_kosong",
                                cid=cid, nomor=int(cid.split("-")[1]))
-    bagian = []
+    parts = []
     if voice.strip():
-        bagian.append("VOICE & STYLE GUIDE:\n" + voice.strip())
+        parts.append("VOICE & STYLE GUIDE:\n" + voice.strip())
     blok_codex = writer.format_codex_context(codex_ctx)
     if blok_codex:
-        bagian.append(blok_codex)
-    if kartu_adegan:
-        bagian.append("KARTU ADEGAN:\n" + kartu_adegan)
+        parts.append(blok_codex)
+    if scene_card:
+        parts.append("KARTU ADEGAN:\n" + scene_card)
     if mode == "expand":
-        bagian.append("KERANGKA DI EDITOR:\n" + selected)
-        bagian.append("KONTEKS SEBELUM:\n" + before)
-        bagian.append("KONTEKS SESUDAH:\n" + after)
+        parts.append("KERANGKA DI EDITOR:\n" + selected)
+        parts.append("KONTEKS SEBELUM:\n" + before)
+        parts.append("KONTEKS SESUDAH:\n" + after)
     else:
-        bagian.append("KONTEKS SEBELUM:\n" + before)
-        bagian.append("PILIHAN YANG DIUBAH:\n" + selected)
-        bagian.append("KONTEKS SESUDAH:\n" + after)
-    bagian.append("INSTRUKSI:\n" + instruksi)
-    bagian.append("Balas HANYA teks pengganti.")
-    prompt = "\n\n".join(bagian)[:AI_MAX_PROMPT_CHARS]
+        parts.append("KONTEKS SEBELUM:\n" + before)
+        parts.append("PILIHAN YANG DIUBAH:\n" + selected)
+        parts.append("KONTEKS SESUDAH:\n" + after)
+    parts.append("INSTRUKSI:\n" + instruksi)
+    parts.append("Balas HANYA teks pengganti.")
+    prompt = "\n\n".join(parts)[:AI_MAX_PROMPT_CHARS]
     konf = writer.konfigurasi(akar, sertakan_proyek=False)
     if not konf["key"]:
         raise GalatAPI(400, "kunci_llm")
@@ -1594,64 +1594,64 @@ def _publish(akar, payload):
     files = []
     cfg = publishing.load_config(akar)
     out = akar / cfg.get("output", "output")
-    nama = cfg.get("basename", "buku")
+    name = cfg.get("basename", "buku")
     if fmt == "md":
         out.mkdir(parents=True, exist_ok=True)
         if scope == "chapter":
             cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
-            dest = out / ("%s-%s.md" % (nama, cid))
+            dest = out / ("%s-%s.md" % (name, cid))
             publishing.write_atomic(dest, p.read_text(encoding="utf-8"))
             files.append(dest)
         else:
             kode, keluar, galat = novel.run(["--dir", str(akar), "build"])
             logs.append(keluar + galat)
             if kode != 0:
-                raise GalatAPI(500, "build_gagal", pesan=(keluar + galat).strip()[:2000])
-            files.append(out / (nama + ".md"))
+                raise GalatAPI(500, "build_gagal", message=(keluar + galat).strip()[:2000])
+            files.append(out / (name + ".md"))
     elif fmt in ("docx", "epub", "html"):
         kode, keluar, galat = novel.run(["--dir", str(akar), "build"])
         logs.append(keluar + galat)
         if kode != 0:
-            raise GalatAPI(500, "build_gagal", pesan=(keluar + galat).strip()[:2000])
+            raise GalatAPI(500, "build_gagal", message=(keluar + galat).strip()[:2000])
         if fmt == "docx":
-            files.append(out / (nama + ".docx"))
+            files.append(out / (name + ".docx"))
         elif fmt == "epub":
-            files.append(out / (nama + ".epub"))
+            files.append(out / (name + ".epub"))
         else:
-            md = out / (nama + ".md")
-            html = out / (nama + ".html")
-            hasil = subprocess.run(
+            md = out / (name + ".md")
+            html = out / (name + ".html")
+            result = subprocess.run(
                 ["pandoc", str(md), "-o", str(html), "--standalone",
                  "--metadata", "title=" + cfg.get("title", ""),
                  "--metadata", "author=" + cfg.get("author", ""),
                  "--metadata", "lang=" + cfg.get("language", "id")],
                 capture_output=True, text=True)
-            if hasil.returncode != 0:
-                raise GalatAPI(500, "html_gagal", pesan=(hasil.stderr or "").strip()[:2000])
+            if result.returncode != 0:
+                raise GalatAPI(500, "html_gagal", message=(result.stderr or "").strip()[:2000])
             files.append(html)
     elif fmt == "pdf":
         kode, keluar, galat = novel.run(["--dir", str(akar), "pdf"])
         logs.append(keluar + galat)
         if kode != 0:
-            raise GalatAPI(500, "pdf_gagal", pesan=(keluar + galat).strip()[:2000])
-        files.append(out / (nama + "-cetak.pdf"))
+            raise GalatAPI(500, "pdf_gagal", message=(keluar + galat).strip()[:2000])
+        files.append(out / (name + "-cetak.pdf"))
     else:
         kode, keluar, galat = novel.run(["--dir", str(akar), "serial", str(chapter),
                                          "--format", "pdf", "--force"])
         logs.append(keluar + galat)
         if kode != 0:
-            raise GalatAPI(500, "a5_gagal", pesan=(keluar + galat).strip()[:2000])
+            raise GalatAPI(500, "a5_gagal", message=(keluar + galat).strip()[:2000])
         profil = str(payload.get("profile") or "karyakarsa")
         files.append(akar / "output" / "serial" / profil / ("bab-%02d.pdf" % chapter))
     if validate and fmt == "epub":
         kode, keluar, galat = novel.run(["--dir", str(akar), "validate"])
         logs.append(keluar + galat)
-    hasil = []
+    result = []
     for f in files:
         if f.is_file():
-            hasil.append({"path": f.relative_to(akar).as_posix(),
+            result.append({"path": f.relative_to(akar).as_posix(),
                           "size": f.stat().st_size})
-    return {"ok": True, "format": fmt, "files": hasil,
+    return {"ok": True, "format": fmt, "files": result,
             "log": "\n".join(logs).strip()[:8000]}
 
 
@@ -1666,18 +1666,18 @@ def _detect(akar, payload):
     kode_bahasa = str(cfg.get("language", "id")).split("-")[0].lower()
     if kode_bahasa not in detect.SUPPORTED_LANGUAGES:
         raise GalatAPI(400, "bahasa_tidak_didukung", bahasa=kode_bahasa)
-    kunci = os.environ.get("PANGRAM_API_KEY", "").strip()
-    if not kunci:
-        kunci = _baca_env_server().get("PANGRAM_API_KEY", "").strip()
-    if not kunci:
+    key = os.environ.get("PANGRAM_API_KEY", "").strip()
+    if not key:
+        key = _baca_env_server().get("PANGRAM_API_KEY", "").strip()
+    if not key:
         raise GalatAPI(400, "kunci_pangram")
-    os.environ["PANGRAM_API_KEY"] = kunci
+    os.environ["PANGRAM_API_KEY"] = key
     model = cfg.get("pangram_model", "pangram-4")
     try:
-        hasil = detect.task(teks, model, None, 120)
+        result = detect.task(teks, model, None, 120)
     except SystemExit as e:
-        raise GalatAPI(502, "pangram_gagal", pesan=str(e))
-    return {"ok": True, "model": model, "result": hasil}
+        raise GalatAPI(502, "pangram_gagal", message=str(e))
+    return {"ok": True, "model": model, "result": result}
 
 
 def _bible_title(text, p):
@@ -1710,9 +1710,9 @@ def _bible_plain(text):
     return re.sub(r"\s+", " ", text).strip()
 
 def _bible_first_sentence(text, limit=240):
-    baris = [l for l in str(text).splitlines() if not BIBLE_META_RE.match(l.strip())
+    line = [l for l in str(text).splitlines() if not BIBLE_META_RE.match(l.strip())
              and not l.strip().startswith("#")]
-    text = _bible_plain(" ".join(baris))
+    text = _bible_plain(" ".join(line))
     if not text:
         return ""
     potong = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)
@@ -1721,20 +1721,20 @@ def _bible_first_sentence(text, limit=240):
     return kalimat[:limit].strip()
 
 def _bible_name_and_role(text, p):
-    judul = ""
+    title = ""
     for line in text.splitlines():
         if line.startswith("# "):
-            judul = line[2:].strip()
+            title = line[2:].strip()
             break
-    if not judul:
-        judul = p.stem.replace("-", " ").replace("_", " ").title()
-    if " — " in judul:
-        nama, peran = judul.split(" — ", 1)
-    elif re.search(r"\s+[—–-]\s+", judul):
-        nama, peran = re.split(r"\s+[—–-]\s+", judul, maxsplit=1)
+    if not title:
+        title = p.stem.replace("-", " ").replace("_", " ").title()
+    if " — " in title:
+        name, peran = title.split(" — ", 1)
+    elif re.search(r"\s+[—–-]\s+", title):
+        name, peran = re.split(r"\s+[—–-]\s+", title, maxsplit=1)
     else:
-        nama, peran = judul, ""
-    return nama.strip(), peran.strip()
+        name, peran = title, ""
+    return name.strip(), peran.strip()
 
 def _bible_info_line(text, key):
     for line in text.splitlines():
@@ -1743,7 +1743,7 @@ def _bible_info_line(text, key):
             return item[2:].split(":", 1)[-1].strip()
     return ""
 
-def _bible_aliases(text, nama):
+def _bible_aliases(text, name):
     alias = []
     for line in text.splitlines():
         item = line.strip()
@@ -1758,7 +1758,7 @@ def _bible_aliases(text, nama):
             kandidat = kandidat.strip().strip('"“”.,')
             if not kandidat or len(kandidat) > 40:
                 continue
-            if kandidat.lower() == nama.lower() or kandidat in alias:
+            if kandidat.lower() == name.lower() or kandidat in alias:
                 continue
             alias.append(kandidat)
     return alias
@@ -1766,25 +1766,25 @@ def _bible_aliases(text, nama):
 def _bible_sections(text, level):
     """Split Markdown by a heading level, yielding (heading, body) pairs."""
     pola = re.compile(r"^#{%d} (.+)$" % level)
-    hasil, judul, baris = [], None, []
+    result, title, lines = [], None, []
     for line in text.splitlines():
         m = pola.match(line)
         if m:
-            if judul is not None:
-                hasil.append((judul, "\n".join(baris)))
-            judul, baris = m.group(1).strip(), []
-        elif judul is not None:
-            baris.append(line)
-    if judul is not None:
-        hasil.append((judul, "\n".join(baris)))
-    return hasil
+            if title is not None:
+                result.append((title, "\n".join(lines)))
+            title, lines = m.group(1).strip(), []
+        elif title is not None:
+            lines.append(line)
+    if title is not None:
+        result.append((title, "\n".join(lines)))
+    return result
 
 def _bible_person_summary(body):
     for key, label in (("peran", "Peran"), ("usia", "Usia"),
                        ("pekerjaan", "Pekerjaan")):
-        nilai = _bible_info_line(body, key)
-        if nilai and not nilai.lower().startswith("nama") and not BIBLE_PLACEHOLDER_RE.search(nilai):
-            return "%s: %s" % (label, _bible_plain(nilai))
+        value = _bible_info_line(body, key)
+        if value and not value.lower().startswith("nama") and not BIBLE_PLACEHOLDER_RE.search(value):
+            return "%s: %s" % (label, _bible_plain(value))
     for line in body.splitlines():
         item = line.strip()
         if item.startswith("- ") and not BIBLE_META_RE.search(item):
@@ -1792,55 +1792,55 @@ def _bible_person_summary(body):
     return _bible_first_sentence(body)
 
 def _bible_character_entries(text, p, src):
-    nama, peran = _bible_name_and_role(text, p)
+    name, peran = _bible_name_and_role(text, p)
     entries = []
     sections = _bible_sections(text, 2)
     orang = [(j, b) for j, b in sections if BIBLE_PERSON_HEAD_RE.match(j)]
     if orang:
-        # Satu berkas berisi beberapa tokoh minor, mis. "## Pak Darto".
-        for judul, body in orang:
-            entries.append({"name": judul, "type": "character",
+        # One file may hold several minor characters, e.g. "## Pak Darto".
+        for title, body in orang:
+            entries.append({"name": title, "type": "character",
                             "summary": _bible_person_summary(body),
                             "aliases": []})
         return entries
     ringkas = ""
     info = next((b for j, b in sections if "info dasar" in j.lower()), "")
     if info:
-        bagian = []
+        parts = []
         for key in ("usia / pekerjaan / tempat tinggal", "pekerjaan", "usia"):
-            nilai = _bible_info_line(info, key)
-            if nilai:
-                bagian.append(_bible_plain(nilai))
-        ringkas = " · ".join(bagian)
+            value = _bible_info_line(info, key)
+            if value:
+                parts.append(_bible_plain(value))
+        ringkas = " · ".join(parts)
     if peran:
         ringkas = ("%s — %s" % (peran, ringkas)) if ringkas else peran
     if not ringkas:
-        for judul, body in sections:
-            if judul and "cara bicara" not in judul.lower():
+        for title, body in sections:
+            if title and "cara bicara" not in title.lower():
                 ringkas = _bible_first_sentence(body)
                 break
-    semua = [nama.lower()]
+    semua = [name.lower()]
     lengkap = _bible_info_line(text, "nama lengkap")
     if lengkap:
         semua.append(lengkap.lower())
-    alias = [a for a in _bible_aliases(text, nama) if a.lower() not in semua]
-    entries.append({"name": nama, "type": "character", "summary": ringkas,
+    alias = [a for a in _bible_aliases(text, name) if a.lower() not in semua]
+    entries.append({"name": name, "type": "character", "summary": ringkas,
                     "aliases": alias})
     return entries
 
 def _bible_location_entries(text, p):
-    nama, peran = _bible_name_and_role(text, p)
+    name, peran = _bible_name_and_role(text, p)
     ringkas = ""
-    for judul, body in _bible_sections(text, 2):
-        if re.search(r"catatan|penulis", judul, re.I):
+    for title, body in _bible_sections(text, 2):
+        if re.search(r"catatan|penulis", title, re.I):
             continue
         for line in body.splitlines():
             item = line.strip()
             if not item.startswith("- ") or BIBLE_META_RE.search(item):
                 continue
             # Skip labels that merely repeat the heading, e.g. "- Nama: ...".
-            kunci = item[2:].split(":", 1)[0].strip().lower()
-            if kunci in ("nama", "nama lengkap"):
+            key = item[2:].split(":", 1)[0].strip().lower()
+            if key in ("nama", "nama lengkap"):
                 continue
             ringkas = _bible_first_sentence(item[2:].split(":", 1)[-1])
             break
@@ -1851,7 +1851,7 @@ def _bible_location_entries(text, p):
             "\n".join(l for l in text.splitlines() if not l.startswith("#")))
     if peran:
         ringkas = ("%s — %s" % (peran, ringkas)) if ringkas else peran
-    return [{"name": nama, "type": "location", "summary": ringkas, "aliases": []}]
+    return [{"name": name, "type": "location", "summary": ringkas, "aliases": []}]
 
 def _bible_term_entries(text):
     entries = []
@@ -1869,15 +1869,15 @@ def _bible_term_entries(text):
             continue  # notes and rules, not a fixed term
         m = re.match(r'^["“]([^"”]+)["”]', body)
         if m:
-            nama = m.group(1).strip()
-            ringkas = body.replace(m.group(0), nama).strip()
+            name = m.group(1).strip()
+            ringkas = body.replace(m.group(0), name).strip()
         else:
-            nama = re.sub(r"\s*\(bukan.*$", "", body).split(" — ")[0].strip()
-            nama = nama.strip('"“”').split(":")[0].strip()
+            name = re.sub(r"\s*\(bukan.*$", "", body).split(" — ")[0].strip()
+            name = name.strip('"“”').split(":")[0].strip()
             ringkas = body
-        if not nama or len(nama) > 60:
+        if not name or len(name) > 60:
             continue
-        entries.append({"name": nama, "type": "lore",
+        entries.append({"name": name, "type": "lore",
                         "summary": _bible_plain(ringkas), "aliases": []})
     return entries
 
@@ -1892,7 +1892,7 @@ def _bible_codex(akar):
         return []
     entries = []
 
-    def berkas(folder):
+    def files(folder):
         base = bible / folder
         if not base.is_dir():
             return []
@@ -1900,9 +1900,9 @@ def _bible_codex(akar):
                 if p.is_file() and p.name.lower() not in BIBLE_SKIP_FILES
                 and not p.name.startswith("_")]
 
-    for p in berkas("characters"):
+    for p in files("characters"):
         entries.extend(_bible_character_entries(_bible_read(p), p, "characters"))
-    for p in berkas("world"):
+    for p in files("world"):
         entries.extend(_bible_location_entries(_bible_read(p), p))
     glossary = bible / "canon-glossary.md"
     if glossary.is_file():
@@ -1922,9 +1922,9 @@ VOICE_GUIDE_MAX = 20000
 def _bible_voice(akar, data):
     """Voice guide text from the project's ``voice_card`` file, if any."""
     p = None
-    kartu = str(data.get("voice_card") or "").strip()
-    if kartu:
-        kandidat = (akar / kartu)
+    card = str(data.get("voice_card") or "").strip()
+    if card:
+        kandidat = (akar / card)
         try:
             if kandidat.is_file() and kandidat.resolve().is_relative_to(akar.resolve()):
                 p = kandidat
@@ -2038,27 +2038,27 @@ def _bible_cards(root):
 
 
 def _pohon(akar):
-    hasil = {}
-    for nama, pola in KELOMPOK:
-        folder = akar / nama
-        berkas = []
+    result = {}
+    for name, pola in KELOMPOK:
+        folder = akar / name
+        files = []
         if folder.exists():
             for p in sorted(folder.glob(pola)):
                 if not p.is_file():
                     continue
                 jenis = p.suffix.lower()
-                kata = 0
+                words = 0
                 if jenis in JENIS_TEKS and p.stat().st_size <= BATAS_BACA:
                     try:
-                        kata = len(p.read_text(encoding="utf-8").split())
+                        words = len(p.read_text(encoding="utf-8").split())
                     except (OSError, UnicodeDecodeError):
-                        kata = 0
+                        words = 0
                 rel = p.relative_to(folder).as_posix()
-                berkas.append({"path": p.relative_to(akar).as_posix(),
+                files.append({"path": p.relative_to(akar).as_posix(),
                                "nama": p.name, "rel": rel, "jenis": jenis.lstrip("."),
-                               "teks": jenis in JENIS_TEKS, "kata": kata})
-        hasil[nama] = berkas
-    # Berkas konfigurasi di akar proyek atau di `.ncw/`, tergantung mode.
+                               "teks": jenis in JENIS_TEKS, "kata": words})
+        result[name] = files
+    # Config files at the project root or in `.ncw/`, depending on mode.
     jalur = project_paths.resolve_paths(akar)
     kandidat = [jalur.project_file, jalur.codex_file, jalur.publishing_file,
                 akar / "allowlist.txt"]
@@ -2068,26 +2068,26 @@ def _pohon(akar):
             continue
         terlihat.add(p)
         rel = p.relative_to(akar).as_posix()
-        hasil.setdefault("akar", []).append({
+        result.setdefault("akar", []).append({
             "path": rel, "nama": p.name, "rel": rel,
             "jenis": "json" if p.suffix == ".json" else "txt",
             "teks": True, "kata": 0})
-    return hasil
+    return result
 
 
 def _jalankan(akar, argumen):
-    """Jalankan perintah CLI secara serial; kembalikan kode + keluaran."""
+    """Run a CLI command serially; return code + output."""
     with EKSEKUSI:
         kode, keluar, galat = novel.run(["--dir", str(akar), *argumen])
     return {"kode": kode, "keluaran": (keluar + galat).strip()}
 
 
 def _path_snapshot_dari_keluaran(akar, keluaran):
-    """Ambil path direktori snapshot dari keluaran ``novel snapshot``."""
+    """Extract the snapshot directory path from ``novel snapshot`` output."""
     akar = Path(akar).resolve()
     revisions = (akar / "revisions").resolve()
-    for baris in reversed(keluaran.splitlines()):
-        m = re.match(r"^Snapshot:\s*(.+)$", baris.strip())
+    for line in reversed(keluaran.splitlines()):
+        m = re.match(r"^Snapshot:\s*(.+)$", line.strip())
         if not m:
             continue
         calon = Path(m.group(1).strip())
@@ -2100,7 +2100,7 @@ def _path_snapshot_dari_keluaran(akar, keluaran):
 
 
 def _wajib_snapshot(akar, label=None):
-    """Jalankan snapshot dan verifikasi keutuhannya; gagal = batalkan operasi."""
+    """Run a snapshot and verify its integrity; failure = abort the operation."""
     arg = ["snapshot"] + (["--label", label] if label else [])
     snap = _jalankan(akar, arg)
     if snap.get("kode") != 0:
@@ -2117,16 +2117,16 @@ def _wajib_snapshot(akar, label=None):
     return snap
 
 
-def _host_kanonik(nama):
-    """Kanonikalisasi nama host: lowercase, IPv6 ``[::1]`` -> ``::1``."""
-    n = (nama or "").strip().lower()
+def _host_kanonik(name):
+    """Canonicalize a host name: lowercase, IPv6 ``[::1]`` -> ``::1``."""
+    n = (name or "").strip().lower()
     if n.startswith("[") and n.endswith("]"):
         n = n[1:-1]
     return n
 
 
 def _origin_kanonik(skema, host, port):
-    """Bentuk kanonik ``(skema, host, port)`` atau None bila tidak valid."""
+    """Canonical ``(scheme, host, port)`` or None when invalid."""
     skema = (skema or "").lower()
     if skema not in ("http", "https"):
         return None
@@ -2144,27 +2144,27 @@ def _origin_kanonik(skema, host, port):
 
 
 def _set_origin_diizinkan(host_diizinkan, skema, port, skema_tambahan=None):
-    """Bangun himpunan origin (skema, host, port) yang diizinkan.
+    """Build the allowed origin set (scheme, host, port).
 
-    ``port`` adalah port AKTUAL hasil bind (bukan 0). ``skema`` default ``http``;
-    ``skema_tambahan`` (mis. ``{"https"}``) untuk reverse-proxy HTTPS — harus
-    eksplisit, tidak menebak dari header proxy.
+    ``port`` is the ACTUAL bound port (not 0). ``skema`` defaults to ``http``;
+    ``skema_tambahan`` (e.g. ``{"https"}``) is for an HTTPS reverse proxy — it
+    must be explicit, never guessed from a proxy header.
     """
-    daftar_skema = {(skema or "http").lower()}
+    schemes = {(skema or "http").lower()}
     for s in (skema_tambahan or []):
         s = (s or "").lower()
         if s in ("http", "https"):
-            daftar_skema.add(s)
-    hasil = set()
+            schemes.add(s)
+    result = set()
     for host in host_diizinkan:
-        for s in daftar_skema:
+        for s in schemes:
             o = _origin_kanonik(s, host, port)
             if o:
-                hasil.add(o)
-    return hasil
+                result.add(o)
+    return result
 
 
-def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
+def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
     host_diizinkan = set(host_diizinkan or {"127.0.0.1", "localhost", "::1"})
     origin_diizinkan = set(origin_diizinkan or ())
 
@@ -2172,19 +2172,19 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         server_version = "NovelWeb/1.0"
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, fmt, *args):  # ringkas, tanpa query string
+        def log_message(self, fmt, *args):  # terse, no query string
             sys.stderr.write("%s %s\n" % (self.command, self.path.split("?")[0]))
 
         def handle_one_request(self):
-            """Klien yang memutus koneksi bukan galat; tutup tanpa traceback."""
+            """A client dropping the connection is not an error; close without a traceback."""
             try:
                 super().handle_one_request()
             except GALAT_KONEKSI:
                 self.close_connection = True
 
-        # ------------------------------------------------------------ util HTTP
-        def _kirim(self, status, isi, tipe="application/json; charset=utf-8", tambahan=None):
-            badan = isi if isinstance(isi, bytes) else isi.encode("utf-8")
+        # ------------------------------------------------------------ HTTP utils
+        def _kirim(self, status, content, tipe="application/json; charset=utf-8", tambahan=None):
+            badan = content if isinstance(content, bytes) else content.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", tipe)
             self.send_header("Content-Length", str(len(badan)))
@@ -2214,10 +2214,10 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             self.close_connection = True
             try:
                 for item in potongan:
-                    nama = item.pop("event", None) if isinstance(item, dict) else None
+                    name = item.pop("event", None) if isinstance(item, dict) else None
                     badan = ""
-                    if nama:
-                        badan += "event: " + str(nama) + "\n"
+                    if name:
+                        badan += "event: " + str(name) + "\n"
                     badan += "data: " + json.dumps(item, ensure_ascii=False) + "\n\n"
                     self.wfile.write(badan.encode("utf-8"))
                     self.wfile.flush()
@@ -2225,21 +2225,21 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 pass
 
         def _galat(self, exc):
-            self._json(exc.status, {"error": {"kode": exc.kode, "pesan": exc.pesan}})
+            self._json(exc.status, {"error": {"kode": exc.kode, "pesan": exc.message}})
 
-        # ------------------------------------------------------------ penjaga
+        # ------------------------------------------------------------ guards
         def _cek_host(self):
             host = (self.headers.get("Host") or "").strip()
             if not host:
                 raise GalatAPI(400, "host_kosong")
-            # Pisahkan host dan port dengan aman, termasuk IPv6 [::1]:8080.
+            # Split host and port safely, including IPv6 [::1]:8080.
             if host.startswith("["):
                 akhir = host.find("]")
-                nama = _host_kanonik(host[:akhir + 1]) if akhir != -1 else _host_kanonik(host)
+                name = _host_kanonik(host[:akhir + 1]) if akhir != -1 else _host_kanonik(host)
             else:
-                nama = _host_kanonik(host.split(":", 1)[0])
-            if nama not in host_diizinkan:
-                raise GalatAPI(421, "host_tidak_dikenal", nama=nama)
+                name = _host_kanonik(host.split(":", 1)[0])
+            if name not in host_diizinkan:
+                raise GalatAPI(421, "host_tidak_dikenal", nama=name)
 
         def _cek_token(self):
             if not token:
@@ -2250,32 +2250,33 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 raise GalatAPI(401, "token_salah")
 
         def _cek_asal(self):
-            """Tolak permintaan tulis dari origin lain (CSRF / tab jahat).
+            """Reject write requests from another origin (CSRF / hostile tab).
 
-            Aturan:
-            - Tanpa header Origin: diizinkan (klien non-browser lokal: CLI/curl).
-              Browser SELALU mengirim Origin pada permintaan lintas-origin, jadi
-              celah CSRF tetap tertutup.
-            - Origin ``null`` (sandbox/file/data): ditolak eksplisit.
-            - Origin dibandingkan LENGKAP (skema, host, port) terhadap origin
-              server. Skema TIDAK diambil dari header Origin; memakai skema yang
-              dikonfigurasi (default http, atau tambahan eksplisit utk HTTPS).
-            - Malformed (username/password, host kosong, port invalid, skema
-              bukan http/https) ditolak.
+            Rules:
+            - No Origin header: allowed (local non-browser clients: CLI/curl).
+              Browsers ALWAYS send Origin on cross-origin requests, so the CSRF
+              hole stays closed.
+            - Origin ``null`` (sandbox/file/data): rejected explicitly.
+            - Origin is compared IN FULL (scheme, host, port) against the
+              server origin. The scheme is NOT taken from the Origin header; the
+              configured scheme is used (default http, or an explicit extra for
+              HTTPS).
+            - Malformed (username/password, empty host, invalid port, scheme
+              other than http/https) is rejected.
             """
             asal = self.headers.get("Origin")
             if asal is None or asal.strip() == "":
-                return  # kompatibilitas klien non-browser lokal
+                return  # local non-browser client compatibility
             if asal.strip().lower() == "null":
                 raise GalatAPI(403, "asal_null")
             try:
                 u = urlsplit(asal)
                 if u.username is not None or u.password is not None:
                     raise GalatAPI(403, "asal_ditolak", varian="kredensial")
-                # Origin yang sah HANYA scheme://host:port — tanpa path/query/fragment.
+                # A valid origin is ONLY scheme://host:port — no path/query/fragment.
                 if u.path not in ("", "/") or u.query or u.fragment:
                     raise GalatAPI(403, "asal_ditolak", varian="path")
-                port = u.port  # memicu ValueError bila port invalid
+                port = u.port  # raises ValueError when the port is invalid
             except ValueError:
                 raise GalatAPI(403, "asal_ditolak", varian="format")
             kanon = _origin_kanonik(u.scheme, u.hostname, port)
@@ -2287,7 +2288,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 panjang = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 raise GalatAPI(400, "panjang_tidak_valid")
-            if panjang > MAKS_TULIS:
+            if panjang > MAX_WRITE:
                 raise GalatAPI(413, "terlalu_besar", varian="badan")
             mentah = self.rfile.read(panjang) if panjang else b"{}"
             try:
@@ -2297,10 +2298,10 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
         # ------------------------------------------------------------ routing
         def do_HEAD(self):
-            # BaseHTTPRequestHandler menjawab 501 untuk metode tanpa `do_HEAD`, dan
-            # itu terjadi sebelum routing mana pun: pemeriksa tautan, `curl -I`, dan
-            # beberapa crawler melihat 501 padahal GET-nya 200. Menjawab lewat
-            # do_GET lalu membuang badannya memberi header yang identik.
+            # BaseHTTPRequestHandler answers 501 for methods without `do_HEAD`,
+            # before any routing: link checkers, `curl -I`, and some crawlers
+            # see a 501 while GET returns 200. Answering through do_GET and
+            # dropping the body yields identical headers.
             self._tanpa_badan = True
             self.do_GET()
 
@@ -2322,13 +2323,13 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 raise GalatAPI(404, "tidak_ada", varian="jalur", jalur=jalur)
             except GalatAPI as e:
                 self._galat(e)
-            except Exception as e:  # jaring terakhir: jangan matikan thread handler
+            except Exception as e:  # last resort: never kill the handler thread
                 self._json(500, {"error": {"kode": "internal", "pesan": str(e)}})
 
-        def _aset(self, nama):
-            calon = (ASET / unquote(nama)).resolve()
+        def _aset(self, name):
+            calon = (ASET / unquote(name)).resolve()
             if not calon.is_relative_to(ASET) or not calon.is_file():
-                raise GalatAPI(404, "aset_tidak_ada", nama=nama)
+                raise GalatAPI(404, "aset_tidak_ada", nama=name)
             tipe = {
                 ".html": "text/html; charset=utf-8",
                 ".css": "text/css; charset=utf-8",
@@ -2342,9 +2343,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             }.get(calon.suffix, "application/octet-stream")
             self._kirim(200, calon.read_bytes(), tipe)
 
-        def _satu(self, q, nama, default=""):
-            nilai = q.get(nama, [default])
-            return nilai[0] if nilai else default
+        def _satu(self, q, name, default=""):
+            value = q.get(name, [default])
+            return value[0] if value else default
 
         def _api(self, jalur, q):
             if jalur == "/api/project":
@@ -2355,14 +2356,14 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
             if jalur.startswith("/api/chapters/"):
                 cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
-                isi, hash_, mtime = publishing.read_file(p)
+                content, hash_, mtime = publishing.read_file(p)
                 return self._json(200, {
                     "id": cid,
-                    "title": _chapter_title(isi or "", p),
-                    "isi": isi or "",
+                    "title": _chapter_title(content or "", p),
+                    "isi": content or "",
                     "hash": hash_,
                     "mtime": mtime,
-                    "words": len((isi or "").split()),
+                    "words": len((content or "").split()),
                     "scenes": _scenes_for(self.akar, cid)["scenes"],
                 })
 
@@ -2376,7 +2377,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 p = _cek_unduh(self.akar, self._satu(q, "path"))
                 lampiran = self._satu(q, "unduh") == "1"
                 disposisi = "attachment" if lampiran else "inline"
-                tipe = TEKS_UNDUH.get(p.suffix.lower(), "application/octet-stream")
+                tipe = DOWNLOAD_MIME.get(p.suffix.lower(), "application/octet-stream")
                 return self._kirim(200, p.read_bytes(), tipe, {
                     "Content-Disposition": f'{disposisi}; filename="{p.name}"'})
 
@@ -2387,14 +2388,14 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     raise GalatAPI(415, "biner", nama=p.name)
                 if p.stat().st_size > BATAS_BACA:
                     raise GalatAPI(413, "terlalu_besar", varian="berkas")
-                isi, hash_, mtime = publishing.read_file(p)
+                content, hash_, mtime = publishing.read_file(p)
                 self._json(200, {
                     "path": p.relative_to(self.akar).as_posix(),
-                    "isi": isi,
+                    "isi": content,
                     "hash": hash_,
                     "mtime": mtime,
-                    "kata": len(isi.split()),
-                    "baris": isi.count("\n") + (1 if isi else 0),
+                    "kata": len(content.split()),
+                    "baris": content.count("\n") + (1 if content else 0),
                 })
 
             if jalur == "/api/context":
@@ -2415,9 +2416,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             if jalur == "/api/check":
                 # Full check: notes now carry lines the panel can jump to, and
                 # they no longer block, so --ringkas would hide them entirely.
-                hasil = _jalankan(self.akar, ["check"])
-                hasil["rinci"] = _parse_check(hasil["keluaran"])
-                return self._json(200, hasil)
+                result = _jalankan(self.akar, ["check"])
+                result["rinci"] = _parse_check(result["keluaran"])
+                return self._json(200, result)
 
             if jalur == "/api/preview":
                 p = _cek_baca(self.akar, self._satu(q, "path"))
@@ -2429,15 +2430,15 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
             if jalur == "/api/history":
                 p = _cek_tulis(self.akar, self._satu(q, "path"))
-                versi = self._satu(q, "versi")
-                if versi:
-                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", versi):
+                version = self._satu(q, "versi")
+                if version:
+                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
                         raise GalatAPI(400, "versi_tidak_valid")
                     folder = _folder_riwayat(self.akar, p).resolve()
-                    sumber = (folder / versi).resolve()
+                    sumber = (folder / version).resolve()
                     if not sumber.is_relative_to(folder) or not sumber.is_file():
                         raise GalatAPI(404, "versi_tidak_ada")
-                    return self._json(200, {"versi": versi,
+                    return self._json(200, {"versi": version,
                                             "isi": sumber.read_text(encoding="utf-8")})
                 return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
                                         "versi": _daftar_riwayat(self.akar, p)})
@@ -2467,9 +2468,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
             if jalur == "/api/jobs":
                 with JOBS_LOCK:
-                    daftar = [_ringkas_job(j, penuh=False) for j in JOBS.values()]
-                daftar.sort(key=lambda x: x["id"], reverse=True)
-                return self._json(200, {"jobs": daftar[:10]})
+                    jobs = [_ringkas_job(j, penuh=False) for j in JOBS.values()]
+                jobs.sort(key=lambda x: x["id"], reverse=True)
+                return self._json(200, {"jobs": jobs[:10]})
 
             if jalur.startswith("/api/jobs/"):
                 jid = jalur.rsplit("/", 1)[-1]
@@ -2480,7 +2481,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
             raise GalatAPI(404, "tidak_ada", varian="endpoint", jalur=jalur)
 
-        # ------------------------------------------------------------ tulis
+        # ------------------------------------------------------------ writes
         def do_PUT(self):
             self.akar = ctx["akar"]
             try:
@@ -2490,9 +2491,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 data = self._badan()
                 jalur = urlparse(self.path).path
                 if jalur == "/api/workspace":
-                    # State UI portabel. Proyek legacy yang belum punya `.ncw/`
-                    # mengembalikan 200 no-op agar folder lama tidak berubah
-                    # mode hanya karena membuka Web UI.
+                    # Portable UI state. A legacy project without `.ncw/` gets
+                    # a 200 no-op so an old folder does not change mode just
+                    # because the Web UI was opened.
                     with _kunci_tulis(self.akar):
                         tersimpan = _workspace_save(self.akar, data.get("workspace", data))
                     return self._json(200, {
@@ -2501,8 +2502,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     })
                 if jalur.startswith("/api/chapters/"):
                     cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
-                    isi = data.get("isi")
-                    if not isinstance(isi, str):
+                    content = data.get("isi")
+                    if not isinstance(content, str):
                         raise GalatAPI(400, "isi_tidak_valid")
                     with _kunci_tulis(self.akar):
                         lama, hash_lama, _ = publishing.read_file(p)
@@ -2512,20 +2513,20 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                           "pesan": messages.t("ui.konflik.bab")},
                                 "sekarang": {"isi": lama or "", "hash": hash_lama},
                             })
-                        if lama is not None and lama != isi:
+                        if lama is not None and lama != content:
                             _snapshot_save(self.akar, cid, lama)
-                        publishing.write_atomic(p, isi)
+                        publishing.write_atomic(p, content)
                         _, hash_baru, mtime = publishing.read_file(p)
                     return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
-                                            "words": len(isi.split()),
-                                            "chars": len(isi)})
+                                            "words": len(content.split()),
+                                            "chars": len(content)})
                 if jalur == "/api/codex":
                     with _kunci_tulis(self.akar):
                         _write_novel(self.akar, data)
                     return self._json(200, _bootstrap(self.akar))
                 rel = str(data.get("path") or "")
-                isi = data.get("isi")
-                if not isinstance(isi, str):
+                content = data.get("isi")
+                if not isinstance(content, str):
                     raise GalatAPI(400, "isi_tidak_valid")
                 p = _cek_tulis(self.akar, rel)
                 with _kunci_tulis(self.akar):
@@ -2535,13 +2536,13 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                             "error": {"kode": "konflik", "pesan": messages.t("ui.konflik.berkas")},
                             "sekarang": {"isi": lama or "", "hash": hash_lama},
                         })
-                    if lama is not None and lama != isi:
+                    if lama is not None and lama != content:
                         _simpan_riwayat(self.akar, p, lama)
-                    publishing.write_atomic(p, isi)
+                    publishing.write_atomic(p, content)
                     _, hash_baru, mtime = publishing.read_file(p)
                 self._json(200, {"path": p.relative_to(self.akar).as_posix(), "hash": hash_baru,
-                                 "mtime": mtime, "kata": len(isi.split()),
-                                 "baris": isi.count("\n") + (1 if isi else 0)})
+                                 "mtime": mtime, "kata": len(content.split()),
+                                 "baris": content.count("\n") + (1 if content else 0)})
             except GalatAPI as e:
                 self._galat(e)
             except Exception as e:
@@ -2564,53 +2565,53 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     with _kunci_tulis(self.akar):
                         if p.exists():
                             raise GalatAPI(409, "bab_ada", cid=cid)
-                        isi = "# Bab %d\n\n" % nomor
-                        publishing.write_atomic(p, isi)
-                    return self._json(201, {"id": cid, "title": _chapter_title(isi, p),
-                                          "isi": isi, "words": len(isi.split())})
+                        content = "# Bab %d\n\n" % nomor
+                        publishing.write_atomic(p, content)
+                    return self._json(201, {"id": cid, "title": _chapter_title(content, p),
+                                          "isi": content, "words": len(content.split())})
                 if jalur == "/api/snapshots":
                     data = self._badan()
                     cid, p = _chapter_path(self.akar, data.get("chapter"), must_exist=True)
                     with _kunci_tulis(self.akar):
-                        isi = data.get("text")
-                        if not isinstance(isi, str):
-                            isi = p.read_text(encoding="utf-8")
-                        nama = _snapshot_save(self.akar, cid, isi)
-                    return self._json(201, {"name": nama, "snapshots": _snapshot_list(self.akar)})
+                        content = data.get("text")
+                        if not isinstance(content, str):
+                            content = p.read_text(encoding="utf-8")
+                        name = _snapshot_save(self.akar, cid, content)
+                    return self._json(201, {"name": name, "snapshots": _snapshot_list(self.akar)})
                 if jalur == "/api/codex/import":
                     # Server-side derivation only: never trust client entries,
                     # and never overwrite manual codex without `replace`.
                     data = self._badan()
                     with _kunci_tulis(self.akar):
-                        data_lama = _novel_raw(self.akar)
+                        old_data = _novel_raw(self.akar)
                         derived = _bible_codex(self.akar)
                         if not derived:
                             raise GalatAPI(404, "bible_kosong")
-                        if (_normalise_codex(data_lama.get("codex") or [])
+                        if (_normalise_codex(old_data.get("codex") or [])
                                 and data.get("replace") is not True):
                             return self._json(409, {"error": {
                                 "kode": "codex_ada",
                                 "pesan": messages.t("ui.codex.ada")}})
                         updates = {"codex": derived}
-                        voice = _bible_voice(self.akar, data_lama)
+                        voice = _bible_voice(self.akar, old_data)
                         if data.get("voice", True) and voice and not str(
-                                data_lama.get("voice_guide") or "").strip():
+                                old_data.get("voice_guide") or "").strip():
                             updates["voice_guide"] = voice
                         _write_novel(self.akar, updates)
                     return self._json(200, _bootstrap(self.akar))
                 if jalur == "/api/snapshots/restore":
                     data = self._badan()
-                    nama = str(data.get("name") or "")
+                    name = str(data.get("name") or "")
                     sumber_mode = str(data.get("source") or "ui")
                     if sumber_mode == "legacy":
                         cid = _chapter_id(data.get("chapter") or "")
-                        sumber = _legacy_snapshot_path(self.akar, cid, nama)
+                        sumber = _legacy_snapshot_path(self.akar, cid, name)
                     elif sumber_mode == "ui":
-                        m = SNAPSHOT_RE.match(nama)
+                        m = SNAPSHOT_RE.match(name)
                         if not m:
                             raise GalatAPI(400, "snapshot_tidak_valid", varian="nama")
                         folder = _snapshot_dir(self.akar).resolve()
-                        sumber = (folder / nama).resolve()
+                        sumber = (folder / name).resolve()
                         if not sumber.is_relative_to(folder) or not sumber.is_file():
                             raise GalatAPI(404, "snapshot_tidak_ada")
                         cid = m.group(1)
@@ -2624,11 +2625,11 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                 "pesan": messages.t("ui.konflik.bab")}})
                         if lama is not None and lama != sumber.read_text(encoding="utf-8"):
                             _snapshot_save(self.akar, cid, lama)
-                        isi = sumber.read_text(encoding="utf-8")
-                        publishing.write_atomic(p, isi)
+                        content = sumber.read_text(encoding="utf-8")
+                        publishing.write_atomic(p, content)
                         _, hash_baru, mtime = publishing.read_file(p)
                     return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
-                                            "isi": isi, "words": len(isi.split())})
+                                            "isi": content, "words": len(content.split())})
                 if jalur == "/api/ai/transform":
                     data = self._badan()
                     chat, konf, codex_ctx = _ai_chat(self.akar, data)
@@ -2645,8 +2646,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     return self._sse(aliran())
                 if jalur == "/api/publish":
                     with _kunci_tulis_eksekusi(self.akar):
-                        hasil = _publish(self.akar, self._badan())
-                    return self._json(200, hasil)
+                        result = _publish(self.akar, self._badan())
+                    return self._json(200, result)
                 if jalur == "/api/detect":
                     return self._json(200, _detect(self.akar, self._badan()))
                 if jalur == "/api/continuity/estimate":
@@ -2683,9 +2684,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     if not job:
                         raise GalatAPI(404, "job_tidak_ada", jid=jid)
                     job["diminta_batal"] = True
-                    # Kirim sinyal cepat ke process group agar cancellation tidak
-                    # bergantung pada output. Pengawas di _jalankan_job tetap
-                    # yang memimpin SIGTERM -> grace -> SIGKILL dan reaping.
+                    # Send a quick signal to the process group so cancellation
+                    # does not depend on output. The supervisor in _jalankan_job
+                    # still leads SIGTERM -> grace -> SIGKILL and reaping.
                     proses = job.get("_proses")
                     if proses is not None:
                         try:
@@ -2693,7 +2694,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         except OSError:
                             pass
                     elif job.get("pid"):
-                        # Fallback: petik PID tanpa membunuh server sendiri.
+                        # Fallback: signal the PID without killing the server itself.
                         pid = job["pid"]
                         if pid and pid != os.getpid():
                             try:
@@ -2705,29 +2706,29 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
                 if jalur == "/api/settings/llm":
                     data = self._badan()
-                    nilai = _baca_env_server()
+                    value = _baca_env_server()
                     base = str(data.get("base_url") or "").strip().rstrip("/")
                     model = str(data.get("model") or "").strip()
-                    kunci = str(data.get("api_key") or "").strip()
+                    key = str(data.get("api_key") or "").strip()
                     if base and not re.match(r"^https?://[A-Za-z0-9_.:\-/]+$", base):
                         raise GalatAPI(400, "base_tidak_valid")
                     if model and not re.fullmatch(r"[A-Za-z0-9._:/-]{1,80}", model):
                         raise GalatAPI(400, "model_tidak_valid")
-                    if kunci and len(kunci) < 8:
+                    if key and len(key) < 8:
                         raise GalatAPI(400, "kunci_terlalu_pendek")
                     if base:
-                        nilai["LLM_BASE_URL"] = base
+                        value["LLM_BASE_URL"] = base
                     if model:
-                        nilai["LLM_MODEL"] = model
-                    if kunci:
-                        nilai["LLM_API_KEY"] = kunci
+                        value["LLM_MODEL"] = model
+                    if key:
+                        value["LLM_API_KEY"] = key
                     if data.get("hapus_key"):
-                        nilai.pop("LLM_API_KEY", None)
-                    _simpan_env_server(nilai)
+                        value.pop("LLM_API_KEY", None)
+                    _simpan_env_server(value)
                     return self._json(200, {"ok": True,
-                                            "key_set": bool(nilai.get("LLM_API_KEY")),
-                                            "base_url": nilai.get("LLM_BASE_URL", writer.BASE_BAWAAN),
-                                            "model": nilai.get("LLM_MODEL", writer.MODEL_BAWAAN)})
+                                            "key_set": bool(value.get("LLM_API_KEY")),
+                                            "base_url": value.get("LLM_BASE_URL", writer.BASE_BAWAAN),
+                                            "model": value.get("LLM_MODEL", writer.MODEL_BAWAAN)})
 
                 if jalur == "/api/settings/test":
                     konf = writer.konfigurasi(self.akar, sertakan_proyek=False)
@@ -2735,9 +2736,9 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         raise GalatAPI(400, "kunci_kosong")
                     try:
                         model = writer.list_models(konf)
-                    except Exception as e:  # jaringan/HTTP: laporkan, jangan 500
-                        pesan = writer._sensor(str(e)[:700], konf)
-                        return self._json(200, {"ok": False, "pesan": pesan,
+                    except Exception as e:  # network/HTTP: report it, no 500
+                        message = writer._sensor(str(e)[:700], konf)
+                        return self._json(200, {"ok": False, "pesan": message,
                                                 "base_url": konf["base"]})
                     return self._json(200, {"ok": True, "jumlah": len(model),
                                             "contoh": model[:5], "base_url": konf["base"],
@@ -2749,11 +2750,11 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     bab = str(data.get("bab") or "").strip()
                     if not bab.isdigit() or not (1 <= int(bab) <= 999):
                         raise GalatAPI(400, "bab_tidak_valid", varian="nomor")
-                    nomor_bab = int(bab)
-                    draf = self.akar / "drafts" / f"bab-{nomor_bab:02d}.md"
-                    if not draf.exists():
-                        raise GalatAPI(404, "draf_tidak_ada", nomor=nomor_bab)
-                    target = self.akar / "chapters" / f"bab-{nomor_bab:02d}.md"
+                    chapter_number = int(bab)
+                    draft = self.akar / "drafts" / f"bab-{chapter_number:02d}.md"
+                    if not draft.exists():
+                        raise GalatAPI(404, "draf_tidak_ada", nomor=chapter_number)
+                    target = self.akar / "chapters" / f"bab-{chapter_number:02d}.md"
                     with _kunci_tulis_eksekusi(self.akar):
                         lama, hash_lama, _ = publishing.read_file(target)
                         if str(data.get("if_match") or "") != hash_lama:
@@ -2763,56 +2764,56 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                 "sekarang": {"isi": lama or "", "hash": hash_lama},
                             })
 
-                        if_match_draf = str(data.get("if_match_draf") or "").strip()
+                        if_match_draft = str(data.get("if_match_draf") or "").strip()
                         paksa = bool(data.get("paksa"))
                         try:
                             cfg = novel.muat(str(self.akar))
-                            cek = novel.check_draft(cfg, draf, nomor_bab=nomor_bab)
+                            check = novel.check_draft(cfg, draft, nomor_bab=chapter_number)
                         except (RuntimeError, SystemExit) as e:
-                            raise GalatAPI(422, "draf_tidak_terbaca", pesan=str(e)) from e
+                            raise GalatAPI(422, "draf_tidak_terbaca", message=str(e)) from e
 
-                        if if_match_draf and if_match_draf != cek["hash"]:
+                        if if_match_draft and if_match_draft != check["hash"]:
                             return self._json(409, {
                                 "error": {"kode": "draf_berubah",
                                           "pesan": messages.t("ui.konflik.draf_dimuat")},
-                                "sekarang": {"isi": cek["isi"], "hash": cek["hash"]},
+                                "sekarang": {"isi": check["isi"], "hash": check["hash"]},
                             })
 
-                        tinjau = list(cek["tinjau"])
-                        if cek["dialog_pendek"]:
+                        tinjau = list(check["tinjau"])
+                        if check["dialog_pendek"]:
                             tinjau.append("dialog pendek (bukan kegagalan)")
                         ringkasan_validasi = {
-                            "ok": cek["ok"],
-                            "masalah": cek["masalah"],
+                            "ok": check["ok"],
+                            "masalah": check["masalah"],
                             "tinjau": tinjau,
                         }
 
-                        if not cek["ok"] and not paksa:
-                            contoh = "; ".join(cek["masalah"][:3])
+                        if not check["ok"] and not paksa:
+                            contoh = "; ".join(check["masalah"][:3])
                             return self._json(422, {
                                 "error": {
                                     "kode": "validasi_gagal",
-                                    "pesan": (f"Draf memiliki {len(cek['masalah'])} masalah check "
+                                    "pesan": (f"Draf memiliki {len(check['masalah'])} masalah check "
                                               f"({contoh}). Perbaiki draf sebelum promote."),
                                 },
                                 "validasi": ringkasan_validasi,
                             })
 
-                        _, hash_draf_kini, _ = publishing.read_file(draf)
-                        if hash_draf_kini != cek["hash"]:
+                        _, hash_draf_kini, _ = publishing.read_file(draft)
+                        if hash_draf_kini != check["hash"]:
                             return self._json(409, {
                                 "error": {"kode": "draf_berubah",
                                           "pesan": messages.t("ui.konflik.draf_validasi")},
                             })
 
-                        isi = cek["isi"]
-                        # Snapshot berjalan DI DALAM lock yang sama; karena
-                        # kunci_proyek reentrant per-thread, panggilan snapshot ->
-                        # CLI -> _jalankan tidak deadlock.
+                        content = check["isi"]
+                        # The snapshot runs INSIDE the same lock; because the
+                        # project lock is reentrant per thread, the snapshot ->
+                        # CLI -> _jalankan call does not deadlock.
                         snap = _wajib_snapshot(self.akar, "sebelum-promote")
 
-                        _, hash_draf_akhir, _ = publishing.read_file(draf)
-                        if hash_draf_akhir != cek["hash"]:
+                        _, hash_draf_akhir, _ = publishing.read_file(draft)
+                        if hash_draf_akhir != check["hash"]:
                             return self._json(409, {
                                 "error": {"kode": "draf_berubah",
                                           "pesan": messages.t("ui.konflik.draf_pasca_validasi")},
@@ -2824,13 +2825,13 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                           "pesan": messages.t("ui.konflik.bab_promote")},
                             })
 
-                        if lama is not None and lama != isi:
+                        if lama is not None and lama != content:
                             _simpan_riwayat(self.akar, target, lama)
-                        publishing.write_atomic(target, isi)
+                        publishing.write_atomic(target, content)
                         _, hash_baru, mtime = publishing.read_file(target)
                         return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
                                                 "hash": hash_baru, "mtime": mtime,
-                                                "kata": cek["kata"],
+                                                "kata": check["kata"],
                                                 "snapshot": snap["keluaran"],
                                                 "validasi": ringkasan_validasi})
 
@@ -2842,11 +2843,11 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if jalur == "/api/history/restore":
                     data = self._badan()
                     p = _cek_tulis(self.akar, str(data.get("path") or ""))
-                    versi = str(data.get("versi") or "")
-                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", versi):
+                    version = str(data.get("versi") or "")
+                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
                         raise GalatAPI(400, "versi_tidak_valid")
                     folder = _folder_riwayat(self.akar, p).resolve()
-                    sumber = (folder / versi).resolve()
+                    sumber = (folder / version).resolve()
                     if not sumber.is_relative_to(folder) or not sumber.is_file():
                         raise GalatAPI(404, "versi_tidak_ada")
                     with _kunci_tulis_eksekusi(self.akar):
@@ -2856,15 +2857,15 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                 "error": {"kode": "konflik", "pesan": messages.t("ui.konflik.berkas")},
                                 "sekarang": {"isi": lama or "", "hash": hash_lama},
                             })
-                        isi = sumber.read_text(encoding="utf-8")
+                        content = sumber.read_text(encoding="utf-8")
                         snap = _wajib_snapshot(self.akar, "sebelum-restore")
-                        if lama is not None and lama != isi:
+                        if lama is not None and lama != content:
                             _simpan_riwayat(self.akar, p, lama)
-                        publishing.write_atomic(p, isi)
+                        publishing.write_atomic(p, content)
                         _, hash_baru, mtime = publishing.read_file(p)
                         return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
                                                 "hash": hash_baru, "mtime": mtime,
-                                                "kata": len(isi.split()),
+                                                "kata": len(content.split()),
                                                 "snapshot": snap["keluaran"]})
                 raise GalatAPI(404, "tidak_ada", varian="endpoint", jalur=jalur)
             except GalatAPI as e:
@@ -2876,11 +2877,11 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
 
 def _perintah_mesin_pdf():
-    """Saran pemasangan mesin PDF; hanya teks, tidak pernah dijalankan server.
+    """PDF engine install suggestions; text only, the server never runs them.
 
-    Nama paket berbeda antara apt (Ubuntu/Debian) dan pkg (Termux): apt memakai
-    ``texlive-fonts-recommended`` bertanda hubung. Perintah apt diverifikasi
-    terhadap image proot Ubuntu yang dipakai proyek ini.
+    Package names differ between apt (Ubuntu/Debian) and pkg (Termux): apt uses
+    the hyphenated ``texlive-fonts-recommended``. The apt command is verified
+    against the proot Ubuntu image this project uses.
     """
     termux = os.environ.get("PREFIX", "").startswith("/data/data/com.termux")
     linux = sys.platform.startswith("linux")
@@ -2918,8 +2919,8 @@ def _info_proyek(p):
 
 
 def _daftar_proyek(roots):
-    """Proyek di root yang diizinkan: root itu sendiri dan anak-anaknya."""
-    hasil = []
+    """Projects under an allowed root: the root itself and its children."""
+    result = []
     for r in roots:
         kandidat = [r]
         try:
@@ -2927,31 +2928,31 @@ def _daftar_proyek(roots):
         except OSError:
             continue
         for c in kandidat:
-            if project_paths.projects_present(c) and c not in hasil:
-                hasil.append(c)
-    return sorted(hasil, key=lambda x: str(x).lower())
+            if project_paths.projects_present(c) and c not in result:
+                result.append(c)
+    return sorted(result, key=lambda x: str(x).lower())
 
 
 GALAT_KONEKSI = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)
 
 
 class ServerWeb(ThreadingHTTPServer):
-    """ThreadingHTTPServer yang tidak berisik saat peramban menutup koneksi.
+    """ThreadingHTTPServer that stays quiet when the browser closes a socket.
 
-    Reload, tab ditutup, atau tombol Back membuat klien memutus socket ketika
-    server masih membaca. Itu bukan kesalahan server, jadi tidak perlu
-    traceback; galat lain tetap dilaporkan seperti biasa.
+    Reload, a closed tab, or the Back button makes the client drop the socket
+    while the server is still reading. That is not a server error, so no
+    traceback is needed; other errors are still reported as usual.
     """
 
     daemon_threads = True
-    # Handler thread bersifat daemon dan dikuras eksplisit lewat
-    # drain_handlers(). Jangan biarkan server_close() menunggu thread tanpa
-    # batas pada versi Python yang men-track thread daemon.
+    # Handler threads are daemons and are drained explicitly through
+    # drain_handlers(). Do not let server_close() wait on threads without a
+    # bound on Python versions that track daemon threads.
     block_on_close = False
 
     def __init__(self, *args, **kwargs):
         self._handler_condition = threading.Condition()
-        # dict, bukan set: token per-request dengan pop(key, default) idempotent.
+        # dict, not set: a per-request token makes pop(key, default) idempotent.
         self._handlers = {}
         self._closing = False
         self._serve_ready = threading.Event()
@@ -2963,25 +2964,25 @@ class ServerWeb(ThreadingHTTPServer):
         self._serve_ready.set()
 
     def tunggu_siap(self, timeout):
-        """Tunggu sampai serve_forever benar-benar masuk loop."""
+        """Wait until serve_forever has actually entered its loop."""
         return self._serve_ready.wait(timeout)
 
     def loop_berjalan(self):
         return self._serve_started
 
     def serve_forever(self, poll_interval=0.5):
-        # Reset latch saat loop keluar pada jalur apa pun. Tanpa ini,
-        # loop_berjalan() tetap True setelah loop mati dan shutdown() bisa
-        # menunggu event yang tidak akan pernah di-set lagi.
+        # Reset the latch when the loop exits on any path. Without this,
+        # loop_berjalan() stays True after the loop dies and shutdown() may
+        # wait on an event that will never be set again.
         try:
             super().serve_forever(poll_interval)
         finally:
             self._serve_started = False
 
     def process_request(self, request, client_address):
-        # Reservasi SEBELUM thread dibuat/dijalankan. Token per-request membuat
-        # decrement idempotent: pop(request) aman dipanggil dua kali dan tidak
-        # pernah menghasilkan counter negatif.
+        # Reserve BEFORE the thread is created/started. The per-request token
+        # makes the decrement idempotent: pop(request) is safe twice and never
+        # drives the counter negative.
         with self._handler_condition:
             closing = self._closing
             if not closing:
@@ -2992,7 +2993,7 @@ class ServerWeb(ThreadingHTTPServer):
         try:
             super().process_request(request, client_address)
         except BaseException:
-            # Startup thread gagal: batalkan reservasi, lalu teruskan error.
+            # Thread startup failed: undo the reservation, then re-raise.
             with self._handler_condition:
                 self._handlers.pop(request, None)
                 self._handler_condition.notify_all()
@@ -3027,7 +3028,7 @@ class ServerWeb(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None,
+def make_server(akar, host="127.0.0.1", port=8080, token="", allow=None,
                 skema="http", origin_tambahan=None):
     akar = Path(akar).resolve()
     if not akar.is_dir():
@@ -3043,12 +3044,12 @@ def buat_server(akar, host="127.0.0.1", port=8080, token="", allow=None,
     diizinkan = {"127.0.0.1", "localhost", "::1"}
     if host not in diizinkan:
         diizinkan.add(host)
-    # Bind dulu agar port AKTUAL (termasuk port 0 acak) diketahui, lalu bangun
-    # himpunan origin yang diizinkan dari port itu dan pasang handler final.
-    srv = ServerWeb((host, port), buat_handler(ctx, token, diizinkan))
+    # Bind first so the ACTUAL port (including a random port 0) is known, then
+    # build the allowed origin set from that port and install the final handler.
+    srv = ServerWeb((host, port), make_handler(ctx, token, diizinkan))
     port_aktual = srv.server_address[1]
     origin_ok = _set_origin_diizinkan(diizinkan, skema, port_aktual, origin_tambahan)
-    srv.RequestHandlerClass = buat_handler(ctx, token, diizinkan, origin_ok)
+    srv.RequestHandlerClass = make_handler(ctx, token, diizinkan, origin_ok)
     return srv
 
 
@@ -3082,16 +3083,16 @@ def main(argv=None):
         return 2
 
     try:
-        server = buat_server(args.dir, args.host, args.port, token, allow=args.allow)
+        server = make_server(args.dir, args.host, args.port, token, allow=args.allow)
     except GalatAPI as e:
-        print(messages.t("cli.error_prefix", galat=e.pesan))
+        print(messages.t("cli.error_prefix", galat=e.message))
         return 2
     except OSError as e:
         print(messages.t("web.port_failed", host=args.host, port=args.port, galat=e))
         return 2
 
-    alamat = server.server_address
-    print(messages.t("web.ready", host=alamat[0], port=alamat[1]))
+    address = server.server_address
+    print(messages.t("web.ready", host=address[0], port=address[1]))
     print(messages.t("web.project", path=Path(args.dir).resolve()))
     if token:
         print(messages.t("web.token_active"))
