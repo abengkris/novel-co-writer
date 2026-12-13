@@ -622,7 +622,7 @@ def _baca_env_server():
     p = _env_server()
     if not p.exists():
         return {}
-    return writer._dari_berkas(p)
+    return writer._from_file(p)
 
 
 def _simpan_env_server(value):
@@ -1458,7 +1458,7 @@ def _continuity_estimate(akar, payload):
     bahan = _continuity_bahan(akar, payload)
     if not bahan["naskah"].strip():
         raise GalatAPI(400, "audit_kosong")
-    konf = writer.konfigurasi(akar, sertakan_proyek=False)
+    konf = writer.konfigurasi(akar, include_project=False)
     model = str(payload.get("model") or "").strip() or konf["model"]
     masuk = writer.perkiraan_token(bahan["ctx"])
     keluar = writer.perkiraan_token(writer.instruksi_audit(bahan["bab"])) + \
@@ -1488,7 +1488,7 @@ def _continuity_check(akar, payload):
     bahan = _continuity_bahan(akar, payload)
     if not bahan["naskah"].strip():
         raise GalatAPI(400, "audit_kosong")
-    konf = writer.konfigurasi(akar, sertakan_proyek=False)
+    konf = writer.konfigurasi(akar, include_project=False)
     if not konf["key"]:
         raise GalatAPI(400, "kunci_llm")
     model = str(payload.get("model") or "").strip()
@@ -1561,7 +1561,7 @@ def _ai_chat(akar, payload):
     parts.append("INSTRUKSI:\n" + instruksi)
     parts.append("Balas HANYA teks pengganti.")
     prompt = "\n\n".join(parts)[:AI_MAX_PROMPT_CHARS]
-    konf = writer.konfigurasi(akar, sertakan_proyek=False)
+    konf = writer.konfigurasi(akar, include_project=False)
     if not konf["key"]:
         raise GalatAPI(400, "kunci_llm")
     return {"model": konf["model"], "stream": True,
@@ -2444,7 +2444,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                         "versi": _daftar_riwayat(self.akar, p)})
 
             if jalur == "/api/settings":
-                konf = writer.konfigurasi(self.akar, sertakan_proyek=False)
+                konf = writer.konfigurasi(self.akar, include_project=False)
                 envs = _baca_env_server()
                 pangram = (os.environ.get("PANGRAM_API_KEY")
                            or envs.get("PANGRAM_API_KEY") or "")
@@ -2731,7 +2731,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                             "model": value.get("LLM_MODEL", writer.MODEL_BAWAAN)})
 
                 if jalur == "/api/settings/test":
-                    konf = writer.konfigurasi(self.akar, sertakan_proyek=False)
+                    konf = writer.konfigurasi(self.akar, include_project=False)
                     if not konf["key"]:
                         raise GalatAPI(400, "kunci_kosong")
                     try:

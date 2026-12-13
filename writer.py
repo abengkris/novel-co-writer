@@ -11,11 +11,11 @@ Configuration (priority order, first wins):
 1. environment variables ``LLM_API_KEY``, ``LLM_BASE_URL``, ``LLM_MODEL``
 2. ``~/.config/novel-co-writer/env`` (user configuration)
 3. project ``.ncw/secrets.env``, then ``.env`` at the project root
-   (CLI only / ``sertakan_proyek=True``)
+   (CLI only / ``include_project=True``)
 4. application defaults
 
 An empty value counts as "unset" and falls through to the next source.
-The Web UI calls ``konfigurasi(..., sertakan_proyek=False)`` so only server
+The Web UI calls ``konfigurasi(..., include_project=False)`` so only server
 credentials are used (process env + user + defaults), never the project env
 files (``.env`` or ``.ncw/secrets.env``).
 
@@ -52,7 +52,7 @@ def config_dir():
     return Path(env) if env else Path.home() / ".config" / "novel-co-writer"
 
 
-def _dari_berkas(path):
+def _from_file(path):
     """Read KEY=VALUE pairs from a .env-style file."""
     return project_paths.read_env_file(path)
 
@@ -66,7 +66,7 @@ def _timeout_valid(mentah, bawaan):
     return value if value > 0 else bawaan
 
 
-def _berkas_proyek(akar):
+def _project_files(akar):
     """Project-level env files, ordered high -> low priority.
 
     ``.ncw/secrets.env`` overrides ``.env`` at the project root so one project
@@ -80,23 +80,23 @@ def _berkas_proyek(akar):
     return result
 
 
-def konfigurasi(akar=None, *, sertakan_proyek=True):
+def konfigurasi(akar=None, *, include_project=True):
     """Merge configuration sources, first priority wins.
 
     Order: process env > user configuration > project ``.ncw/secrets.env`` >
     ``<akar>/.env`` > defaults. ``secrets.env`` is deliberately Git-ignored so
     per-project keys never get committed and never disturb the ``NOVEL_CONFIG_DIR``
     isolation in tests.
-    ``sertakan_proyek=False`` (used by the Web UI) skips the project files so
+    ``include_project=False`` (used by the Web UI) skips the project files so
     only server credentials are used. ``./.env`` (working directory) is
     deliberately NOT read. An empty value counts as unset and falls through to
     the next source. Keys are never printed.
     """
     sumber = []  # each item: {name: value} — ordered high -> low priority
-    sumber.append(_dari_berkas(config_dir() / "env"))          # user (higher)
-    if akar and sertakan_proyek:
-        for berkas in _berkas_proyek(akar):
-            sumber.append(_dari_berkas(berkas))                # project (lower)
+    sumber.append(_from_file(config_dir() / "env"))          # user (higher)
+    if akar and include_project:
+        for berkas in _project_files(akar):
+            sumber.append(_from_file(berkas))                # project (lower)
 
     def get(name, bawaan=""):
         dari_env = os.environ.get(name)
@@ -155,7 +155,7 @@ def _permintaan(url, konf, data=None):
     return req
 
 
-def _pesan_http(e, url, saran=True, konf=None):
+def _http_error_message(e, url, saran=True, konf=None):
     """HTTP error message: status, response body, and check steps.
 
     When ``konf`` is given, the API key is redacted from all text (a provider
@@ -179,7 +179,7 @@ def _pesan_http(e, url, saran=True, konf=None):
     return _sensor(result, konf) if konf is not None else result
 
 
-def _pesan_url(e, url, konf=None):
+def _url_error_message(e, url, konf=None):
     """Connection error message (URLError); redacts the key when ``konf`` is given."""
     message = messages.t("writer.url_error", url=url, reason=e.reason)
     return _sensor(message, konf) if konf is not None else message
@@ -194,9 +194,9 @@ def _uji_chat(konf):
         with urllib.request.urlopen(_permintaan(url, konf, badan), timeout=30) as r:
             r.read(2048)
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_pesan_http(e, url, saran=False, konf=konf)) from e
+        raise RuntimeError(_http_error_message(e, url, saran=False, konf=konf)) from e
     except urllib.error.URLError as e:
-        raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
+        raise RuntimeError(_url_error_message(e, url, konf=konf)) from e
     return True
 
 
@@ -205,7 +205,7 @@ def _angka(n):
     return f"{n:,}".replace(",", ".") if isinstance(n, int) else str(n or "")
 
 
-def _pesan_tanpa_isi(data, message, konf):
+def _empty_reply_message(data, message, konf):
     """Actionable error when the provider sends an empty `content`.
 
     Reasoning models (e.g. deepseek-v4.1-flash) spend the whole `max_tokens`
@@ -261,9 +261,9 @@ def complete(chat, konf, timeout=None):
                                     timeout=timeout or konf["timeout"]) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        sys.exit(messages.t("writer.reply_rejected", detail=_pesan_http(e, url, konf=konf)))
+        sys.exit(messages.t("writer.reply_rejected", detail=_http_error_message(e, url, konf=konf)))
     except urllib.error.URLError as e:
-        sys.exit(_pesan_url(e, konf["base"], konf=konf))
+        sys.exit(_url_error_message(e, konf["base"], konf=konf))
     try:
         message = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
@@ -271,7 +271,7 @@ def complete(chat, konf, timeout=None):
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, str) and content.strip():
         return content
-    raise TanpaNaskah(_pesan_tanpa_isi(data, message, konf))
+    raise TanpaNaskah(_empty_reply_message(data, message, konf))
 
 
 def list_models(konf):
@@ -286,7 +286,7 @@ def list_models(konf):
         with urllib.request.urlopen(_permintaan(url, konf), timeout=30) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        models_message = _pesan_http(e, url, konf=konf)
+        models_message = _http_error_message(e, url, konf=konf)
         if e.code not in (400, 403, 404, 405):
             raise RuntimeError(models_message) from e
         try:
@@ -295,7 +295,7 @@ def list_models(konf):
             raise RuntimeError(messages.t("writer.chat_probe_failed", pesan=models_message, galat=e2)) from e
         return []
     except urllib.error.URLError as e:
-        raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
+        raise RuntimeError(_url_error_message(e, url, konf=konf)) from e
     return [m.get("id", "") for m in data.get("data", []) if m.get("id")]
 
 
@@ -311,9 +311,9 @@ def stream_chat(chat, konf, timeout=None):
         resp = urllib.request.urlopen(_permintaan(url, konf, badan),
                                       timeout=timeout or konf["timeout"])
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_pesan_http(e, url, konf=konf)) from e
+        raise RuntimeError(_http_error_message(e, url, konf=konf)) from e
     except urllib.error.URLError as e:
-        raise RuntimeError(_pesan_url(e, konf["base"], konf=konf)) from e
+        raise RuntimeError(_url_error_message(e, konf["base"], konf=konf)) from e
     with resp:
         for mentah in resp:
             lines = mentah.decode("utf-8", "replace").strip()
@@ -403,7 +403,7 @@ def pisah_variasi(teks):
     return [b.strip() for b in parts if b.strip()][:3]
 
 
-def _istilah_codex(entri):
+def _codex_terms(entri):
     result = []
     for kandidat in [entri.get("name")] + list(entri.get("aliases") or []):
         teks = str(kandidat or "").strip()
@@ -412,12 +412,12 @@ def _istilah_codex(entri):
     return result
 
 
-def _pola_istilah(terms):
+def _term_pattern(terms):
     return r"(?<!\w)" + re.escape(terms) + r"(?!\w)"
 
 
 def _cocok(terms, teks):
-    return any(re.search(_pola_istilah(x), teks, re.I) for x in terms)
+    return any(re.search(_term_pattern(x), teks, re.I) for x in terms)
 
 
 def _jarak_ke_pilihan(terms, teks, start, end):
@@ -428,7 +428,7 @@ def _jarak_ke_pilihan(terms, teks, start, end):
     """
     terbaik = None
     for name in terms:
-        for m in re.finditer(_pola_istilah(name), teks, re.I):
+        for m in re.finditer(_term_pattern(name), teks, re.I):
             if m.start() >= start and m.end() <= end:
                 jarak = 0
             elif m.start() >= end:
@@ -459,7 +459,7 @@ def extract_codex_context(codex, text, start, end, *,
     sekitar = text[max(0, start - window):start] + "\n" + text[end:end + window]
     kandidat = []
     for entri in codex or []:
-        terms = _istilah_codex(entri)
+        terms = _codex_terms(entri)
         if not terms:
             continue
         if _cocok(terms, selected):
@@ -612,10 +612,10 @@ def profil_codex_relevan(akar, cfg, teks, maks=PROFIL_CODEX_MAKS):
         return ""
     skor = []
     for entri in _entri_profil(akar, cfg):
-        terms = _istilah_codex(entri)
+        terms = _codex_terms(entri)
         jumlah = 0
         for name in terms:
-            jumlah += len(re.findall(_pola_istilah(name), teks, re.I))
+            jumlah += len(re.findall(_term_pattern(name), teks, re.I))
         if jumlah:
             skor.append((jumlah, entri))
     skor.sort(key=lambda x: (-x[0], x[1]["name"]))
@@ -638,7 +638,7 @@ def profil_codex_relevan(akar, cfg, teks, maks=PROFIL_CODEX_MAKS):
     return "\n".join(lines)
 
 
-def _ringkas_bab_lalu(p):
+def _previous_chapter_summary(p):
     """Opening and closing sentence of a previous chapter, as a stand-in summary."""
     teks = _baca_aman(p)
     teks = re.sub(r"^#.*$", "", teks, flags=re.M)
@@ -677,7 +677,7 @@ def chapter_profile_text(akar, cfg, bab):
         semua = []
     for p in semua:
         if publishing.chapter_number(p) < bab:
-            parts.append(_ringkas_bab_lalu(p))
+            parts.append(_previous_chapter_summary(p))
     return "\n\n".join(x for x in parts if str(x).strip())
 
 
@@ -692,10 +692,10 @@ def codex_profile_for_chapter(akar, cfg, bab, maks=PROFIL_CODEX_MAKS):
 
 
 
-def _instruksi(bab, maks_kata):
+def _instruksi(bab, max_words):
     return (
         f"Tulis Bab {bab} sekarang.\n"
-        f"- Target {maks_kata} kata (boleh ±10%).\n"
+        f"- Target {max_words} kata (boleh ±10%).\n"
         f"- Awali dengan heading '# Bab {bab} — <judul>' memakai judul dari rencana.\n"
         "- Satu adegan per bagian, dialog memakai tanda kutip lurus, narasi orang ketiga.\n"
         "- Jangan menulis ringkasan atau catatan di luar naskah."
@@ -713,7 +713,7 @@ def _bersihkan(jawaban, bab, title):
     return teks.rstrip() + "\n"
 
 
-def _judul_dari_konteks(konteks, bab):
+def _title_from_context(konteks, bab):
     m = re.search(r"^- Judul bab:\s*(.+)$", konteks, re.M)
     title = m.group(1).strip() if m else ""
     return title if title and title != "belum ada" else f"Bab {bab}"
@@ -738,12 +738,12 @@ def cmd_write(args):
 
     kode, konteks, galat = novel.run(
         ["--dir", str(akar), "context", str(bab), "--cetak",
-         "--maks-kata", str(args.maks_kata)]
+         "--maks-kata", str(args.max_words)]
     )
     if kode != 0:
         sys.exit((galat or konteks or messages.t("writer.context_failed")).strip())
 
-    title = _judul_dari_konteks(konteks, bab)
+    title = _title_from_context(konteks, bab)
     message = [{"role": "system", "content": SISTEM}]
     if args.dengan_skill:
         skill = Path(__file__).resolve().parent / "SKILL.md"
@@ -849,7 +849,7 @@ def perkiraan_biaya(tokens_in, tokens_out, harga):
     return tokens_in * masuk / 1_000_000 + tokens_out * keluar / 1_000_000
 
 
-def _baris_tabel(teks):
+def _table_row(teks):
     """Markdown table rows as lists of cells; separator rows are skipped."""
     result = []
     for lines in str(teks or "").splitlines():
@@ -886,7 +886,7 @@ def klasifikasi_benang(teks, bab=None):
 
     Rows whose "Bab N" reference is later than the audited chapter are skipped.
     """
-    total = _baris_tabel(teks)
+    total = _table_row(teks)
     if not total:
         return {"open": [], "closed": [], "mixed": [], "header": []}
     kepala, content = total[0], total[1:]
@@ -966,7 +966,7 @@ def kumpulkan_konteks_audit(akar, cfg, bab, codex):
         m = re.search(r"bab-(\d+)", p.stem)
         if not m or int(m.group(1)) >= bab:
             continue
-        ringkas = _ringkas_bab_lalu(p)
+        ringkas = _previous_chapter_summary(p)
         if ringkas:
             lalu.append("- Bab %d: %s" % (int(m.group(1)), ringkas))
     parts.append(("summary", "RINGKASAN BAB SEBELUMNYA:\n" + ("\n".join(lalu)
@@ -1073,9 +1073,9 @@ def complete_safe(chat, konf, timeout=None):
                                     timeout=timeout or konf["timeout"]) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        raise RuntimeError(_pesan_http(e, url, konf=konf)) from e
+        raise RuntimeError(_http_error_message(e, url, konf=konf)) from e
     except urllib.error.URLError as e:
-        raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
+        raise RuntimeError(_url_error_message(e, url, konf=konf)) from e
     except (OSError, ValueError) as e:
         raise RuntimeError(_sensor(messages.t("writer.reply_unreadable", galat=e), konf)) from e
     try:
@@ -1085,7 +1085,7 @@ def complete_safe(chat, konf, timeout=None):
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, str) and content.strip():
         return content
-    raise RuntimeError(_sensor(_pesan_tanpa_isi(data, message, konf), konf))
+    raise RuntimeError(_sensor(_empty_reply_message(data, message, konf), konf))
 
 
 def register(sub):
@@ -1101,7 +1101,7 @@ def register(sub):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("bab", type=int, help=messages.t("help.write.bab"))
-    p.add_argument("--maks-kata", type=int, default=MAX_WORDS_DEFAULT,
+    p.add_argument("--maks-kata", dest="max_words", type=int, default=MAX_WORDS_DEFAULT,
                    help=messages.t("help.write.maks-kata", default=MAX_WORDS_DEFAULT))
     p.add_argument("--target", type=int, default=1500, help=messages.t("help.write.target"))
     p.add_argument("--maks-token", type=int, default=0, dest="maks_token",

@@ -562,17 +562,17 @@ class PrioritasKonfigurasiTest(unittest.TestCase):
 
     # D. Context -----------------------------------------------------------
     def test_d_sertakan_proyek_false_hanya_server(self):
-        # CLI (default) membaca .env proyek; Web UI (sertakan_proyek=False) tidak.
+        # CLI (default) membaca .env proyek; Web UI (include_project=False) tidak.
         self._tulis(self.user / "env", "LLM_API_KEY=USER_K\nLLM_MODEL=user-m\n")
         self._tulis(self.proj / ".env", "LLM_API_KEY=PROJ_K\nLLM_MODEL=proj-m\n")
-        server = writer.konfigurasi(str(self.proj), sertakan_proyek=False)
+        server = writer.konfigurasi(str(self.proj), include_project=False)
         self.assertEqual((server["key"], server["model"]), ("USER_K", "user-m"))
         cli = writer.konfigurasi(str(self.proj))
         self.assertEqual((cli["key"], cli["model"]), ("USER_K", "user-m"))  # pengguna tetap menang
         # tanpa konfig pengguna, CLI pakai proyek sedangkan server tidak (default).
         (self.user / "env").unlink()
         cli2 = writer.konfigurasi(str(self.proj))
-        server2 = writer.konfigurasi(str(self.proj), sertakan_proyek=False)
+        server2 = writer.konfigurasi(str(self.proj), include_project=False)
         self.assertEqual(cli2["key"], "PROJ_K")
         self.assertEqual(server2["key"], "")
 

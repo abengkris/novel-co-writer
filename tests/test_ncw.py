@@ -306,31 +306,31 @@ class SecretsEnvTest(unittest.TestCase):
 
     def test_secrets_env_dipakai(self):
         self._tulis("secrets.env", "LLM_API_KEY=proyek-rahasia\n")
-        konf = writer.konfigurasi(self.proyek, sertakan_proyek=True)
+        konf = writer.konfigurasi(self.proyek, include_project=True)
         self.assertEqual(konf["key"], "proyek-rahasia")
 
     def test_secrets_env_menimpa_dotenv_proyek(self):
         self._tulis("secrets.env", "LLM_API_KEY=dari-secrets\n")
         (self.proyek / ".env").write_text("LLM_API_KEY=dari-dotenv\n", encoding="utf-8")
-        konf = writer.konfigurasi(self.proyek, sertakan_proyek=True)
+        konf = writer.konfigurasi(self.proyek, include_project=True)
         self.assertEqual(konf["key"], "dari-secrets")
 
     def test_os_environ_menang_atas_secrets_env(self):
         self._tulis("secrets.env", "LLM_API_KEY=dari-secrets\n")
         os.environ["LLM_API_KEY"] = "dari-env"
-        konf = writer.konfigurasi(self.proyek, sertakan_proyek=True)
+        konf = writer.konfigurasi(self.proyek, include_project=True)
         self.assertEqual(konf["key"], "dari-env")
 
     def test_config_pengguna_menang_atas_secrets_env(self):
         self.cfg_dir.mkdir(parents=True)
         (self.cfg_dir / "env").write_text("LLM_API_KEY=dari-global\n", encoding="utf-8")
         self._tulis("secrets.env", "LLM_API_KEY=dari-secrets\n")
-        konf = writer.konfigurasi(self.proyek, sertakan_proyek=True)
+        konf = writer.konfigurasi(self.proyek, include_project=True)
         self.assertEqual(konf["key"], "dari-global")
 
     def test_web_ui_tidak_membaca_secrets_proyek(self):
         self._tulis("secrets.env", "LLM_API_KEY=proyek-rahasia\n")
-        konf = writer.konfigurasi(self.proyek, sertakan_proyek=False)
+        konf = writer.konfigurasi(self.proyek, include_project=False)
         self.assertEqual(konf["key"], "", "Web UI hanya boleh pakai kredensial server")
 
 

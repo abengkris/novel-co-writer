@@ -2344,7 +2344,7 @@ def cmd_context(args):
     # The word budget is computed from what is left after the header and
     # instructions, so the file total stays close to --maks-kata.
     overhead = len("\n".join(kepala + ekor).split())
-    sisa = max(args.maks_kata - overhead, 120)
+    sisa = max(args.max_words - overhead, 120)
     total_jatah = sum(j for _, _, j in parts)
     skala = (sisa / total_jatah) if total_jatah > sisa else 1.0
     dipotong = []
@@ -2366,11 +2366,11 @@ def cmd_context(args):
         out = akar / args.out / f"bab-{bab:02d}.md"
         write(out, teks)
         print(messages.t("cli.context_written", bab=bab, path=out, kata=word_count))
-        if word_count > args.maks_kata:
-            print(messages.t("cli.context_over_budget", kata=word_count, maks=args.maks_kata))
+        if word_count > args.max_words:
+            print(messages.t("cli.context_over_budget", kata=word_count, maks=args.max_words))
         if dipotong:
             print(messages.t("cli.context_cut", daftar=", ".join(dipotong)))
-            print(messages.t("cli.context_raise", maks=args.maks_kata))
+            print(messages.t("cli.context_raise", maks=args.max_words))
     return 0
 
 
@@ -2672,7 +2672,7 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("bab", type=int, help=messages.t("help.context.bab"))
-    p.add_argument("--maks-kata", type=int, default=1200,
+    p.add_argument("--maks-kata", dest="max_words", type=int, default=1200,
                    help=messages.t("help.context.maks-kata"))
     p.add_argument("--out", default="output/konteks",
                    help=messages.t("help.context.out"))
