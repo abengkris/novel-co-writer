@@ -403,6 +403,13 @@ class TataLetakBaruTest(unittest.TestCase):
             halaman.wait_for_function(
                 "() => document.querySelectorAll('#diff-variants button').length === 3",
                 timeout=8000)
+            # The card fills #diff-proposal after the variants exist and enables
+            # #diff-replace only when the text has arrived; reading the textarea
+            # before that yields the localized "waiting" placeholder.
+            halaman.wait_for_function(
+                "() => { const b = document.querySelector('#diff-replace');"
+                " return !!b && !b.disabled; }",
+                timeout=8000)
 
         def sunting_dan_pilih(teks, awal, akhir):
             terpilih["teks"] = teks[awal:akhir]
