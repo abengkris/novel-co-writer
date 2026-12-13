@@ -1,26 +1,28 @@
+# language: en
 #!/usr/bin/env python3
-"""Penulis draf bab lewat LLM OpenAI-compatible — satu panggilan per bab.
+"""Draft-chapter writer over an OpenAI-compatible LLM — one call per chapter.
 
-Modul ini opsional. Tanpa API key, seluruh fitur lain tetap berjalan. Draf selalu
-ditulis ke ``drafts/bab-NN.md``, tidak pernah langsung ke ``chapters/``; promosi
-dilakukan manusia (CLI: salin manual, Web UI: tombol Promote).
+This module is optional. Without an API key, every other feature keeps working.
+Drafts are always written to ``drafts/bab-NN.md``, never straight into
+``chapters/``; promotion is a human decision (CLI: copy by hand, Web UI: the
+Promote button).
 
-Konfigurasi (urutan prioritas, pertama menang):
-1. variabel lingkungan ``LLM_API_KEY``, ``LLM_BASE_URL``, ``LLM_MODEL``
-2. ``~/.config/novel-co-writer/env`` (konfigurasi pengguna)
-3. ``.ncw/secrets.env`` proyek, lalu ``.env`` di akar proyek
-   (hanya CLI / ``sertakan_proyek=True``)
-4. default aplikasi
+Configuration (priority order, first wins):
+1. environment variables ``LLM_API_KEY``, ``LLM_BASE_URL``, ``LLM_MODEL``
+2. ``~/.config/novel-co-writer/env`` (user configuration)
+3. project ``.ncw/secrets.env``, then ``.env`` at the project root
+   (CLI only / ``sertakan_proyek=True``)
+4. application defaults
 
-Nilai kosong dianggap "tidak disetel" dan dilanjutkan ke sumber berikutnya.
-Web UI memakai ``konfigurasi(..., sertakan_proyek=False)`` sehingga hanya
-kredensial server (env proses + pengguna + default), tidak pernah berkas env
-proyek (``.env`` maupun ``.ncw/secrets.env``).
+An empty value counts as "unset" and falls through to the next source.
+The Web UI calls ``konfigurasi(..., sertakan_proyek=False)`` so only server
+credentials are used (process env + user + defaults), never the project env
+files (``.env`` or ``.ncw/secrets.env``).
 
-Contoh:
+Example:
     novel write 13
     novel write 13 --maks-kata 900 --model gpt-4.1-mini
-    novel write 13 --dry-run          # hanya hitung prompt, tanpa memanggil API
+    novel write 13 --dry-run          # only count the prompt, no API call
 """
 
 import argparse
@@ -38,79 +40,79 @@ import messages
 
 BASE_BAWAAN = "https://api.openai.com/v1"
 MODEL_BAWAAN = "gpt-4.1-mini"
-MAKS_KATA_BAWAAN = 1200
+MAX_WORDS_DEFAULT = 1200
 TIMEOUT_BAWAAN = 180
 
 
-# ---------------------------------------------------------------- konfigurasi
+# -------------------------------------------------------------- configuration
 
 def config_dir():
-    """Folder konfigurasi server; bisa dialihkan lewat NOVEL_CONFIG_DIR (tes)."""
+    """Server configuration directory; override with NOVEL_CONFIG_DIR (tests)."""
     env = os.environ.get("NOVEL_CONFIG_DIR")
     return Path(env) if env else Path.home() / ".config" / "novel-co-writer"
 
 
 def _dari_berkas(path):
-    """Ambil pasangan KEY=VALUE dari berkas gaya .env."""
+    """Read KEY=VALUE pairs from a .env-style file."""
     return project_paths.read_env_file(path)
 
 
 def _timeout_valid(mentah, bawaan):
-    """LLM_TIMEOUT harus bilangan bulat positif; selain itu pakai default."""
+    """LLM_TIMEOUT must be a positive integer; otherwise use the default."""
     try:
-        nilai = int(str(mentah).strip())
+        value = int(str(mentah).strip())
     except (TypeError, ValueError):
         return bawaan
-    return nilai if nilai > 0 else bawaan
+    return value if value > 0 else bawaan
 
 
 def _berkas_proyek(akar):
-    """Berkas env tingkat proyek, urut prioritas tinggi -> rendah.
+    """Project-level env files, ordered high -> low priority.
 
-    ``.ncw/secrets.env`` menimpa ``.env`` di akar proyek supaya satu proyek
-    bisa memakai kunci berbeda tanpa mengubah konfigurasi pengguna global.
+    ``.ncw/secrets.env`` overrides ``.env`` at the project root so one project
+    can use different keys without changing the global user configuration.
     """
-    hasil = []
+    result = []
     rahasia = project_paths.project_secrets_file(akar)
     if rahasia.is_file():
-        hasil.append(rahasia)
-    hasil.append(Path(akar) / ".env")
-    return hasil
+        result.append(rahasia)
+    result.append(Path(akar) / ".env")
+    return result
 
 
 def konfigurasi(akar=None, *, sertakan_proyek=True):
-    """Gabungkan sumber konfigurasi, prioritas pertama menang.
+    """Merge configuration sources, first priority wins.
 
-    Urutan: env proses > konfigurasi pengguna > ``.ncw/secrets.env`` proyek >
-    ``<akar>/.env`` > default. ``secrets.env`` sengaja Git-ignored sehingga
-    kunci per proyek tidak ikut ter-commit dan tidak mengganggu isolasi
-    ``NOVEL_CONFIG_DIR`` di tes.
-    ``sertakan_proyek=False`` (dipakai Web UI) melewatkan berkas proyek
-    sehingga hanya kredensial server yang dipakai. ``./.env`` (working
-    directory) sengaja TIDAK dibaca. Nilai kosong dianggap tidak disetel dan
-    dilanjutkan ke sumber berikutnya. Kunci tidak pernah dicetak.
+    Order: process env > user configuration > project ``.ncw/secrets.env`` >
+    ``<akar>/.env`` > defaults. ``secrets.env`` is deliberately Git-ignored so
+    per-project keys never get committed and never disturb the ``NOVEL_CONFIG_DIR``
+    isolation in tests.
+    ``sertakan_proyek=False`` (used by the Web UI) skips the project files so
+    only server credentials are used. ``./.env`` (working directory) is
+    deliberately NOT read. An empty value counts as unset and falls through to
+    the next source. Keys are never printed.
     """
-    sumber = []  # tiap item: {nama: nilai} — diurut prioritas tinggi -> rendah
-    sumber.append(_dari_berkas(config_dir() / "env"))          # pengguna (lebih tinggi)
+    sumber = []  # each item: {name: value} — ordered high -> low priority
+    sumber.append(_dari_berkas(config_dir() / "env"))          # user (higher)
     if akar and sertakan_proyek:
         for berkas in _berkas_proyek(akar):
-            sumber.append(_dari_berkas(berkas))                # proyek (lebih rendah)
+            sumber.append(_dari_berkas(berkas))                # project (lower)
 
-    def ambil(nama, bawaan=""):
-        dari_env = os.environ.get(nama)
+    def get(name, bawaan=""):
+        dari_env = os.environ.get(name)
         if dari_env not in (None, ""):
             return dari_env
         for berkas in sumber:
-            nilai = berkas.get(nama)
-            if nilai not in (None, ""):
-                return nilai
+            value = berkas.get(name)
+            if value not in (None, ""):
+                return value
         return bawaan
 
     return {
-        "key": ambil("LLM_API_KEY"),
-        "base": ambil("LLM_BASE_URL", BASE_BAWAAN).rstrip("/"),
-        "model": ambil("LLM_MODEL", MODEL_BAWAAN),
-        "timeout": _timeout_valid(ambil("LLM_TIMEOUT", ""), TIMEOUT_BAWAAN),
+        "key": get("LLM_API_KEY"),
+        "base": get("LLM_BASE_URL", BASE_BAWAAN).rstrip("/"),
+        "model": get("LLM_MODEL", MODEL_BAWAAN),
+        "timeout": _timeout_valid(get("LLM_TIMEOUT", ""), TIMEOUT_BAWAAN),
     }
 
 
@@ -120,10 +122,10 @@ def _wajib_key(konf):
 
 
 def _sensor(teks, konf):
-    """Ganti kemunculan API key asli di teks (mis. body galat provider)."""
-    kunci = (konf or {}).get("key") or ""
-    if kunci and len(kunci) >= 4:
-        teks = str(teks).replace(kunci, "***")
+    """Replace occurrences of the real API key in text (e.g. a provider error body)."""
+    key = (konf or {}).get("key") or ""
+    if key and len(key) >= 4:
+        teks = str(teks).replace(key, "***")
     return teks
 
 
@@ -154,11 +156,11 @@ def _permintaan(url, konf, data=None):
 
 
 def _pesan_http(e, url, saran=True, konf=None):
-    """Pesan galat HTTP: status, isi balasan, dan langkah periksa.
+    """HTTP error message: status, response body, and check steps.
 
-    Bila ``konf`` diberikan, API key diredaksi dari seluruh teks (body provider
-    bisa menggemakan key). Info diagnostik non-sensitif (status/reason/saran)
-    dipertahankan.
+    When ``konf`` is given, the API key is redacted from all text (a provider
+    body can echo the key). Non-sensitive diagnostics (status/reason/advice)
+    are kept.
     """
     try:
         potongan = e.read().decode("utf-8", errors="replace").strip()[:300]
@@ -169,22 +171,22 @@ def _pesan_http(e, url, saran=True, konf=None):
             e.close()
         except OSError:
             pass
-    pesan = messages.t("writer.http_error", code=e.code, reason=e.reason, url=url)
+    message = messages.t("writer.http_error", code=e.code, reason=e.reason, url=url)
     if potongan:
-        pesan = messages.t("writer.http_body", pesan=pesan, potongan=potongan)
+        message = messages.t("writer.http_body", pesan=message, potongan=potongan)
     petunjuk = messages.t(SARAN_HTTP[e.code]) if saran and e.code in SARAN_HTTP else None
-    hasil = pesan + (f" | {petunjuk}" if petunjuk else "")
-    return _sensor(hasil, konf) if konf is not None else hasil
+    result = message + (f" | {petunjuk}" if petunjuk else "")
+    return _sensor(result, konf) if konf is not None else result
 
 
 def _pesan_url(e, url, konf=None):
-    """Pesan galat koneksi (URLError); redaksi key bila ``konf`` diberikan."""
-    pesan = messages.t("writer.url_error", url=url, reason=e.reason)
-    return _sensor(pesan, konf) if konf is not None else pesan
+    """Connection error message (URLError); redacts the key when ``konf`` is given."""
+    message = messages.t("writer.url_error", url=url, reason=e.reason)
+    return _sensor(message, konf) if konf is not None else message
 
 
 def _uji_chat(konf):
-    """Panggilan chat minimal untuk memastikan kunci dan base URL benar."""
+    """Minimal chat call to confirm the key and base URL are correct."""
     url = konf["base"] + "/chat/completions"
     badan = json.dumps({"model": konf["model"], "max_tokens": 1,
                         "messages": [{"role": "user", "content": "ping"}]}).encode("utf-8")
@@ -199,17 +201,17 @@ def _uji_chat(konf):
 
 
 def _angka(n):
-    """Format jumlah token secara ringkas: 3300 -> '3300', 12000 -> '12000'."""
+    """Format a token count compactly: 3300 -> '3300', 12000 -> '12000'."""
     return f"{n:,}".replace(",", ".") if isinstance(n, int) else str(n or "")
 
 
-def _pesan_tanpa_isi(data, pesan, konf):
-    """Galat yang bisa ditindaklanjuti saat penyedia mengirim `content` kosong.
+def _pesan_tanpa_isi(data, message, konf):
+    """Actionable error when the provider sends an empty `content`.
 
-    Model penalaran (mis. deepseek-v4.1-flash) menghabiskan seluruh anggaran
-    `max_tokens` untuk `reasoning_content`; jawaban datang dengan
-    `finish_reason: "length"` dan `content: null`. Tanpa penanganan ini,
-    None mengalir ke `_bersihkan()` dan pengguna hanya melihat AttributeError.
+    Reasoning models (e.g. deepseek-v4.1-flash) spend the whole `max_tokens`
+    budget on `reasoning_content`; the reply arrives with
+    `finish_reason: "length"` and `content: null`. Without this handling,
+    None flows into `_bersihkan()` and the user only sees an AttributeError.
     """
     try:
         pilihan = data["choices"][0]
@@ -219,9 +221,9 @@ def _pesan_tanpa_isi(data, pesan, konf):
     pakai = data.get("usage") or {}
     detail = pakai.get("completion_tokens_details") or {}
     pikir = detail.get("reasoning_tokens", pakai.get("reasoning_tokens"))
-    penalaran = pesan.get("reasoning_content") if isinstance(pesan, dict) else None
+    penalaran = message.get("reasoning_content") if isinstance(message, dict) else None
 
-    baris = [messages.t("writer.no_draft", alasan=alasan)]
+    lines = [messages.t("writer.no_draft", alasan=alasan)]
     if penalaran:
         rinci = (
             messages.t(
@@ -232,26 +234,26 @@ def _pesan_tanpa_isi(data, pesan, konf):
             if pikir
             else ""
         )
-        baris.append(
+        lines.append(
             messages.t("writer.reasoning_only", model=konf["model"], karakter=len(penalaran), detail=rinci)
         )
-        baris.append(
+        lines.append(
             messages.t("writer.content_null_length")
             if alasan == "length"
             else messages.t("writer.content_null_stopped")
         )
-        baris.append(messages.t("writer.advice_raise_budget"))
+        lines.append(messages.t("writer.advice_raise_budget"))
     else:
-        baris.append(messages.t("writer.advice_empty_reply"))
-    return "\n".join(baris)
+        lines.append(messages.t("writer.advice_empty_reply"))
+    return "\n".join(lines)
 
 
 class TanpaNaskah(Exception):
-    """Penyedia membalas tanpa isi naskah: `content` null atau kosong."""
+    """The provider replied without manuscript content: `content` null or empty."""
 
 
-def panggil(chat, konf, timeout=None):
-    """POST /chat/completions dan kembalikan isi pesan asisten."""
+def complete(chat, konf, timeout=None):
+    """POST /chat/completions and return the assistant message content."""
     url = konf["base"] + "/chat/completions"
     badan = json.dumps(chat).encode("utf-8")
     try:
@@ -263,34 +265,34 @@ def panggil(chat, konf, timeout=None):
     except urllib.error.URLError as e:
         sys.exit(_pesan_url(e, konf["base"], konf=konf))
     try:
-        pesan = data["choices"][0]["message"]
+        message = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
         sys.exit(messages.t("writer.reply_no_content"))
-    isi = pesan.get("content") if isinstance(pesan, dict) else None
-    if isinstance(isi, str) and isi.strip():
-        return isi
-    raise TanpaNaskah(_pesan_tanpa_isi(data, pesan, konf))
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str) and content.strip():
+        return content
+    raise TanpaNaskah(_pesan_tanpa_isi(data, message, konf))
 
 
-def daftar_model(konf):
-    """Daftar model dari /models; bila endpoint itu ditolak, uji lewat chat.
+def list_models(konf):
+    """Model list from /models; if that endpoint is rejected, probe via chat.
 
-    Sebagian penyedia OpenAI-compatible tidak menyediakan /models atau menolaknya
-    untuk klien non-browser. Dalam kasus itu kunci tetap diuji dengan satu
-    permintaan chat kecil, dan daftar kosong dikembalikan bila berhasil.
+    Some OpenAI-compatible providers do not offer /models or reject it for
+    non-browser clients. In that case the key is still tested with one small
+    chat request, and an empty list is returned when it succeeds.
     """
     url = konf["base"] + "/models"
     try:
         with urllib.request.urlopen(_permintaan(url, konf), timeout=30) as r:
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        pesan_models = _pesan_http(e, url, konf=konf)
+        models_message = _pesan_http(e, url, konf=konf)
         if e.code not in (400, 403, 404, 405):
-            raise RuntimeError(pesan_models) from e
+            raise RuntimeError(models_message) from e
         try:
             _uji_chat(konf)
         except RuntimeError as e2:
-            raise RuntimeError(messages.t("writer.chat_probe_failed", pesan=pesan_models, galat=e2)) from e
+            raise RuntimeError(messages.t("writer.chat_probe_failed", pesan=models_message, galat=e2)) from e
         return []
     except urllib.error.URLError as e:
         raise RuntimeError(_pesan_url(e, url, konf=konf)) from e
@@ -314,10 +316,10 @@ def stream_chat(chat, konf, timeout=None):
         raise RuntimeError(_pesan_url(e, konf["base"], konf=konf)) from e
     with resp:
         for mentah in resp:
-            baris = mentah.decode("utf-8", "replace").strip()
-            if not baris or not baris.startswith("data:"):
+            lines = mentah.decode("utf-8", "replace").strip()
+            if not lines or not lines.startswith("data:"):
                 continue
-            data = baris[5:].strip()
+            data = lines[5:].strip()
             if data == "[DONE]":
                 break
             try:
@@ -328,9 +330,9 @@ def stream_chat(chat, konf, timeout=None):
             if not pilihan:
                 continue
             delta = pilihan[0].get("delta") or {}
-            isi = delta.get("content")
-            if isinstance(isi, str) and isi:
-                yield isi
+            content = delta.get("content")
+            if isinstance(content, str) and content:
+                yield content
 
 # ---------------------------------------------------------------- prompt
 
@@ -341,7 +343,7 @@ SISTEM = (
     "Keluarkan HANYA naskah bab dalam markdown, tanpa penjelasan, tanpa pagar kode."
 )
 
-# ------------------------------------------------------- konteks codex dua lapis
+# ------------------------------------------------------- two-layer Codex context
 
 CODEX_KONTEKS_MAKS_ENTRI = 12
 CODEX_KONTEKS_MAKS_KARAKTER = 2400
@@ -375,7 +377,7 @@ def instruksi_mode(mode):
     fokus = FOKUS_VARIASI.get(mode)
     if not fokus:
         return dasar
-    baris = [
+    lines = [
         dasar,
         "",
         "Tulis tepat tiga variasi dengan sudut yang berbeda:",
@@ -386,7 +388,7 @@ def instruksi_mode(mode):
         "lain di baris itu). Jangan menambah penjelasan atau judul lain."
         % MARKER_VARIASI,
     ]
-    return "\n".join(x for x in baris if x)
+    return "\n".join(x for x in lines if x)
 
 
 def pisah_variasi(teks):
@@ -394,39 +396,39 @@ def pisah_variasi(teks):
     teks = str(teks or "").replace("\r\n", "\n")
     pola = re.compile(r"^\s*===VARIASI_[123]===\s*$", re.M)
     if pola.search(teks):
-        bagian = pola.split(teks)
+        parts = pola.split(teks)
     else:
-        lama = re.compile(r"^\s*---VARIANT---\s*$", re.M)
-        bagian = lama.split(teks) if lama.search(teks) else [teks]
-    return [b.strip() for b in bagian if b.strip()][:3]
+        previous = re.compile(r"^\s*---VARIANT---\s*$", re.M)
+        parts = previous.split(teks) if previous.search(teks) else [teks]
+    return [b.strip() for b in parts if b.strip()][:3]
 
 
 def _istilah_codex(entri):
-    hasil = []
+    result = []
     for kandidat in [entri.get("name")] + list(entri.get("aliases") or []):
         teks = str(kandidat or "").strip()
-        if len(teks) >= 2 and teks.lower() not in [x.lower() for x in hasil]:
-            hasil.append(teks)
-    return hasil
+        if len(teks) >= 2 and teks.lower() not in [x.lower() for x in result]:
+            result.append(teks)
+    return result
 
 
-def _pola_istilah(istilah):
-    return r"(?<!\w)" + re.escape(istilah) + r"(?!\w)"
+def _pola_istilah(terms):
+    return r"(?<!\w)" + re.escape(terms) + r"(?!\w)"
 
 
-def _cocok(istilah, teks):
-    return any(re.search(_pola_istilah(x), teks, re.I) for x in istilah)
+def _cocok(terms, teks):
+    return any(re.search(_pola_istilah(x), teks, re.I) for x in terms)
 
 
-def _jarak_ke_pilihan(istilah, teks, start, end):
+def _jarak_ke_pilihan(terms, teks, start, end):
     """Nearest distance (chars) from an entity mention to the selection.
 
     Mentions inside the selection count as 0; mentions after it are measured
     from their start, mentions before it from the start of the selection.
     """
     terbaik = None
-    for nama in istilah:
-        for m in re.finditer(_pola_istilah(nama), teks, re.I):
+    for name in terms:
+        for m in re.finditer(_pola_istilah(name), teks, re.I):
             if m.start() >= start and m.end() <= end:
                 jarak = 0
             elif m.start() >= end:
@@ -457,38 +459,38 @@ def extract_codex_context(codex, text, start, end, *,
     sekitar = text[max(0, start - window):start] + "\n" + text[end:end + window]
     kandidat = []
     for entri in codex or []:
-        istilah = _istilah_codex(entri)
-        if not istilah:
+        terms = _istilah_codex(entri)
+        if not terms:
             continue
-        if _cocok(istilah, selected):
-            kandidat.append((0, _jarak_ke_pilihan(istilah, text, start, end), entri,
+        if _cocok(terms, selected):
+            kandidat.append((0, _jarak_ke_pilihan(terms, text, start, end), entri,
                              "direct"))
-        elif _cocok(istilah, sekitar):
-            kandidat.append((1, _jarak_ke_pilihan(istilah, text, start, end), entri,
+        elif _cocok(terms, sekitar):
+            kandidat.append((1, _jarak_ke_pilihan(terms, text, start, end), entri,
                              "nearby"))
     kandidat.sort(key=lambda x: (x[0], x[1]))
 
-    hasil = []
+    result = []
     dipakai = 0
     for _, _, entri, alasan in kandidat:
-        if len(hasil) >= max_entries:
+        if len(result) >= max_entries:
             break
         ringkas = str(entri.get("summary") or "").strip()
-        nama = str(entri.get("name") or "").strip()
+        name = str(entri.get("name") or "").strip()
         jenis = str(entri.get("type") or "lore").strip()
-        biaya = len(nama) + len(jenis) + len(ringkas) + 8
+        biaya = len(name) + len(jenis) + len(ringkas) + 8
         if dipakai + biaya > max_chars:
             sisa = max_chars - dipakai - (biaya - len(ringkas))
             if sisa < 40:
-                if hasil:
+                if result:
                     break
                 sisa = max(0, max_chars - dipakai - (biaya - len(ringkas)))
             ringkas = ringkas[:sisa]
-            biaya = len(nama) + len(jenis) + len(ringkas) + 8
+            biaya = len(name) + len(jenis) + len(ringkas) + 8
         dipakai += biaya
-        hasil.append({"id": entri.get("id") or nama, "name": nama, "type": jenis,
+        result.append({"id": entri.get("id") or name, "name": name, "type": jenis,
                       "summary": ringkas, "reason": alasan})
-    return hasil
+    return result
 
 
 def format_codex_context(entries):
@@ -497,19 +499,19 @@ def format_codex_context(entries):
         return ""
     langsung = [e for e in entries if e.get("reason") == "direct"]
     sekitar = [e for e in entries if e.get("reason") == "nearby"]
-    baris = ["KONTEKS CODEX (jaga konsistensi fakta):"]
+    lines = ["KONTEKS CODEX (jaga konsistensi fakta):"]
     if langsung:
-        baris.append("[LANGSUNG DISEBUT DI SELEKSI]")
-        baris += ["- %s (%s): %s" % (e["name"], e["type"], e["summary"])
+        lines.append("[LANGSUNG DISEBUT DI SELEKSI]")
+        lines += ["- %s (%s): %s" % (e["name"], e["type"], e["summary"])
                   for e in langsung]
     if sekitar:
-        baris.append("[SEDANG DIBAHAS DI ADEGAN SEKITAR]")
-        baris += ["- %s (%s): %s" % (e["name"], e["type"], e["summary"])
+        lines.append("[SEDANG DIBAHAS DI ADEGAN SEKITAR]")
+        lines += ["- %s (%s): %s" % (e["name"], e["type"], e["summary"])
                   for e in sekitar]
-    return "\n".join(baris)
+    return "\n".join(lines)
 
 
-# ------------------------------------------------- profil codex untuk `write`
+# --------------------------------------------- Codex profile for `write`
 
 PROFIL_CODEX_MAKS = 3000
 _BIBLE_GENERIK = {"karakter", "karakter pendukung", "index", "tokoh",
@@ -528,7 +530,7 @@ def _profil_dari_bible(akar):
     bible = akar / "bible"
     if not bible.is_dir():
         return []
-    hasil = []
+    result = []
     for folder, jenis in (("characters", "character"), ("world", "location")):
         dasar = bible / folder
         if not dasar.is_dir():
@@ -540,23 +542,23 @@ def _profil_dari_bible(akar):
             if not teks.strip():
                 continue
             h1 = re.search(r"^#\s+(.+?)\s*$", teks, re.M)
-            judul = re.split(r"\s+[—–-]\s+", h1.group(1))[0].strip() if h1 else ""
-            if judul and judul.lower() not in _BIBLE_GENERIK:
-                hasil.append({"name": judul, "type": jenis,
+            title = re.split(r"\s+[—–-]\s+", h1.group(1))[0].strip() if h1 else ""
+            if title and title.lower() not in _BIBLE_GENERIK:
+                result.append({"name": title, "type": jenis,
                               "summary": " ".join(teks.split())[:600],
                               "body": teks, "aliases": []})
                 continue
             pola = re.compile(r"^##\s+(.+?)\s*$", re.M)
             posisi = list(pola.finditer(teks))
             for i, m in enumerate(posisi):
-                nama = re.split(r"\s+[—–-]\s+", m.group(1))[0].strip()
+                name = re.split(r"\s+[—–-]\s+", m.group(1))[0].strip()
                 akhir = posisi[i + 1].start() if i + 1 < len(posisi) else len(teks)
                 badan = teks[m.end():akhir]
-                if nama and nama.lower() not in _BIBLE_GENERIK:
-                    hasil.append({"name": nama, "type": jenis,
+                if name and name.lower() not in _BIBLE_GENERIK:
+                    result.append({"name": name, "type": jenis,
                                   "summary": " ".join(badan.split())[:600],
                                   "body": badan, "aliases": []})
-    return hasil
+    return result
 
 
 def _entri_profil(akar, cfg):
@@ -566,13 +568,13 @@ def _entri_profil(akar, cfg):
         for item in codex:
             if not isinstance(item, dict):
                 continue
-            nama = str(item.get("name") or "").strip()
-            if not nama:
+            name = str(item.get("name") or "").strip()
+            if not name:
                 continue
             aliases = item.get("aliases") or []
             if isinstance(aliases, str):
                 aliases = aliases.split(",")
-            bersih.append({"name": nama,
+            bersih.append({"name": name,
                            "type": str(item.get("type") or "character"),
                            "summary": str(item.get("summary") or "").strip(),
                            "aliases": [str(a).strip() for a in aliases if str(a).strip()]})
@@ -587,19 +589,19 @@ _FIELD_PROFIL = ("peran", "usia", "penampilan", "ciri fisik", "ciri-ciri",
 
 
 def _ringkas_profil(entri):
-    """Peran/penampilan/cara bicara/relasi, falling back to the summary."""
+    """Role/appearance/speech/relationships, falling back to the summary."""
     body = str(entri.get("body") or "")
     if body:
-        baris = []
+        lines = []
         for line in body.splitlines():
             s = line.strip()
             if not s.startswith("-") or ":" not in s:
                 continue
             label = s.lstrip("-").split(":", 1)[0].strip().lower()
             if label in _FIELD_PROFIL and s.split(":", 1)[1].strip():
-                baris.append(s.lstrip("- ").strip())
-        if baris:
-            return "; ".join(baris)
+                lines.append(s.lstrip("- ").strip())
+        if lines:
+            return "; ".join(lines)
     return " ".join(str(entri.get("summary") or "").split())
 
 
@@ -610,14 +612,14 @@ def profil_codex_relevan(akar, cfg, teks, maks=PROFIL_CODEX_MAKS):
         return ""
     skor = []
     for entri in _entri_profil(akar, cfg):
-        istilah = _istilah_codex(entri)
+        terms = _istilah_codex(entri)
         jumlah = 0
-        for nama in istilah:
-            jumlah += len(re.findall(_pola_istilah(nama), teks, re.I))
+        for name in terms:
+            jumlah += len(re.findall(_pola_istilah(name), teks, re.I))
         if jumlah:
             skor.append((jumlah, entri))
     skor.sort(key=lambda x: (-x[0], x[1]["name"]))
-    baris = []
+    lines = []
     dipakai = 0
     for _, entri in skor:
         ringkas = _ringkas_profil(entri)
@@ -629,11 +631,11 @@ def profil_codex_relevan(akar, cfg, teks, maks=PROFIL_CODEX_MAKS):
             if sisa < 60:
                 break
             kalimat = kalimat[:sisa]
-        baris.append(kalimat)
+        lines.append(kalimat)
         dipakai += len(kalimat) + 1
         if dipakai >= maks:
             break
-    return "\n".join(baris)
+    return "\n".join(lines)
 
 
 def _ringkas_bab_lalu(p):
@@ -648,40 +650,40 @@ def _ringkas_bab_lalu(p):
         return ""
 
     def pendek(s, n=24):
-        kata = s.split()
-        return " ".join(kata[:n]) + ("…" if len(kata) > n else "")
+        words = s.split()
+        return " ".join(words[:n]) + ("…" if len(words) > n else "")
 
     if len(kal) == 1:
         return pendek(kal[0])
     return pendek(kal[0]) + " … " + pendek(kal[-1])
 
 
-def teks_profil_bab(akar, cfg, bab):
+def chapter_profile_text(akar, cfg, bab):
     """All text used to detect relevant Codex entities for one chapter."""
     akar = Path(akar)
-    bagian = []
+    parts = []
     rencana = akar / cfg.get("scenes", "scenes") / ("bab-%02d.md" % bab)
-    bab_p = akar / cfg.get("chapters", "chapters") / ("bab-%02d.md" % bab)
+    chapter_file = akar / cfg.get("chapters", "chapters") / ("bab-%02d.md" % bab)
     if rencana.is_file():
-        bagian.append(_baca_aman(rencana))
-    elif bab_p.is_file():
-        bagian.append(_baca_aman(bab_p))
+        parts.append(_baca_aman(rencana))
+    elif chapter_file.is_file():
+        parts.append(_baca_aman(chapter_file))
     blurb_p = akar / cfg.get("blurb", "bible/blurb.md")
     if blurb_p.is_file():
-        bagian.append(_baca_aman(blurb_p))
+        parts.append(_baca_aman(blurb_p))
     try:
         semua = publishing.berkas_bab(cfg)
     except (KeyError, TypeError):
         semua = []
     for p in semua:
         if publishing.chapter_number(p) < bab:
-            bagian.append(_ringkas_bab_lalu(p))
-    return "\n\n".join(x for x in bagian if str(x).strip())
+            parts.append(_ringkas_bab_lalu(p))
+    return "\n\n".join(x for x in parts if str(x).strip())
 
 
-def profil_codex_untuk_bab(akar, cfg, bab, maks=PROFIL_CODEX_MAKS):
+def codex_profile_for_chapter(akar, cfg, bab, maks=PROFIL_CODEX_MAKS):
     """Prompt block with the full-ish profiles of Codex entities in this chapter."""
-    blok = profil_codex_relevan(akar, cfg, teks_profil_bab(akar, cfg, bab), maks)
+    blok = profil_codex_relevan(akar, cfg, chapter_profile_text(akar, cfg, bab), maks)
     if not blok:
         return ""
     return ("## Profil Codex yang relevan\n\n"
@@ -700,27 +702,27 @@ def _instruksi(bab, maks_kata):
     )
 
 
-def _bersihkan(jawaban, bab, judul):
+def _bersihkan(jawaban, bab, title):
     if not isinstance(jawaban, str) or not jawaban.strip():
         sys.exit(messages.t("writer.empty_draft"))
     teks = jawaban.strip()
     teks = re.sub(r"^```(?:markdown|md)?\s*", "", teks)
     teks = re.sub(r"\s*```$", "", teks).strip()
     if not re.match(rf"^#\s+Bab\s+{bab}\b", teks, re.M):
-        teks = f"# Bab {bab} — {judul}\n\n" + teks
+        teks = f"# Bab {bab} — {title}\n\n" + teks
     return teks.rstrip() + "\n"
 
 
 def _judul_dari_konteks(konteks, bab):
     m = re.search(r"^- Judul bab:\s*(.+)$", konteks, re.M)
-    judul = m.group(1).strip() if m else ""
-    return judul if judul and judul != "belum ada" else f"Bab {bab}"
+    title = m.group(1).strip() if m else ""
+    return title if title and title != "belum ada" else f"Bab {bab}"
 
 
-# ---------------------------------------------------------------- perintah
+# ------------------------------------------------------------------ commands
 
 def cmd_write(args):
-    # Impor lambat: novel.py mengimpor writer untuk mendaftarkan subperintah.
+    # Lazy import: novel.py imports writer to register the subcommand.
     import novel
 
     cfg = publishing.muat_cfg(args.dir)
@@ -741,18 +743,18 @@ def cmd_write(args):
     if kode != 0:
         sys.exit((galat or konteks or messages.t("writer.context_failed")).strip())
 
-    judul = _judul_dari_konteks(konteks, bab)
-    pesan = [{"role": "system", "content": SISTEM}]
+    title = _judul_dari_konteks(konteks, bab)
+    message = [{"role": "system", "content": SISTEM}]
     if args.dengan_skill:
         skill = Path(__file__).resolve().parent / "SKILL.md"
         if skill.exists():
-            pesan.append({"role": "system", "content": skill.read_text(encoding="utf-8")[:12000]})
-    profil = profil_codex_untuk_bab(akar, cfg, bab)
+            message.append({"role": "system", "content": skill.read_text(encoding="utf-8")[:12000]})
+    profil = codex_profile_for_chapter(akar, cfg, bab)
     if profil:
         konteks = konteks.rstrip() + "\n\n" + profil + "\n"
-    pesan.append({"role": "user", "content": konteks + "\n\n" + _instruksi(bab, args.target)})
+    message.append({"role": "user", "content": konteks + "\n\n" + _instruksi(bab, args.target)})
 
-    perkiraan = sum(len(m["content"].split()) for m in pesan) * 1.4
+    perkiraan = sum(len(m["content"].split()) for m in message) * 1.4
     maks_token = args.maks_token if args.maks_token else max(600, int(args.target * 2.2))
     if args.dry_run:
         print(messages.t("writer.dryrun_model", model=konf["model"]))
@@ -767,8 +769,8 @@ def cmd_write(args):
     jawaban = ""
     for i in range(1, percobaan + 1):
         try:
-            jawaban = panggil(
-                {"model": konf["model"], "messages": pesan, "temperature": 0.7,
+            jawaban = complete(
+                {"model": konf["model"], "messages": message, "temperature": 0.7,
                  "max_tokens": maks_token},
                 konf,
             )
@@ -777,7 +779,7 @@ def cmd_write(args):
             if i == percobaan:
                 sys.exit(str(e))
             print(messages.t("writer.retry_empty", i=i, n=percobaan))
-    teks = _bersihkan(jawaban, bab, judul)
+    teks = _bersihkan(jawaban, bab, title)
     out = akar / "drafts" / f"bab-{bab:02d}.md"
     publishing.tulis(out, teks)
     print(messages.t("writer.draft_saved", jalur=out, kata=len(teks.split())))
@@ -785,16 +787,16 @@ def cmd_write(args):
     return 0
 
 
-# ---------------------------------------------------- audit kontinuitas
+# ------------------------------------------------------ continuity audit
 
 ESTIMASI_KARAKTER_PER_TOKEN = 4
 AUDIT_MAKS_TOKEN = 1600
 AUDIT_MAKS_KUTIPAN = 300
-AUDIT_MAKS_MASALAH = 400
+AUDIT_MAX_ISSUE = 400
 AUDIT_MAKS_RUJUKAN = 200
 AUDIT_MAKS_TEMUAN = 60
 
-# USD per 1 juta token, (masukan, keluaran). Matched by longest name substring,
+# USD per 1 million tokens, (input, output). Matched by longest name substring,
 # so a dated snapshot such as "gpt-4.1-mini-2025-04-14" resolves to its family.
 HARGA_MODEL = (
     ("gpt-4.1-nano", (0.10, 0.40)),
@@ -827,15 +829,15 @@ def perkiraan_token(teks):
     return max(1, (jumlah + ESTIMASI_KARAKTER_PER_TOKEN - 1) // ESTIMASI_KARAKTER_PER_TOKEN)
 
 
-def harga_model(nama):
-    """``(masukan, keluaran)`` USD per 1M tokens, or None when unknown."""
-    nama = str(nama or "").strip().lower()
-    if not nama:
+def harga_model(name):
+    """``(input, output)`` USD per 1M tokens, or None when unknown."""
+    name = str(name or "").strip().lower()
+    if not name:
         return None
     terbaik = None
-    for kunci, harga in HARGA_MODEL:
-        if kunci in nama and (terbaik is None or len(kunci) > len(terbaik[0])):
-            terbaik = (kunci, harga)
+    for key, harga in HARGA_MODEL:
+        if key in name and (terbaik is None or len(key) > len(terbaik[0])):
+            terbaik = (key, harga)
     return terbaik[1] if terbaik else None
 
 
@@ -849,16 +851,16 @@ def perkiraan_biaya(tokens_in, tokens_out, harga):
 
 def _baris_tabel(teks):
     """Markdown table rows as lists of cells; separator rows are skipped."""
-    hasil = []
-    for baris in str(teks or "").splitlines():
-        b = baris.strip()
+    result = []
+    for lines in str(teks or "").splitlines():
+        b = lines.strip()
         if not b.startswith("|"):
             continue
         sel = [x.strip() for x in b.strip("|").split("|")]
         if not sel or all(set(x) <= set("-: ") for x in sel):
             continue
-        hasil.append(sel)
-    return hasil
+        result.append(sel)
+    return result
 
 
 _STATUS_CAMPURAN = ("dialihkan", "sebagian", "partial", "sebagian besar",
@@ -887,61 +889,61 @@ def klasifikasi_benang(teks, bab=None):
     total = _baris_tabel(teks)
     if not total:
         return {"open": [], "closed": [], "mixed": [], "header": []}
-    kepala, isi = total[0], total[1:]
-    hasil = {"open": [], "closed": [], "mixed": [], "header": kepala}
-    for sel in isi:
+    kepala, content = total[0], total[1:]
+    result = {"open": [], "closed": [], "mixed": [], "header": kepala}
+    for sel in content:
         if bab is not None:
             # Only the "opened in" column decides whether the thread exists yet;
             # its "must close by" column legitimately points forward.
             m = re.search(r"\bBab\s+(\d+)\b", sel[1] if len(sel) > 1 else "")
             if m and int(m.group(1)) > int(bab):
                 continue
-        hasil[_status_benang(sel[-1])].append(sel)
-    return hasil
+        result[_status_benang(sel[-1])].append(sel)
+    return result
 
 
-def _format_tabel(kepala, baris):
-    if not baris:
+def _format_tabel(kepala, lines):
+    if not lines:
         return ""
     keluar = ["| " + " | ".join(kepala) + " |",
               "|" + "|".join(["---"] * len(kepala)) + "|"]
-    for sel in baris:
+    for sel in lines:
         keluar.append("| " + " | ".join(sel) + " |")
     return "\n".join(keluar)
 
 
 def _timeline_sampai(teks, bab):
     """Timeline lines for chapters <= bab, keeping the 'Sebelum Bab 1' section."""
-    hasil = []
-    for baris in str(teks or "").splitlines():
-        m = re.search(r"\bBab\s+(\d+)\b", baris)
+    result = []
+    for lines in str(teks or "").splitlines():
+        m = re.search(r"\bBab\s+(\d+)\b", lines)
         if m and int(m.group(1)) > int(bab):
             continue
-        hasil.append(baris)
-    return "\n".join(hasil).strip()
+        result.append(lines)
+    return "\n".join(result).strip()
 
 
 def kumpulkan_konteks_audit(akar, cfg, bab, codex):
     """Everything the continuity audit needs, plus per-section sizes.
 
-    Returns ``(teks, rincian)``; ``teks`` is the exact prompt context so the
+    Returns ``(teks, details)``; ``teks`` is the exact prompt context so the
     estimate endpoint and the audit call can never disagree about the numbers.
     """
     akar = Path(akar)
     bab = int(bab)
     cfg = cfg if isinstance(cfg, dict) else {}
-    bagian = []
+    parts = []
 
-    bab_p = akar / cfg.get("chapters", "chapters") / ("bab-%02d.md" % bab)
-    naskah = _baca_aman(bab_p)
-    bagian.append(("naskah", "NASKAH BAB %d:\n%s" % (bab, naskah or "(kosong)")))
+    chapter_file = akar / cfg.get("chapters", "chapters") / ("bab-%02d.md" % bab)
+    naskah = _baca_aman(chapter_file)
+    parts.append(("naskah", "NASKAH BAB %d:\n%s" % (bab, naskah or "(kosong)")))
 
     ctx = extract_codex_context(codex, naskah, 0, len(naskah)) if naskah else []
     blok = format_codex_context(ctx)
-    bagian.append(("codex", blok or "KONTEKS CODEX: (tidak ada entitas yang disebut)"))
+    parts.append(("codex", blok or "KONTEKS CODEX: (tidak ada entitas yang disebut)"))
 
     tim = _baca_aman(akar / "bible" / "timeline.md")
-    bagian.append(("timeline", "TIMELINE SAMPAI BAB %d:\n%s"
+    parts.append(("timeline", "TIMELINE SAMPAI BAB %d:\n%s"
                    % (bab, _timeline_sampai(tim, bab) or "(tidak ada catatan)")))
 
     threads = _baca_aman(akar / "bible" / "plot-threads.md")
@@ -955,7 +957,7 @@ def kumpulkan_konteks_audit(akar, cfg, bab, codex):
                            + _format_tabel(kepala, kls["mixed"]))
     if kls["closed"]:
         blok_thread.append("Sudah tertutup:\n" + _format_tabel(kepala, kls["closed"]))
-    bagian.append(("threads", "BENANG PLOT:\n" + ("\n\n".join(blok_thread)
+    parts.append(("threads", "BENANG PLOT:\n" + ("\n\n".join(blok_thread)
                                                   or "(tidak ada tabel)")))
 
     lalu = []
@@ -967,11 +969,11 @@ def kumpulkan_konteks_audit(akar, cfg, bab, codex):
         ringkas = _ringkas_bab_lalu(p)
         if ringkas:
             lalu.append("- Bab %d: %s" % (int(m.group(1)), ringkas))
-    bagian.append(("summary", "RINGKASAN BAB SEBELUMNYA:\n" + ("\n".join(lalu)
+    parts.append(("summary", "RINGKASAN BAB SEBELUMNYA:\n" + ("\n".join(lalu)
                                                                or "(bab pertama)")))
 
-    teks = "\n\n".join(x[1] for x in bagian)
-    return teks, {nama: len(isi) for nama, isi in bagian}
+    teks = "\n\n".join(x[1] for x in parts)
+    return teks, {name: len(content) for name, content in parts}
 
 
 def instruksi_audit(bab):
@@ -1008,12 +1010,12 @@ def _ekstrak_json(jawaban):
     try:
         data = json.loads(teks)
     except ValueError:
-        mulai = teks.find("{")
+        start = teks.find("{")
         akhir = teks.rfind("}")
-        if mulai < 0 or akhir <= mulai:
+        if start < 0 or akhir <= start:
             return None
         try:
-            data = json.loads(teks[mulai:akhir + 1])
+            data = json.loads(teks[start:akhir + 1])
         except ValueError:
             return None
     return data
@@ -1025,28 +1027,28 @@ def parse_temuan(jawaban, naskah):
     if data is None:
         return []
     if isinstance(data, dict):
-        daftar = data.get("findings")
-        if daftar is None:
-            daftar = data.get("temuan")
-        if daftar is None and any(k in data for k in ("quote", "issue", "kategori")):
-            daftar = [data]
+        entries = data.get("findings")
+        if entries is None:
+            entries = data.get("temuan")
+        if entries is None and any(k in data for k in ("quote", "issue", "kategori")):
+            entries = [data]
     else:
-        daftar = data
-    if not isinstance(daftar, list):
+        entries = data
+    if not isinstance(entries, list):
         return []
     naskah = str(naskah or "")
-    hasil = []
-    for item in daftar:
-        if len(hasil) >= AUDIT_MAKS_TEMUAN:
+    result = []
+    for item in entries:
+        if len(result) >= AUDIT_MAKS_TEMUAN:
             break
         if not isinstance(item, dict):
             continue
         kutip = _potong(item.get("quote") or item.get("kutipan") or "", AUDIT_MAKS_KUTIPAN)
-        isu = _potong(item.get("issue") or item.get("masalah") or "", AUDIT_MAKS_MASALAH)
+        isu = _potong(item.get("issue") or item.get("masalah") or "", AUDIT_MAX_ISSUE)
         if not isu:
             continue
         sev = str(item.get("severity") or item.get("tingkat") or "").strip().lower()
-        hasil.append({
+        result.append({
             "category": _potong(item.get("category") or item.get("kategori") or "", 60),
             "severity": _SEVERITY.get(sev, "medium"),
             "quote": kutip,
@@ -1055,11 +1057,11 @@ def parse_temuan(jawaban, naskah):
                                  AUDIT_MAKS_RUJUKAN),
             "found": bool(kutip) and kutip in naskah,
         })
-    return hasil
+    return result
 
 
-def panggil_aman(chat, konf, timeout=None):
-    """Like :func:`panggil` but raises RuntimeError instead of exiting.
+def complete_safe(chat, konf, timeout=None):
+    """Like :func:`complete` but raises RuntimeError instead of exiting.
 
     ``sys.exit`` inside a request handler would tear down the server thread,
     so the Web UI needs an exception it can turn into an HTTP error.
@@ -1077,13 +1079,13 @@ def panggil_aman(chat, konf, timeout=None):
     except (OSError, ValueError) as e:
         raise RuntimeError(_sensor(messages.t("writer.reply_unreadable", galat=e), konf)) from e
     try:
-        pesan = data["choices"][0]["message"]
+        message = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
         raise RuntimeError(messages.t("writer.reply_no_content"))
-    isi = pesan.get("content") if isinstance(pesan, dict) else None
-    if isinstance(isi, str) and isi.strip():
-        return isi
-    raise RuntimeError(_sensor(_pesan_tanpa_isi(data, pesan, konf), konf))
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str) and content.strip():
+        return content
+    raise RuntimeError(_sensor(_pesan_tanpa_isi(data, message, konf), konf))
 
 
 def register(sub):
@@ -1099,8 +1101,8 @@ def register(sub):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("bab", type=int, help=messages.t("help.write.bab"))
-    p.add_argument("--maks-kata", type=int, default=MAKS_KATA_BAWAAN,
-                   help=messages.t("help.write.maks-kata", default=MAKS_KATA_BAWAAN))
+    p.add_argument("--maks-kata", type=int, default=MAX_WORDS_DEFAULT,
+                   help=messages.t("help.write.maks-kata", default=MAX_WORDS_DEFAULT))
     p.add_argument("--target", type=int, default=1500, help=messages.t("help.write.target"))
     p.add_argument("--maks-token", type=int, default=0, dest="maks_token",
                    help=(messages.t("help.write.maks-token")))

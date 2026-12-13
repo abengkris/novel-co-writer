@@ -114,6 +114,12 @@ class BahasaTest(unittest.TestCase):
                 encoding="utf-8")
             self.assertEqual(indonesian_names(path, allowed={"bab"}), [])
 
+    def test_setiap_modul_akhirnya_bertanda(self):
+        """F7.7 is done when every module carries the marker."""
+        belum = sorted(p.name for p in ROOT.glob("*.py")
+                       if not is_marked(p) and p.name != "messages.py")
+        self.assertEqual(belum, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -259,7 +259,7 @@ class WriterTest(unittest.TestCase):
         srv, base = mulai_mock()
         try:
             self._tulis_env(base)
-            model = writer.daftar_model(writer.konfigurasi(str(self.proyek)))
+            model = writer.list_models(writer.konfigurasi(str(self.proyek)))
             self.assertEqual(model, ["model-a", "model-b"])
         finally:
             srv.shutdown(); srv.server_close()
@@ -431,12 +431,12 @@ class KoneksiTest(unittest.TestCase):
 
     def test_403_models_tapi_chat_berhasil(self):
         konf = self._konf(MockTolakModels)
-        self.assertEqual(writer.daftar_model(konf), [])
+        self.assertEqual(writer.list_models(konf), [])
 
     def test_403_semua_menyebut_status_isi_dan_uji_chat(self):
         konf = self._konf(MockTolakSemua)
         with self.assertRaises(RuntimeError) as ctx:
-            writer.daftar_model(konf)
+            writer.list_models(konf)
         pesan = str(ctx.exception)
         self.assertIn("HTTP 403", pesan)
         self.assertIn("blocked by waf", pesan)
@@ -446,7 +446,7 @@ class KoneksiTest(unittest.TestCase):
     def test_401_menyarankan_periksa_kunci(self):
         konf = self._konf(Mock401)
         with self.assertRaises(RuntimeError) as ctx:
-            writer.daftar_model(konf)
+            writer.list_models(konf)
         pesan = str(ctx.exception)
         self.assertIn("HTTP 401", pesan)
         self.assertIn("invalid api key", pesan)
@@ -454,7 +454,7 @@ class KoneksiTest(unittest.TestCase):
 
     def test_user_agent_dikirim(self):
         konf = self._konf(MockLLM)
-        writer.daftar_model(konf)
+        writer.list_models(konf)
         self.assertTrue((MockLLM.terakhir_ua or "").startswith("novel-co-writer"))
 
 
@@ -636,7 +636,7 @@ class RedaksiKunciTest(unittest.TestCase):
     def test_daftar_model_body_provider_diredaksi(self):
         konf = self._konf(self._server_echo(401))
         with self.assertRaises(RuntimeError) as ctx:
-            writer.daftar_model(konf)
+            writer.list_models(konf)
         pesan = str(ctx.exception)
         self.assertNotIn(self.KEY, pesan)
         self.assertIn("***", pesan)
@@ -645,7 +645,7 @@ class RedaksiKunciTest(unittest.TestCase):
     def test_panggil_body_provider_diredaksi(self):
         konf = self._konf(self._server_echo(401))
         with self.assertRaises(SystemExit) as ctx:
-            writer.panggil({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
+            writer.complete({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
         pesan = str(ctx.exception)
         self.assertNotIn(self.KEY, pesan)
         self.assertIn("***", pesan)
@@ -655,7 +655,7 @@ class RedaksiKunciTest(unittest.TestCase):
         # Base URL yang tidak bisa dihubungi; masukkan key ke reason via port invalid host.
         konf = {"key": self.KEY, "base": "http://127.0.0.1:1/v1", "model": "m", "timeout": 2}
         with self.assertRaises((SystemExit, RuntimeError)) as ctx:
-            writer.panggil({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
+            writer.complete({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
         # Tidak ada key di pesan (base URL tidak memuat key, tapi pastikan tidak bocor).
         self.assertNotIn(self.KEY, str(ctx.exception))
 
@@ -821,7 +821,7 @@ class ProfilWriteTest(unittest.TestCase):
 
     def test_profil_memuat_peran_penampilan_dan_relasi(self):
         self._tulis_profil()
-        blok = writer.profil_codex_untuk_bab(self.proyek,
+        blok = writer.codex_profile_for_chapter(self.proyek,
                                              publishing.muat_cfg(self.proyek), 2)
         self.assertIn("Arum", blok)
         self.assertIn("penjual ayam", blok)
@@ -833,7 +833,7 @@ class ProfilWriteTest(unittest.TestCase):
 
     def test_bab_tanpa_entitas_tidak_menyuntik_profil(self):
         self._tulis_profil()
-        self.assertEqual(writer.profil_codex_untuk_bab(
+        self.assertEqual(writer.codex_profile_for_chapter(
             self.proyek, publishing.muat_cfg(self.proyek), 9), "")
 
     def test_write_mengirim_profil_ke_model(self):
@@ -968,7 +968,7 @@ class AuditKontinuitasTest(unittest.TestCase):
         try:
             konf = {"key": "rahasia-123", "base": base, "model": "model-a", "timeout": 5}
             with self.assertRaises(RuntimeError) as cukup:
-                writer.panggil_aman({"messages": [{"role": "user", "content": "x"}]}, konf)
+                writer.complete_safe({"messages": [{"role": "user", "content": "x"}]}, konf)
             self.assertNotIn("rahasia-123", str(cukup.exception))
         finally:
             srv.shutdown(); srv.server_close()

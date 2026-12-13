@@ -1019,7 +1019,7 @@ class SettingsPromoteTest(unittest.TestCase):
         def gagal(_konf):
             raise RuntimeError(pesan)
 
-        with mock.patch.object(webui.writer, "daftar_model", side_effect=gagal):
+        with mock.patch.object(webui.writer, "list_models", side_effect=gagal):
             status, data = self.server.kirim("POST", "/api/settings/test", {})
         self.assertEqual(status, 200, data)
         self.assertFalse(data["ok"])
@@ -1052,7 +1052,7 @@ class SettingsPromoteTest(unittest.TestCase):
             "api_key": "kunci-uji-1234"})
         pesan = ("HTTP 403 Forbidden dari https://contoh.invalid/v1/models — "
                  + "x" * 260 + " | ditolak penyedia")
-        with mock.patch.object(webui.writer, "daftar_model",
+        with mock.patch.object(webui.writer, "list_models",
                                side_effect=RuntimeError(pesan)):
             status, data = self.server.kirim("POST", "/api/settings/test", {})
         self.assertEqual(status, 200)

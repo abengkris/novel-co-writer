@@ -1500,7 +1500,7 @@ def _continuity_check(akar, payload):
             "messages": [{"role": "system", "content": writer.SISTEM_AUDIT},
                          {"role": "user", "content": prompt}]}
     try:
-        jawaban = writer.panggil_aman(chat, konf)
+        jawaban = writer.complete_safe(chat, konf)
     except RuntimeError as e:
         raise GalatAPI(502, "audit_gagal", pesan=str(e)) from e
     return {"chapter": bahan["cid"], "title": bahan["judul"],
@@ -2734,7 +2734,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     if not konf["key"]:
                         raise GalatAPI(400, "kunci_kosong")
                     try:
-                        model = writer.daftar_model(konf)
+                        model = writer.list_models(konf)
                     except Exception as e:  # jaringan/HTTP: laporkan, jangan 500
                         pesan = writer._sensor(str(e)[:700], konf)
                         return self._json(200, {"ok": False, "pesan": pesan,
