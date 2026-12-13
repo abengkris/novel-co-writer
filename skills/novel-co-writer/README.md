@@ -17,8 +17,11 @@ A toolkit for writing a novel consistently: a split story bible, automatic voice
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh
-novel --version
 ```
+
+The installer prints one `export PATH="…"` line when its bin directory is not on
+your PATH yet; add it to `~/.profile` or `~/.zshrc`, open a new shell, then run
+`novel --version`.
 
 That installs the `novel` and `novel-web` commands for the current user: pipx when
 it is available, otherwise a private virtual environment under `~/.local`. No sudo,
