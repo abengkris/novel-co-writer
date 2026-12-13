@@ -16,6 +16,7 @@
 - Docs are English and `README.en.md` is gone: `README.md` absorbed the English quickstart and now carries the Web UI, install, command table, and docs index in one language. A guard test rejects any future `*.en.md`; `id`/`en` survives only in `data/messages/` and the UI.
 - `SKILL.md` and `CONTRIBUTING.md` are English. The skill frontmatter, every command, flag, and path are unchanged.
 - `docs/commands.md` and `docs/install.md` are English, and both now describe `.ncw/project.json` as the config location with the legacy `novel.json` layout noted once.
+- `docs/roadmap.md`, `docs/architecture.md`, and `docs/troubleshooting.md` are English; the roadmap records F7.7 as complete and drops the README language-split row that no longer exists. `tests/test_roadmap.py` asserts the English roadmap with the same seven phases, seven status rows, and three decision records.
 
 ## 2.37.0 — 2026-12-11
 
