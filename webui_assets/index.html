@@ -9,35 +9,38 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <style>
 :root,
-[data-theme="sepia"] {
+:root[data-theme="sepia"] {
   --bg-canvas: #F6F1E7; --bg-sidebar: #EFE8D8; --bg-elevated: #FBF8F1;
-  --bg-hover: #E5DEC9; --text-primary: #2B2620; --text-secondary: #6E655A;
-  --text-muted: #9A8F80; --border-subtle: #DFD6C3; --accent-primary: #B45309;
+  --bg-hover: #E5DEC9; --text-primary: #2B2620; --text-secondary: #5F574C; /* 5.29:1 on sidebar */
+  --text-muted: #6B6154; /* 4.51:1 on the hover chip bg, the lightest surface it sits on */
+  --border-subtle: #DFD6C3; --accent-primary: #A34A08; /* 4.75:1 on accent-soft */
   --accent-primary-hover: #92400E; --accent-soft: rgba(180, 83, 9, 0.12);
-  --accent-on-soft: #92400E;
-  --codex-character: #B45309; --codex-location: #0F766E; --codex-lore: #6D28D9;
+  --accent-on-soft: #92400E; --accent-on-primary: #FFFFFF;
+  --codex-character: #A34A08; --codex-location: #0B5F59; --codex-lore: #5B21B6;
   --diff-remove-bg: rgba(220, 38, 38, 0.12); --diff-remove-text: #991B1B;
   --diff-add-bg: rgba(22, 163, 74, 0.14); --diff-add-text: #166534;
   --shadow-popover: 0 8px 24px rgba(43, 38, 32, 0.12);
 }
-[data-theme="dark"] {
+:root[data-theme="dark"] {
   --bg-canvas: #161618; --bg-sidebar: #111113; --bg-elevated: #1F1F23;
   --bg-hover: #27272C; --text-primary: #E4E4E7; --text-secondary: #A1A1AA;
-  --text-muted: #71717A; --border-subtle: #27272A; --accent-primary: #D97706;
+  --text-muted: #96969F; /* 5.07:1 on the hover chip bg */
+  --border-subtle: #27272A; --accent-primary: #D97706;
   --accent-primary-hover: #F59E0B; --accent-soft: rgba(217, 119, 6, 0.16);
-  --accent-on-soft: #F59E0B;
+  --accent-on-soft: #F59E0B; --accent-on-primary: #1C1917; /* 6.63:1 on the dark accent */
   --codex-character: #F59E0B; --codex-location: #2DD4BF; --codex-lore: #A78BFA;
   --diff-remove-bg: rgba(239, 68, 68, 0.18); --diff-remove-text: #FCA5A5;
   --diff-add-bg: rgba(34, 197, 94, 0.18); --diff-add-text: #86EFAC;
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
-[data-theme="light"] {
+:root[data-theme="light"] {
   --bg-canvas: #FFFFFF; --bg-sidebar: #F8FAFC; --bg-elevated: #FFFFFF;
-  --bg-hover: #F1F5F9; --text-primary: #1E293B; --text-secondary: #64748B;
-  --text-muted: #94A3B8; --border-subtle: #E2E8F0; --accent-primary: #B45309;
+  --bg-hover: #F1F5F9; --text-primary: #1E293B; --text-secondary: #526074; /* 5.84:1 on hover */
+  --text-muted: #5F7085; /* 4.63:1 on hover, the lightest surface it sits on */
+  --border-subtle: #E2E8F0; --accent-primary: #A34A08; /* 5.19:1 on accent-soft */
   --accent-primary-hover: #92400E; --accent-soft: rgba(180, 83, 9, 0.10);
-  --accent-on-soft: #92400E;
-  --codex-character: #B45309; --codex-location: #0D9488; --codex-lore: #7C3AED;
+  --accent-on-soft: #92400E; --accent-on-primary: #FFFFFF;
+  --codex-character: #A34A08; --codex-location: #0F766E; --codex-lore: #7C3AED;
   --diff-remove-bg: #FEE2E2; --diff-remove-text: #991B1B;
   --diff-add-bg: #DCFCE7; --diff-add-text: #166534;
   --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.10);
@@ -87,7 +90,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ghost:hover, .icon-btn:hover { background: var(--bg-hover); }
 .primary {
   background: var(--accent-primary); border-color: var(--accent-primary);
-  color: #fff;
+  color: var(--accent-on-primary);
 }
 .primary:hover { background: var(--accent-primary-hover); }
 .small { height: 28px; font-size: 12px; padding: 0 8px; }
@@ -298,7 +301,9 @@ table.presence-table { border-collapse: collapse; font-size: 11px; }
 }
 .section[open] > summary::before { transform: rotate(90deg); }
 .section > summary:hover { color: var(--accent-on-soft); }
-.section > summary:focus-visible {
+.section > summary:focus-visible,
+button:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--accent-primary); outline-offset: 2px; border-radius: 4px;
 }
 .section-badge {
@@ -341,7 +346,7 @@ textarea { resize: vertical; }
 .codex-card .cc-head { display: flex; align-items: center; gap: 6px; }
 .codex-card .cc-name { font-weight: 600; font-size: 13px; }
 .codex-card .cc-summary { font-size: 12px; color: var(--text-secondary); }
-.tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; border-radius: 999px; padding: 1px 7px; background: var(--accent-soft); color: var(--accent-primary); }
+.tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; border-radius: 999px; padding: 1px 7px; background: var(--accent-soft); color: var(--codex-character); }
 .tag[data-type="location"] { background: rgba(15, 118, 110, .12); color: var(--codex-location); }
 .tag[data-type="lore"] { background: rgba(109, 40, 217, .12); color: var(--codex-lore); }
 #codex-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
@@ -368,7 +373,7 @@ textarea { resize: vertical; }
   padding: 2px 7px; border-radius: 4px; background: var(--bg-hover);
   color: var(--text-secondary);
 }
-.estimate-line .est-key { color: var(--text-muted); }
+.estimate-line .est-key { color: var(--text-secondary); }
 .estimate-line .est-value { color: var(--text-primary); font-weight: 600; }
 .estimate-line .est-cost { background: var(--accent-soft); color: var(--accent-on-soft); }
 .estimate-line .est-cost .est-value { color: var(--accent-on-soft); }
