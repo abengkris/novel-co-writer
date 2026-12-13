@@ -428,6 +428,25 @@ command finishes without rewriting.
 
 This material also enters automatically at `build`, even if `package` was not run.
 
+## `tui`
+
+```bash
+novel tui
+novel tui --plain
+```
+
+One screen with the title, chapters, word count, and target, plus a menu that runs
+`doctor`, `check`, `cards`, `report`, `build`, and `snapshot` for the current
+project. Every entry names the command it runs, so a writer can move to the CLI
+when they want to.
+
+Keys: `↑`/`↓` (or `j`/`k`) select, `Enter` runs, `r` clears the output, `q` quits.
+The actions go through the same in-process runner the Web UI uses, so messages,
+exit codes, and side effects match typing the command.
+
+`--plain` prints the same screen as text. It is the fallback when stdout is not a
+terminal, on Windows without `windows-curses`, and it is what the tests exercise.
+
 ## `report`
 
 Builds a manuscript report.

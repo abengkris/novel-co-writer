@@ -38,9 +38,10 @@ import detect
 import writer
 import messages
 import project_paths
+import tui
 
 AKAR = Path(__file__).resolve().parent
-VERSION = "2.38.0"
+VERSION = "2.39.0"
 
 
 def _aset(name):
@@ -259,7 +260,7 @@ def cmd_init(args):
           ".novel.lock\n.novel.lock.hold\n*.novel-tmp\n")
     if args.vendored:
         for name in ("novel.py", "publishing.py", "detect.py", "writer.py",
-                     "messages.py", "project_paths.py"):
+                     "messages.py", "project_paths.py", "tui.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -2698,6 +2699,7 @@ def main(argv=None):
     publishing.register(sub)
     detect.register(sub)
     writer.register(sub)
+    tui.register(sub)
 
     args = ap.parse_args(argumen)
     args.message_lang = bahasa

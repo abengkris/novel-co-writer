@@ -35,6 +35,7 @@ BERKAS = [
     "detect.py",
     "writer.py",
     "messages.py",
+    "tui.py",
 ]
 
 FOLDER = [

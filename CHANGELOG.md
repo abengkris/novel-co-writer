@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.39.0 — 2026-12-13
+
+`novel tui`, and a Web UI whose colors pass their own contrast rule.
+
+- New `novel tui`: one screen with the title, chapters, word count, and target, and a
+  menu that runs `doctor`, `check`, `cards`, `report`, `build`, and `snapshot` through
+  the same in-process runner the Web UI uses. `--plain` prints it as text; that path
+  is what the tests exercise, and it is the fallback off a terminal.
+- Web UI contrast: `--text-muted` and `--text-secondary` were 2.6-3.0:1 against the
+  panels they sit on. Both are darkened per theme until every label clears 4.5:1, with
+  the measured ratio recorded beside the token. `--accent-on-primary` keeps white
+  button text readable on the dark theme, and the light theme's location tag moved off
+  a 3.7:1 teal.
+- Web UI bug: the theme token blocks were scoped `[data-theme="dark"]`, so the three
+  theme buttons (which carry `data-theme` as a value marker) were painted with other
+  themes' colors. They are now `:root[data-theme=…]`.
+- Web UI keyboard: one `:focus-visible` rule now covers buttons, inputs, selects,
+  textareas, and `[tabindex]`, not just `summary`.
+
 ## 2.38.0 — 2026-12-13
 
 `--help` speaks the same language as every other terminal message.

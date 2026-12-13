@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.38.0
+  version: 2.39.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -69,6 +69,7 @@ Message language follows `--lang` before the command, then `NOVEL_LANG`, then
 | `detect` | AI detection via Pangram (**experimental**, Indonesian not supported) |
 | `package [--force]` | Create front and back matter |
 | `report` | Manuscript report and open threads |
+| `tui [--plain]` | Project screen and command menu; runs the same commands |
 | `validate` | Validate EPUB with epubcheck |
 | `pdf` | Print PDF with trim and margins |
 | `serial <N> [--format html\|pdf] [--profil wattpad\|karyakarsa\|webnovel\|royalroad] [--force]` | Per-platform paste package in `output/serial/<profil>/`, plus free or paid suggestions |

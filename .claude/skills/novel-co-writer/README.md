@@ -148,6 +148,7 @@ runs `check`. When bound outside `127.0.0.1`, the server requires a Bearer token
 | `pitch` | Logline, blurb, synopsis, query |
 | `package` | Generate front and back matter (`--force` to overwrite) |
 | `report` | Manuscript report |
+| `tui` | Project screen and command menu (`--plain` prints it as text) |
 | `validate` | Validate EPUB with epubcheck |
 | `pdf` | Print PDF with trim and margins |
 | `serial` | Per-platform serial packages in `output/serial/<profile>/` (Markdown, HTML, text, PDF; `--force` to overwrite) |
