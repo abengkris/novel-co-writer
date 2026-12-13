@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.38.0 — 2026-12-13
+
+`--help` speaks the same language as every other terminal message.
+
+- Every `help`, `description`, and `epilog` string moved to the message
+  catalogs as `help.*` keys; `novel.py` now selects the language before it
+  builds the argument parser, so `--help` honours `--lang` and `NOVEL_LANG`.
+- `tests/test_help_bahasa.py` locks it: the two languages must differ, and no
+  argparse text may be a literal again.
+
 ## 2.37.0 — 2026-12-11
 
 Mengganti frasa sandi tanpa mengganti kunci naskah.

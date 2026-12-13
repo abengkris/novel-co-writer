@@ -103,8 +103,9 @@ novel build
 ## Structure
 
 ```
-novel.json          project config
-publishing.json     ISBN, publisher, BISAC, trim, cover
+.ncw/project.json   project config (novel.json in a legacy project)
+.ncw/publishing.json  ISBN, publisher, BISAC, trim, cover
+.ncw/codex.json     characters, locations, lore
 chapters/bab-01.md
 bible/              timeline, glossary, plot threads, voice, characters, world
 assets/epub.css

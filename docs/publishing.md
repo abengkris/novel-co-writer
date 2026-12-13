@@ -1,6 +1,6 @@
 # Panduan Penerbitan
 
-Semua data penerbitan ada di `publishing.json`. Berkas ini opsional: tanpa itu, `build` tetap menghasilkan buku tanpa halaman hak cipta, sampul, dan materi belakang.
+Semua data penerbitan ada di `.ncw/publishing.json` (proyek lama: `publishing.json` di akar). Berkas ini opsional: tanpa itu, `build` tetap menghasilkan buku tanpa halaman hak cipta, sampul, dan materi belakang.
 
 ## Field
 

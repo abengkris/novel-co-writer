@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import messages
 import publishing
 import project_paths
 
@@ -43,6 +44,9 @@ def _dari_berkas(path):
     return project_paths.read_env_file(path).get("PANGRAM_API_KEY") or None
 
 
+_HTTP_CODES = (401, 402, 403, 404, 413, 422, 429, 503)
+
+
 def kunci():
     nilai = os.environ.get("PANGRAM_API_KEY", "").strip()
     if nilai:
@@ -60,14 +64,7 @@ def kunci():
             nilai = _dari_berkas(p)
             if nilai:
                 return nilai
-    sys.exit(
-        "PANGRAM_API_KEY belum diisi.\n"
-        "Buat key di https://www.pangram.com/apikey, lalu pilih satu:\n"
-        "  export PANGRAM_API_KEY=...\n"
-        "  tulis PANGRAM_API_KEY=... di .env proyek\n"
-        "  tulis di ~/.config/novel-co-writer/env (chmod 600)\n"
-        "  pakai --key-file /path/ke/berkas"
-    )
+    sys.exit(messages.t("detect.no_key"))
 
 
 def panggil(method, path, payload=None, timeout=60):
@@ -81,19 +78,11 @@ def panggil(method, path, payload=None, timeout=60):
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         badan = e.read().decode("utf-8", errors="replace")
-        pesan = {
-            401: "API key salah atau tidak ada",
-            402: "kredit API habis",
-            403: "model tidak aktif untuk key ini",
-            404: "task tidak ditemukan",
-            413: "permintaan melebihi batas",
-            422: "input atau model tidak valid",
-            429: "melebihi batas permintaan",
-            503: "model sedang tidak tersedia",
-        }.get(e.code, f"HTTP {e.code}")
-        sys.exit(f"Pangram: {pesan}\n{badan[:600]}")
+        pesan = messages.t(f"detect.http.{e.code}") if e.code in _HTTP_CODES \
+            else messages.t("detect.http_other", kode=e.code)
+        sys.exit(messages.t("detect.http_error", pesan=pesan, badan=badan[:600]))
     except urllib.error.URLError as e:
-        sys.exit(f"Tidak bisa menghubungi Pangram: {e.reason}")
+        sys.exit(messages.t("detect.unreachable", galat=e.reason))
 
 
 def ambil_teks(args, cfg):
@@ -102,19 +91,19 @@ def ambil_teks(args, cfg):
     if args.file:
         p = Path(args.file)
         if not p.exists():
-            sys.exit(f"Tidak ada {p}")
+            sys.exit(messages.t("cli.no_file", path=p))
         return [(p.stem, p.read_text(encoding="utf-8"))]
     if args.chapter:
         p = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.chapter):02d}.md"
         if not p.exists():
-            sys.exit(f"Tidak ada {p}")
+            sys.exit(messages.t("cli.no_file", path=p))
         return [(p.stem, p.read_text(encoding="utf-8"))]
     if args.all:
         berkas = publishing.berkas_bab(cfg)
         if not berkas:
-            sys.exit("Tidak ada chapters/bab-*.md")
+            sys.exit(messages.t("cli.no_chapters"))
         return [(p.stem, p.read_text(encoding="utf-8")) for p in berkas]
-    sys.exit("Pilih sumber: --text, --file, --chapter N, atau --all.")
+    sys.exit(messages.t("detect.no_source"))
 
 
 def unit_kata(teks):
@@ -140,14 +129,14 @@ def task(text, model, dashboard, timeout):
         if s.get("stage") in ("STAGE_SUCCESS", "STAGE_FAILED"):
             return s
         if time.time() - mulai > timeout:
-            sys.exit(f"Timeout menunggu task {tid}.")
+            sys.exit(messages.t("detect.timeout_task", tid=tid))
         time.sleep(1)
 
 
 def bulk(items, model, timeout):
     unit = unit_kata([x["text"] for x in items])
     if unit > BATAS_UNIT_BULK:
-        sys.exit(f"Bulk {unit} unit, melebihi batas {BATAS_UNIT_BULK}. Pecah per beberapa bab.")
+        sys.exit(messages.t("detect.bulk_limit", unit=unit, batas=BATAS_UNIT_BULK))
     r = panggil("POST", "/bulk", {"items": items, "model": model})
     bid = r["bulk_id"]
     mulai = time.time()
@@ -156,21 +145,23 @@ def bulk(items, model, timeout):
         if s.get("status") in ("succeeded", "failed", "partial"):
             break
         if time.time() - mulai > timeout:
-            sys.exit(f"Timeout menunggu bulk {bid}.")
+            sys.exit(messages.t("detect.timeout_bulk", bid=bid))
         time.sleep(2)
     return panggil("GET", f"/bulk/{bid}/results?offset=0&limit=1000")
 
 
 def ringkas(label, hasil, maks_window=3):
     if not hasil or hasil.get("stage") != "STAGE_SUCCESS":
-        print(f"{label}: gagal")
+        print(messages.t("detect.result_failed", label=label))
         return
-    print(
-        f"{label}: {hasil.get('prediction_short', '?')} | "
-        f"AI {hasil.get('fraction_ai', 0):.0%} | "
-        f"assisted {hasil.get('fraction_ai_assisted', 0):.0%} | "
-        f"human {hasil.get('fraction_human', 0):.0%}"
-    )
+    print(messages.t(
+        "detect.result_line",
+        label=label,
+        prediksi=hasil.get("prediction_short", "?"),
+        ai=hasil.get("fraction_ai") or 0,
+        dibantu=hasil.get("fraction_ai_assisted") or 0,
+        manusia=hasil.get("fraction_human") or 0,
+    ))
     tampil = 0
     for w in hasil.get("windows", []):
         if w.get("label") == "Human Written":
@@ -178,7 +169,8 @@ def ringkas(label, hasil, maks_window=3):
         if w.get("confidence") != "High":
             continue
         potongan = " ".join(w.get("text", "").split())[:120]
-        print(f"   {w.get('label')} ({w.get('ai_assistance_score', 0):.2f}): {potongan}")
+        print(messages.t("detect.result_window", label=w.get("label"),
+                         skor=w.get("ai_assistance_score") or 0, potongan=potongan))
         tampil += 1
         if tampil >= maks_window:
             break
@@ -196,21 +188,23 @@ def cmd_detect(args):
         pakai_bulk = len(teks) > 1 and not args.single
         unit, harga = perkiraan(isi, pakai_bulk)
         mode = "bulk" if pakai_bulk else "single"
-        print(f"{len(teks)} teks, {sum(len(t.split()) for t in isi)} kata")
-        print(f"{unit} unit, perkiraan biaya ${harga:.2f} ({mode})")
+        print(messages.t("detect.estimate_texts", jumlah=len(teks),
+                         kata=sum(len(t.split()) for t in isi)))
+        print(messages.t("detect.estimate_cost", unit=unit, harga=harga, mode=mode))
         return 0
 
     if not (args.balance or args.models):
         _peringatan_bahasa(cfg)
         if not getattr(args, "eksperimen", False) and not _konfirmasi_eksperimen():
-            print("Dibatalkan. Tidak ada teks yang dikirim, tidak ada kredit terpakai.")
+            print(messages.t("detect.cancelled"))
             return 0
 
     if args.balance:
         r = panggil("GET", "/balance")
-        print(f"Tersedia : ${r.get('available_balance_usd', '?')}")
-        print(f"Pembelian: ${r.get('purchased_balance_usd', '?')}")
-        print(f"Langganan: ${r.get('subscription_included_balance_usd', '?')}")
+        print(messages.t("detect.balance_available", nilai=r.get("available_balance_usd", "?")))
+        print(messages.t("detect.balance_purchased", nilai=r.get("purchased_balance_usd", "?")))
+        print(messages.t("detect.balance_subscription",
+                         nilai=r.get("subscription_included_balance_usd", "?")))
         return 0
 
     if args.models:
@@ -247,7 +241,7 @@ def cmd_detect(args):
     out.mkdir(parents=True, exist_ok=True)
     path = out / (time.strftime("%Y%m%d-%H%M%S") + ".json")
     path.write_text(json.dumps({"model": model, "results": hasil}, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Hasil mentah: {path}")
+    print(messages.t("detect.raw_results", path=path))
     return 0
 
 
@@ -255,21 +249,19 @@ def _peringatan_bahasa(cfg):
     bahasa = (cfg.get("language") or "").lower()
     if bahasa in BAHASA_DIDUKUNG:
         return
-    nama = bahasa or "tidak disetel"
-    print(f"PERINGATAN: bahasa proyek '{nama}' tidak didukung Pangram.")
-    print("  Skor AI untuk teks ini tidak bermakna sebagai putusan.")
-    print("  Baca sebagai eksperimen saja, jangan dipakai menuduh atau membela naskah.")
+    nama = bahasa or messages.t("detect.language_unset")
+    print(messages.t("detect.warn_unsupported", nama=nama))
     print()
 
 
 def _konfirmasi_eksperimen():
     """Ask before spending credit; a non-interactive caller needs --eksperimen."""
-    print("detect adalah alat eksperimen, bukan fitur utama, dan memakai kredit berbayar.")
+    print(messages.t("detect.confirm_intro"))
     if not sys.stdin.isatty():
-        print("Jalankan dengan --eksperimen untuk mengirim teks tanpa konfirmasi.")
+        print(messages.t("detect.confirm_noninteractive"))
         return False
     try:
-        jawab = input("Kirim teks ke Pangram? [y/N] ").strip().lower()
+        jawab = input(messages.t("detect.confirm_prompt")).strip().lower()
     except EOFError:
         return False
     return jawab in ("y", "ya")
@@ -278,35 +270,30 @@ def _konfirmasi_eksperimen():
 def register(sub):
     p = sub.add_parser(
         "detect",
-        help="deteksi AI lewat Pangram (eksperimen)",
+        help=messages.t("help.detect.help"),
         description=(
-            "EKSPERIMEN. Mengirim teks ke Pangram dan menampilkan skor AI. "
-            "Bahasa Indonesia tidak didukung Pangram, jadi skornya tidak bermakna "
-            "sebagai putusan. Memakai kredit dan menanyakan konfirmasi lebih dulu."),
+            messages.t("help.detect.description")),
 
         epilog=(
-            "Butuh PANGRAM_API_KEY. Setiap panggilan memakai kredit Pangram.\n"
-            "Contoh: novel detect --chapter 1\n"
-            "        novel detect --all --estimate\n"
-            "        novel detect --all"
+            messages.t("help.detect.epilog")
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--text", help="teks langsung")
-    p.add_argument("--file", help="berkas teks")
-    p.add_argument("--chapter", type=int, help="nomor bab")
-    p.add_argument("--all", action="store_true", help="semua bab lewat Bulk API")
-    p.add_argument("--model", help="model Pangram (default: pangram-4)")
-    p.add_argument("--key-file", help="berkas berisi PANGRAM_API_KEY=...")
-    p.add_argument("--models", action="store_true", help="tampilkan model yang tersedia")
-    p.add_argument("--balance", action="store_true", help="tampilkan saldo kredit API")
-    p.add_argument("--estimate", action="store_true", help="perkiraan unit dan biaya, tanpa memanggil API")
-    p.add_argument("--single", action="store_true", help="paksa satu task per teks")
-    p.add_argument("--dashboard-link", action="store_true", help="sertakan tautan dashboard publik")
-    p.add_argument("--json", action="store_true", help="cetak hasil mentah ke layar")
-    p.add_argument("--top", type=int, default=3, help="jumlah window AI yang ditampilkan (default: 3)")
-    p.add_argument("--timeout", type=int, default=300, help="batas tunggu detik (default: 300)")
-    p.add_argument("--out", default="output/deteksi", help="folder hasil JSON")
+    p.add_argument("--text", help=messages.t("help.detect.text"))
+    p.add_argument("--file", help=messages.t("help.detect.file"))
+    p.add_argument("--chapter", type=int, help=messages.t("help.detect.chapter"))
+    p.add_argument("--all", action="store_true", help=messages.t("help.detect.all"))
+    p.add_argument("--model", help=messages.t("help.detect.model"))
+    p.add_argument("--key-file", help=messages.t("help.detect.key-file"))
+    p.add_argument("--models", action="store_true", help=messages.t("help.detect.models"))
+    p.add_argument("--balance", action="store_true", help=messages.t("help.detect.balance"))
+    p.add_argument("--estimate", action="store_true", help=messages.t("help.detect.estimate"))
+    p.add_argument("--single", action="store_true", help=messages.t("help.detect.single"))
+    p.add_argument("--dashboard-link", action="store_true", help=messages.t("help.detect.dashboard-link"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.detect.json"))
+    p.add_argument("--top", type=int, default=3, help=messages.t("help.detect.top"))
+    p.add_argument("--timeout", type=int, default=300, help=messages.t("help.detect.timeout"))
+    p.add_argument("--out", default="output/deteksi", help=messages.t("help.detect.out"))
     p.add_argument("--eksperimen", action="store_true",
-                   help="kirim tanpa menanyakan konfirmasi (wajib untuk skrip non-interaktif)")
+                   help=messages.t("help.detect.eksperimen"))
     p.set_defaults(func=cmd_detect)

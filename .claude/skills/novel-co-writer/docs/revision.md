@@ -8,7 +8,7 @@ Dua hal yang dipakai sebelum dan sesudah merevisi bab. Konsepnya diadaptasi dari
 novel snapshot --label sebelum-revisi
 ```
 
-Menyimpan `chapters/`, `bible/`, `novel.json`, dan `publishing.json` ke `revisions/<waktu>-<label>/`.
+Menyimpan `chapters/`, `bible/`, `scenes/`, dan berkas proyek (`.ncw/project.json`, `.ncw/codex.json`, `.ncw/publishing.json`; proyek lama: `novel.json` dan `publishing.json`) ke `revisions/<waktu>-<label>/`.
 
 ```bash
 novel snapshot --list

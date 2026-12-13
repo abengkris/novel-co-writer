@@ -1633,88 +1633,80 @@ def cmd_pitch(args):
 def register(sub):
     p = sub.add_parser(
         "sinopsis",
-        help="blurb publik per platform dan pancingan per bab",
+        help=messages.t("help.sinopsis.help"),
         description=(
-            "Membuat output/sinopsis/<profil>.md berisi logline, blurb publik "
-            "yang dipangkas ke batas platform, dan peringatan spoiler, serta "
-            "output/sinopsis/pancingan.md berisi kutipan penutup tiap bab."
+            messages.t("help.sinopsis.description")
         ),
         epilog=(
-            "Contoh: novel sinopsis\n"
-            "        novel sinopsis --profil wattpad\n\n"
-            "Blurb diambil dari bible/blurb.md. Perintah ini tidak mengarang "
-            "sinopsis; bila berkas itu kosong, hasilnya kerangka."
+            messages.t("help.sinopsis.epilog")
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--profil", default="",
-                   help="nama profil serial; kosong berarti semua profil bawaan")
+                   help=messages.t("help.sinopsis.profil"))
     p.add_argument("--force", action="store_true",
-                   help="timpa berkas sinopsis yang isinya berbeda")
+                   help=messages.t("help.sinopsis.force"))
     p.set_defaults(func=cmd_sinopsis)
 
     p = sub.add_parser(
         "pitch",
-        help="paket pitching: logline, blurb, sinopsis, query",
-        description="Membuat output/pitch.md berisi logline, blurb, sinopsis, dan query letter.",
-        epilog="Isi placeholder sebelum dikirim. Jangan mengarang nama agen atau comp titles.",
+        help=messages.t("help.pitch.help"),
+        description=messages.t("help.pitch.description"),
+        epilog=messages.t("help.pitch.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_pitch)
 
     p = sub.add_parser(
         "package",
-        help="buat materi depan dan belakang",
-        description="Menulis materi-depan.md dan materi-belakang.md dari publishing.json.",
-        epilog="Materi ini juga otomatis masuk saat build.",
+        help=messages.t("help.package.help"),
+        description=messages.t("help.package.description"),
+        epilog=messages.t("help.package.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--force", action="store_true",
-                   help="timpa materi yang sudah ada meski isinya berbeda")
+                   help=messages.t("help.package.force"))
     p.set_defaults(func=cmd_package)
 
     p = sub.add_parser(
         "report",
-        help="laporan naskah",
-        description="Kata per bab, keseimbangan, waktu baca, dan benang plot terbuka.",
-        epilog="Hasil disimpan di output/laporan.md.",
+        help=messages.t("help.report.help"),
+        description=messages.t("help.report.description"),
+        epilog=messages.t("help.report.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_report)
 
     p = sub.add_parser(
         "validate",
-        help="validasi EPUB dengan epubcheck",
-        description="Menjalankan epubcheck pada output/buku.epub.",
-        epilog="Kode keluar 2 bila epubcheck tidak ditemukan.",
+        help=messages.t("help.validate.help"),
+        description=messages.t("help.validate.description"),
+        epilog=messages.t("help.validate.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_validate)
 
     p = sub.add_parser(
         "pdf",
-        help="PDF cetak dengan trim dan margin",
-        description="Membuat output/buku-cetak.pdf dengan ukuran trim dan bleed dari publishing.json.",
-        epilog="Butuh xelatex, lualatex, atau tectonic.",
+        help=messages.t("help.pdf.help"),
+        description=messages.t("help.pdf.description"),
+        epilog=messages.t("help.pdf.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_pdf)
 
     p = sub.add_parser(
         "serial",
-        help="paket serial per bab untuk platform",
-        description="Menghasilkan HTML bersih (siap tempel) atau PDF mini A5 dari satu bab.",
+        help=messages.t("help.serial.help"),
+        description=messages.t("help.serial.description"),
         epilog=(
-            "Contoh: novel serial 3\n"
-            "        novel serial 3 --format pdf\n"
-            "        novel serial 3 --profil karyakarsa\n"
-            "Profil dibaca dari serial/<nama>.json bila ada."
+            messages.t("help.serial.epilog")
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", type=int, help="nomor bab")
-    p.add_argument("--format", choices=("html", "pdf"), default="html", help="html (default) atau pdf")
-    p.add_argument("--profil", default="karyakarsa", help="nama profil di serial/<nama>.json")
+    p.add_argument("bab", type=int, help=messages.t("help.serial.bab"))
+    p.add_argument("--format", choices=("html", "pdf"), default="html", help=messages.t("help.serial.format"))
+    p.add_argument("--profil", default="karyakarsa", help=messages.t("help.serial.profil"))
     p.add_argument("--force", action="store_true",
-                   help="timpa hasil serial yang sudah ada meski isinya berbeda")
+                   help=messages.t("help.serial.force"))
     p.set_defaults(func=cmd_serial)

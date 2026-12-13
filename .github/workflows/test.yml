@@ -62,6 +62,8 @@ jobs:
         run: bash tests/planning_smoke.sh
       - name: Unit test
         run: python tests/test_novel.py
+      - name: Help language test
+        run: python tests/test_help_bahasa.py
       - name: Web UI test
         run: python tests/test_webui.py
       - name: Writer test

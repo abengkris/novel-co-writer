@@ -4,7 +4,7 @@ description: "Novel co-writer toolkit: split story bible, chapter drafting, voic
 compatibility: "Any agent with file access and shell. Requires Python 3.9+ and pandoc for export."
 metadata:
   author: Abengisme
-  version: 2.37.0
+  version: 2.38.0
   category: writing
   tags: [novel, fiction, story-bible, continuity, epub, docx, indonesian]
 ---
@@ -39,13 +39,13 @@ novel check
 novel build
 ```
 
-`init` membuat struktur proyek, `novel.json`, template bible, dan `assets/epub.css`.
+`init` membuat struktur proyek, `.ncw/project.json` (+ `.ncw/publishing.json`), template bible, dan `assets/epub.css`.
 Kode program tidak lagi disalin ke proyek: pakai perintah `novel` dari pemasangan
 (atau `python3 /path/ke/novel.py --dir .`). `init --vendored` menyalin kode dan
 `data/` untuk proyek yang harus mandiri.
 
 Bahasa pesan mengikuti `--lang` sebelum perintah, lalu `NOVEL_LANG`, lalu
-`language` di `novel.json`, lalu `id`. `--lang` pada `init` mengatur bahasa buku.
+`language` di `.ncw/project.json` (proyek lama: `novel.json`), lalu `id`. `--lang` pada `init` mengatur bahasa buku.
 
 ## Perintah
 
@@ -75,13 +75,17 @@ Bahasa pesan mengikuti `--lang` sebelum perintah, lalu `NOVEL_LANG`, lalu
 | `sinopsis [--profil] [--force]` | Blurb publik per platform dan pancingan per bab |
 | `write <N> [--target] [--maks-token] [--model]` | Draf bab lewat LLM ke `drafts/` (opsional); konteks memuat profil Codex yang muncul di judul, sinopsis, kartu adegan, dan bab sebelumnya |
 
-Semua perintah dijalankan dari akar proyek (folder berisi `novel.json`). Gunakan `--dir` untuk menunjuk proyek lain.
+Semua perintah dijalankan dari akar proyek (folder berisi `.ncw/project.json`, atau `novel.json` pada proyek lama). Gunakan `--dir` untuk menunjuk proyek lain.
 
 ## Struktur proyek
 
 ```
-novel.json
-publishing.json
+.ncw/
+  project.json     # metadata proyek (judul, penulis, bahasa, voice)
+  codex.json       # entri Codex
+  publishing.json  # setelan ekspor dan cetak
+  workspace.json   # state UI (tidak ikut Git)
+  history/         # snapshot UI dan cadangan (tidak ikut Git)
 chapters/bab-01.md ...
 scenes/bab-01.md ...
 bible/
@@ -102,7 +106,7 @@ serial/          # profil platform untuk `serial`
 output/
 ```
 
-## `novel.json`
+## `.ncw/project.json`
 
 ```json
 {

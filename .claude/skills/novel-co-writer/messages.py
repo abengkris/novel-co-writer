@@ -2,7 +2,7 @@
 
 Catalogs live in `data/messages/<code>.json`. Message keys are English and are
 never matched against text. Language comes from `--lang`, then `NOVEL_LANG`,
-then `novel.json` `language`, then `id`. Project data (file names, command
+then the project file (`language`), then `id`. Project data (file names, command
 names, headings a writer typed) is passed in as arguments and is never
 translated.
 """
@@ -87,7 +87,7 @@ def begin(flag=None):
 
 
 def select(flag=None, project=None):
-    """Pick the language: --lang, NOVEL_LANG, novel.json, then `id`.
+    """Pick the language: --lang, NOVEL_LANG, the project file, then `id`.
 
     An explicit request is remembered so a loader that runs later with only
     the project value cannot override it.
@@ -150,7 +150,7 @@ def t(key, **values):
 def render(code, key, **values):
     """Message in an explicit language, independent of the one in use.
 
-    Document bodies follow the manuscript language (`novel.json.language`), not the
+    Document bodies follow the manuscript language (the project file's `language`), not the
     interface language: an English-speaking writer working on an Indonesian novel
     still wants an Indonesian report, and an English novel should not get Indonesian
     headings just because the terminal was left at its default.

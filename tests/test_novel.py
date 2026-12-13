@@ -702,12 +702,12 @@ class AdopsiTest(unittest.TestCase):
         (akar / "chapters" / "bab-01.md").write_text("# Bab 1\n\nIsi asli.\n", encoding="utf-8")
         return akar
 
-    def test_membuat_novel_json_tanpa_menyentuh_naskah(self):
+    def test_membuat_project_json_tanpa_menyentuh_naskah(self):
         akar = self._proyek_lama()
         asli = (akar / "chapters" / "bab-01.md").read_text(encoding="utf-8")
         kode, keluar, galat = novel.run(["adopsi", str(akar)])
         self.assertEqual(kode, 0, galat)
-        self.assertIn("novel.json dibuat", keluar)
+        self.assertIn(".ncw/project.json dibuat", keluar)
         cfg = novel.muat(str(akar))
         self.assertEqual(cfg["title"], "Buku Lama")
         self.assertEqual((akar / "chapters" / "bab-01.md").read_text(encoding="utf-8"), asli)
@@ -742,13 +742,13 @@ class AdopsiTest(unittest.TestCase):
         self.assertEqual(cfg["author"], "Penulis Manual")
         self.assertEqual(cfg["date"], "2026-01-02")
 
-    def test_menolak_folder_yang_sudah_punya_novel_json(self):
+    def test_menolak_folder_yang_sudah_jadi_proyek(self):
         akar = self._proyek_lama()
         asli = akar / "novel.json"
         asli.write_text('{"title": "Sudah Ada"}', encoding="utf-8")
         kode, _, galat = novel.run(["adopsi", str(akar)])
         self.assertEqual(kode, 1)
-        self.assertIn("sudah ada", galat)
+        self.assertIn("sudah proyek", galat)
         self.assertEqual(asli.read_text(encoding="utf-8"), '{"title": "Sudah Ada"}')
 
     def test_menolak_folder_tanpa_naskah(self):

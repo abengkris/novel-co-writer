@@ -148,7 +148,7 @@ Hasil ada di `output/`.
 - `docs/revision.md`: checklist review, tension map, dan snapshot.
 - `docs/pitch.md`: logline, sinopsis, dan query letter.
 - `docs/planning.md`: kartu adegan, kurva tension, dan pacing blueprint.
-- `docs/publishing.md`: field `publishing.json`, sampul, ISBN, cetak.
+- `docs/publishing.md`: field `.ncw/publishing.json`, sampul, ISBN, cetak.
 - `docs/serial.md`: paket per platform dan panduan tempel ke Wattpad, Karyakarsa, WebNovel, RoyalRoad.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
 - `docs/architecture.md`: peta berkas dan cara menambah fitur.
