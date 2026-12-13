@@ -1,16 +1,17 @@
-"""Gabungan tiga arah tingkat baris untuk `.ncw/` (BLUEPRINT 5.1 butir 6).
+# language: en
+"""Line-level three-way merge for `.ncw/` (BLUEPRINT 5.1 item 6).
 
-Kenapa tingkat baris, bukan karakter: satu paragraf satu baris adalah aturan
-penulisan proyek ini. Selama aturan itu dipegang, dua orang yang menyunting
-paragraf berbeda tidak pernah bersinggungan, dan gabungannya tepat. Teks yang
-di-hard-wrap merusak asumsi ini, jadi UI harus memperingatkannya.
+Why line level, not character level: one paragraph per line is this project's
+writing rule. As long as that rule holds, two people editing different
+paragraphs never touch the same lines, and the merge is exact. Hard-wrapped
+text breaks that assumption, so the UI must warn about it.
 
-Kenapa tidak memakai pustaka: repo ini stdlib-only, dan `difflib` sudah punya
-mesin pembanding yang dibutuhkan. Yang ditulis di sini hanya penggabungnya.
+Why no library: this repo is stdlib-only, and `difflib` already has the
+comparison engine needed. Only the merger is written here.
 
-Kegagalan yang dijaga: **tidak ada kata yang boleh hilang diam-diam.** Bila dua
-sisi menyunting daerah yang sama, hasilnya bukan pilihan salah satu, melainkan
-konflik yang dilaporkan, dan pemanggil menyimpan kedua versi.
+Failure this guards against: **no word may disappear silently.** When both
+sides edit the same region, the result is not one side's choice but a reported
+conflict, and the caller keeps both versions.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from typing import List, Sequence, Tuple
 
 @dataclass(frozen=True)
 class Change:
-    """Satu suntingan terhadap basis: baris [start, end) diganti `lines`."""
+    """One edit against the base: lines [start, end) replaced by `lines`."""
 
     start: int
     end: int
@@ -35,7 +36,7 @@ class Change:
 
 @dataclass
 class Conflict:
-    """Daerah yang disunting dua sisi dengan hasil berbeda."""
+    """A region edited by both sides with a different result."""
 
     base_start: int
     base_end: int
@@ -68,12 +69,12 @@ def _changes(base: Sequence[str], other: Sequence[str]) -> List[Change]:
 
 
 def _overlaps(a: Change, b: Change) -> bool:
-    """Apakah dua suntingan menyentuh baris basis yang sama?
+    """Do two edits touch the same base line?
 
-    Penyisipan (start == end) tidak menempati baris apa pun, jadi dua penyisipan
-    di titik berbeda tidak pernah bertabrakan. Dua penyisipan di titik yang sama
-    bertabrakan hanya bila isinya berbeda: itu dua penulis menulis paragraf baru
-    di tempat yang sama, dan memilih salah satu berarti membuang tulisan orang.
+    Insertions (start == end) occupy no line, so two insertions at different
+    points never collide. Two insertions at the same point collide only when
+    their content differs: two writers wrote a new paragraph in the same place,
+    and picking one means discarding someone's writing.
     """
     if a.is_insertion and b.is_insertion:
         if a.start != b.start:
@@ -87,19 +88,19 @@ def _overlaps(a: Change, b: Change) -> bool:
 
 
 def merge3(base: Sequence[str], local: Sequence[str], remote: Sequence[str]) -> MergeResult:
-    """Gabungkan dua suntingan terhadap satu basis bersama.
+    """Merge two edits against one shared base.
 
-    `local` adalah versi di perangkat ini, `remote` versi yang ada di server.
-    Keduanya dibandingkan terhadap `base`, satu-satunya versi yang pernah
-    disepakati kedua sisi.
+    `local` is the version on this device, `remote` the version on the server.
+    Both are compared against `base`, the only version both sides ever agreed
+    on.
     """
     base = list(base)
     local = list(local)
     remote = list(remote)
 
-    # Tidak ada perubahan di salah satu sisi: hasilnya sisi yang berubah, dan itu
-    # bukan konflik. Diperiksa lebih dulu supaya kasus paling umum tidak melewati
-    # penggabung sama sekali.
+    # No change on one side: the result is the side that changed, and that is
+    # not a conflict. Checked first so the most common case never goes through
+    # the merger at all.
     if local == base:
         return MergeResult(lines=list(remote), conflicts=[])
     if remote == base:
@@ -119,18 +120,18 @@ def merge3(base: Sequence[str], local: Sequence[str], remote: Sequence[str]) -> 
         a = a_changes[i] if i < len(a_changes) else None
         b = b_changes[j] if j < len(b_changes) else None
 
-        # Baris basis sebelum suntingan berikutnya disalin apa adanya.
+        # Base lines before the next edit are copied as-is.
         nxt = min(x.start for x in (a, b) if x is not None)
         if nxt > pos:
             out.extend(base[pos:nxt])
             pos = nxt
 
-        # Kumpulkan suntingan yang saling bertabrakan menjadi satu daerah.
+        # Collect colliding edits into one region.
         #
-        # Hanya suntingan yang benar-benar bertabrakan yang boleh masuk klaster yang
-        # sama. Kalau setiap pasangan diambil berurutan tanpa syarat, suntingan baris
-        # 1 dan baris 3 akan dianggap satu daerah, lalu dua perubahan yang sebenarnya
-        # tidak bersinggungan dilaporkan sebagai konflik.
+        # Only edits that actually collide may join the same cluster. If every
+        # pair were taken in sequence without a condition, an edit on line 1
+        # and one on line 3 would be treated as one region, and two changes
+        # that do not actually touch would be reported as a conflict.
         cluster_a: List[Change] = []
         cluster_b: List[Change] = []
 
@@ -145,13 +146,13 @@ def merge3(base: Sequence[str], local: Sequence[str], remote: Sequence[str]) -> 
         elif b is not None:
             cluster_b.append(b)
             j += 1
-        else:  # pragma: no cover - tidak mungkin: loop hanya jalan bila ada isi
+        else:  # pragma: no cover - impossible: the loop only runs when there is content
             break
 
         changed = True
         while changed:
             changed = False
-            # Perluas selama suntingan berikutnya menabrak apa pun yang sudah ada.
+            # Expand while the next edit hits anything already in the cluster.
             while i < len(a_changes) and any(_overlaps(a_changes[i], x) for x in cluster_b):
                 cluster_a.append(a_changes[i])
                 i += 1
@@ -164,8 +165,8 @@ def merge3(base: Sequence[str], local: Sequence[str], remote: Sequence[str]) -> 
         region_start = min(x.start for x in cluster_a + cluster_b)
         region_end = max(x.end for x in cluster_a + cluster_b)
 
-        # Baris basis di antara awal daerah dan suntingan pertama ikut disalin,
-        # karena daerah bisa dimulai sebelum suntingan (kasus penyisipan).
+        # Base lines between the region start and the first edit are copied too,
+        # because the region can start before the edit (insertion case).
         if region_start > pos:
             out.extend(base[pos:region_start])
             pos = region_start
@@ -181,7 +182,7 @@ def merge3(base: Sequence[str], local: Sequence[str], remote: Sequence[str]) -> 
                 remote=list(remote_block),
             )
             conflicts.append(conflict)
-            out.extend(local_block)  # versi lokal dipertahankan di tempatnya
+            out.extend(local_block)  # keep the local version in place
         elif cluster_a:
             out.extend(local_block)
         else:
@@ -194,7 +195,7 @@ def merge3(base: Sequence[str], local: Sequence[str], remote: Sequence[str]) -> 
 
 
 def _apply(base: List[str], changes: Sequence[Change], start: int, end: int) -> List[str]:
-    """Terapkan suntingan satu sisi pada daerah [start, end) dari basis."""
+    """Apply one side's edits to the base region [start, end)."""
     block: List[str] = []
     cursor = start
     for change in sorted(changes, key=lambda c: (c.start, c.end)):
@@ -208,10 +209,10 @@ def _apply(base: List[str], changes: Sequence[Change], start: int, end: int) -> 
 
 
 def conflict_file(local: Sequence[str], remote: Sequence[str], local_label: str = "lokal", remote_label: str = "server") -> str:
-    """Isi `<nama>.conflict.md`: kedua versi utuh, dengan penanda yang jelas.
+    """Content of `<name>.conflict.md`: both versions intact, with clear markers.
 
-    Ditulis begini supaya pembaca bisa memilih sendiri, dan supaya pemeriksa
-    "nol kata hilang" bisa memastikan tidak ada yang terbuang.
+    Written this way so the reader can choose, and so the "zero words lost"
+    checker can confirm nothing was dropped.
     """
     out: List[str] = []
     out.append(f"<<<<<<< {local_label}\n")
