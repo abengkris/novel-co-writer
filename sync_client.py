@@ -1,20 +1,21 @@
-"""Klien sinkronisasi ``.ncw/`` ke ncw-cloud, terenkripsi ujung ke ujung.
+# language: en
+"""Sync client for ``.ncw/`` to ncw-cloud, end-to-end encrypted.
 
-Alur yang dijalankan sama dengan yang diuji di server: susun manifes lokal, minta
-``/plan``, unggah ciphertext langsung ke R2 lewat URL presigned, lalu ``/commit``.
-Server tidak pernah melihat plaintext: yang dikirim hanya ``content_id`` (HMAC
-ber-kunci klien atas digest plaintext) dan ciphertext.
+The flow matches what the server tests: build a local manifest, ask ``/plan``,
+upload ciphertext straight to R2 through presigned URLs, then ``/commit``. The
+server never sees plaintext: only ``content_id`` (a client-keyed HMAC over the
+plaintext digest) and ciphertext are sent.
 
-Transport dan turunan kunci memakai standard library saja. Enkripsi AES-256-GCM
-memakai paket ``cryptography`` bila terpasang; tanpa itu klien menolak mengunggah,
-karena mengunggah plaintext bertentangan dengan janji E2EE. ``PlaintextCipher``
-hanya untuk pengujian dan harus diminta secara eksplisit.
+Transport and key derivation use the standard library only. AES-256-GCM
+encryption uses the ``cryptography`` package when installed; without it the
+client refuses to upload, because uploading plaintext breaks the E2EE promise.
+``PlaintextCipher`` is for tests only and must be requested explicitly.
 
-Jalankan sebagai modul::
+Run as a module::
 
     NCW_API_BASE=https://api.novelcowriter.com NCW_API_TOKEN=ncw_live_... \
     NCW_PROJECT_ID=<uuid> NCW_SYNC_PASSPHRASE=... \
-    python3 -m sync_client push --project /jalur/ke/novel
+    python3 -m sync_client push --project /path/to/novel
 """
 
 from __future__ import annotations
@@ -36,27 +37,27 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import sync_merge
 
-# BLUEPRINT 5.1: parameter yang sama dengan implementasi TypeScript dan browser.
+# BLUEPRINT 5.1: same parameters as the TypeScript and browser implementations.
 PBKDF2_ITERATIONS = 600_000
 KEY_BYTES = 32
 IV_BYTES = 12
 GCM_TAG_BYTES = 16
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
-#: Label HKDF. Ini bagian protokol, bukan komentar: satu huruf berubah berarti
-#: semua berkas yang sudah diunggah tidak bisa dibuka lagi.
+#: HKDF labels. This is protocol, not a comment: one changed letter means
+#: every file already uploaded can no longer be opened.
 HKDF_INFO = {
     "project_wrap": "ncw-dek-wrap",
     "sync_index": "ncw-sync-index",
     "recovery": "ncw-recovery",
-    # SyncIndexKey kini diturunkan dari DEK, bukan dari frasa sandi. Kalau ia
-    # bergantung pada frasa sandi, perangkat yang pulih dengan kode pemulihan
-    # menghasilkan content_id yang berbeda untuk isi yang sama, sehingga seluruh
-    # manuskrip tampak berkonflik. Label baru, karena kunci lamanya berbeda.
+    # SyncIndexKey is now derived from the DEK, not the passphrase. If it
+    # depended on the passphrase, a device recovered with a recovery code
+    # would produce a different content_id for the same content, making the
+    # whole manuscript look conflicted. New label, because the old key differs.
     "sync_index_from_dek": "ncw-sync-index-dek",
 }
 
-#: Yang disinkronkan, relatif terhadap akar proyek.
+#: What is synced, relative to the project root.
 SYNCED_PATTERNS = (
     "chapters/*.md",
     "scenes/*.md",
@@ -65,13 +66,13 @@ SYNCED_PATTERNS = (
     ".ncw/publishing.json",
 )
 
-#: Yang tidak pernah disinkronkan: state UI, riwayat snapshot, dan rahasia.
+#: Never synced: UI state, snapshot history, and secrets.
 NEVER_SYNC_EXACT = (".ncw/workspace.json", ".ncw/secrets.env")
 NEVER_SYNC_PREFIX = (".ncw/history/",)
 
 
 # ---------------------------------------------------------------------------
-# Turunan kunci
+# Key derivation
 # ---------------------------------------------------------------------------
 
 
@@ -83,10 +84,10 @@ class Subkeys:
 
 
 def derive_master_key(passphrase: str, kdf_salt_b64: str, iterations: int = PBKDF2_ITERATIONS) -> bytes:
-    """passphrase + salt akun menjadi MasterKey 32 byte.
+    """Turn passphrase + account salt into a 32-byte MasterKey.
 
-    Salt berasal dari ``users.kdf_salt``, diterbitkan sekali per akun, sehingga
-    dua orang dengan passphrase sama tetap mendapat kunci berbeda.
+    The salt comes from ``users.kdf_salt``, issued once per account, so two
+    people with the same passphrase still get different keys.
     """
     if not passphrase:
         raise ValueError("passphrase tidak boleh kosong")
@@ -98,7 +99,7 @@ def derive_master_key(passphrase: str, kdf_salt_b64: str, iterations: int = PBKD
         raise ValueError("kdf_salt harus minimal 16 byte setelah didekode")
     if iterations < 1:
         raise ValueError("iterations harus bilangan bulat positif")
-    # NFKC, sama dengan normalisasi di sisi TypeScript, kalau tidak kunci berbeda.
+    # NFKC, same as the TypeScript-side normalization, or the keys differ.
     normalized = unicodedata_normalize(passphrase)
     return hashlib.pbkdf2_hmac("sha256", normalized.encode("utf-8"), salt, iterations, KEY_BYTES)
 
@@ -110,11 +111,11 @@ def unicodedata_normalize(text: str) -> str:
 
 
 def _hkdf_sha256(ikm: bytes, salt: bytes, info: bytes, length: int) -> bytes:
-    """HKDF-SHA256 (RFC 5869). Stdlib tidak menyediakannya, dan ini sepuluh baris."""
+    """HKDF-SHA256 (RFC 5869). The stdlib does not provide it, and this is ten lines."""
     if len(ikm) == 0:
         raise ValueError("ikm tidak boleh kosong")
-    # Salt kosong diperlakukan sebagai HashLen byte nol, dan HMAC sudah memad
-    # kunci pendek dengan nol, jadi b"" dan b"\x00"*32 menghasilkan PRK yang sama.
+    # An empty salt is treated as HashLen zero bytes, and HMAC already pads
+    # short keys with zeros, so b"" and b"\x00"*32 yield the same PRK.
     prk = hmac.new(salt, ikm, hashlib.sha256).digest()
     okm = b""
     block = b""
@@ -137,15 +138,15 @@ def derive_subkeys(master_key: bytes) -> Subkeys:
 
 
 def sync_index_key_from_dek(dek: bytes) -> bytes:
-    """SyncIndexKey dari DEK, bukan dari frasa sandi.
+    """SyncIndexKey from the DEK, not the passphrase.
 
-    ``content_id`` adalah yang dibandingkan server untuk memutuskan apa yang berubah.
-    Kalau kuncinya bergantung pada frasa sandi, perangkat yang pulih memakai kode
-    pemulihan akan menghitung id berbeda untuk isi yang sama, dan seluruh manuskrip
-    dilaporkan sebagai konflik — persis yang terjadi di drill M2.1b.
+    ``content_id`` is what the server compares to decide what changed. If the
+    key depended on the passphrase, a device recovered with a recovery code
+    would compute a different id for the same content, and the whole manuscript
+    would be reported as conflicted — exactly what happened in drill M2.1b.
 
-    DEK adalah identitas proyek yang sebenarnya: ia bertahan saat frasa sandi
-    diganti, dan hanya pemegangnya yang bisa menurunkannya.
+    The DEK is the project's real identity: it survives a passphrase change,
+    and only its holder can derive it.
     """
     if len(dek) != KEY_BYTES:
         raise ValueError(f"dek harus {KEY_BYTES} byte, bukan {len(dek)}")
@@ -157,24 +158,24 @@ def sha256(data: bytes) -> bytes:
 
 
 def file_aad(project_id: str, path: str, file_uuid: str) -> bytes:
-    """AAD yang mengikat ciphertext ke slotnya, supaya berkas tidak bisa ditukar."""
+    """AAD that binds ciphertext to its slot, so files cannot be swapped."""
     if not project_id or not path or not file_uuid:
         raise ValueError("project_id, path, dan file_uuid wajib untuk AAD")
     return f"{project_id}|{path}|{file_uuid}".encode("utf-8")
 
 
 def file_uuid_for(project_id: str, path: str) -> str:
-    """UUID stabil per (proyek, path), diturunkan agar tidak perlu disimpan.
+    """A stable UUID per (project, path), derived so it need not be stored.
 
-    AAD harus sama setiap kali berkas yang sama dienkripsi ulang, kalau tidak
-    ciphertext lama tidak bisa dibuka. Menurunkannya dari nama menghindari state
-    tambahan dan tetap tidak diketahui server.
+    The AAD must be identical each time the same file is re-encrypted, or old
+    ciphertext cannot be opened. Deriving it from the name avoids extra state
+    and still stays unknown to the server.
     """
     return str(uuidlib.uuid5(uuidlib.NAMESPACE_URL, f"ncw:{project_id}:{path}"))
 
 
 def content_id(sync_index_key: bytes, plaintext_sha256: bytes) -> str:
-    """base64(HMAC-SHA256(SyncIndexKey, digest plaintext)). Ini yang dilihat server."""
+    """base64(HMAC-SHA256(SyncIndexKey, plaintext digest)). This is what the server sees."""
     if len(sync_index_key) != KEY_BYTES:
         raise ValueError(f"sync_index_key harus {KEY_BYTES} byte")
     if len(plaintext_sha256) != 32:
@@ -188,10 +189,10 @@ def content_id(sync_index_key: bytes, plaintext_sha256: bytes) -> str:
 
 
 class AesGcmCipher:
-    """AES-256-GCM lewat ``cryptography``. IV acak 96-bit per berkas.
+    """AES-256-GCM via ``cryptography``. A random 96-bit IV per file.
 
-    Format objek di R2 adalah ``IV || ciphertext || tag`` supaya satu objek cukup
-    membawa semua yang dibutuhkan untuk membukanya, tanpa tabel samping.
+    The object format in R2 is ``IV || ciphertext || tag`` so one object carries
+    everything needed to open it, without a side table.
     """
 
     iv_prefix_len = IV_BYTES
@@ -207,7 +208,7 @@ class AesGcmCipher:
         self._aesgcm = AESGCM
 
     def sealed_length(self, plaintext_len: int) -> int:
-        # IV + tag ikut di objek; panjang inilah yang ditandatangani di URL PUT.
+        # IV + tag live in the object; this length is what the PUT URL signs.
         return plaintext_len + IV_BYTES + GCM_TAG_BYTES
 
     def seal(self, dek: bytes, plaintext: bytes, aad: bytes) -> Tuple[str, str]:
@@ -220,7 +221,7 @@ class AesGcmCipher:
 
 
 class PlaintextCipher:
-    """Tanpa enkripsi. Hanya untuk pengujian; klien menolaknya secara default."""
+    """No encryption. For tests only; the client rejects it by default."""
 
     iv_prefix_len = 0
 
@@ -235,7 +236,7 @@ class PlaintextCipher:
 
 
 # ---------------------------------------------------------------------------
-# Manifes lokal
+# Local manifest
 # ---------------------------------------------------------------------------
 
 
@@ -254,7 +255,7 @@ def _is_never_synced(rel_path: str) -> bool:
 
 
 def collect_paths(project_dir: Path) -> List[str]:
-    """Path relatif yang boleh disinkronkan, terurut dan tanpa duplikat."""
+    """Relative paths that may be synced, sorted and without duplicates."""
     root = Path(project_dir)
     found: List[str] = []
     seen = set()
@@ -267,7 +268,7 @@ def collect_paths(project_dir: Path) -> List[str]:
                 continue
             seen.add(rel)
             found.append(rel)
-    # Urut alfabetis supaya diff, log, dan state stabil antar-jalan.
+    # Alphabetical order keeps diffs, logs, and state stable across runs.
     return sorted(found)
 
 
@@ -284,7 +285,7 @@ def build_manifest(project_dir: Path, sync_index_key: bytes) -> List[LocalFile]:
 
 
 # ---------------------------------------------------------------------------
-# State lokal (di .ncw/workspace.json, tidak pernah disinkronkan)
+# Local state (in .ncw/workspace.json, never synced)
 # ---------------------------------------------------------------------------
 
 
@@ -335,7 +336,7 @@ class SyncHttpError(Exception):
 
 
 class SyncConflict(Exception):
-    """Ada konflik yang tidak boleh ditimpa diam-diam."""
+    """There is a conflict that must not be overwritten silently."""
 
     def __init__(self, conflicts: Sequence[dict], latest_revision: int) -> None:
         super().__init__(f"{len(conflicts)} konflik pada revisi server {latest_revision}")
@@ -344,7 +345,7 @@ class SyncConflict(Exception):
 
 
 class HttpTransport:
-    """Pembungkus ``urllib.request`` untuk /plan, /commit, dan URL presigned."""
+    """A ``urllib.request`` wrapper for /plan, /commit, and presigned URLs."""
 
     def __init__(self, base_url: str, token: str, timeout: float = 30.0) -> None:
         self.base = base_url.rstrip("/")
@@ -357,9 +358,9 @@ class HttpTransport:
             "accept": "application/json",
             "authorization": f"Bearer {self.token}",
         }
-        # Hanya kirim content-type bila memang ada body. DELETE tanpa body disertai
-        # content-type: application/json membuat Fastify mencoba mem-parse body kosong
-        # dan menjawab 400 "malformed request" sebelum rute dijalankan.
+        # Send content-type only when there is a body. A bodyless DELETE with
+        # content-type: application/json makes Fastify try to parse an empty body
+        # and answer 400 "malformed request" before the route runs.
         if data is not None:
             headers["content-type"] = "application/json"
         if device_id:
@@ -427,10 +428,10 @@ class HttpTransport:
 
 
 class Debouncer:
-    """Menggabungkan pemicu beruntun menjadi satu panggilan setelah jeda.
+    """Coalesce rapid triggers into one call after a delay.
 
-    Dipakai watcher: satu penyimpanan editor memicu beberapa event, tetapi yang
-    diinginkan hanya satu unggahan setelah pengguna berhenti mengetik.
+    Used by the watcher: one editor save fires several events, but only one
+    upload after the user stops typing is wanted.
     """
 
     def __init__(self, delay_seconds: float, func: Callable[[], None]) -> None:
@@ -461,7 +462,7 @@ class Debouncer:
 
 
 # ---------------------------------------------------------------------------
-# Klien
+# Client
 # ---------------------------------------------------------------------------
 
 
@@ -472,9 +473,9 @@ class PushSummary:
     deleted: List[str] = field(default_factory=list)
     downloaded: List[str] = field(default_factory=list)
     unchanged: int = 0
-    #: Konflik yang berhasil digabung otomatis (nol kata hilang).
+    #: Conflicts merged automatically (zero words lost).
     merged: List[str] = field(default_factory=list)
-    #: Konflik yang tidak bisa digabung; `<path>.conflict.md` ditulis untuk tiap ini.
+    #: Conflicts that could not be merged; `<path>.conflict.md` is written for each.
     conflicted: List[str] = field(default_factory=list)
 
 
@@ -494,7 +495,7 @@ class SyncClient:
         self._dek = dek
         self._registered = False
 
-    # DEK per proyek disimpan di .ncw/secrets.env, tidak pernah disinkronkan.
+    # The per-project DEK lives in .ncw/secrets.env, never synced.
     def dek(self) -> bytes:
         if self._dek is not None:
             return self._dek
@@ -512,41 +513,41 @@ class SyncClient:
         return generated
 
     def device_id(self) -> str:
-        """Nama perangkat yang stabil, dibuat sekali per direktori proyek.
+        """A stable device name, created once per project directory.
 
-        Bukan sidik jari perangkat: hanya nama baris, supaya satu perangkat bisa
-        dicabut tanpa mengganggu yang lain.
+        Not a device fingerprint: just a row name, so one device can be revoked
+        without disturbing the others.
         """
         secrets = self.root / ".ncw" / "secrets.env"
         existing = _read_env_value(secrets, "NCW_SYNC_DEVICE_ID")
         if existing:
             return existing
-        # Prefix pendek + acak: cukup unik, tidak mengklaim identitas apa pun.
+        # Short + random prefix: unique enough, claims no identity.
         generated = "dev-" + base64.urlsafe_b64encode(os.urandom(9)).decode("ascii").rstrip("=")
         _write_env_value(secrets, "NCW_SYNC_DEVICE_ID", generated)
         return generated
 
     def open_key(self, passphrase: str, kdf_salt_b64: Optional[str] = None) -> bytes:
-        """Buka DEK proyek, atau buat dan daftarkan yang baru.
+        """Open the project DEK, or create and register a new one.
 
-        Inilah yang membuat sinkronisasi bisa dipakai lebih dari satu perangkat.
-        Sebelum ini, DEK hanya ada di ``.ncw/secrets.env`` mesin yang membuatnya,
-        sehingga perangkat kedua tidak punya cara membukanya.
+        This is what lets sync be used on more than one device. Before this,
+        the DEK existed only in ``.ncw/secrets.env`` on the machine that made it,
+        so a second device had no way to open it.
 
-        Urutannya:
-        1. Bila DEK sudah ada di disk, pakai itu. Tidak ada panggilan jaringan.
-        2. Ambil salt dan bungkus dari server. Perangkat mana pun yang tahu frasa
-           sandi menurunkan ``project_wrap_key`` yang sama, jadi bungkus milik
-           perangkat lain bisa dibuka di sini.
-        3. Bila belum ada bungkus sama sekali, buat DEK baru dan daftarkan.
+        Order:
+        1. If the DEK is already on disk, use it. No network call.
+        2. Fetch the salt and wrap from the server. Any device that knows the
+           passphrase derives the same ``project_wrap_key``, so another device's
+           wrap can be opened here.
+        3. If no wrap exists at all, create a new DEK and register it.
         """
         secrets = self.root / ".ncw" / "secrets.env"
         device = self.device_id()
 
         if _read_env_value(secrets, "NCW_SYNC_DEK"):
-            # Perangkat yang sudah punya DEK: tetap daftarkan bungkusnya kalau
-            # belum. Tanpa langkah ini, setiap pengguna yang ada sebelum fitur ini
-            # akan selamanya tidak bisa dibuka perangkat kedua.
+            # A device that already has the DEK: still register its wrap if
+            # it has none yet. Without this step, every user who existed before
+            # this feature would forever be unopenable on a second device.
             dek = self.dek()
             salt = kdf_salt_b64 or _read_env_value(secrets, "NCW_SYNC_KDF_SALT")
             if not salt:
@@ -557,14 +558,14 @@ class SyncClient:
 
         remote = self.transport.get_key(self.project_id, device)
 
-        # Salt: dari server bila proyek sudah punya, kalau tidak dari argumen atau
-        # yang tersimpan lokal. Salt yang berbeda berarti wrap key berbeda, jadi
-        # memilihnya secara acak di perangkat kedua akan mengunci perangkat itu
-        # keluar dari bungkus yang sudah ada.
+        # Salt: from the server if the project has one, otherwise from the
+        # argument or the local store. A different salt means a different wrap
+        # key, so picking one at random on a second device locks that device
+        # out of the wraps that already exist.
         remote_salt = remote.get("kdf_salt")
         if remote_salt and kdf_salt_b64 and remote_salt != kdf_salt_b64:
-            # Menimpa diam-diam akan membuat perangkat ini memakai kunci yang tidak
-            # bisa dibuka siapa pun. Lebih baik berhenti dan menyebut sebabnya.
+            # Overwriting silently would make this device use a key nobody can
+            # open. Better to stop and name the cause.
             raise ValueError(
                 "salt proyek di server berbeda dengan salt yang diberikan; "
                 "gunakan frasa sandi proyek ini, atau kosongkan NCW_SYNC_KDF_SALT"
@@ -591,13 +592,13 @@ class SyncClient:
             _write_env_value(secrets, "NCW_SYNC_DEK", base64.b64encode(dek).decode("ascii"))
             _write_env_value(secrets, "NCW_SYNC_KDF_SALT", salt)
             self._dek = dek
-            # Daftarkan bungkus sendiri juga. Tanpa ini perangkat ini hanya
-            # menumpang bungkus perangkat lain, dan mencabut perangkat itu ikut
-            # mengunci yang ini keluar dari manuskripnya sendiri.
+            # Register our own wrap too. Without this, this device only rides
+            # on another device's wrap, and revoking that device also locks
+            # this one out of its own manuscript.
             self.register_wrap(passphrase, salt)
             return dek
 
-        # Belum ada bungkus: DEK ini yang akan menjadi kunci proyek.
+        # No wrap yet: this DEK becomes the project key.
         dek = os.urandom(KEY_BYTES)
         iv_b64, wrapped_b64 = cipher.seal(keys.project_wrap_key, dek, self._wrap_aad())
         try:
@@ -607,8 +608,8 @@ class SyncClient:
                 {"kdf_salt": salt, "device_id": device, "wrap_iv": iv_b64, "wrapped_dek": wrapped_b64},
             )
         except SyncHttpError as exc:
-            # 409 salt_conflict berarti perangkat lain menulis salt lebih dulu.
-            # Menyimpan DEK lokal sekarang akan membuat proyek punya dua kunci.
+            # 409 salt_conflict means another device wrote a salt first.
+            # Saving the local DEK now would give the project two keys.
             if exc.status == 409:
                 raise ValueError(
                     "proyek ini sudah punya frasa sandi lain; jalankan ulang dengan frasa sandi yang sama"
@@ -621,24 +622,24 @@ class SyncClient:
         return dek
 
     def _wrap_aad(self) -> bytes:
-        """AAD mengikat bungkus ke proyeknya, supaya bungkus tidak bisa ditukar."""
+        """AAD binding the wrap to its project, so a wrap cannot be swapped."""
         return f"ncw-dek-wrap|{self.project_id}".encode("utf-8")
 
     def _recovery_aad(self) -> bytes:
-        """AAD terpisah: bungkus pemulihan tidak bisa dipakai sebagai bungkus biasa."""
+        """Separate AAD: a recovery wrap cannot be used as an ordinary wrap."""
         return f"ncw-recovery-wrap|{self.project_id}".encode("utf-8")
 
-    # --- kode pemulihan ----------------------------------------------------
+    # --- recovery code -----------------------------------------------------
     #
-    # Kode pemulihan adalah 20 byte acak dalam base32, ditulis pengguna di kertas.
-    # Ia harus bekerja ketika frasa sandi sudah tidak diingat, jadi ia diturunkan
-    # dengan salt sendiri (projects.recovery_salt) dan tidak menyentuh kdf_salt.
+    # A recovery code is 20 random bytes in base32, written by the user on paper.
+    # It must work when the passphrase is forgotten, so it is derived with its
+    # own salt (projects.recovery_salt) and never touches kdf_salt.
 
     @staticmethod
     def generate_recovery_code() -> str:
         raw = os.urandom(20)
         body = base64.b32encode(raw).decode("ascii").rstrip("=")
-        # Dikelompokkan empat huruf supaya bisa dibaca ulang dari kertas tanpa salah.
+        # Grouped four letters at a time so it can be read back from paper without error.
         return "-".join(body[i : i + 4] for i in range(0, len(body), 4))
 
     @staticmethod
@@ -654,11 +655,10 @@ class SyncClient:
         return derive_subkeys(master).recovery_key
 
     def set_recovery(self, code: Optional[str] = None) -> str:
-        """Buat (atau ganti) kode pemulihan dan simpan bungkusnya di server.
+        """Create (or replace) a recovery code and store its wrap on the server.
 
-        Mengembalikan kode dalam bentuk yang harus ditulis pengguna. Kode ini tidak
-        pernah dikirim ke server: yang dikirim hanya bungkus DEK di bawah kunci
-        turunannya.
+        Return the code in the form the user must write down. The code itself is
+        never sent to the server: only the DEK wrap under its derived key is sent.
         """
         code = code or self.generate_recovery_code()
         normalized = self.normalize_recovery_code(code)
@@ -688,12 +688,11 @@ class SyncClient:
         return code
 
     def recover(self, code: str) -> bytes:
-        """Buka DEK memakai kode pemulihan, tanpa frasa sandi.
+        """Open the DEK with a recovery code, without the passphrase.
 
-        Ini jalur yang dipakai ketika frasa sandi hilang. Kalau berhasil, DEK
-        disimpan ke ``.ncw/secrets.env`` sehingga sinkronisasi berikutnya berjalan
-        normal; pengguna tetap perlu menetapkan frasa sandi baru kalau mau memakai
-        perangkat lain.
+        This is the path used when the passphrase is lost. On success the DEK is
+        saved to ``.ncw/secrets.env`` so the next sync runs normally; the user
+        still needs to set a new passphrase to use another device.
         """
         remote = self.transport.get_recovery(self.project_id, self.device_id())
         salt = remote.get("recovery_salt")
@@ -716,11 +715,11 @@ class SyncClient:
         secrets = self.root / ".ncw" / "secrets.env"
         _write_env_value(secrets, "NCW_SYNC_DEK", base64.b64encode(dek).decode("ascii"))
         _write_env_value(secrets, "NCW_RECOVERY_SALT", salt)
-        # Ambil juga salt frasa sandi proyek. DEK sudah pulih, tetapi push masih
-        # menurunkan SyncIndexKey dari frasa sandi, jadi salt itu wajib ada di sini.
-        # Kalau frasa sandi yang dimasukkan salah, sync_index_key akan berbeda dan
-        # content_id tidak cocok dengan yang tersimpan: server akan menjawab konflik,
-        # bukan menimpa, jadi kesalahan ini tidak merusak data.
+        # Also fetch the project passphrase salt. The DEK is recovered, but push
+        # still derives SyncIndexKey from the passphrase, so that salt is required
+        # here. If the entered passphrase is wrong, sync_index_key differs and
+        # content_id no longer matches the stored one: the server answers with a
+        # conflict instead of overwriting, so this mistake does not corrupt data.
         if not _read_env_value(secrets, "NCW_SYNC_KDF_SALT"):
             project_salt = self.transport.get_key(self.project_id, self.device_id()).get("kdf_salt")
             if project_salt:
@@ -732,7 +731,7 @@ class SyncClient:
         return list(self.transport.list_devices(self.project_id, self.device_id()).get("devices") or [])
 
     def revoke_device(self, target: str) -> bool:
-        """Cabut satu perangkat. Bukan perangkat ini sendiri, dan bukan pemulihan."""
+        """Revoke one device. Not this device itself, and not recovery."""
         if target == "recovery":
             raise ValueError("bungkus pemulihan bukan perangkat; ganti lewat kode pemulihan")
         if target == self.device_id():
@@ -743,17 +742,16 @@ class SyncClient:
         return bool(result.get("revoked"))
 
     def change_passphrase(self, new_passphrase: str) -> dict:
-        """Ganti frasa sandi proyek tanpa mengganti kunci isi.
+        """Change the project passphrase without changing the content key.
 
-        DEK tidak berubah, jadi naskah yang sudah terenkripsi tetap terbaca dan
-        bungkus pemulihan tetap berlaku (ia memakai salt sendiri). Yang berubah
-        hanya salt frasa sandi dan bungkus setiap perangkat, karena semuanya
-        disegel di bawah kunci turunan frasa sandi.
+        The DEK does not change, so already-encrypted text stays readable and
+        the recovery wrap still works (it uses its own salt). Only the passphrase
+        salt and each device's wrap change, because all are sealed under a key
+        derived from the passphrase.
 
-        Inilah satu-satunya cara benar-benar mengunci perangkat yang sudah
-        menyimpan DEK: setelah frasa sandi berganti, bungkus lama tidak bisa
-        dibuka dengan frasa sandi baru, dan bungkus baru hanya ada di perangkat
-        yang ikut disegel ulang.
+        This is the only way to truly lock out a device that already holds the
+        DEK: once the passphrase changes, the old wrap cannot be opened with the
+        new passphrase, and the new wrap exists only on devices resealed with it.
         """
         if len(new_passphrase) < 12:
             raise ValueError("frasa sandi baru minimal 12 karakter")
@@ -767,8 +765,8 @@ class SyncClient:
         if not old_salt:
             raise ValueError("proyek ini belum punya frasa sandi; tidak ada yang bisa diganti")
 
-        # DEK harus sudah terbuka: tanpa itu tidak ada yang bisa disegel ulang,
-        # dan menebak akan mengunci semua perangkat keluar dari naskahnya.
+        # The DEK must already be open: otherwise there is nothing to reseal,
+        # and guessing would lock every device out of its manuscript.
         dek = self.dek()
 
         perangkat = [d for d in self.list_devices() if d.get("kind") == "device"]
@@ -783,22 +781,22 @@ class SyncClient:
             iv_b64, wrapped_b64 = self.cipher.seal(new_key, dek, self._wrap_aad())
             wraps.append({"device_id": d["device_id"], "wrap_iv": iv_b64, "wrapped_dek": wrapped_b64})
 
-        hasil = self.transport.post_passphrase(
+        result = self.transport.post_passphrase(
             self.project_id,
             self.device_id(),
             {"old_salt": old_salt, "new_salt": new_salt, "wraps": wraps},
         )
-        # Salt lokal ikut berganti, kalau tidak push berikutnya memakai salt lama
-        # dan menghasilkan content_id yang tidak cocok dengan yang tersimpan.
+        # The local salt changes too, or the next push uses the old salt and
+        # produces a content_id that does not match the stored one.
         _write_env_value(secrets, "NCW_SYNC_KDF_SALT", new_salt)
-        return {"devices": int(hasil.get("devices", len(wraps)))}
+        return {"devices": int(result.get("devices", len(wraps)))}
 
     def register_wrap(self, passphrase: str, kdf_salt_b64: str) -> bool:
-        """Daftarkan bungkus untuk DEK yang sudah dimiliki perangkat ini.
+        """Register a wrap for the DEK this device already holds.
 
-        Dipakai perangkat pertama setelah fitur ini ada: DEK-nya sudah di disk,
-        tetapi server belum punya bungkus, sehingga perangkat lain tidak bisa
-        membukanya. Mengembalikan True bila bungkus baru dibuat.
+        Used by the first device after this feature lands: the DEK is already on
+        disk but the server has no wrap, so other devices cannot open it. Returns
+        True when a new wrap is created.
         """
         if self._registered:
             return False
@@ -829,14 +827,14 @@ class SyncClient:
         return False
 
     def push(self, sync_index_key: bytes) -> PushSummary:
-        # Dua putaran paling banyak: putaran kedua hanya ada bila yang pertama
-        # berhasil menggabungkan konflik, karena isi berkas berubah dan rencana
-        # yang diterima server harus dihitung ulang dari isi yang baru.
+        # At most two rounds: the second exists only if the first merged a
+        # conflict, because file contents changed and the plan the server
+        # accepted must be recomputed from the new contents.
         summary, _ = self._push_once(sync_index_key, allow_merge=True)
         return summary
 
     def _push_once(self, sync_index_key: bytes, *, allow_merge: bool) -> Tuple[PushSummary, bool]:
-        """Satu putaran push. Kembalian kedua menandai bahwa gabungan terjadi."""
+        """One push round. The second return value marks that a merge happened."""
         state = SyncState.load(self.root)
         manifest = build_manifest(self.root, sync_index_key)
         on_disk = {item.path for item in manifest}
@@ -851,8 +849,8 @@ class SyncClient:
 
         conflicts = list(plan.get("conflicts") or [])
         downloads = list(plan.get("downloads") or [])
-        # Unduhan hanya diterapkan bila berkas lokal belum berubah sejak sinkron
-        # terakhir. Kalau lokal juga berubah, itu konflik, bukan timpa.
+        # A download is applied only if the local file has not changed since the
+        # last sync. If the local side changed too, that is a conflict, not an overwrite.
         by_path = {item.path: item for item in manifest}
         pending_downloads: List[dict] = []
         for entry in downloads:
@@ -867,8 +865,8 @@ class SyncClient:
         merged: List[str] = []
         conflicted: List[str] = []
         if conflicts:
-            # Coba gabung lebih dulu: konflik nyata pada manuskrip jauh lebih sering
-            # berupa dua suntingan di paragraf berbeda daripada tabrakan kalimat.
+            # Try to merge first: real manuscript conflicts are far more often
+            # two edits in different paragraphs than clashing sentences.
             sisa = []
             for conflict in conflicts:
                 if allow_merge and self._try_merge(conflict, local_by_path=by_path):
@@ -883,10 +881,10 @@ class SyncClient:
                 raise SyncConflict(sisa, latest_revision)
 
         if merged:
-            # Menggabung berarti isi lokal sekarang memuat perubahan server, jadi
-            # basis lokal berpindah ke revisi server yang baru saja dibaca. Tanpa
-            # langkah ini, commit berikutnya dikirim dengan basis lama dan server
-            # menjawab 409 meski tidak ada yang bertabrakan.
+            # Merging means the local contents now carry the server changes, so
+            # the local base moves to the server revision just read. Without this
+            # step, the next commit is sent with the old base and the server
+            # answers 409 even though nothing collided.
             state.base_revision = latest_revision
             state.save(self.root)
             berikut, _ = self._push_once(sync_index_key, allow_merge=False)
@@ -904,7 +902,7 @@ class SyncClient:
                 continue
             aad = file_aad(self.project_id, item.path, file_uuid_for(self.project_id, item.path))
             iv_b64, ciphertext_b64 = self.cipher.seal(dek, item.data, aad)
-            # Format objek: IV || ciphertext||tag. Self-contained, tanpa tabel samping.
+            # Object format: IV || ciphertext||tag. Self-contained, no side table.
             body = (base64.b64decode(iv_b64) if iv_b64 else b"") + base64.b64decode(ciphertext_b64)
             expected = int(entry.get("size_bytes", len(body)))
             if len(body) != expected:
@@ -935,13 +933,13 @@ class SyncClient:
             result = self.transport.commit(self.project_id, state.base_revision, commit_files)
             state.base_revision = int(result.get("revision", latest_revision))
         else:
-            # Tidak ada yang perlu dikirim. Memanggil /commit dengan basis lama hanya
-            # menghasilkan 409 meski isi lokal sudah sama dengan server, jadi basis
-            # disamakan dengan revisi server dan tidak ada permintaan dikirim.
+            # Nothing to send. Calling /commit with the old base only yields a
+            # 409 even when the local contents already match the server, so the
+            # base is set to the server revision and no request is sent.
             state.base_revision = latest_revision
         for item in manifest:
             state.files[item.path] = item.content_id
-            # Basis untuk putaran berikutnya: yang baru saja disepakati server.
+            # Base for the next round: what the server just agreed on.
             self._save_base(item.path)
         for entry in pending_downloads:
             path = entry["path"]
@@ -966,7 +964,7 @@ class SyncClient:
         ), False
 
     def _backup_local(self, path: str) -> None:
-        """Salin versi lokal ke .ncw/history/ sebelum apa pun bisa menimpanya."""
+        """Copy the local version to .ncw/history/ before anything can overwrite it."""
         source = self.root / path
         if not source.exists():
             return
@@ -977,12 +975,12 @@ class SyncClient:
         (history / f"{safe}.{stamp}.local").write_bytes(source.read_bytes())
 
     def _try_merge(self, conflict: dict, *, local_by_path: Dict[str, LocalFile]) -> bool:
-        """Gabungkan satu konflik bila dasarnya diketahui. True bila berhasil.
+        """Merge one conflict when its base is known. True on success.
 
-        Basis bersama adalah salinan terakhir yang disepakati kedua sisi, dan itu
-        disimpan di `.ncw/history/`. Tanpa basis, penggabungan tiga arah tidak
-        mungkin: memilih salah satu versi berarti membuang tulisan orang, jadi
-        pemanggil menulis `.conflict.md` dan berhenti.
+        The common base is the last copy both sides agreed on, stored in
+        `.ncw/history/`. Without a base, a three-way merge is impossible:
+        choosing one version would discard someone's writing, so the caller
+        writes `.conflict.md` and stops.
         """
         path = conflict["path"]
         target = self.root / path
@@ -1012,22 +1010,21 @@ class SyncClient:
         local_lines = target.read_bytes().decode("utf-8").splitlines(keepends=True)
         remote_lines = remote_text.decode("utf-8").splitlines(keepends=True)
 
-        hasil = sync_merge.merge3(base_lines, local_lines, remote_lines)
-        if not hasil.clean:
+        result = sync_merge.merge3(base_lines, local_lines, remote_lines)
+        if not result.clean:
             return False
 
-        # Hasil gabungan ditulis ke berkas lokal; unggahan berikutnya akan membawa
-        # versi gabungan itu, bukan versi pra-gabung.
-        target.write_bytes(hasil.text().encode("utf-8"))
+        # The merge result is written to the local file; the next upload carries
+        # that merged version, not the pre-merge one.
+        target.write_bytes(result.text().encode("utf-8"))
         return True
 
     def _base_snapshot(self, path: str) -> Optional[bytes]:
-        """Basis bersama: isi berkas pada revisi terakhir yang disepakati.
+        """Common base: the file contents at the last agreed revision.
 
-        Disimpan di `.ncw/history/<path>.base` saat commit berhasil. Sengaja bukan
-        salinan `.local`: itu versi yang baru saja disunting dan belum disepakati,
-        sehingga memakainya sebagai basis membuat setiap suntingan tampak seperti
-        suntingan kedua sisi.
+        Stored in `.ncw/history/<path>.base` on a successful commit. Deliberately
+        not the `.local` copy: that is the just-edited, not-yet-agreed version,
+        so using it as the base would make every edit look like a two-sided edit.
         """
         basis = self.root / ".ncw" / "history" / (path.replace("/", "__") + ".base")
         if not basis.is_file():
@@ -1035,7 +1032,7 @@ class SyncClient:
         return basis.read_bytes()
 
     def _save_base(self, path: str) -> None:
-        """Simpan isi yang baru saja di-commit sebagai basis untuk putaran berikutnya."""
+        """Save the just-committed contents as the base for the next round."""
         source = self.root / path
         if not source.exists():
             return
@@ -1044,11 +1041,11 @@ class SyncClient:
         (history / (path.replace("/", "__") + ".base")).write_bytes(source.read_bytes())
 
     def _write_conflict_file(self, conflict: dict, *, local_by_path: Dict[str, LocalFile]) -> None:
-        """Tulis `<nama>.conflict.md` berisi kedua versi utuh.
+        """Write `<name>.conflict.md` holding both full versions.
 
-        Ini jalur terakhir: penggabungan gagal, jadi kedua versi disimpan berdampingan
-        supaya penulis memilih sendiri. Tidak ada yang ditimpa, dan tidak ada yang
-        dibuang.
+        This is the last resort: merging failed, so both versions are saved side
+        by side for the writer to choose from. Nothing is overwritten and nothing
+        is discarded.
         """
         path = conflict["path"]
         target = self.root / path
@@ -1070,15 +1067,15 @@ class SyncClient:
             except Exception:  # noqa: BLE001 - tanpa versi server pun, versi lokal tetap disimpan
                 remote = "(versi server tidak bisa dibaca)\n"
 
-        nama = Path(path)
-        berkas = nama.with_name(nama.stem + ".conflict.md")
-        isi = sync_merge.conflict_file(
+        name = Path(path)
+        file = name.with_name(name.stem + ".conflict.md")
+        content = sync_merge.conflict_file(
             lokal.splitlines(keepends=True),
             remote.splitlines(keepends=True),
             local_label="lokal",
             remote_label="server",
         )
-        (self.root / berkas).write_text(isi, encoding="utf-8")
+        (self.root / file).write_text(content, encoding="utf-8")
 
 
 def time_now_stamp() -> str:
@@ -1109,7 +1106,7 @@ def _write_env_value(path: Path, key: str, value: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# CLI tipis
+# Thin CLI
 # ---------------------------------------------------------------------------
 
 
@@ -1167,7 +1164,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         base = os.environ.get("NCW_API_BASE")
         token = os.environ.get("NCW_API_TOKEN")
         project_id = os.environ.get("NCW_PROJECT_ID")
-        lama = os.environ.get("NCW_SYNC_PASSPHRASE")
+        old = os.environ.get("NCW_SYNC_PASSPHRASE")
         baru = os.environ.get("NCW_SYNC_NEW_PASSPHRASE")
         missing = [
             n
@@ -1175,7 +1172,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 ("NCW_API_BASE", base),
                 ("NCW_API_TOKEN", token),
                 ("NCW_PROJECT_ID", project_id),
-                ("NCW_SYNC_PASSPHRASE", lama),
+                ("NCW_SYNC_PASSPHRASE", old),
                 ("NCW_SYNC_NEW_PASSPHRASE", baru),
             )
             if not v
@@ -1183,11 +1180,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if missing:
             sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
             return 2
-        assert base and token and project_id and lama and baru
+        assert base and token and project_id and old and baru
         client = SyncClient(Path(args.project), project_id, HttpTransport(base, token))
         try:
-            client.open_key(lama)
-            hasil = client.change_passphrase(baru)
+            client.open_key(old)
+            result = client.change_passphrase(baru)
         except ValueError as error:
             sys.stderr.write(f"gagal: {error}\n")
             return 5
@@ -1195,7 +1192,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             sys.stderr.write(f"gagal: {error}\n")
             return 4
         sys.stdout.write(
-            f"frasa sandi diganti; {hasil['devices']} perangkat disegel ulang dengan salt baru\n"
+            f"frasa sandi diganti; {result['devices']} perangkat disegel ulang dengan salt baru\n"
         )
         sys.stdout.write("perangkat yang tidak ikut diganti tidak bisa membuka naskah lagi\n")
         return 0
@@ -1250,7 +1247,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except SyncHttpError as error:
             sys.stderr.write(f"gagal: {error}\n")
             return 4
-        # Kode dicetak sekali, ke stdout, karena hanya pengguna yang boleh menyimpannya.
+        # The code is printed once, to stdout, because only the user may keep it.
         sys.stdout.write(f"kode pemulihan: {code}\n")
         sys.stdout.write("tulis kode ini di tempat aman; tanpa frasa sandi dan tanpa kode ini, naskah tidak bisa dibuka\n")
         return 0
@@ -1260,30 +1257,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         token = os.environ.get("NCW_API_TOKEN")
         project_id = os.environ.get("NCW_PROJECT_ID")
         passphrase = os.environ.get("NCW_SYNC_PASSPHRASE")
-        # Salt tidak lagi wajib dari lingkungan: server menyimpannya per proyek,
-        # dan perangkat kedua harus memakai salt itu, bukan membuat yang baru.
+        # Salt is no longer required from the environment: the server stores it
+        # per project, and a second device must use that salt, not make a new one.
         salt = os.environ.get("NCW_SYNC_KDF_SALT")
         missing = [name for name, value in (("NCW_API_BASE", base), ("NCW_API_TOKEN", token), ("NCW_PROJECT_ID", project_id), ("NCW_SYNC_PASSPHRASE", passphrase)) if not value]
         if missing:
             sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
             return 2
-        # Variabel yang wajib sudah dijaga di atas; di sini hanya mempersempit tipe.
+        # Required variables are already checked above; this only narrows the type.
         assert base and token and project_id and passphrase
         client = SyncClient(Path(args.project), project_id, HttpTransport(base, token))
         try:
-            # open_key memilih salt (dari server bila proyek sudah punya), membuka
-            # DEK yang ada, atau membuat dan mendaftarkan yang baru.
+            # open_key picks the salt (from the server if the project has one),
+            # opens the existing DEK, or creates and registers a new one.
             client.open_key(passphrase, salt)
             resolved_salt = _read_env_value(client.root / ".ncw" / "secrets.env", "NCW_SYNC_KDF_SALT")
             if not resolved_salt:
                 sys.stderr.write("salt tidak ditemukan setelah membuka kunci\n")
                 return 4
-            # Perangkat yang dibuat sebelum fitur ini punya DEK di disk tetapi
-            # belum punya bungkus di server; tanpa ini perangkat kedua tetap
-            # tidak bisa membukanya.
+            # A device made before this feature has the DEK on disk but no wrap
+            # on the server; without this, a second device still cannot open it.
             client.register_wrap(passphrase, resolved_salt)
-            # content_id diturunkan dari DEK, bukan frasa sandi, supaya perangkat
-            # yang pulih dengan kode pemulihan mengenali berkas yang sama.
+            # content_id is derived from the DEK, not the passphrase, so a device
+            # recovered with a recovery code recognizes the same files.
             summary = client.push(sync_index_key_from_dek(client.dek()))
         except ValueError as error:
             sys.stderr.write(f"gagal: {error}\n")
