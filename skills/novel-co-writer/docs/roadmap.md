@@ -113,10 +113,11 @@ to English — functions, classes, variables, constants, comments, docstrings, a
 internal messages.
 
 **Terminal stays bilingual (K-2 applies).** `--lang` → `NOVEL_LANG` →
-`novel.json.language` → default. The difference: **the default became `en`**, not
-`id`, and `novel init` offers a language choice during onboarding so writers do
-not need to know the flag to get the language they want. `id` is still there and
-still complete; it is simply no longer the default.
+`novel.json.language` → default. The default is still `id` in 2.x: flipping it
+changes every existing project's output at once, so it ships with the 3.0 flag
+rename as one breaking release, together with a language question in
+`novel init`. `en` is complete today; only its position as the default is
+pending.
 
 **All terminal output goes through `t()`.** That is the condition that makes the
 two languages real rather than a claim. State at the time of writing: `novel.py`
@@ -441,7 +442,7 @@ not appear at all** in the UI, rather than appearing and then failing.
 | F4 — A book that passes an editor | 2.34.0 | not started | — |
 | F5 — AI that actually helps | 2.35.0 | not started | — |
 | F6 — Onboarding for non-technical writers | 2.36.0 | not started | — |
-| F7 — Internationalization and language cleanup | 3.0.0 | not started | — |
+| F7 — Internationalization and language cleanup | 3.0.0 | in progress | F7.7 done in 2.38.0 (English code, comments, names, docs); flags and default language at 3.0 |
 
 The status is updated in this table as each phase starts and finishes. The
 "Partners" column lists the writers who tested that phase on a real project; empty
