@@ -12,21 +12,36 @@ Novel Co-Writer is a skill built on `SKILL.md` plus a Python CLI. An agent that 
 | xelatex, lualatex, or tectonic | No | pdf |
 | Pangram API key | No | detect |
 
-## pip install
+## pipx (recommended)
 
 ```bash
-pip install novel-co-writer       # from PyPI
-pip install .                     # from a local clone, normal use
-pip install -e .                  # from a local clone, development
+pipx install novel-co-writer
+pipx install "novel-co-writer[sync]"   # plus the E2EE sync extra
 novel --version
 novel init ./buku --title "Judul" --author "Nama"
 novel-web --dir ./buku --port 8080
 ```
 
-Always install inside a virtual environment. Debian/Ubuntu marks its system
-Python `EXTERNALLY-MANAGED`, so `pip install` into it is refused; if
-`python3 -m venv` complains "ensurepip is not available", install
-`apt-get install python3-venv` first (or use `pipx`).
+pipx keeps the CLI in its own virtual environment and links `novel` and
+`novel-web` onto PATH. No system Python is modified, so this is the shortest
+path on Debian, Ubuntu, and any Python 3.12+ install.
+
+## pip install
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install novel-co-writer       # from PyPI
+pip install .                     # from a local clone, normal use
+pip install -e .                  # from a local clone, development
+novel --version
+```
+
+A bare `pip install novel-co-writer` against the system Python fails with
+`error: externally-managed-environment`. That is PEP 668: Debian/Ubuntu (and
+Python 3.12+) refuse to modify the OS Python. Use pipx or a venv.
+`--break-system-packages` is not needed for anything here and can damage the
+system Python. If `python3 -m venv` says "ensurepip is not available", install
+`apt-get install python3-venv` first.
 
 Do not use `--no-build-isolation` in a freshly created venv: the venv does not
 have `setuptools` yet, so the build fails with `BackendUnavailable`. Let the
@@ -36,7 +51,7 @@ If you do not want to wait for a PyPI release, install straight from the repo at
 specific tag:
 
 ```bash
-pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.38.0"
+pipx install "git+https://github.com/abengkris/novel-co-writer.git@v2.39.0"
 ```
 
 The package installs two commands: `novel` and `novel-web`. Because the modules

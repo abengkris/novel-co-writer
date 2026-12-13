@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.39.1 — 2026-12-13
+
+A first-time install no longer dead-ends on PEP 668.
+
+- `README.md` and `docs/install.md` lead with `pipx install novel-co-writer`: it
+  puts the CLI in its own venv and links `novel`/`novel-web` onto PATH, which is
+  what a writer wants. `error: externally-managed-environment` now has a named
+  cause (PEP 668) and two working answers instead of an unexplained refusal.
+- The `[sync]` extra is documented next to the install line (`cryptography` is
+  only needed for E2EE sync).
+- Install paths re-checked against PyPI 2.39.0: `novel --version`, `novel init`,
+  `novel tui --plain`, and `novel-web --help` all run from a clean venv install.
+
 ## 2.39.0 — 2026-12-13
 
 `novel tui`, and a Web UI whose colors pass their own contrast rule.

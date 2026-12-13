@@ -41,7 +41,7 @@ import project_paths
 import tui
 
 AKAR = Path(__file__).resolve().parent
-VERSION = "2.39.0"
+VERSION = "2.39.1"
 
 
 def _aset(name):

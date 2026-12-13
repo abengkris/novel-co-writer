@@ -72,23 +72,45 @@ Or clone straight into a skills directory:
 git clone <url> ~/.config/opencode/skills/novel-co-writer
 ```
 
-### Install from pip
+### Install with pipx (recommended for the command)
 
 ```bash
-pip install novel-co-writer       # from PyPI
-pip install -e .                  # from a checkout: modules follow the repo
+pipx install novel-co-writer
+novel --version
+```
+
+pipx gives the CLI its own virtual environment and links `novel` and `novel-web`
+onto your PATH. Nothing in the system Python is touched, which is why this is the
+shortest path on Debian, Ubuntu, and any Python 3.12+ install.
+
+Sync needs AES-GCM; ask for the extra in the same command:
+
+```bash
+pipx install "novel-co-writer[sync]"
+```
+
+### Install into a virtual environment
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install novel-co-writer          # from PyPI
+pip install -e .                     # from a checkout: modules follow the repo
 novel --help
 ```
 
-Install inside a virtual environment; Debian/Ubuntu rejects `pip install` into
-the system Python (`EXTERNALLY-MANAGED`). If the newest version is not on PyPI
-yet, install straight from a Git tag:
+`pip install` into the system Python fails with
+`error: externally-managed-environment` on Debian/Ubuntu and on Python 3.12+
+(PEP 668). Use pipx or a venv; `--break-system-packages` can break the OS Python
+and is not needed for anything here.
+
+If the newest version is not on PyPI yet, install straight from a Git tag:
 
 ```bash
-pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.38.0"
+pipx install "git+https://github.com/abengkris/novel-co-writer.git@v2.39.0"
 ```
 
-`./install.sh` and running `novel.py` directly remain the primary paths. A pip install is how you get the `novel` command anywhere.
+`./install.sh` and running `novel.py` directly remain the primary paths. A pip or
+pipx install is how you get the `novel` command anywhere.
 
 ## Quick start
 
