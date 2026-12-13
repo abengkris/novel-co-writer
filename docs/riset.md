@@ -1,18 +1,20 @@
-# Ledger Riset
+# Research Ledger
 
-Ledger riset adalah catatan kecil untuk hal yang harus benar di dunia nyata. Ini bukan mesin pencari dan bukan fact-checker otomatis. Ini tempat menyimpan pertanyaan, jawaban, sumber, dan tingkat keyakinan.
+The research ledger is a small record of things that have to be right in the real
+world. It is not a search engine and not an automatic fact-checker. It is a place to
+keep questions, answers, sources, and confidence levels.
 
-## Kapan dipakai
+## When to use it
 
-- Fiksi sejarah.
-- Prosedural: medis, hukum, kepolisian.
-- Latar di luar Indonesia.
-- Tokoh dari budaya yang bukan milik penulis.
-- Detail teknis yang mudah salah: pelayaran, penerbangan, listrik, obat.
+- Historical fiction.
+- Procedural work: medical, legal, police.
+- A setting outside Indonesia.
+- Characters from a culture that is not the writer's own.
+- Technical detail that is easy to get wrong: sailing, aviation, electricity, medicine.
 
-Untuk fiksi kontemporer di lingkungan yang penulis kenal, sering tidak perlu.
+For contemporary fiction in a setting the writer knows, it is often unnecessary.
 
-## Struktur
+## Structure
 
 ```
 bible/riset/
@@ -22,11 +24,11 @@ bible/riset/
   bab-13.md
 ```
 
-- `_template.md` contoh format.
-- Satu berkas per topik untuk entri ledger.
-- `bab-NN.md` adalah brief pertanyaan untuk satu bab, dibuat oleh `novel riset N`.
+- `_template.md` is an example format.
+- One file per topic for ledger entries.
+- `bab-NN.md` is a question brief for one chapter, created by `novel riset N`.
 
-## Format entri
+## Entry format
 
 ```markdown
 # IGD Kelas Dua
@@ -44,33 +46,37 @@ bible/riset/
 - ...
 ```
 
+The field labels above are the contract the parser reads (`Status`, `Dipakai di`,
+`Sumber`, `Keyakinan`); keep them as written even in an English project.
+
 Status:
 
-| Status | Arti |
+| Status | Meaning |
 |---|---|
-| `terverifikasi` | Ada sumber yang bisa dicek |
-| `perlu cek` | Belum yakin, perlu verifikasi |
-| `asumsi` | Sengaja dikarang untuk fiksi, jangan diklaim sebagai fakta |
+| `terverifikasi` | There is a source that can be checked |
+| `perlu cek` | Not sure yet, needs verification |
+| `asumsi` | Deliberately invented for fiction, never claim it as fact |
 
-## Perintah
+## Command
 
 ```bash
-novel riset 13      # buat brief pertanyaan untuk bab 13
-novel riset         # ringkasan ledger
+novel riset 13      # create a question brief for chapter 13
+novel riset         # ledger summary
 ```
 
-`novel check` menambahkan catatan, bukan kegagalan, untuk:
+`novel check` adds a note, not a failure, for:
 
-- Entri berstatus `perlu cek`.
-- Entri `terverifikasi` tanpa sumber.
-- Entri tanpa status.
+- Entries with status `perlu cek`.
+- `terverifikasi` entries without a source.
+- Entries without a status.
 
-`novel report` menampilkan hitungan status dan daftar yang perlu dicek.
+`novel report` shows the status counts and the list that needs checking.
 
-## Aturan
+## Rules
 
-- Jangan mengarang sumber. Kalau belum ada, tulis `asumsi`.
-- Catat tanggal akses. Web berubah.
-- Jangan menyalin kutipan panjang berhak cipta. Ringkas.
-- Bedakan fakta dunia nyata dari canon novel. Canon tetap di glosarium dan timeline.
-- Verifikasi tetap tugas manusia.
+- Do not invent a source. When there is none yet, write `asumsi`.
+- Record the access date. The web changes.
+- Do not copy long copyrighted quotes. Summarise.
+- Keep real-world fact separate from novel canon. Canon stays in the glossary and the
+  timeline.
+- Verification is still a human job.

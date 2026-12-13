@@ -1,107 +1,112 @@
-# Audit: validasi naskah mengukur hal yang salah
+# Audit: manuscript validation measures the wrong thing
 
-> Dokumen temuan untuk Fase 1 (`docs/roadmap.md`, butir 1.1 dan 1.4). Angka di
-> bawah dihasilkan dari kode 2.30.0 dan dari `examples/demo-novel`, bukan
-> perkiraan. Perintah pengukuran dicantumkan supaya bisa diulang.
+> A findings document for Phase 1 (`docs/roadmap.md`, items 1.1 and 1.4). The numbers
+> below come from the 2.30.0 code and from `examples/demo-novel`, not from estimates.
+> The measurement commands are included so they can be repeated.
 
-## Ringkasan
+The function names below are the ones those lines had in 2.30.0, kept next to the frozen
+line numbers. The current names are: `cmd_voice` → `check_style`, `TAG_KAPITAL` →
+`CAPITAL_TAG`, `pisah_teks` → `split_text` (the old name survives as an alias),
+`periksa_berkas` → `check_file`. `narasi()`, `kalimat()`, `DI_LEKAT`, and `EYD_LEKAT`
+keep their names.
 
-`cmd_voice` (`novel.py:412-487`) memberi label "gagal" pada statistik ritme
-kalimat, em dash, tanda kurung, tag dialog kapital, dan kata "saya" di narasi.
-Semua label itu ikut menolak `promote` (`novel.py:1845`). Padahal:
+## Summary
 
-- Tidak satu pun dari label itu membedakan prosa yang bagus dari yang buruk.
-- Sebagian aturannya **salah** untuk kasus yang lazim di Indonesia.
-- Ambangnya memakai statistik yang **tidak bisa dicapai** penulis normal.
+`cmd_voice` (`novel.py:412-487`) labels sentence-rhythm statistics, em dashes,
+parentheses, capitalised dialogue tags, and the word "saya" in narration as "failed".
+All of those labels also blocked `promote` (`novel.py:1845`). Yet:
 
-## Bukti 1: statistik ritme memblokir ritme yang disengaja
+- None of those labels separates good prose from bad.
+- Some of the rules are **wrong** for cases common in Indonesia.
+- The thresholds use statistics a normal writer **cannot reach**.
 
-Ambang bawaan: rata-rata 8,5 sampai 13,5 kata per kalimat, stdev minimal 5,0
+## Evidence 1: rhythm statistics block deliberate rhythm
+
+Default thresholds: mean 8.5 to 13.5 words per sentence, stdev at least 5.0
 (`publishing.py:254-261`).
 
-| Teks | Rata | Stdev | Lolos? |
+| Text | Mean | Stdev | Pass? |
 |---|---|---|---|
-| `examples/demo-novel/chapters/bab-01.md` (narasi) | 10,1 | 5,6 | ya, tipis |
+| `examples/demo-novel/chapters/bab-01.md` (narration) | 10.1 | 5.6 | yes, barely |
 
-Stdev 5,6 hanya sedikit di atas batas 5,0. Adegan aksi bernada pendek dan
-seragam, yang wajar dikejar penulis, akan jatuh di bawahnya. Sebaliknya, draf
-mesin dengan panjang kalimat acak akan melaluinya dengan mudah. Angka ini
-mengukur **variasi**, bukan mutu, dan variasi yang seragam justru sah.
+A stdev of 5.6 is only slightly above the 5.0 limit. An action scene with a short,
+uniform cadence, which a writer would reasonably aim for, falls below it. A machine draft
+with random sentence lengths passes easily. The number measures **variation**, not
+quality, and uniform variation is legitimate.
 
-Ukuran itu juga rapuh: `narasi()` (`novel.py:102-105`) hanya memisahkan kutip
-lurus `"…"` dan lengkung `“…”`. Pemisah kata `kalimat()` (`novel.py:111-117`)
-memecah pada spasi setelah tanda akhir. Satu kutip yang tidak berpasangan atau
-satu format dialog yang tidak dikenal menggeser angka rata-rata, stdev, dan
-persentase tanpa satu pun pesan.
+The measurement is also fragile: `narasi()` (`novel.py:102-105`) only strips straight
+`"…"` and curly `“…”` quotes. The word splitter `kalimat()` (`novel.py:111-117`) splits
+on a space after an end mark. One unmatched quote or one unknown dialogue format shifts
+the mean, the stdev, and the percentages without a single message.
 
-## Bukti 2: tag dialog kapital
+## Evidence 2: capitalised dialogue tags
 
-`TAG_KAPITAL` (`novel.py:72-74`) menandai kutip penutup yang diikuti kata
-berhuruf kapital: `Jawab`, `Ucap`, `Kata`, `Tanya`, `Sahut`, `Bisik`, `Teriak`,
-`Ujarnya`, `Jawabnya`, `Tanyanya`.
+`TAG_KAPITAL` (`novel.py:72-74`) flags a closing quote followed by a capitalised word:
+`Jawab`, `Ucap`, `Kata`, `Tanya`, `Sahut`, `Bisik`, `Teriak`, `Ujarnya`, `Jawabnya`,
+`Tanyanya`.
 
-Pola ini berlaku bila tag dialog dimulai dengan huruf kecil setelah **koma**
-di dalam kutip (`"Saya pulang," kata ibumu.`). Tetapi bila kalimat di dalam
-kutip sudah selesai dengan tanda tanya, seru, atau elipsis, tag itu **memulai
-kalimat baru** dan huruf kapitalnya benar:
+That pattern holds when the dialogue tag starts lowercase after a **comma** inside the
+quote (`"Saya pulang," kata ibumu.`). But when the sentence inside the quote already ended
+with a question mark, exclamation mark, or ellipsis, that tag **starts a new sentence**
+and its capital is correct:
 
 ```
 "Kamu kembali?" Tanya ibumu kemarin.
 ```
 
-Pola yang hanya membaca tanda kutip terus memperlakukan baris ini sebagai
-kesalahan, dan `promote` menolaknya. Penulis yang mengikuti kaidah justru
-dihukum. Perbaikannya: periksa karakter sebelum kutip penutup. Bila itu `.`,
-`?`, `!`, atau `…`, kapital di tag adalah benar.
+A pattern that reads only the quote mark keeps treating this line as an error, and
+`promote` rejects it. A writer who follows the rule is punished. The fix: check the
+character before the closing quote. If it is `.`, `?`, `!`, or `…`, the capital on the tag
+is correct.
 
-Harap diuji dengan begitu, karena tata bahasa ini bukan sekadar gaya.
+Please test it that way, because this is grammar, not just style.
 
-## Bukti 3: "saya" di narasi
+## Evidence 3: "saya" in narration
 
-`novel.py:447-449` menolak `\bsaya\b` di narasi. Kata itu sah di catatan harian,
-surat, lagu, mantra, papan nama, atau teks di dalam cerita yang tidak memakai
-tanda kutip. Pisah teks juga sempit: `pisah_teks` (`novel.py:503-511`) hanya
-mengenali kutip lurus dan lengkung ganda, sehingga dialog berkutip tunggal
-(`'Aku pulang,' katanya.`) dianggap narasi. Kombinasi keduanya menghasilkan
-galat palsu pada naskah yang rapi.
+`novel.py:447-449` rejects `\bsaya\b` in narration. That word is legitimate in a diary,
+a letter, a song, a spell, a sign, or text inside the story that does not use quote
+marks. The text splitter is narrow too: `pisah_teks` (`novel.py:503-511`) only recognises
+straight and curly double quotes, so dialogue with single quotes
+(`'Aku pulang,' katanya.`) counts as narration. Together they produce false errors on a
+clean manuscript.
 
-## Bukti 4: em dash dan kurung
+## Evidence 4: em dash and parentheses
 
-Keduanya sah dalam prosa Indonesia maupun terjemahan. Melarangnya sebagai
-"gagal" memaksa penulis memilih antara gaya dan alat. Sebagai saran, keduanya
-berguna. Sebagai gerbang, keduanya hanya mengajarkan `--force`.
+Both are legitimate in Indonesian prose and in translation. Banning them as "failed"
+forces the writer to choose between style and the tool. As advice, both are useful. As a
+gate, both only teach `--force`.
 
-## Bukti 5: daftar ejaan ditulis tangan, dan salah di dua arah
+## Evidence 5: the spelling list is hand-written, and wrong in both directions
 
-Daftar yang berlaku: `DI_LEKAT` dan `EYD_LEKAT` (`novel.py:58-70`), digabung
-`data/kbbi-wordlist.json` sebanyak 32 entri. Daftar hitam tulisan tangan selalu
-menghasilkan dua jenis salah sekaligus:
+The list in force: `DI_LEKAT` and `EYD_LEKAT` (`novel.py:58-70`), merged with
+`data/kbbi-wordlist.json`, 32 entries. A hand-written blacklist always produces two kinds
+of error at once:
 
-1. **Lewat**: kata salah yang tidak terdaftar, misalnya varian yang jarang.
-2. **Merugikan**: kata benar yang ikut terdaftar, misalnya `kantung` (valid
-   untuk benda kain) ada di `EYD_LEKAT`.
+1. **Leaks**: a wrong word that is not listed, for example a rare variant.
+2. **Hurts**: a correct word that is listed, for example `kantung` (valid for a cloth bag)
+   is in `EYD_LEKAT`.
 
-Solusi jangka panjang ada di F7 (`data/lexicon/<lang>.json`). Mulai sekarang
-alat harus menyebut dirinya **daftar singkat salah ketik umum**, bukan pemeriksa
-EYD, dan dokumentasi harus berhenti menjanjikan cakupan.
+The long-term fix is in F7 (`data/lexicon/<lang>.json`). For now the tool must call itself
+a **short list of common typos**, not an EYD checker, and the documentation has to stop
+promising coverage.
 
-## Bukti 6: kartu suara bawaan tidak mandiri
+## Evidence 6: the default voice card is not self-sufficient
 
-`templates/bible/voice-penulis.md` meminta penulis mengisi sendiri "Kata per
-kalimat: [angka]" dan "Stdev: [angka]". Penulis tidak tahu angka wajar, dan
-hanya ada satu contoh proyek untuk dibandingkan. Ditambah ambang yang memakai
-statistik yang sama, penulis tidak punya cara memutuskan apakah menulis dengan
-"baik" menurut alat ini.
+`templates/bible/voice-penulis.md` asks the writer to fill in "Kata per kalimat: [angka]"
+and "Stdev: [angka]" (words per sentence, stdev) themselves. The writer does not know a
+reasonable number, and there is only one example project to compare against. Together with
+thresholds that use the same statistics, the writer has no way to decide whether they are
+writing "well" by this tool's measure.
 
-## Kesimpulan dan perubahan yang diminta
+## Conclusion and requested changes
 
-1. `cmd_voice` mengembalikan saran dan galat secara terpisah. `periksa_berkas`
-   hanya membawa galat ke `masalah`. Em dash, kurung, kapital, dan "saya" di
-   narasi pindah ke saran.
-2. `TAG_KAPITAL` diperbaiki: kapital setelah tanda tanya, seru, atau elipsis
-   adalah benar.
-3. `pisah_teks` mengenali kutip tunggal.
-4. Statistik ritme tetap dihitung dan ditampilkan sebagai catatan, bukan gerbang.
-5. Dokumentasi menyebut daftar ejaan sebagai "salah ketik umum".
+1. `cmd_voice` returns advice and errors separately. `periksa_berkas` carries only errors
+   into `masalah`. Em dashes, parentheses, capitals, and "saya" in narration move to
+   advice.
+2. `TAG_KAPITAL` is fixed: a capital after a question mark, exclamation mark, or ellipsis
+   is correct.
+3. `pisah_teks` recognises single quotes.
+4. Rhythm statistics are still computed and shown as a note, not a gate.
+5. The documentation calls the spelling list "common typos".
 
-Perubahan ini bagian dari F1.1 dan F1.4 di `docs/roadmap.md`.
+These changes are part of F1.1 and F1.4 in `docs/roadmap.md`.

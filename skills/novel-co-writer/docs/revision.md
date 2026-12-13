@@ -1,76 +1,84 @@
-# Review dan Snapshot
+# Review and Snapshot
 
-Dua hal yang dipakai sebelum dan sesudah merevisi bab. Konsepnya diadaptasi dari `book-writer-skill` (MIT).
+Two things used before and after revising a chapter. The concept is adapted from
+`book-writer-skill` (MIT).
 
-## Snapshot sebelum revisi
+## Snapshot before a revision
 
 ```bash
 novel snapshot --label sebelum-revisi
 ```
 
-Menyimpan `chapters/`, `bible/`, `scenes/`, dan berkas proyek (`.ncw/project.json`, `.ncw/codex.json`, `.ncw/publishing.json`; proyek lama: `novel.json` dan `publishing.json`) ke `revisions/<waktu>-<label>/`.
+Saves `chapters/`, `bible/`, `scenes/`, and the project files (`.ncw/project.json`,
+`.ncw/codex.json`, `.ncw/publishing.json`; legacy projects: `novel.json` and
+`publishing.json` in the root) into `revisions/<timestamp>-<label>/`. Each snapshot is
+verified against SHA-256 hashes before it is accepted.
 
 ```bash
 novel snapshot --list
 novel snapshot --restore 20261129-080000-sebelum-revisi --force
 ```
 
-Restore menimpa `chapters/`, `bible/`, dan `scenes/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
+A restore overwrites `chapters/`, `bible/`, `scenes/`, and the project files the
+snapshot carries. Without `--force`, the command refuses. Before restoring, the tool
+makes a backup snapshot labelled `sebelum-restore`.
 
-## Checklist review
+## Review checklist
 
 ```bash
 novel review 13
 ```
 
-Menghasilkan `output/review/bab-13.md` berisi metrik dan checklist. Isinya bukan penilaian otomatis; ini daftar yang harus dibaca dan dijawab manusia atau agent.
+Produces `output/review/bab-13.md` with metrics and checklists. It is not an automatic
+judgement; it is a list a human or an agent has to read and answer.
 
-### Struktur
+### Structure
 
-- Pembuka mengikat dalam satu paragraf.
-- Akhir menutup satu beat atau membuka loop.
-- Ada satu perubahan: plot, tokoh, tema, atau dunia.
-- Taruhan jelas.
-- Tempo tidak terburu-buru dan tidak berhenti.
+- The opening binds within one paragraph.
+- The ending closes one beat or opens a loop.
+- There is one change: plot, character, theme, or world.
+- The stakes are clear.
+- The pace is neither rushed nor stalled.
 
-### Prosa
+### Prose
 
-- Ritme bervariasi, tidak semua kalimat pendek.
-- Dialog terdengar berbeda antar tokoh.
-- Eksposisi masuk lewat tindakan.
-- Emosi tidak dijelaskan setelah sudah terlihat.
-- Baca keras; tidak ada kalimat yang tersandung.
+- The rhythm varies; not every sentence is short.
+- Dialogue sounds different per character.
+- Exposition arrives through action.
+- Emotions are not explained after they have been shown.
+- Read it aloud; no sentence stumbles.
 
-### Kontinuitas
+### Continuity
 
-- Tanggal, hari, dan usia cocok dengan bible.
-- Nama, benda, dan harga konsisten.
-- Tokoh tidak tahu hal yang belum terjadi.
-- Adegan sebelumnya tidak dilupakan.
+- Dates, days, and ages match the bible.
+- Names, objects, and prices are consistent.
+- A character does not know what has not happened yet.
+- The previous scene is not forgotten.
 
-## Bab pembuka
+## Opening chapter
 
-Untuk bab 1, review menambahkan checklist khusus:
+For chapter 1, review adds a dedicated checklist:
 
-- Genre dan nada terbangun di halaman pertama.
-- Tokoh POV jelas dalam tiga paragraf.
-- Satu pertanyaan utama dibuka.
-- Aturan dunia tersirat, bukan info dump.
-- Baris pertama tidak mulai dengan cuaca, bangun tidur, atau deskripsi.
-- Halaman pertama punya tarikan ke halaman dua.
-- Keinginan atau luka tokoh terasa, bukan dikatakan.
+- Genre and tone are established on the first page.
+- The POV character is clear within three paragraphs.
+- One main question is opened.
+- World rules are implied, not info-dumped.
+- The first line does not start with weather, waking up, or description.
+- The first page pulls into the second.
+- The character's want or wound is felt, not stated.
 
 ## Tension map
 
-Review juga menyiapkan tabel tension map. Isi skor 1 sampai 10 per adegan. Bentuk yang sehat bergelombang, misalnya 3, 8, 4, 9. Tiga adegan 8+ berturut-turut melelahkan; semua 2 membosankan.
+Review also prepares a tension map table. Score each scene 1 to 10. A healthy shape
+waves, for example 3, 8, 4, 9. Three 8+ scenes in a row are tiring; all 2s are dull.
 
-## Pass terfokus
+## Focused pass
 
-Setelah checklist umum, pilih satu pass:
+After the general checklist, pick one pass:
 
-- **Dialog:** hapus tag, cek apakah suara tokoh masih bisa dibedakan.
-- **Sensorik:** tambah bau, bunyi, suhu, dan tekstur di titik yang masih kosong.
-- **Tension:** periksa apakah setiap adegan mengubah taruhan.
-- **Prosa:** baca keras, potong kalimat yang menjelaskan, gabung kalimat yang terpotong-potong.
+- **Dialogue:** strip the tags, check whether the voices are still distinguishable.
+- **Sensory:** add smell, sound, temperature, and texture where they are missing.
+- **Tension:** check whether every scene changes the stakes.
+- **Prose:** read aloud, cut sentences that explain, join choppy sentences.
 
-Satu pass satu masalah. Jangan mencampur semua dalam satu revisi.
+One pass, one problem. Do not mix everything into a single revision.

@@ -1,32 +1,34 @@
-# Panduan Penerbitan
+# Publishing Guide
 
-Semua data penerbitan ada di `.ncw/publishing.json` (proyek lama: `publishing.json` di akar). Berkas ini opsional: tanpa itu, `build` tetap menghasilkan buku tanpa halaman hak cipta, sampul, dan materi belakang.
+All publishing data lives in `.ncw/publishing.json` (legacy projects: `publishing.json`
+in the root). The file is optional: without it, `build` still produces a book, just
+without the copyright page, cover, and back matter.
 
-## Field
+## Fields
 
-| Field | Tipe | Default | Fungsi |
+| Field | Type | Default | Function |
 |---|---|---|---|
-| `isbn` | string | `""` | ISBN cetak atau elektronik |
-| `publisher` | string | `""` | Nama penerbit |
-| `imprint` | string | `""` | Imprint atau lini |
-| `copyright_year` | string | tahun dari `date` | Tahun hak cipta |
-| `copyright_holder` | string | nama penulis | Pemegang hak cipta |
-| `edition` | string | `""` | Keterangan cetakan |
-| `bisac` | list | `[]` | Kode kategori BISAC |
-| `keywords` | list | `[]` | Kata kunci toko |
-| `price` | objek | `{}` | Disiapkan untuk katalog, belum dipakai |
-| `trim` | objek | 13 x 19 cm | Ukuran jadi untuk PDF |
-| `bleed_mm` | angka | `0` | Bleed tiap sisi untuk PDF |
-| `pdf_chapter_start` | string | `"any"` | `"any"` mulai halaman berikutnya; `"right"` paksa halaman ganjil |
-| `cover` | string | `assets/cover.jpg` | Berkas sampul |
-| `cover_credit` | string | `""` | Kredit ilustrasi |
-| `dedication` | string | `""` | Halaman persembahan |
-| `acknowledgments` | string | `""` | Ucapan terima kasih |
-| `author_bio` | string | `""` | Tentang penulis |
-| `also_by` | list | `[]` | Karya lain |
-| `website` | string | `""` | Situs atau kontak |
+| `isbn` | string | `""` | Print or electronic ISBN |
+| `publisher` | string | `""` | Publisher name |
+| `imprint` | string | `""` | Imprint or line |
+| `copyright_year` | string | the year from `date` | Copyright year |
+| `copyright_holder` | string | the author name | Copyright holder |
+| `edition` | string | `""` | Edition note |
+| `bisac` | list | `[]` | BISAC category codes |
+| `keywords` | list | `[]` | Store keywords |
+| `price` | object | `{}` | Prepared for a catalog, not used yet |
+| `trim` | object | 13 x 19 cm | Trim size for the PDF |
+| `bleed_mm` | number | `0` | Bleed per side for the PDF |
+| `pdf_chapter_start` | string | `"any"` | `"any"` starts on the next page; `"right"` forces an odd page |
+| `cover` | string | `assets/cover.jpg` | Cover file |
+| `cover_credit` | string | `""` | Illustration credit |
+| `dedication` | string | `""` | Dedication page |
+| `acknowledgments` | string | `""` | Acknowledgments |
+| `author_bio` | string | `""` | About the author |
+| `also_by` | list | `[]` | Other works |
+| `website` | string | `""` | Site or contact |
 
-Contoh:
+Example:
 
 ```json
 {
@@ -50,30 +52,34 @@ Contoh:
 }
 ```
 
-## Sampul
+`pdf` also reads two keys that are not in the table above: `crop_marks` (bool, also
+implied by a nonzero `bleed_mm`) and `gutter_mm` (number, default `0`).
 
-- Format: JPEG atau PNG.
+## Cover
+
+- Format: JPEG or PNG.
 - Ideal: 1600 x 2560 px.
-- Minimum yang diperingatkan: 1200 x 1800 px.
-- EPUB memakai sampul sebagai halaman tersendiri.
-- DOCX menaruh sampul di halaman pertama, lebar 12 cm.
-- PDF cetak belum memakai sampul; sampul biasanya dibuat terpisah oleh desainer.
+- Warned minimum: 1200 x 1800 px.
+- EPUB uses the cover as a page of its own.
+- DOCX puts the cover on the first page, 12 cm wide.
+- The print PDF does not use the cover; a designer usually makes it separately.
 
-`doctor` membaca dimensi berkas dan memberi peringatan bila terlalu kecil.
+`doctor` reads the file dimensions and warns when they are too small.
 
-## Materi depan dan belakang
+## Front and back matter
 
-`package` menghasilkan:
+`package` produces:
 
-- **Hak cipta:** pemegang hak cipta, penerbit, imprint, ISBN, edisi, BISAC, kata kunci, kredit sampul, situs.
-- **Persembahan:** hanya bila `dedication` diisi.
-- **Ucapan terima kasih:** hanya bila diisi.
-- **Tentang penulis:** hanya bila `author_bio` diisi.
-- **Karya lain:** hanya bila `also_by` berisi.
+- **Copyright:** holder, publisher, imprint, ISBN, edition, BISAC, keywords, cover
+  credit, site.
+- **Dedication:** only when `dedication` is filled.
+- **Acknowledgments:** only when filled.
+- **About the author:** only when `author_bio` is filled.
+- **Other works:** only when `also_by` has entries.
 
-Semua bagian memakai Heading 1, sehingga muncul di daftar isi EPUB dan DOCX.
+Every section uses Heading 1, so it appears in the EPUB and DOCX table of contents.
 
-## Metadata EPUB
+## EPUB metadata
 
 | Field | Metadata |
 |---|---|
@@ -81,32 +87,35 @@ Semua bagian memakai Heading 1, sehingga muncul di daftar isi EPUB dan DOCX.
 | `author` | `dc:creator` |
 | `language` | `dc:language` |
 | `date` | `dc:date` |
-| `uuid` | `dc:identifier` utama |
-| `isbn` | `dc:identifier` tambahan, `urn:isbn:...` |
+| `uuid` | primary `dc:identifier` |
+| `isbn` | extra `dc:identifier`, `urn:isbn:...` |
 | `publisher` | `dc:publisher` |
-| `bisac` | `dc:subject` per kode |
+| `bisac` | `dc:subject` per code |
 | blurb | `dc:description` |
 
-## Cetak
+## Print
 
-`novel.py pdf` memakai:
+`novel.py pdf` uses:
 
-- `trim.width_cm` dan `trim.height_cm`.
-- `bleed_mm` di tiap sisi.
-- Margin 2 cm atas/bawah, 2 cm dalam, 1,5 cm luar.
-- Font DejaVu Serif bila tersedia.
+- `trim.width_cm` and `trim.height_cm`.
+- `bleed_mm` on each side.
+- Margins 2 cm top/bottom, 2 cm inner, 1.5 cm outer.
+- DejaVu Serif when available.
 
-Yang belum dilakukan alat ini:
+What this tool still does not do:
 
-- Tanda potong.
-- Penempatan sampul belakang.
-- Konversi warna CMYK.
-- Pemeriksaan overprint dan total ink coverage.
+- Colour conversion to CMYK.
+- Overprint and total ink coverage checks.
+- Front/back cover placement.
 
-Untuk produksi, serahkan PDF dan sampul ke percetakan atau desainer tata letak.
+Crop marks and a binding gutter are drawn only when `crop_marks` is set or `bleed_mm` is
+nonzero and `gutter_mm` is set; they land on an A4 sheet around the trim block. For
+production, hand the PDF and the cover to a printer or a layout designer.
 
-## ISBN dan BISAC
+## ISBN and BISAC
 
-- ISBN di Indonesia dikeluarkan oleh Perpusnas. Untuk ebook, ISBN opsional di beberapa toko, tetapi membantu katalog.
-- BISAC adalah kode kategori toko. Contoh fiksi umum: `FIC000000`. Cek daftar resmi sebelum mengisi.
-- Jangan mengarang ISBN. Kosongkan bila belum ada.
+- In Indonesia, ISBNs are issued by Perpusnas. For an ebook the ISBN is optional in some
+  stores, but it helps cataloguing.
+- BISAC is a store category code. One example for general fiction: `FIC000000`. Check
+  the official list before filling it in.
+- Do not invent an ISBN. Leave it empty when there is none yet.

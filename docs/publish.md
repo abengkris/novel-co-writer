@@ -1,17 +1,17 @@
-# Rilis dan Publikasi
+# Release and Publication
 
-Dokumen ini mengatur dua hal yang sering tertukar: **rilis** (commit + tag di
-GitHub) dan **publikasi** (unggah artefak ke PyPI supaya `pip install
-novel-co-writer` jalan).
+This document covers two things that are often confused: a **release** (a commit plus a
+tag on GitHub) and **publication** (uploading artifacts to PyPI so that `pip install
+novel-co-writer` works).
 
-## Alur rilis
+## Release flow
 
-1. Naikkan versi di tiga tempat — `novel.py` (`VERSI`), `pyproject.toml`
-   (`version`), dan `SKILL.md` (`version:`) — lalu sinkronkan cermin:
+1. Raise the version in three places — `novel.py` (`VERSION`), `pyproject.toml`
+   (`version`), and `SKILL.md` (`version:`) — then sync the mirrors:
    `python3 scripts/sync_skill.py`.
-2. Lebur blok `## Unreleased` di `CHANGELOG.md` menjadi satu judul
-   `## <versi> — <tanggal>`.
-3. Commit rilis, lalu buat tag anotasi:
+2. Merge the `## Unreleased` block in `CHANGELOG.md` into a single heading
+   `## <version> — <date>`.
+3. Commit the release, then create an annotated tag:
 
    ```bash
    git tag -a vX.Y.Z -m "Novel Co-Writer X.Y.Z"
@@ -19,37 +19,36 @@ novel-co-writer` jalan).
    git push origin vX.Y.Z
    ```
 
-4. Tag `v*` memicu dua workflow: `test.yml` (matriks Python 3.9–3.14) dan
-   `publish.yml` (build + unggah ke PyPI).
+4. A `v*` tag triggers two workflows: `test.yml` (Python 3.9–3.14 matrix) and
+   `publish.yml` (build + upload to PyPI).
 
-Penjaga versi: `publish.yml` gagal kalau nama tag tidak sama dengan versi di
-`pyproject.toml`. Ini sengaja — nomor versi PyPI tidak bisa dipakai ulang, jadi
-salah unggah berarti harus naik versi lagi.
+Version guard: `publish.yml` fails when the tag name does not match the version in
+`pyproject.toml`. That is deliberate — a PyPI version number cannot be reused, so a
+wrong upload means raising the version again.
 
-### Pesan commit yang mengutip perintah
+### Commit messages that quote a command
 
-Jangan menaruh backtick di dalam `git commit -m "..."`. Shell di dalam tanda kutip
-ganda tetap menjalankan isi backtick, jadi sebuah kalimat seperti "sebabnya
-`python -m` menaruh cwd" berubah menjadi "sebabnya  menaruh cwd" — perintahnya
-dieksekusi dan hasilnya disisipkan sebagai teks. Yang lebih buruk, `` `novel
---version` `` menyisipkan keluaran versi apa pun yang kebetulan terpasang.
+Do not put backticks inside `git commit -m "..."`. A shell inside double quotes still
+runs the backtick content, so a sentence like "because `python -m` puts cwd" becomes
+"because  puts cwd" — the command runs and its output is inserted as text. Worse,
+`` `novel --version` `` inserts the output of whatever version happens to be installed.
 
-Tulis pesan ke berkas lalu pakai `git commit -F`, atau pakai tanda kutip tunggal
-untuk pesan pendek tanpa variabel. Kalau pesan sudah terlanjur salah dan belum
-dibagikan, `git commit --amend -F` memperbaikinya.
+Write the message to a file and use `git commit -F`, or use single quotes for a short
+message without variables. If a message is already wrong and has not been shared,
+`git commit --amend -F` fixes it.
 
-## Verifikasi paket yang benar-benar terpasang
+## Verifying the package that is actually installed
 
-Langkah ini mudah dilewati, dan kalau dilewati hasilnya menipu: sebuah uji bisa
-mengaku "paket rilis lulus" padahal yang dijalankan adalah kode repo.
+This step is easy to skip, and skipping it makes the result lie: a test can claim "the
+release package passes" while it runs the repo code.
 
-Sebabnya `python -m` menaruh direktori kerja di `sys.path[0]`. Menjalankan
-`python -m sync_client` dari akar repo membuat `sync_client.py` lokal menang atas
-yang terpasang dari PyPI. `novel --version` pun bisa menipu dengan cara yang sama,
-karena ia mengimpor `novel.py` dari cwd.
+The reason is that `python -m` puts the working directory at `sys.path[0]`. Running
+`python -m sync_client` from the repo root makes the local `sync_client.py` win over the
+one installed from PyPI. `novel --version` can be fooled the same way, because it
+imports `novel.py` from the cwd.
 
-Jalankan dari **luar repo**, dengan `PYTHONPATH` dikosongkan, dan berhenti kalau
-jalur modul bukan `site-packages`:
+Run from **outside the repo**, with `PYTHONPATH` emptied, and stop if a module path is
+not `site-packages`:
 
 ```bash
 cd /tmp && rm -rf v && python3 -m venv v
@@ -59,25 +58,25 @@ import novel, sync_client, sync_merge
 for m in (novel, sync_client, sync_merge):
     assert "site-packages" in m.__file__, f"{m.__name__} dari {m.__file__}, bukan paket terpasang"
     print(f"{m.__name__:12s} -> {m.__file__}")
-print("versi:", novel.VERSI)
+print("versi:", novel.VERSION)
 PY
 ```
 
-Asersi itu bukan formalitas. Ia menangkap dua kegagalan yang hasilnya terlihat
-benar: uji yang berjalan di repo, dan uji yang berjalan pada versi lama yang
-terpasang di sistem.
+That assertion is not a formality. It catches two failures that otherwise look correct:
+a test running in the repo, and a test running against an old version installed on the
+system. The printed strings in the block are the script's own; they stay as written.
 
-## Publikasi ke PyPI (Trusted Publishing)
+## Publishing to PyPI (Trusted Publishing)
 
-Paket diunggah lewat OIDC, tanpa token tersimpan di repo. Workflow publikasi
-ada di `.github/workflows/publish.yml`.
+The package is uploaded over OIDC, with no token stored in the repo. The publishing
+workflow is `.github/workflows/publish.yml`.
 
-### Sekali saja: daftarkan pending publisher
+### Once only: register the pending publisher
 
-Sebelum proyeknya ada di PyPI, daftarkan *pending publisher* di
+Before the project exists on PyPI, register a *pending publisher* at
 <https://pypi.org/manage/account/publishing/>:
 
-| Kolom | Nilai |
+| Field | Value |
 |---|---|
 | PyPI Project Name | `novel-co-writer` |
 | Owner | `abengkris` |
@@ -85,8 +84,8 @@ Sebelum proyeknya ada di PyPI, daftarkan *pending publisher* di
 | Workflow name | `publish.yml` |
 | Environment name | `pypi` |
 
-Nilai itu bukan tebakan: Run `publish` mencetak klaim OIDC-nya, dan kelima
-kolom di atas persis mencocokkannya —
+Those values are not guesses: the `publish` run prints its OIDC claims, and all five
+fields above match them exactly —
 
 ```text
 repository       : abengkris/novel-co-writer
@@ -95,29 +94,29 @@ workflow_ref     : abengkris/novel-co-writer/.github/workflows/publish.yml@refs/
 environment      : pypi
 ```
 
-Kalau kolom environment dikosongkan di formulir PyPI, `environment: pypi` di
-`publish.yml` harus dihapus juga — keduanya harus sepakat.
+If the environment field is left blank in the PyPI form, `environment: pypi` in
+`publish.yml` must be removed too — the two have to agree.
 
-Pending publisher **tidak** memesan nama sampai benar-benar dipakai unggah
-pertama; kalau orang lain mendaftarkan nama itu lebih dulu, pendaftaran ini
-batal. Karena itu segera jalankan rilis setelah mendaftar.
+A pending publisher does **not** reserve the name until it is actually used for a first
+upload; if someone else registers that name first, this registration lapses. Run the
+release soon after registering.
 
-### Tiap rilis berikutnya
+### Every release after that
 
-Cukup `git push origin vX.Y.Z`. Job `publish` akan:
+Just `git push origin vX.Y.Z`. The `publish` job will:
 
-1. memastikan tag cocok dengan versi,
-2. membangun sdist + wheel,
-3. memeriksa metadata (`twine check --strict`),
-4. mengunggah ke PyPI dengan identitas OIDC.
+1. check that the tag matches the version,
+2. build the sdist + wheel,
+3. check the metadata (`twine check --strict`),
+4. upload to PyPI with the OIDC identity.
 
-Setelah unggah pertama, pending publisher berubah menjadi publisher biasa, dan
-tidak ada konfigurasi tambahan.
+After the first upload the pending publisher becomes an ordinary publisher, and there is
+no extra configuration.
 
-### Cadangan: unggah manual dengan token
+### Fallback: manual upload with a token
 
-Kalau Trusted Publishing belum siap (mis. unggah pertama tanpa pending
-publisher), pakai token API sekali pakai:
+If Trusted Publishing is not ready yet (for example a first upload without a pending
+publisher), use a one-time API token:
 
 ```bash
 python -m build
@@ -125,18 +124,18 @@ python -m twine check --strict dist/*
 python -m twine upload dist/*      # isi token pypi-... saat diminta
 ```
 
-Jangan pernah menyimpan token di repo, `.env`, atau skrip. Kalau perlu dipakai
-di CI, taruh sebagai secret (mis. `secrets.PYPI_API_TOKEN`) dan hapus lagi
-setelah proyeknya terdaftar.
+Never store a token in the repo, `.env`, or a script. If it is needed in CI, put it in a
+secret (for example `secrets.PYPI_API_TOKEN`) and delete it again once the project is
+registered.
 
-## Diuji-coba di TestPyPI
+## Trying it on TestPyPI
 
-Untuk membuktikan seluruh alur tanpa menyentuh PyPI asli, arahkan workflow ke
-TestPyPI lewat `repository-url: https://test.pypi.org/legacy/`. TestPyPI punya
-akun dan pending publisher terpisah; pakai versi uji (mis. `0.0.1`) supaya
-tidak bentrok dengan nomor rilis sungguhan.
+To prove the whole flow without touching real PyPI, point the workflow at TestPyPI with
+`repository-url: https://test.pypi.org/legacy/`. TestPyPI has separate accounts and a
+separate pending publisher; use a test version (for example `0.0.1`) so it does not
+collide with real release numbers.
 
-Verifikasi hasilnya:
+Verify the result:
 
 ```bash
 pip install --index-url https://test.pypi.org/simple/ novel-co-writer

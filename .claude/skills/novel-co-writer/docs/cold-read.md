@@ -1,42 +1,50 @@
 # Cold Read
 
-Penulis tahu apa yang adegan itu *maksudkan*. Pembaca baru tidak. Cold read memberi satu bab kepada pembaca yang tidak tahu outline, bible, atau rencana apa pun, lalu menanyakan apa yang benar-benar sampai.
+The writer knows what a scene *means*. A new reader does not. A cold read gives one
+chapter to a reader who knows no outline, bible, or plan, then asks what actually
+arrived.
 
-Konsep ini diadaptasi dari `book-writer-skill` (MIT).
+The concept is adapted from `book-writer-skill` (MIT).
 
-## Perintah
+## Command
 
 ```bash
 novel cold-read 13
 ```
 
-Menghasilkan `output/cold-reads/bab-13.md` berisi teks bab dan delapan pertanyaan. Berikan berkas itu kepada agent baru atau pembaca manusia.
+Writes `output/cold-reads/bab-13.md` with the chapter text and eight questions.
+Give that file to a fresh agent or a human reader.
 
-## Aturan
+The generated file is still Indonesian: `cmd_cold_read` writes it directly instead
+of going through the message catalog. The questions below are its translation; the
+wording in the file differs.
 
-- Jangan beri outline, timeline, bible, atau opini penulis.
-- Untuk bab lanjutan, boleh tambahkan ringkasan singkat tanpa spoiler di atas teks.
-- Pembaca hanya membaca sekali, berurutan.
-- Jangan minta pembaca menulis ulang atau memperbaiki. Minta reaksi, bukan solusi.
-- Simpan hasilnya di `output/cold-reads/bab-13-hasil.md` atau dokumen terpisah.
+## Rules
 
-## Pertanyaan
+- Do not give an outline, timeline, bible, or the writer's opinion.
+- For a later chapter, a short spoiler-free summary may go above the text.
+- The reader reads once, in order.
+- Do not ask the reader to rewrite or fix. Ask for reactions, not solutions.
+- Keep the result in `output/cold-reads/bab-13-hasil.md` or a separate document.
 
-1. **Hook.** Di mana kamu mulai tertarik? Kutip barisnya.
-2. **Bosan.** Di mana perhatianmu pergi? Kutip barisnya.
-3. **Bingung.** Di mana kamu tidak yakin siapa, di mana, kapan, atau kenapa?
-4. **Rasa.** Apa yang kamu rasakan, dan di mana? Mana yang terasa diceritakan, bukan dialami?
-5. **Percaya.** Di mana tokoh atau peristiwa berhenti terasa nyata?
-6. **Suara.** Kalau nama dan tag dialog dihapus, bisakah kamu membedakan siapa bicara?
-7. **Kenal.** Baris mana yang terasa sudah sering dibaca?
-8. **Lanjut.** Apakah kamu mau membaca bab berikutnya? Pertanyaan apa yang menarikmu?
+## Questions
 
-## Membaca hasil
+1. **Hook.** Where did you start to care? Quote the line.
+2. **Bored.** Where did your attention leave? Quote the line.
+3. **Confused.** Where were you unsure who, where, when, or why?
+4. **Feeling.** What did you feel, and where? Which part felt told rather than lived?
+5. **Belief.** Where did a character or event stop feeling real?
+6. **Voice.** If the names and dialogue tags were removed, could you tell who speaks?
+7. **Familiar.** Which line felt like something you have read often?
+8. **Continue.** Do you want to read the next chapter? Which question pulls you?
 
-- Catatan yang muncul dari dua pembaca, atau yang cocok dengan temuan `check`, patuhi lebih dulu.
-- Reaksi pembaca adalah bukti, bukan perintah. Niat penulis tetap penentu.
-- `check` yang bersih bukan berarti babnya bekerja. Cold read menguji hal yang tidak bisa dihitung skrip.
+## Reading the result
 
-## Batas
+- Notes that appear from two readers, or that match a `check` finding, come first.
+- A reader's reaction is evidence, not an instruction. The writer's intent still decides.
+- A clean `check` does not mean the chapter works. A cold read tests what a script cannot count.
 
-Ini bukan pengganti pembaca beta manusia. Agent baru tetap membawa bias model. Gunakan sebagai sinyal tambahan, bukan putusan.
+## Limits
+
+This does not replace a human beta reader. A fresh agent still carries the model's bias.
+Use it as an extra signal, not a verdict.
