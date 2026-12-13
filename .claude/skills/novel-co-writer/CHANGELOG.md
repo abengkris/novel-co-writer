@@ -4,6 +4,11 @@
 
 `novel tui`, and a Web UI whose colors pass their own contrast rule.
 
+- The 35 layout tests in `tests/test_vis_webui.py` now run in CI (`visual` job with
+  Playwright and Chromium) instead of skipping themselves, and `CONTRIBUTING.md`
+  documents the local venv. They pass unchanged on the recolored tokens, which is
+  the evidence that the contrast fix did not move the layout.
+
 - New `novel tui`: one screen with the title, chapters, word count, and target, and a
   menu that runs `doctor`, `check`, `cards`, `report`, `build`, and `snapshot` through
   the same in-process runner the Web UI uses. `--plain` prints it as text; that path

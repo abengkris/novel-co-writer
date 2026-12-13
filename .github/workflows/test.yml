@@ -72,6 +72,30 @@ jobs:
         run: bash tests/install_smoke.sh
 
   # ---------------------------------------------------------------------------
+  # Job visual: satu Python saja. tests/test_vis_webui.py melewatkan diri bila
+  # Playwright tidak ada, jadi tanpa job ini 35 uji tata letak tidak pernah jalan.
+  # ---------------------------------------------------------------------------
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Pasang pandoc
+        run: |
+          sudo apt-get update || sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc
+      - name: Pasang Playwright dan Chromium
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Uji tata letak Web UI
+        run: python tests/test_vis_webui.py
+
+  # ---------------------------------------------------------------------------
   # Job build (sekali saja). Membangun sdist + wheel dan memvalidasi isi/metadata,
   # lalu mengunggah keduanya sebagai artifact "novel-co-writer-dist".
   # ---------------------------------------------------------------------------

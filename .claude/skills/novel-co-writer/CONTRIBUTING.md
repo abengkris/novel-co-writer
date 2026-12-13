@@ -21,6 +21,28 @@ The smoke test creates a temporary project and runs init, doctor, build, package
 
 ## Running tests
 
+Unit tests are plain `unittest`, no dependencies:
+
+```bash
+python3 tests/test_novel.py
+python3 tests/test_webui.py
+```
+
+`tests/test_vis_webui.py` is the exception: it measures the real layout in
+Chromium and skips itself when Playwright is missing. Install it outside the repo
+so the project stays dependency-free:
+
+```bash
+python3 -m venv ~/.venvs/ncw-vis
+~/.venvs/ncw-vis/bin/pip install playwright
+~/.venvs/ncw-vis/bin/python -m playwright install chromium
+~/.venvs/ncw-vis/bin/python tests/test_vis_webui.py
+```
+
+CI runs the same file in the `visual` job, so a layout regression fails the build
+instead of hiding behind the skip.
+
+
 All the following commands need only Python 3.9+ (and `pandoc` for build/smoke). Run them from the repo root:
 
 ```bash
