@@ -307,7 +307,7 @@ def _jalur_proyek(project):
     return akar, jalur.project_file, jalur.publishing_file
 
 def load_config(project):
-    """Load novel.json with defaults, the same way novel.muat() does."""
+    """Load novel.json with defaults, the same way novel.load() does."""
     akar, sumber, _ = _jalur_proyek(project)
     # Direct callers (Web UI, tests) do not go through novel.run, so the project
     # language is picked here; --lang/NOVEL_LANG still wins in messages.use_project.

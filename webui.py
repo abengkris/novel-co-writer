@@ -2767,7 +2767,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         if_match_draft = str(data.get("if_match_draf") or "").strip()
                         paksa = bool(data.get("paksa"))
                         try:
-                            cfg = novel.muat(str(self.akar))
+                            cfg = novel.load(str(self.akar))
                             check = novel.check_draft(cfg, draft, nomor_bab=chapter_number)
                         except (RuntimeError, SystemExit) as e:
                             raise GalatAPI(422, "draf_tidak_terbaca", message=str(e)) from e

@@ -95,8 +95,8 @@ class InitNcwTest(unittest.TestCase):
         ignore = (ncw / ".gitignore").read_text(encoding="utf-8").splitlines()
         for baris in ("workspace.json", "history/", "secrets.env"):
             self.assertIn(baris, ignore)
-        # `novel.muat` membaca mode `.ncw/` seolah-olah novel.json lama.
-        muat = novel.muat(str(self.proyek))
+        # `novel.load` membaca mode `.ncw/` seolah-olah novel.json lama.
+        muat = novel.load(str(self.proyek))
         self.assertEqual(muat["title"], "Judul")
 
 
@@ -158,7 +158,7 @@ class MigrateNcwTest(unittest.TestCase):
             sebelum)
         # Mode aktif kini `.ncw/` dan muat tetap melihat judul + codex.
         self.assertEqual(project_paths.resolve_paths(self.proyek).mode, "ncw")
-        muat = novel.muat(str(self.proyek))
+        muat = novel.load(str(self.proyek))
         self.assertEqual(muat["title"], "Lama")
         self.assertEqual(muat["codex"], [{"id": "arum", "name": "Arum",
                                           "type": "character"}])

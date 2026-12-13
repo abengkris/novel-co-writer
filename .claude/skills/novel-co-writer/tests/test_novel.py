@@ -65,7 +65,7 @@ class MuatTest(unittest.TestCase):
 
     def test_voice_sebagian_tetap_punya_ambang_lain(self):
         proyek = self._proyek(json.dumps({"title": "T", "voice": {"rata_min": 9.0}}))
-        cfg = novel.muat(str(proyek))
+        cfg = novel.load(str(proyek))
         for kunci in ("rata_min", "rata_maks", "sd_min", "p30_min", "p30_maks",
                       "pembuka_min", "kata_batas"):
             self.assertIn(kunci, cfg["voice"])
@@ -75,7 +75,7 @@ class MuatTest(unittest.TestCase):
     def test_json_rusak_keluar_dengan_pesan_jelas(self):
         proyek = self._proyek('{"title": "T",,}')
         with self.assertRaises(SystemExit) as ctx:
-            novel.muat(str(proyek))
+            novel.load(str(proyek))
         pesan = str(ctx.exception)
         self.assertIn("novel.json", pesan)
         self.assertIn("bukan JSON yang valid", pesan)
@@ -96,7 +96,7 @@ class MuatTest(unittest.TestCase):
         proyek = self._proyek(json.dumps({"title": "T"}))
         (proyek / "publishing.json").write_text(
             json.dumps({"trim": {"width_cm": 14.0}}), encoding="utf-8")
-        cfg = novel.muat(str(proyek))
+        cfg = novel.load(str(proyek))
         pub = publishing.load_publishing(cfg)
         self.assertEqual(pub["trim"]["width_cm"], 14.0)
         self.assertEqual(pub["trim"]["height_cm"], publishing.BAWAAN["trim"]["height_cm"])
@@ -104,7 +104,7 @@ class MuatTest(unittest.TestCase):
     def test_publishing_json_rusak(self):
         proyek = self._proyek(json.dumps({"title": "T"}))
         (proyek / "publishing.json").write_text("bukan json", encoding="utf-8")
-        cfg = novel.muat(str(proyek))
+        cfg = novel.load(str(proyek))
         with self.assertRaises(SystemExit) as ctx:
             publishing.load_publishing(cfg)
         self.assertIn("publishing.json", str(ctx.exception))
@@ -378,7 +378,7 @@ class TulisAtomikTest(unittest.TestCase):
 
     def test_novel_tulis_memakai_jalur_atomik(self):
         p = self.tmp / "chapters" / "bab-01.md"
-        novel.tulis(p, "# Bab 1 — Uji\n")
+        novel.write(p, "# Bab 1 — Uji\n")
         self.assertEqual(p.read_text(encoding="utf-8"), "# Bab 1 — Uji\n")
         self.assertEqual(self._sisa_tmp(), [])
 
@@ -576,11 +576,11 @@ class KemasanTest(unittest.TestCase):
     def test_versi_sama_di_tiga_tempat(self):
         m = re.search(r'^version = "([^"]+)"', self.toml, re.M)
         self.assertIsNotNone(m)
-        self.assertEqual(m.group(1), novel.VERSI)
+        self.assertEqual(m.group(1), novel.VERSION)
         skill = (AKAR / "SKILL.md").read_text(encoding="utf-8")
         s = re.search(r"^  version: (.+)$", skill, re.M)
         self.assertIsNotNone(s)
-        self.assertEqual(s.group(1).strip(), novel.VERSI)
+        self.assertEqual(s.group(1).strip(), novel.VERSION)
 
     def test_init_tidak_menyalin_kode(self):
         # F1.3: one copy of the code, one upgrade path. The project runs from
@@ -635,7 +635,7 @@ class KemasanTest(unittest.TestCase):
                                env={"PATH": os.environ.get("PATH", "")})
             self.assertNotIn("ModuleNotFoundError", r.stderr)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertIn(novel.VERSI, r.stdout)
+            self.assertIn(novel.VERSION, r.stdout)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -683,14 +683,14 @@ class KemasanTest(unittest.TestCase):
     def test_versi_bisa_dicetak_dari_cli(self):
         kode, keluar, _ = novel.run(["--version"])
         self.assertEqual(kode, 0)
-        self.assertIn(novel.VERSI, keluar)
+        self.assertIn(novel.VERSION, keluar)
 
 
 class AdopsiTest(unittest.TestCase):
     """`adopsi` memakai folder proyek lama tanpa menyentuh naskah."""
 
     def setUp(self):
-        self._asli = novel.muat
+        self._asli = novel.load
         self.tmp = Path(tempfile.mkdtemp(prefix="ncw-adopsi-"))
 
     def tearDown(self):
@@ -708,7 +708,7 @@ class AdopsiTest(unittest.TestCase):
         kode, keluar, galat = novel.run(["adopsi", str(akar)])
         self.assertEqual(kode, 0, galat)
         self.assertIn(".ncw/project.json dibuat", keluar)
-        cfg = novel.muat(str(akar))
+        cfg = novel.load(str(akar))
         self.assertEqual(cfg["title"], "Buku Lama")
         self.assertEqual((akar / "chapters" / "bab-01.md").read_text(encoding="utf-8"), asli)
         # `adopsi` kini memakai `.ncw/`: konfigurasi dan publishing pindah ke sana.
@@ -727,7 +727,7 @@ class AdopsiTest(unittest.TestCase):
             encoding="utf-8")
         kode, _, galat = novel.run(["adopsi", str(akar)])
         self.assertEqual(kode, 0, galat)
-        cfg = novel.muat(str(akar))
+        cfg = novel.load(str(akar))
         self.assertEqual(cfg["title"], "Cuci Kering 24 Jam")
         self.assertEqual(cfg["author"], "Abengisme")
         self.assertEqual(cfg["uuid"], "urn:uuid:488126c7-cfaa-4a5a-b2bc-e9718dee9d45")
@@ -737,7 +737,7 @@ class AdopsiTest(unittest.TestCase):
         kode, _, galat = novel.run(["adopsi", str(akar), "--title", "Judul Manual",
                                     "--author", "Penulis Manual", "--date", "2026-01-02"])
         self.assertEqual(kode, 0, galat)
-        cfg = novel.muat(str(akar))
+        cfg = novel.load(str(akar))
         self.assertEqual(cfg["title"], "Judul Manual")
         self.assertEqual(cfg["author"], "Penulis Manual")
         self.assertEqual(cfg["date"], "2026-01-02")
@@ -962,7 +962,7 @@ class SnapshotIntegrityTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_snapshot_berhasil_dan_terverifikasi(self):
-        dest = novel.buat_snapshot(self.proyek, "awal")
+        dest = novel.make_snapshot(self.proyek, "awal")
         self.assertTrue(dest.is_dir())
         self.assertTrue(novel.verifikasi_snapshot(self.proyek, dest))
         self.assertEqual(
@@ -977,20 +977,20 @@ class SnapshotIntegrityTest(unittest.TestCase):
     def test_snapshot_gagal_membersihkan_direktori_parsial(self):
         with mock.patch.object(novel.shutil, "copy2", side_effect=OSError("disk penuh")):
             with self.assertRaises(OSError):
-                novel.buat_snapshot(self.proyek, "gagal")
+                novel.make_snapshot(self.proyek, "gagal")
         rev = self.proyek / "revisions"
         sisa = list(rev.iterdir()) if rev.exists() else []
         self.assertEqual(sisa, [], f"direktori snapshot parsial tidak dibersihkan: {sisa}")
 
     def test_snapshot_tidak_lengkap_gagal_verifikasi(self):
-        dest = novel.buat_snapshot(self.proyek, "uji")
+        dest = novel.make_snapshot(self.proyek, "uji")
         (dest / "chapters" / "bab-01.md").unlink()
         with self.assertRaises(RuntimeError) as ctx:
             novel.verifikasi_snapshot(self.proyek, dest)
         self.assertIn("tidak lengkap", str(ctx.exception))
 
     def test_snapshot_berkas_rusak_gagal_verifikasi(self):
-        dest = novel.buat_snapshot(self.proyek, "rusak")
+        dest = novel.make_snapshot(self.proyek, "rusak")
         (dest / "chapters" / "bab-01.md").write_text("terpotong", encoding="utf-8")
         with self.assertRaises(RuntimeError) as ctx:
             novel.verifikasi_snapshot(self.proyek, dest)
@@ -998,19 +998,19 @@ class SnapshotIntegrityTest(unittest.TestCase):
 
     def test_snapshot_detik_sama_tidak_bentrok(self):
         with mock.patch.object(novel.time, "strftime", return_value="20261202-120000"):
-            d1 = novel.buat_snapshot(self.proyek, "sama")
-            d2 = novel.buat_snapshot(self.proyek, "sama")
+            d1 = novel.make_snapshot(self.proyek, "sama")
+            d2 = novel.make_snapshot(self.proyek, "sama")
         self.assertNotEqual(d1, d2)
         self.assertTrue(novel.verifikasi_snapshot(self.proyek, d1))
         self.assertTrue(novel.verifikasi_snapshot(self.proyek, d2))
 
     def test_cli_restore_dibatalkan_bila_snapshot_cadangan_gagal(self):
-        snap_awal = novel.buat_snapshot(self.proyek, "versi-1")
+        snap_awal = novel.make_snapshot(self.proyek, "versi-1")
         bab = self.proyek / "chapters" / "bab-01.md"
         isi_baru = "# Bab 1 — Revisi Baru\n\nTeks yang tidak boleh hilang tanpa backup.\n"
         bab.write_text(isi_baru, encoding="utf-8")
 
-        with mock.patch.object(novel, "buat_snapshot", side_effect=OSError("gagal buat cadangan")):
+        with mock.patch.object(novel, "make_snapshot", side_effect=OSError("gagal buat cadangan")):
             kode, keluar, galat = novel.run([
                 "--dir", str(self.proyek), "snapshot",
                 "--restore", snap_awal.name, "--force",
@@ -1347,7 +1347,7 @@ class ProseGateTest(unittest.TestCase):
 
     def test_strict_voice_mengembalikan_gerbang_gaya(self):
         from argparse import Namespace
-        cfg = novel.muat(str(self.proyek))
+        cfg = novel.load(str(self.proyek))
         p = self.tmp / "draf.md"
         p.write_text(self._narasi("Ia menutup pintu—pelan—lalu duduk.\n"), encoding="utf-8")
         hasil = novel.check_draft(cfg, p, nomor_bab=1, strict_voice=True)
@@ -1376,7 +1376,7 @@ class ChapterOrderTest(unittest.TestCase):
             encoding="utf-8")
 
     def _urut(self):
-        return [p.name for p in novel.berkas_bab(novel.muat(str(self.proyek)))]
+        return [p.name for p in novel.chapter_files(novel.load(str(self.proyek)))]
 
     def test_nomor_dibaca_dari_awalan_bukan_deret_pertama(self):
         self.assertEqual(publishing.chapter_number("bab-02-revisi.md"), 2)
@@ -1394,7 +1394,7 @@ class ChapterOrderTest(unittest.TestCase):
         self._tulis("bab-02.md", 2)
         self._tulis("bab-02-revisi.md", 2)
         # Keduanya tetap bab 2, jadi check harus menolaknya sebelum masuk EPUB.
-        kembar = publishing.duplicate_chapters(novel.berkas_bab(novel.muat(str(self.proyek))))
+        kembar = publishing.duplicate_chapters(novel.chapter_files(novel.load(str(self.proyek))))
         self.assertEqual(kembar, [(2, ["bab-02-revisi.md", "bab-02.md"])])
 
     def test_check_melaporkan_nomor_ganda(self):
@@ -1511,7 +1511,7 @@ class DetectEksperimenTest(unittest.TestCase):
         bab.joinpath("bab-01.md").unlink()
         for nama, n in (("bab-9.md", 9), ("bab-10.md", 10)):
             (bab / nama).write_text(f"# Bab {n} — U\n\nHujan turun pelan.\n", encoding="utf-8")
-        cfg = novel.muat(str(self.proyek))
+        cfg = novel.load(str(self.proyek))
         self.assertEqual([p.name for p in publishing.chapter_files(cfg)],
                          ["bab-9.md", "bab-10.md"])
 

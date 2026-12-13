@@ -2297,7 +2297,7 @@ class SnapshotWebIntegrityTest(unittest.TestCase):
         return data
 
     def test_endpoint_snapshot_gagal_mengembalikan_500(self):
-        with mock.patch.object(webui.novel, "buat_snapshot", side_effect=OSError("disk penuh")):
+        with mock.patch.object(webui.novel, "make_snapshot", side_effect=OSError("disk penuh")):
             status, data = self.server.kirim("POST", "/api/snapshot", {"label": "gagal"})
         self.assertEqual(status, 500, data)
         self.assertEqual(data["error"]["kode"], "snapshot_gagal")
@@ -2323,7 +2323,7 @@ class SnapshotWebIntegrityTest(unittest.TestCase):
             ),
             "if_match": "",
         })
-        with mock.patch.object(webui.novel, "buat_snapshot", side_effect=OSError("izin ditolak")):
+        with mock.patch.object(webui.novel, "make_snapshot", side_effect=OSError("izin ditolak")):
             status, data = self.server.kirim("POST", "/api/promote", {
                 "bab": 1, "if_match": awal["hash"],
             })
@@ -2375,7 +2375,7 @@ class SnapshotWebIntegrityTest(unittest.TestCase):
         _, hist, _ = self.server.get_json("/api/history?path=" + rel)
         versi = hist["versi"][0]["versi"]
 
-        with mock.patch.object(webui.novel, "buat_snapshot", side_effect=OSError("gagal tulis disk")):
+        with mock.patch.object(webui.novel, "make_snapshot", side_effect=OSError("gagal tulis disk")):
             status, data = self.server.kirim("POST", "/api/history/restore", {
                 "path": rel, "versi": versi, "if_match": d_put["hash"],
             })
