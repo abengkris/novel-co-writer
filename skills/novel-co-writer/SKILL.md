@@ -11,25 +11,25 @@ metadata:
 
 # Novel Co-Writer
 
-Satu paket untuk menulis novel secara konsisten: bible terpisah, pemeriksa suara dan fakta, kit menulis ulang, dan ekspor ke Markdown, DOCX, EPUB.
+One package for writing a novel consistently: a separate bible, voice and fact checks, rewrite kits, and export to Markdown, DOCX, EPUB.
 
-Agent adalah rekan penulis. Penulis adalah pemutus akhir. Jangan mengubah canon tanpa izin.
+The agent is a co-writer. The writer is the final decision-maker. Do not change canon without permission.
 
-## Kapan dipakai
+## When to use
 
-- Memulai novel baru: premis, outline, bible, bab pertama.
-- Melanjutkan novel: menulis bab, menjaga kontinuitas.
-- Merevisi: memeriksa suara, fakta, dialog, dan panjang.
-- Mengemas: menghasilkan md, docx, epub dengan metadata benar.
-- Menyiapkan kit agar penulis menulis ulang dengan tangannya sendiri.
+- Starting a new novel: premise, outline, bible, first chapter.
+- Continuing a novel: writing chapters, keeping continuity.
+- Revising: checking voice, facts, dialogue, and length.
+- Packaging: producing md, docx, epub with correct metadata.
+- Preparing a kit so the writer rewrites by hand.
 
-## Prasyarat
+## Requirements
 
-- Python 3.9 atau lebih baru.
-- `pandoc` untuk build. Cek dengan `python3 novel.py doctor`.
-- Tidak ada dependensi Python eksternal.
+- Python 3.9 or newer.
+- `pandoc` for build. Check with `python3 novel.py doctor`.
+- No external Python dependencies.
 
-## Mulai cepat
+## Quick start
 
 ```bash
 novel init ./novel-baru --title "Judul" --author "Nama" --lang id
@@ -39,53 +39,53 @@ novel check
 novel build
 ```
 
-`init` membuat struktur proyek, `.ncw/project.json` (+ `.ncw/publishing.json`), template bible, dan `assets/epub.css`.
-Kode program tidak lagi disalin ke proyek: pakai perintah `novel` dari pemasangan
-(atau `python3 /path/ke/novel.py --dir .`). `init --vendored` menyalin kode dan
-`data/` untuk proyek yang harus mandiri.
+`init` creates the project structure, `.ncw/project.json` (+ `.ncw/publishing.json`), the bible template, and `assets/epub.css`.
+Program code is no longer copied into the project: use the `novel` command from the
+installation (or `python3 /path/ke/novel.py --dir .`). `init --vendored` copies the code and
+`data/` for projects that must be self-contained.
 
-Bahasa pesan mengikuti `--lang` sebelum perintah, lalu `NOVEL_LANG`, lalu
-`language` di `.ncw/project.json` (proyek lama: `novel.json`), lalu `id`. `--lang` pada `init` mengatur bahasa buku.
+Message language follows `--lang` before the command, then `NOVEL_LANG`, then
+`language` in `.ncw/project.json` (old projects: `novel.json`), then `id`. `--lang` on `init` sets the book language.
 
-## Perintah
+## Commands
 
-| Perintah | Fungsi |
+| Command | Function |
 |---|---|
-| `init <folder> --title --author [--lang] [--date]` | Buat proyek baru |
-| `doctor` | Cek pandoc, config, dan berkas wajib |
-| `check [--ringkas]` | Jalankan pemeriksa suara dan fakta untuk semua bab |
-| `build` | Hasilkan `output/buku.md`, `.docx`, `.epub` |
-| `compare lama.md baru.md [--ketat]` | Bandingkan dua versi |
-| `kit <N>` | Buat kerangka kit untuk bab N |
-| `riset [N]` | Ringkasan ledger riset atau brief untuk bab N |
-| `snapshot` | Snapshot dan restore chapters, bible, scenes |
-| `cold-read <N>` | Berkas bacaan untuk pembaca baru |
-| `review <N>` | Checklist dan metrik review bab |
-| `cards [N] [--plan]` | Kartu adegan dan rencana |
-| `outline [N] [--all] [--book]` | Outline bab dan seluruh buku |
-| `pacing` | Pacing blueprint seluruh buku |
-| `context <N> [--maks-kata] [--cetak]` | Paket konteks untuk menulis bab N |
-| `pitch` | Logline, blurb, sinopsis, query |
-| `detect` | Deteksi AI lewat Pangram (**eksperimen**, bahasa Indonesia tidak didukung) |
-| `package [--force]` | Buat materi depan dan belakang |
-| `report` | Laporan naskah dan benang terbuka |
-| `validate` | Validasi EPUB dengan epubcheck |
-| `pdf` | PDF cetak dengan trim dan margin |
-| `serial <N> [--format html\|pdf] [--profil wattpad\|karyakarsa\|webnovel\|royalroad] [--force]` | Paket tempel per platform di `output/serial/<profil>/`, plus saran gratis atau berbayar |
-| `sinopsis [--profil] [--force]` | Blurb publik per platform dan pancingan per bab |
-| `write <N> [--target] [--maks-token] [--model]` | Draf bab lewat LLM ke `drafts/` (opsional); konteks memuat profil Codex yang muncul di judul, sinopsis, kartu adegan, dan bab sebelumnya |
+| `init <folder> --title --author [--lang] [--date]` | Create a new project |
+| `doctor` | Check pandoc, config, and required files |
+| `check [--ringkas]` | Run the voice and fact checker for all chapters |
+| `build` | Produce `output/buku.md`, `.docx`, `.epub` |
+| `compare lama.md baru.md [--ketat]` | Compare two versions |
+| `kit <N>` | Create a kit skeleton for chapter N |
+| `riset [N]` | Research ledger summary or a brief for chapter N |
+| `snapshot` | Snapshot and restore chapters, bible, scenes |
+| `cold-read <N>` | A reading file for a new reader |
+| `review <N>` | Chapter review checklist and metrics |
+| `cards [N] [--plan]` | Scene cards and plan |
+| `outline [N] [--all] [--book]` | Chapter and whole-book outline |
+| `pacing` | Whole-book pacing blueprint |
+| `context <N> [--maks-kata] [--cetak]` | Context package for writing chapter N |
+| `pitch` | Logline, blurb, synopsis, query |
+| `detect` | AI detection via Pangram (**experimental**, Indonesian not supported) |
+| `package [--force]` | Create front and back matter |
+| `report` | Manuscript report and open threads |
+| `validate` | Validate EPUB with epubcheck |
+| `pdf` | Print PDF with trim and margins |
+| `serial <N> [--format html\|pdf] [--profil wattpad\|karyakarsa\|webnovel\|royalroad] [--force]` | Per-platform paste package in `output/serial/<profil>/`, plus free or paid suggestions |
+| `sinopsis [--profil] [--force]` | Public blurb per platform and per-chapter hooks |
+| `write <N> [--target] [--maks-token] [--model]` | Draft a chapter via LLM into `drafts/` (optional); the context includes the Codex profile shown in the title, synopsis, scene cards, and previous chapter |
 
-Semua perintah dijalankan dari akar proyek (folder berisi `.ncw/project.json`, atau `novel.json` pada proyek lama). Gunakan `--dir` untuk menunjuk proyek lain.
+Every command is run from the project root (the folder containing `.ncw/project.json`, or `novel.json` in old projects). Use `--dir` to point at another project.
 
-## Struktur proyek
+## Project structure
 
 ```
 .ncw/
-  project.json     # metadata proyek (judul, penulis, bahasa, voice)
-  codex.json       # entri Codex
-  publishing.json  # setelan ekspor dan cetak
-  workspace.json   # state UI (tidak ikut Git)
-  history/         # snapshot UI dan cadangan (tidak ikut Git)
+  project.json     # project metadata (title, author, language, voice)
+  codex.json       # Codex entries
+  publishing.json  # export and print settings
+  workspace.json   # UI state (not tracked by Git)
+  history/         # UI snapshots and backups (not tracked by Git)
 chapters/bab-01.md ...
 scenes/bab-01.md ...
 bible/
@@ -102,7 +102,7 @@ assets/epub.css
 assets/cover.jpg
 allowlist.txt
 rewrite-kit/
-serial/          # profil platform untuk `serial`
+serial/          # platform profiles for `serial`
 output/
 ```
 
@@ -135,103 +135,103 @@ output/
 }
 ```
 
-`uuid` dibuat sekali saat `init` supaya build ulang tidak dianggap buku baru.
+`uuid` is generated once at `init` so a rebuild is not treated as a new book.
 
-## Alur kerja
+## Workflow
 
-### 1. Kunci bahasa dan POV
+### 1. Lock language and POV
 
-Tanya penulis: bahasa apa, orang pertama atau ketiga, tense apa. Simpan di `bible/index.md` dan `bible/voice.md`. Jangan mencampur bahasa.
+Ask the writer: which language, first or third person, which tense. Store it in `bible/index.md` and `bible/voice.md`. Do not mix languages.
 
-### 2. Isi bible sebelum menulis
+### 2. Fill the bible before writing
 
-- `timeline.md`: satu-satunya sumber tanggal dan urutan.
-- `canon-glossary.md`: ejaan nama, istilah, harga. Tulis varian terlarang dengan pola `"baku" (bukan "varian")` agar `check` bisa menangkapnya.
-- `plot-threads.md`: benang yang harus ditutup.
-- `voice.md`: aturan narator.
-- `voice-penulis.md`: Voice Card dari sampel tulisan asli penulis.
+- `timeline.md`: the single source of dates and order.
+- `canon-glossary.md`: spelling of names, terms, prices. Write forbidden variants with the pattern `"standard" (not "variant")` so `check` can catch them.
+- `plot-threads.md`: threads that must be closed.
+- `voice.md`: narrator rules.
+- `voice-penulis.md`: the Voice Card from samples of the writer's own writing.
 
-Satu fakta, satu tempat. Jangan menduplikasi angka di dua berkas.
+One fact, one place. Do not duplicate a number in two files.
 
-### 2b. Riset (opsional)
+### 2b. Research (optional)
 
-Untuk fiksi sejarah, prosedural, atau latar asing, isi `bible/riset/`. Satu berkas per topik dengan pertanyaan, jawaban, sumber, tanggal akses, keyakinan, dan status.
+For historical, procedural, or foreign-setting fiction, fill `bible/riset/`. One file per topic with questions, answers, sources, access dates, confidence, and status.
 
 ```bash
 python3 novel.py riset 13
 ```
 
-Perintah itu membuat brief pertanyaan untuk bab 13. Entri berstatus `perlu cek` akan muncul sebagai catatan di `check` dan di `report`.
+That command creates a question brief for chapter 13. Entries with status `perlu cek` will show up as notes in `check` and in `report`.
 
-### 3. Tulis bab
+### 3. Write a chapter
 
-Sebelum menulis, susun paket konteks untuk bab itu:
+Before writing, assemble the context package for that chapter:
 
 ```bash
 python3 novel.py context 13
 ```
 
-Berkas `output/konteks/bab-13.md` berisi kanon, timeline sampai bab 13, larangan voice, benang plot yang masih terbuka, rencana bab, dan jejak bab sebelumnya. Baca berkas itu (atau berikan ke agent penulis) sebagai satu-satunya sumber fakta. Ini pengganti RAG: konteks dipilih deterministik dari bible, bukan dari ingatan model.
+The file `output/konteks/bab-13.md` contains the canon, the timeline up to chapter 13, voice restrictions, still-open plot threads, the chapter plan, and the trail of the previous chapter. Read that file (or hand it to a writing agent) as the single source of facts. This replaces RAG: the context is chosen deterministically from the bible, not from model memory.
 
-Satu berkas per bab: `chapters/bab-01.md`, `bab-02.md`, dan seterusnya. Judul wajib `# Bab N — Judul`.
+One file per chapter: `chapters/bab-01.md`, `bab-02.md`, and so on. The title must be `# Bab N — Judul`.
 
-Jangan menulis bab baru sebelum `check` pada bab sebelumnya bersih.
+Do not write a new chapter before `check` on the previous chapter is clean.
 
-### 4. Periksa
+### 4. Check
 
 ```bash
 python3 novel.py check
 ```
 
-Yang menggagalkan:
+What fails the check:
 
-- Kata dari daftar KBBI di narasi (di dialog hanya catatan).
-- Varian terlarang dari glosarium, hanya di narasi.
-- Format judul dan nomor bab.
+- Words from the KBBI list in narration (in dialogue they are only notes).
+- Forbidden variants from the glossary, only in narration.
+- Title and chapter-number format.
 
-Yang hanya saran (`tinjau:`):
+What is only a suggestion (`tinjau:`):
 
-- Kata dari `### Dilarang` dan `### Dibatasi` di Voice Card.
-- "Saya" di narasi, em dash, tanda kurung, tag dialog kapital setelah koma.
-  Kapital setelah `?`, `!`, `.`, atau `…` adalah benar.
-- Ejaan "di" ditempel dan daftar salah ketik umum.
-- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
-- Angka ribuan yang tidak ada di glosarium atau timeline, lengkap dengan baris
-  dan kutipannya.
-- Nomor bab yang dipakai dua berkas. Ini menggagalkan `check`, karena keduanya
-  akan tampil sebagai dua bab.
+- Words from `### Dilarang` and `### Dibatasi` in the Voice Card.
+- "Saya" in narration, em dashes, parentheses, capitalized dialogue tags after a comma.
+  Capitalization after `?`, `!`, `.`, or `…` is correct.
+- Joined "di" spelling and a list of common typos.
+- Average sentence, stdev, 30+ word sentences, unique openings.
+- Thousand-scale numbers that are not in the glossary or timeline, together with the line
+  and its quote.
+- A chapter number used by two files. This fails `check`, because both will
+  appear as two chapters.
 
-Gaya adalah pilihan penulis, jadi tidak menolak draf. `promote` hanya menolak
-galat fakta dan KBBI; `promote --strict-voice` mengembalikan perilaku lama yang
-menjadikan saran gaya sebagai gerbang.
+Style is the writer's choice, so it does not reject the draft. `promote` only rejects
+fact errors and KBBI; `promote --strict-voice` restores the old behaviour that makes
+style suggestions a gate.
 
-`--ringkas` hanya menampilkan bab yang bermasalah. Kode keluar 1 bila ada kegagalan.
+`--ringkas` only shows chapters with problems. Exit code 1 if there is a failure.
 
-### 4b. Review dan snapshot
+### 4b. Review and snapshot
 
-Sebelum merevisi bab, buat snapshot:
+Before revising a chapter, make a snapshot:
 
 ```bash
 python3 novel.py snapshot --label sebelum-revisi
 ```
 
-Buat checklist review:
+Create a review checklist:
 
 ```bash
 python3 novel.py review 13
 ```
 
-Siapkan cold read untuk pembaca baru:
+Prepare a cold read for a new reader:
 
 ```bash
 python3 novel.py cold-read 13
 ```
 
-Beri `output/cold-reads/bab-13.md` ke agent atau pembaca baru tanpa outline dan bible. Jangan beri konteks lain.
+Give `output/cold-reads/bab-13.md` to an agent or a new reader without the outline and bible. Do not give any other context.
 
-### 4c. Kartu adegan dan pacing
+### 4c. Scene cards and pacing
 
-Pecah bab menjadi kartu adegan:
+Split a chapter into scene cards:
 
 ```bash
 python3 novel.py cards 13
@@ -239,83 +239,83 @@ python3 novel.py cards --all
 python3 novel.py cards 13 --plan --adegan 4 --judul "Hujan"
 ```
 
-Tanpa `--plan`, isi `output/scene-cards/bab-13.md`: POV, lokasi, tujuan, konflik, hasil, reaksi, fungsi, hook, dan tension. Kartu yang sudah ada tidak ditimpa tanpa `--force`.
+Without `--plan`, the contents of `output/scene-cards/bab-13.md`: POV, location, goal, conflict, outcome, reaction, function, hook, and tension. Existing cards are not overwritten without `--force`.
 
-Lihat pacing seluruh buku:
+See the whole-book pacing:
 
 ```bash
 python3 novel.py pacing
 ```
 
-Isi `bible/tension.md` dengan skor 1-10 per bab agar kurva tension muncul:
+Fill `bible/tension.md` with a 1-10 score per chapter so the tension curve appears:
 
 ```text
 bab-01: 3
 bab-02: 5
 ```
 
-Dengan `--plan`, alat membuat `scenes/bab-13.md` berisi kartu rencana kosong tanpa membutuhkan naskah. `--adegan` mengatur jumlah kartu, `--judul` mengisi judul. Berkas ini sumber perencanaan dan ikut `snapshot`.
+With `--plan`, the tool creates `scenes/bab-13.md` containing empty plan cards without needing a manuscript. `--adegan` sets the number of cards, `--judul` fills in the title. This file is the planning source and is covered by `snapshot`.
 
-Setelah kartu diisi, ringkas menjadi satu halaman:
+After the cards are filled, summarize them into one page:
 
 ```bash
 python3 novel.py outline 13
 ```
 
-Hasil di `output/outline/bab-13.md`: tabel adegan, beat berurutan, catatan, dan peringatan kolom kosong. `--all` memproses semua kartu rencana.
+The result is in `output/outline/bab-13.md`: scene table, ordered beats, notes, and empty-column warnings. `--all` processes every plan card.
 
-Untuk peta seluruh buku:
+For a whole-book map:
 
 ```bash
 python3 novel.py outline --book
 ```
 
-Hasil di `output/outline/buku.md`: ringkasan total, peta bab, beat per bab, dan peringatan.
+The result is in `output/outline/buku.md`: total summary, chapter map, beats per chapter, and warnings.
 
-Hasil `pacing` di `output/pacing.md`: panjang bab, adegan, dialog, kurva tension, grid struktur, dan catatan anomali.
+The `pacing` result is in `output/pacing.md`: chapter length, scenes, dialogue, tension curve, structure grid, and anomaly notes.
 
-### 5. Paket penerbitan
+### 5. Publishing package
 
-Isi `publishing.json`: ISBN, penerbit, imprint, tahun hak cipta, kategori BISAC, kata kunci, trim, bleed, sampul, persembahan, ucapan terima kasih, dan bio penulis.
+Fill `publishing.json`: ISBN, publisher, imprint, copyright year, BISAC category, keywords, trim, bleed, cover, dedication, acknowledgments, and author bio.
 
 ```bash
 python3 novel.py package
 ```
 
-Materi depan (hak cipta, persembahan) dan belakang (ucapan terima kasih, tentang penulis) otomatis masuk saat `build`.
+Front matter (copyright, dedication) and back matter (acknowledgments, about the author) are added automatically during `build`.
 
-Sampul: taruh di `assets/cover.jpg` atau `.png`, minimal 1200x1800 px, ideal 1600x2560 px.
+Cover: place it at `assets/cover.jpg` or `.png`, at least 1200x1800 px, ideally 1600x2560 px.
 
-### 6. Bangun
+### 6. Build
 
 ```bash
 python3 novel.py build
 ```
 
-Menghasilkan:
+Produces:
 
-- `output/buku.md`: judul, blurb sebagai halaman Sinopsis, lalu semua bab.
-- `output/buku.docx`: metadata, halaman judul, page break sebelum setiap Heading 1.
-- `output/buku.epub`: EPUB 3, metadata, `dc:description`, ISBN, penerbit, subjek BISAC, sampul, TOC, CSS.
+- `output/buku.md`: title, blurb as a Synopsis page, then all chapters.
+- `output/buku.docx`: metadata, title page, page break before each Heading 1.
+- `output/buku.epub`: EPUB 3, metadata, `dc:description`, ISBN, publisher, BISAC subjects, cover, TOC, CSS.
 
-### 7. Validasi dan cetak
+### 7. Validate and print
 
 ```bash
 python3 novel.py validate
 python3 novel.py pdf
 ```
 
-`validate` membutuhkan `epubcheck`. `pdf` membutuhkan xelatex, lualatex, atau tectonic. Bila belum terpasang, perintah memberi instruksi, bukan gagal diam-diam.
+`validate` requires `epubcheck`. `pdf` requires xelatex, lualatex, or tectonic. If they are not installed, the command gives instructions instead of failing silently.
 
-### 8. Bandingkan versi
+### 8. Compare versions
 
 ```bash
 python3 novel.py compare chapters/bab-06.md drafts/bab-06-baru.md --ketat
 ```
 
-Menampilkan perubahan jumlah kata, metrik, dialog yang hilang/bertambah/berubah. `--ketat` gagal bila dialog berubah atau panjang bergeser lebih dari 10%.
+Shows changes in word count, metrics, dialogue that was lost/added/changed. `--ketat` fails if dialogue changes or length shifts by more than 10%.
 
-### 9. Deteksi AI (eksperimen)
+### 9. AI detection (experimental)
 
 ```bash
 export PANGRAM_API_KEY=...
@@ -323,57 +323,57 @@ python3 novel.py detect --chapter 1 --estimate
 python3 novel.py detect --chapter 1 --eksperimen
 ```
 
-Memakai kredit Pangram. Tidak ada tier API gratis; minimum $5. Trial Individual
-tidak termasuk kredit API. Riset akademik bisa mengajukan kredit gratis. Hasil
-adalah sinyal editorial, bukan putusan. Jangan memakai hasil untuk mengecoh
-detektor. Bahasa Indonesia tidak ada dalam daftar bahasa yang didukung Pangram,
-jadi skornya tidak bermakna untuk prosa Indonesia. Perintah ini sengaja tidak
-dijadikan fitur utama; tanyakan penulis sebelum dipakai.
+Uses Pangram credits. There is no free API tier; minimum $5. The Individual
+trial does not include API credits. Academic research can apply for free credits. The result
+is an editorial signal, not a verdict. Do not use the result to fool
+detectors. Indonesian is not in Pangram's list of supported languages,
+so the score is meaningless for Indonesian prose. This command is deliberately not
+made a main feature; ask the writer before using it.
 
-MCP resmi tersedia di `https://www.pangram.com/mcp` lewat OAuth, dengan alat `check_for_ai`, `check_for_similarity`, dan `list_models`.
+The official MCP is available at `https://www.pangram.com/mcp` via OAuth, with the tools `check_for_ai`, `check_for_similarity`, and `list_models`.
 
-### 10. Kit menulis ulang
+### 10. Rewrite kit
 
 ```bash
 python3 novel.py kit 6
 ```
 
-Membuat `rewrite-kit/bab-06.md` berisi kerangka: tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis ulang dengan tangannya sendiri.
+Creates `rewrite-kit/bab-06.md` containing a skeleton: an empty beat table, dialogue quotes, numbers, names, and instructions. The agent fills in the beats and restrictions; the writer rewrites by hand.
 
-## Aturan untuk agent
+## Rules for the agent
 
-- Jangan mengubah alur, tokoh, atau canon tanpa izin penulis.
-- Jangan menambah nama, angka, atau peristiwa yang tidak ada di bible.
-- Dialog yang sudah ada dipertahankan kata per kata saat merevisi gaya.
-- Jangan mengejar skor detektor AI. Jangan menyisipkan karakter tak terlihat, typo, atau parafrase untuk mengecoh detektor.
-- Tunjukkan perubahan dan minta persetujuan sebelum menimpa naskah utama.
-- Kalau penulis memakai jalur tulisan tangan, agent menyiapkan kit dan memeriksa, bukan menulis prosa akhir.
+- Do not change plot, characters, or canon without the writer's permission.
+- Do not add names, numbers, or events that are not in the bible.
+- Existing dialogue is kept word for word when revising style.
+- Do not chase an AI-detector score. Do not insert invisible characters, typos, or paraphrases to fool detectors.
+- Show changes and get approval before overwriting the main manuscript.
+- If the writer uses the by-hand path, the agent prepares the kit and checks, not writes the final prose.
 
-## Bahasa
+## Language
 
-- `id`: `check` sudah menjalankan EYD dasar dan daftar KBBI dari `data/kbbi-wordlist.json`. Panduan lengkap ada di `references/kbbi-eyd/eyd-guide.md`. Skill `kbbi-eyd-editor` tetap opsional untuk proofreading mendalam.
-- `en`: ikuti gaya fiksi Inggris standar.
-- Jangan mencampur bahasa dalam satu novel.
+- `id`: `check` already runs basic EYD and the KBBI list from `data/kbbi-wordlist.json`. The full guide is in `references/kbbi-eyd/eyd-guide.md`. The `kbbi-eyd-editor` skill remains optional for deeper proofreading.
+- `en`: follow standard English fiction style.
+- Do not mix languages within one novel.
 
-## Dokumentasi
+## Documentation
 
-- `docs/install.md`: pemasangan per agent.
-- `docs/commands.md`: semua perintah, opsi, kode keluar.
-- `docs/cold-read.md`: cold read untuk pembaca baru.
-- `docs/revision.md`: checklist review, tension map, dan snapshot.
-- `docs/pitch.md`: logline, sinopsis, dan query letter.
-- `docs/planning.md`: kartu adegan, kurva tension, dan pacing blueprint.
-- `docs/publishing.md`: `publishing.json`, sampul, ISBN, BISAC, cetak.
+- `docs/install.md`: installation per agent.
+- `docs/commands.md`: all commands, options, exit codes.
+- `docs/cold-read.md`: cold read for a new reader.
+- `docs/revision.md`: review checklist, tension map, and snapshot.
+- `docs/pitch.md`: logline, synopsis, and query letter.
+- `docs/planning.md`: scene cards, tension curve, and pacing blueprint.
+- `docs/publishing.md`: `publishing.json`, cover, ISBN, BISAC, print.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
-- `docs/architecture.md`: peta berkas, alur, cara menambah pemeriksaan.
-- `docs/riset.md`: ledger riset dan aturan sumber.
-- `docs/detect.md`: deteksi AI Pangram (eksperimen), biaya, API, dan MCP.
-- `CONTRIBUTING.md` dan `ATTRIBUTION.md`.
+- `docs/architecture.md`: file map, flow, how to add a check.
+- `docs/riset.md`: research ledger and source rules.
+- `docs/detect.md`: Pangram AI detection (experimental), cost, API, and MCP.
+- `CONTRIBUTING.md` and `ATTRIBUTION.md`.
 
-## Portabilitas
+## Portability
 
-Folder ini mandiri. Salin ke direktori skill agent apa pun, atau jalankan `python3 novel.py` langsung tanpa agent. Tidak ada path absolut selain yang diberikan pengguna.
+This folder is self-contained. Copy it into any agent skill directory, or run `python3 novel.py` directly without an agent. There are no absolute paths other than the ones the user provides.
 
-## Lisensi
+## License
 
 MIT.

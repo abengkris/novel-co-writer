@@ -1,15 +1,15 @@
-# Berkontribusi
+# Contributing
 
-Terima kasih sudah mau membantu. Proyek ini kecil dan sengaja tanpa dependensi Python eksternal.
+Thanks for wanting to help. This project is small and deliberately has no external Python dependencies.
 
-## Prasyarat
+## Requirements
 
-- Python 3.9 atau lebih baru.
-- `pandoc` untuk build.
-- `epubcheck` dan Java untuk validasi EPUB, opsional.
-- xelatex, lualatex, atau tectonic untuk PDF, opsional.
+- Python 3.9 or newer.
+- `pandoc` for build.
+- `epubcheck` and Java for EPUB validation, optional.
+- xelatex, lualatex, or tectonic for PDF, optional.
 
-## Menyiapkan
+## Setup
 
 ```bash
 git clone <url> novel-co-writer
@@ -17,11 +17,11 @@ cd novel-co-writer
 bash tests/smoke.sh
 ```
 
-Smoke test membuat proyek sementara, menjalankan init, doctor, build, package, report, dan validate bila tersedia.
+The smoke test creates a temporary project and runs init, doctor, build, package, report, and validate when available.
 
-## Menjalankan tes
+## Running tests
 
-Seluruh perintah berikut hanya butuh Python 3.9+ (dan `pandoc` untuk build/smoke). Jalankan dari akar repo:
+All the following commands need only Python 3.9+ (and `pandoc` for build/smoke). Run them from the repo root:
 
 ```bash
 # Unit test (stdlib unittest)
@@ -34,81 +34,81 @@ python3 tests/test_roadmap.py
 bash tests/smoke.sh          # init, doctor, build, package, report, validate
 bash tests/detect_smoke.sh
 bash tests/planning_smoke.sh
-bash tests/install_smoke.sh  # uji install.sh di direktori sementara
+bash tests/install_smoke.sh  # test install.sh in a temporary directory
 
-# Cek sinkronisasi mirror skill
+# Check the skill mirror sync
 python3 scripts/sync_skill.py --check
 ```
 
-`tests/test_webui.py` menjalankan server di port acak; sebagian tesnya dilewati
-(skip) pada platform non-POSIX. `epubcheck`/Java (validasi EPUB) dan LaTeX (PDF)
-opsional — tanpa itu, langkah terkait dilewati otomatis.
+`tests/test_webui.py` runs the server on a random port; some of its tests are skipped
+(`skip`) on non-POSIX platforms. `epubcheck`/Java (EPUB validation) and LaTeX (PDF) are
+optional — without them, the related steps are skipped automatically.
 
-## Gaya kode
+## Code style
 
-- Hanya pustaka standar Python.
-- Kode, komentar, dan docstring dalam bahasa Inggris. Teks terminal dan UI dua bahasa (`id`/`en`) dan **wajib lewat `messages.t()`** — tidak ada teks terminal hardcoded. Bawaan `en`; `novel init` menawarkan pilihan bahasa. Lihat keputusan pemilik 2026-12-12 di `docs/roadmap.md` (K-1).
-- Nama fungsi, kelas, dan variabel dalam bahasa Inggris. Nama kontrak dibekukan: perintah CLI, kunci JSON, path `/api/`, kelas CSS, id DOM, kunci `localStorage`, nama berkas proyek.
-- Jangan menaruh path absolut.
-- Jangan menambah dependensi tanpa alasan kuat.
-- Jangan menulis prosa atau kalimat novel ke dalam kode.
+- Only the Python standard library.
+- Code, comments, and docstrings in English. Terminal and UI text is bilingual (`id`/`en`) and **must go through `messages.t()`** — there is no hardcoded terminal text. Default `en`; `novel init` offers a language choice. See the owner decision 2026-12-12 in `docs/roadmap.md` (K-1).
+- Function, class, and variable names in English. Contract names are frozen: CLI commands, JSON keys, `/api/` paths, CSS classes, DOM ids, `localStorage` keys, project file names.
+- Do not put absolute paths.
+- Do not add dependencies without a strong reason.
+- Do not write novel prose or sentences into code.
 
-## Menambah fitur
+## Adding a feature
 
-1. Tulis fungsi yang mengembalikan kode keluar integer.
-2. Daftarkan subperintah di `main()` atau `publishing.register()`.
-3. Tambahkan bagian di `docs/commands.md`.
-4. Tambahkan uji di `tests/smoke.sh` bila tidak memperlambat.
-5. Jalankan `bash tests/smoke.sh`.
+1. Write a function that returns an integer exit code.
+2. Register the subcommand in `main()` or `publishing.register()`.
+3. Add a section in `docs/commands.md`.
+4. Add a test in `tests/smoke.sh` if it does not slow it down.
+5. Run `bash tests/smoke.sh`.
 
-## Dokumentasi
+## Documentation
 
-- Dokumen berbahasa Inggris: `README.md`, `docs/**`, dan `SKILL.md`. `README.en.md` dihapus setelah isinya diserap (keputusan pemilik 2026-12-12).
-- `description` di frontmatter `SKILL.md` tetap bahasa Inggris agar mudah ditemukan agent.
-- Setiap perintah baru wajib punya contoh dan kode keluar di `docs/commands.md`.
-- Perubahan perilaku wajib masuk `CHANGELOG.md`.
+- English documents: `README.md`, `docs/**`, and `SKILL.md`. `README.en.md` was deleted after its contents were absorbed (owner decision 2026-12-12).
+- The `description` in the `SKILL.md` frontmatter stays in English so agents can find it easily.
+- Every new command must have an example and exit code in `docs/commands.md`.
+- Behaviour changes must go into `CHANGELOG.md`.
 
-## Commit
+## Commits
 
-Pesan singkat, kalimat perintah, bahasa Inggris:
+Short messages, imperative sentences, in English:
 
 ```
 Add the report command
 Fix the epubcheck JAR detection
 ```
 
-Satu commit satu maksud. Jangan mencampur refactor besar dengan perbaikan kecil.
+One commit, one purpose. Do not mix a large refactor with a small fix.
 
 ## Pull request
 
-Sertakan:
+Include:
 
-- Apa yang berubah dan kenapa.
-- Perintah yang dipakai untuk menguji.
-- Keluaran `tests/smoke.sh`.
-- Perubahan dokumen yang menyertainya.
+- What changed and why.
+- The commands used to test.
+- The output of `tests/smoke.sh`.
+- The accompanying documentation changes.
 
-## Melaporkan bug
+## Reporting a bug
 
-Sertakan:
+Include:
 
-- Perintah yang dijalankan.
-- Keluaran lengkap, bukan potongannya.
-- Hasil `python3 novel.py doctor`.
-- Versi Python dan sistem operasi.
+- The command that was run.
+- The full output, not an excerpt.
+- The result of `python3 novel.py doctor`.
+- Python version and operating system.
 
-## Lisensi
+## License
 
-Dengan berkontribusi, kamu setuju kontribusimu dilisensikan MIT, sama seperti proyek ini.
+By contributing, you agree that your contribution is licensed under MIT, like this project.
 
-## Sinkronisasi paket skill
+## Syncing the skill package
 
-Akar repo adalah sumber utama. Paket yang diimpor MCP Market ada di `skills/novel-co-writer/`, dengan salinan Claude Code di `.claude/skills/novel-co-writer/`.
+The repo root is the source of truth. The package imported by the MCP Market lives in `skills/novel-co-writer/`, with a Claude Code copy in `.claude/skills/novel-co-writer/`.
 
-Setelah mengubah `SKILL.md`, `novel.py`, `publishing.py`, `detect.py`, `data/`, `templates/`, `references/`, `docs/`, `examples/`, atau `tests/`, jalankan:
+After changing `SKILL.md`, `novel.py`, `publishing.py`, `detect.py`, `data/`, `templates/`, `references/`, `docs/`, `examples/`, or `tests/`, run:
 
 ```bash
 python3 scripts/sync_skill.py
 ```
 
-Jangan mengedit `skills/novel-co-writer/` atau `.claude/skills/novel-co-writer/` secara langsung; perubahan akan tertimpa. CI menjalankan `python3 scripts/sync_skill.py --check`.
+Do not edit `skills/novel-co-writer/` or `.claude/skills/novel-co-writer/` directly; changes will be overwritten. CI runs `python3 scripts/sync_skill.py --check`.
