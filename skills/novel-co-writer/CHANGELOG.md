@@ -14,6 +14,7 @@
 - F7.7 batch C: `webui.py` carries `# language: en` with English comments, docstrings, and public names; the browser contract (`/api/` paths, JSON keys, DOM ids, workspace keys) is unchanged.
 - F7.7 closed: `novel.py` and `sync_client.py` now carry `# language: en`. Every Python module in the package is English in code, comments, docstrings, and public names; `tests/test_bahasa.py` enforces the whole tree instead of one marked file.
 - Docs are English and `README.en.md` is gone: `README.md` absorbed the English quickstart and now carries the Web UI, install, command table, and docs index in one language. A guard test rejects any future `*.en.md`; `id`/`en` survives only in `data/messages/` and the UI.
+- `SKILL.md` and `CONTRIBUTING.md` are English. The skill frontmatter, every command, flag, and path are unchanged.
 
 ## 2.37.0 — 2026-12-11
 
