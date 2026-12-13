@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.40.0 — 2026-12-14
+
+One command to install the CLI.
+
+- `get.sh`: POSIX sh bootstrap fetched from
+  `https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh`. Uses
+  pipx when available, otherwise a private venv under `~/.local`; never sudo, never
+  the system Python; `--version`, `--prefix`, `--sync`, `--from`, `--dry-run`.
+- `tests/get_smoke.sh` installs from the checkout with no network and asserts the
+  installed `novel --version` and `novel tui --plain` work; CI runs it.
+- `install.sh` is unchanged: it still copies the skill bundle for an agent, and both
+  install docs now say which script is for what.
+
 ## 2.39.1 — 2026-12-13
 
 A first-time install no longer dead-ends on PEP 668.
