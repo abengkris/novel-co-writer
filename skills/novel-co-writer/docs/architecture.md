@@ -8,7 +8,6 @@ publishing.py       front/back matter, cover, validate, pdf, report
 data/
   kbbi-wordlist.json
 templates/
-  novel.json? no, created by init
   publishing.json
   allowlist.txt
   assets/epub.css
@@ -32,7 +31,7 @@ skills/novel-co-writer/           neutral skill package (sync output)
 
 ```
 init
-  └─ copies templates, creates novel.json and the UUID
+  └─ copies templates, creates .ncw/project.json and the UUID
 
 scenes/bab-*.md
   ├─ cards --plan (planning source, part of the snapshot)
@@ -41,7 +40,7 @@ scenes/bab-*.md
 
 chapters/bab-*.md
   └─ check
-       ├─ voice: bible/voice-penulis.md + novel.json
+       ├─ voice: bible/voice-penulis.md + project config
        ├─ fakta: bible/canon-glossary.md + bible/timeline.md
        └─ KBBI: data/kbbi-wordlist.json + allowlist.txt
 
@@ -58,7 +57,9 @@ build
 
 ## Configuration
 
-`novel.json` is the main source. Missing values use `BAWAAN` in `novel.py`.
+`.ncw/project.json` is the main source (legacy projects: `novel.json` in the
+root). Missing values use `publishing.PROJECT_DEFAULTS`, aliased as `BAWAAN` in
+`novel.py`.
 
 Important fields:
 
@@ -81,8 +82,8 @@ Important fields:
 5. KBBI words are checked separately; a hit in narration fails, a hit in dialogue
    is a note.
 
-The thresholds in `novel.json` are deliberately editable. Novels with a different
-voice need different thresholds.
+The thresholds in the project configuration are deliberately editable. Novels
+with a different voice need different thresholds.
 
 ## Fact checker
 
@@ -120,7 +121,7 @@ Do not edit the copy folders directly.
 1. Add a function that returns `(gagal, catatan)`.
 2. Call it from `cmd_check`.
 3. Make sure the message follows the project language and names the location.
-4. Add the threshold to `novel.json` when it can be configured.
+4. Add the threshold to the project configuration when it can be configured.
 5. Update `docs/commands.md`.
 
 ## Templates
@@ -132,11 +133,12 @@ Do not put absolute paths in templates. Use paths relative to the project root.
 
 ## Project configuration
 
-`novel.json` is read through one source of default values,
+The project configuration is read through one source of default values,
 `publishing.PROJECT_DEFAULTS`. `novel.BAWAAN` is an alias to it, and
 `publishing.load_config()` / `detect.load_config()` use the same loader. That way
-a project with a minimal `novel.json` can still run `report`, `package`, or
-`serial`, and keys such as `output`/`chapters` are never missing.
+a project with a minimal `.ncw/project.json` (or a legacy `novel.json`) can still
+run `report`, `package`, or `serial`, and keys such as `output`/`chapters` are
+never missing.
 
 ## I/O layer (2.14.0)
 

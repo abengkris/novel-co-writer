@@ -18,7 +18,7 @@ Run the command from the project root, or point at the folder:
 python3 novel.py --dir /path/ke/novel check
 ```
 
-If the folder really contains an old manuscript but has no `novel.json` yet:
+If the folder really contains an old manuscript but has no project file yet:
 
 ```bash
 novel adopsi /path/ke/novel --author "Nama"
@@ -83,8 +83,8 @@ That is the rhythm check, not spelling. Read the numbers:
 - Mean too high: sentences are too long. Split them.
 - Low stdev: too little variation. Insert short sentences and one long one.
 
-The threshold lives in `novel.json` under the `voice` object. Change it if this
-novel really has a different rhythm.
+The threshold lives in the `voice` object of `.ncw/project.json` (legacy:
+`novel.json`). Change it if this novel really has a different rhythm.
 
 ## `check` says `data/kbbi-wordlist.json` is missing
 
