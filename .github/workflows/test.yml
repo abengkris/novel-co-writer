@@ -42,13 +42,13 @@ jobs:
       - name: Pasang alat
         run: |
           # pandoc wajib; epubcheck/JRE opsional (validate dilewati bila tidak ada).
-          sudo apt-get update || sudo apt-get update
+          # A third-party repo baked into the runner image can fail to refresh
+          # (403 / "no longer signed"); that must not fail the job, because the
+          # distro lists are already there and pandoc comes from those.
+          sudo apt-get update || echo "::warning::apt-get update gagal; memakai daftar paket yang sudah ada"
           sudo apt-get install -y --no-install-recommends pandoc
-          if ! sudo apt-get install -y --no-install-recommends epubcheck default-jre-headless; then
+          sudo apt-get install -y --no-install-recommends epubcheck default-jre-headless || \
             echo "::warning::epubcheck/JRE gagal dipasang (mirror bermasalah); validate akan dilewati."
-            sudo apt-get update || true
-            sudo apt-get install -y --no-install-recommends epubcheck default-jre-headless || true
-          fi
           command -v pandoc
       - name: Cek sintaks
         run: python -m py_compile novel.py publishing.py detect.py webui.py writer.py
