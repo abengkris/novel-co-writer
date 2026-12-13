@@ -20,6 +20,7 @@
 - `docs/roadmap.md`, `docs/architecture.md`, and `docs/troubleshooting.md` are English; the roadmap records F7.7 as complete and drops the README language-split row that no longer exists. `tests/test_roadmap.py` asserts the English roadmap with the same seven phases, seven status rows, and three decision records.
 - `docs/planning.md`, `docs/serial.md`, and the three `docs/webui/` documents are English; they cite the current `.ncw/` layout and the renamed Python entry points.
 - The remaining `docs/**` files are English. Every document in the repo now exists in one language; `id`/`en` survives only in `data/messages/` and the UI.
+- `sync_client.py` is bilingual: its 16 terminal messages and 11 argparse strings are `sync.*` / `help.sync.*` catalog keys, the language is chosen before the parser is built, and `NOVEL_LANG` works with no `--lang` flag. `tests/test_sync_lang.py` locks the two `--help` outputs and the failing-path message, and rejects a literal `help=`/`description=` there.
 
 ## 2.37.0 — 2026-12-11
 
