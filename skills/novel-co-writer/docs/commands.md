@@ -1,140 +1,144 @@
-# Referensi Perintah
+# Command Reference
 
-Semua perintah dijalankan dari akar proyek novel, kecuali memakai `--dir`.
+All commands run from the novel project root, unless you use `--dir`.
 
 ```bash
-python3 novel.py --dir /path/ke/novel <perintah>
-novel --version          # setelah pip install
+python3 novel.py --dir /path/ke/novel <command>
+novel --version          # after pip install
 ```
 
-## Bahasa pesan
+## Message language
 
-Pesan terminal mengikuti bahasa penulis. Urutan pemilihan: flag `--lang` sebelum
-perintah, lalu variabel lingkungan `NOVEL_LANG`, lalu `language` di berkas proyek
-(`.ncw/project.json`, atau `novel.json` pada proyek lama), lalu `id`.
+Terminal messages follow the writer's language. Selection order: the `--lang`
+flag before the command, then the `NOVEL_LANG` environment variable, then
+`language` in the project file (`.ncw/project.json`, or `novel.json` in a legacy
+project), then `id`.
 
 ```bash
 novel --lang en check
 NOVEL_LANG=en novel check
 ```
 
-`--lang` pada `init` dan `adopsi` mengatur bahasa **buku**, bukan bahasa pesan.
-Dukungan kamus saat ini mencakup `init`, `adopsi`, `check`, `promote`, `package`,
-dan `serial`; perintah lain masih berbahasa Indonesia sampai F7.
+`--lang` on `init` and `adopsi` sets the **book** language, not the message
+language, so a `--lang` after the subcommand does not change terminal messages.
+Dictionary support currently covers `init`, `adopsi`, `check`, `promote`,
+`package`, and `serial`; the other commands stay in Indonesian until F7.
 
-## Kode keluar
+## Exit codes
 
-| Kode | Arti |
+| Code | Meaning |
 |---|---|
-| 0 | Berhasil |
-| 1 | Ada masalah yang perlu diperbaiki, atau pemeriksaan gagal |
-| 2 | Alat pendukung tidak ditemukan, atau argumen salah |
+| 0 | Success |
+| 1 | There is an issue to fix, or a check failed |
+| 2 | A supporting tool was not found, or the arguments are wrong |
 
 ## `init`
 
-Membuat proyek baru dari template.
+Creates a new project from the template.
 
 ```bash
 python3 novel.py init ./novel-baru --title "Judul" --author "Nama" --lang id --date 2026-01-01
 ```
 
-| Opsi | Wajib | Default |
+| Option | Required | Default |
 |---|---|---|
-| `folder` | ya | |
-| `--title` | ya | |
-| `--author` | ya | |
-| `--lang` | tidak | `id` |
-| `--date` | tidak | `2026-01-01` |
-| `--vendored` | tidak | mati |
+| `folder` | yes | |
+| `--title` | yes | |
+| `--author` | yes | |
+| `--lang` | no | `id` |
+| `--date` | no | `2026-01-01` |
+| `--vendored` | no | off |
 
-Folder harus kosong atau belum ada. Perintah ini membuat `.ncw/project.json`
-dengan UUID baru, lalu menyalin template bible, `publishing.json`, dan
-`assets/epub.css`.
-Kode program **tidak** disalin: proyek memakai `novel` dari pemasangan, jadi ada
-satu salinan kode dan satu jalur pembaruan. Pakai `--vendored` bila proyek harus
-mandiri tanpa pemasangan; opsi itu menyalin `novel.py`, `publishing.py`,
-`detect.py`, `writer.py`, `messages.py`, dan `data/`.
+The folder must be empty or not exist yet. The command creates
+`.ncw/project.json` with a new UUID, then copies the bible template,
+`publishing.json`, and `assets/epub.css`.
+The program code is **not** copied: the project uses `novel` from the
+installation, so there is one copy of the code and one upgrade path. Use
+`--vendored` when the project must stand alone without an installation; that
+option copies `novel.py`, `publishing.py`, `detect.py`, `writer.py`,
+`messages.py`, and `data/`.
 
 ## `doctor`
 
-Memeriksa prasyarat dan berkas wajib.
+Checks prerequisites and required files.
 
 ```bash
 python3 novel.py doctor
 ```
 
-Yang diperiksa:
+What it checks:
 
-- `pandoc` tersedia.
-- Berkas proyek (`novel.json` atau `.ncw/project.json`) bisa dibaca.
-- Glosarium, timeline, dan Voice Card ada.
-- Jumlah bab.
-- `publishing.json`, ukuran sampul, `epubcheck`, dan mesin PDF.
+- `pandoc` is available.
+- The project file (`.ncw/project.json`) can be read.
+- The glossary, timeline, and Voice Card exist.
+- The chapter count.
+- `publishing.json`, cover size, `epubcheck`, and the PDF engine.
 
-Peringatan tidak menggagalkan perintah. Hanya `pandoc` dan berkas proyek yang wajib.
+Warnings do not fail the command. Only `pandoc` and the project file are required.
 
 ## `check`
 
-Memeriksa fakta, ejaan, dan gaya pada semua bab. Hanya **fakta** dan **ejaan
-KBBI** yang menggagalkan pemeriksaan. Gaya hanya muncul sebagai `tinjau:` karena
-ritme, em dash, kurung, dan tag dialog adalah pilihan penulis.
+Checks facts, spelling, and style across every chapter. Only **facts** and
+**KBBI spelling** fail the check. Style only appears as `tinjau:` because
+rhythm, em dash, parentheses, and dialogue tags are the writer's choices.
 
-Bila `data/kbbi-wordlist.json` tidak ditemukan, perintah menampilkan peringatan
-dan melewati pemeriksaan KBBI. Data ikut pemasangan paket, atau ikut tersalin
-bila proyek dibuat dengan `init --vendored`.
+If `data/kbbi-wordlist.json` is missing, the command prints a warning and skips
+the KBBI check. The data ships with the package, or is copied along when the
+project was created with `init --vendored`.
 
 ```bash
 python3 novel.py check
 python3 novel.py check --ringkas
 ```
 
-`--ringkas` hanya menampilkan bab yang bermasalah.
+`--ringkas` shows only the chapters with problems.
 
-Temuan menyebut baris dan kutipannya. Yang menggagalkan ditulis dengan tanda
-`-`, yang hanya saran dengan `tinjau:`:
+Findings cite the line and its quote. Failures are written with a `-`,
+suggestions with `tinjau:`:
 
 ```text
 == bab-01.md | OK
-  tinjau: tag dialog kapital setelah kutip — baris 5: "Pulang," Kata Sari sambil menutup pintu.
+  tinjau: dialogue tag capitalized after the quote — line 5: "Pulang," Kata Sari sambil menutup pintu.
 ```
 
-Di Web UI, temuan yang punya baris bisa diklik untuk melompat ke baris itu,
-termasuk membuka bab lain lebih dulu.
+In the Web UI, a finding that has a line can be clicked to jump to that line,
+including opening another chapter first.
 
-**Menggagalkan:**
+**Fails the check:**
 
-- Varian terlarang dari glosarium.
-- Judul bab dan nomornya.
-- Kata dari `data/kbbi-wordlist.json` di narasi.
+- Forbidden glossary variants.
+- The chapter title and its number.
+- Words from `data/kbbi-wordlist.json` in the narration.
 
-**Hanya saran (`tinjau:`):**
+**Suggestion only (`tinjau:`):**
 
-- Kata dari daftar `Dilarang` dan `Dibatasi` di Voice Card.
-- "Saya", em dash, dan tanda kurung di narasi.
-- Tag dialog kapital setelah koma di dalam kutip. Kapital setelah `?`, `!`,
-  `.`, atau `…` adalah benar karena memulai kalimat baru.
-- Ejaan "di" ditempel dan daftar salah ketik umum.
-- Rata-rata kalimat, stdev, kalimat 30+ kata, pembuka unik.
-- Angka ribuan yang tidak ada di glosarium atau timeline. Setiap baris yang
-  memuatnya dilaporkan sendiri, dengan kutipannya, supaya bisa diperiksa.
-- Kata KBBI yang muncul di dialog.
+- Words from the `Dilarang` and `Dibatasi` lists in the Voice Card.
+- "Saya", em dash, and parentheses in the narration.
+- Dialogue tag capitalized after a comma inside a quote. A capital after `?`,
+  `!`, `.`, or `…` is correct because it starts a new sentence.
+- Glued `"di"` spelling and the common misspelling list.
+- Average sentence length, stdev, sentences of 30+ words, unique openings.
+- Thousands-separated numbers not in the glossary or timeline. Every line that
+  contains one is reported on its own, with its quote, so it can be checked.
+- KBBI words that appear in dialogue.
 
-Kata KBBI di narasi menggagalkan pemeriksaan. Di dialog hanya menjadi catatan, karena dialog adalah suara tokoh. Kata di `allowlist.txt` dilewati.
+KBBI words in the narration fail the check. In dialogue they are only a note,
+because dialogue is the character's voice. Words in `allowlist.txt` are skipped.
 
-Dialog berkutip tunggal (`'Aku pulang,' katanya.`) ikut dipisahkan dari narasi,
-selama kutipnya membuka kalimat dan berakhir dengan tanda baca. Apostrof di
-tengah kata seperti `'90-an` tidak dianggap kutip.
+Single-quoted dialogue (`'Aku pulang,' katanya.`) is also separated from the
+narration, as long as the quote opens a sentence and ends with punctuation. An
+apostrophe inside a word such as `'90-an` is not treated as a quote.
 
-**Urutan dan nomor bab.** Semua perintah membaca bab dalam urutan angka:
-`bab-9.md` sebelum `bab-10.md`, bukan urutan huruf. Nomor diambil dari awalan
-nama berkas, jadi `bab-02-revisi.md` tetap bab 2. Bila dua berkas memakai nomor
-yang sama, `check` gagal dan menyebut pasangannya, karena keduanya akan masuk
-sebagai dua bab dalam EPUB. Nomor yang hilang di tengah (misalnya tidak ada
-`bab-03`) dilaporkan sebagai catatan, tidak menggagalkan.
+**Chapter order and numbering.** All commands read chapters in numeric order:
+`bab-9.md` before `bab-10.md`, not alphabetical order. The number comes from the
+file-name prefix, so `bab-02-revisi.md` is still chapter 2. If two files use the
+same number, `check` fails and names the pair, because both would enter the EPUB
+as two chapters. A gap in the middle (for example no `bab-03`) is reported as a
+note, not a failure.
 
 ## `promote`
 
-Memindahkan `drafts/bab-NN.md` ke `chapters/bab-NN.md` setelah diperiksa.
+Moves `drafts/bab-NN.md` to `chapters/bab-NN.md` after checking.
 
 ```bash
 python3 novel.py promote 13
@@ -142,65 +146,69 @@ python3 novel.py promote 13 --strict-voice
 python3 novel.py promote 13 --force
 ```
 
-| Opsi | Fungsi |
+| Option | Function |
 |---|---|
-| `--strict-voice` | Perlakukan saran gaya (ritme, em dash, kurung, tag kapital, "saya" di narasi) sebagai galat, seperti sebelum 2.31 |
-| `--force` | Tetap promosikan meski ada galat fakta atau KBBI |
+| `--strict-voice` | Treat style suggestions (rhythm, em dash, parentheses, capitalized tag, "saya" in narration) as errors, as before 2.31 |
+| `--force` | Promote anyway even with fact or KBBI errors |
 
-Tanpa `--force`, draf berisi galat fakta atau KBBI ditolak. Saran gaya hanya
-ditampilkan. Sebelum menulis, perintah membuat snapshot terverifikasi; bila
-snapshot gagal, promote dibatalkan.
+Without `--force`, a draft with fact or KBBI errors is rejected. Style
+suggestions are only shown. Before writing, the command makes a verified
+snapshot; if the snapshot fails, the promote is cancelled.
 
 ## `build`
 
-Menghasilkan tiga berkas.
+Produces three files.
 
 ```bash
 python3 novel.py build
 ```
 
-| Berkas | Isi |
+| File | Contents |
 |---|---|
-| `output/<basename>.md` | Judul, materi depan, Sinopsis, semua bab, materi belakang |
-| `output/<basename>.docx` | Metadata, sampul bila ada, page break sebelum setiap Heading 1 |
-| `output/<basename>.epub` | EPUB 3, metadata, sampul, TOC, CSS, deskripsi |
+| `output/<basename>.md` | Title, front matter, Synopsis, all chapters, back matter |
+| `output/<basename>.docx` | Metadata, cover if any, page break before every Heading 1 |
+| `output/<basename>.epub` | EPUB 3, metadata, cover, TOC, CSS, description |
 
-`<basename>` diambil dari berkas proyek, default `buku`.
+`<basename>` comes from the project file, default `buku`.
 
-Butuh `pandoc`. Sampul diambil dari `publishing.json` (`cover`), default `assets/cover.jpg`. Bila tidak ada, build tetap berjalan tanpa sampul.
+Requires `pandoc`. The cover comes from `publishing.json` (`cover`), default
+`assets/cover.jpg`. If absent, the build still runs without a cover.
 
 ## `compare`
 
-Membandingkan dua versi bab.
+Compares two versions of a chapter.
 
 ```bash
 python3 novel.py compare chapters/bab-06.md drafts/bab-06-baru.md
 python3 novel.py compare lama.md baru.md --ketat
 ```
 
-| Opsi | Fungsi |
+| Option | Function |
 |---|---|
-| `--ketat` | Gagal bila dialog berubah atau panjang di luar 90–110% |
-| `--maks N` | Batas jumlah baris yang ditampilkan, default 12 |
+| `--ketat` | Fail if dialogue changed or the length is outside 90–110% |
+| `--maks N` | Limit on the number of lines shown, default 12 |
 
-Yang dibandingkan: jumlah kata, rata-rata, stdev, dialog hilang/tambah/ubah, angka, dan nama.
+What is compared: word count, average, stdev, dialogue lost/added/changed,
+numbers, and names.
 
 ## `kit`
 
-Membuat kerangka kit menulis ulang.
+Creates the scaffold for a rewrite kit.
 
 ```bash
 python3 novel.py kit 6
 python3 novel.py kit 6 --force
 ```
 
-Tanpa `--force`, kit yang sudah ada tidak ditimpa.
+Without `--force`, an existing kit is not overwritten.
 
-Menghasilkan `rewrite-kit/bab-06.md` berisi tabel beat kosong, kutipan dialog, angka, nama, dan instruksi. Agent melengkapi beat dan larangan; penulis menulis draf di `rewrite/`.
+Produces `rewrite-kit/bab-06.md` with an empty beat table, dialogue quotes,
+numbers, names, and instructions. The agent fills in the beats and the
+prohibitions; the writer writes the draft in `rewrite/`.
 
 ## `snapshot`
 
-Menyimpan dan memulihkan salinan `chapters/`, `bible/`, dan `scenes/`.
+Saves and restores a copy of `chapters/`, `bible/`, and `scenes/`.
 
 ```bash
 python3 novel.py snapshot --label sebelum-revisi
@@ -208,14 +216,16 @@ python3 novel.py snapshot --list
 python3 novel.py snapshot --restore 20261129-083234-sebelum-revisi --force
 ```
 
-| Opsi | Fungsi |
+| Option | Function |
 |---|---|
-| `--label` | Label tambahan pada nama snapshot |
-| `--list` | Tampilkan snapshot yang ada |
-| `--restore NAMA` | Pulihkan snapshot |
-| `--force` | Izinkan restore menimpa berkas |
+| `--label` | Extra label on the snapshot name |
+| `--list` | Show the existing snapshots |
+| `--restore NAME` | Restore a snapshot |
+| `--force` | Allow the restore to overwrite files |
 
-Restore menimpa `chapters/`, `bible/`, dan `scenes/`. Tanpa `--force`, perintah menolak. Sebelum memulihkan, alat membuat snapshot cadangan `sebelum-restore`.
+A restore overwrites `chapters/`, `bible/`, and `scenes/`. Without `--force`, the
+command refuses. Before restoring, the tool makes a backup snapshot named
+`sebelum-restore`.
 
 ## `cold-read`
 
@@ -223,7 +233,8 @@ Restore menimpa `chapters/`, `bible/`, dan `scenes/`. Tanpa `--force`, perintah 
 python3 novel.py cold-read 13
 ```
 
-Menghasilkan `output/cold-reads/bab-13.md` berisi teks bab dan pertanyaan untuk pembaca baru. Berikan berkas itu ke agent atau pembaca tanpa outline dan bible.
+Produces `output/cold-reads/bab-13.md` with the chapter text and questions for a
+new reader. Give that file to an agent or a reader without the outline and bible.
 
 ## `review`
 
@@ -231,7 +242,8 @@ Menghasilkan `output/cold-reads/bab-13.md` berisi teks bab dan pertanyaan untuk 
 python3 novel.py review 13
 ```
 
-Menghasilkan `output/review/bab-13.md` berisi metrik, checklist struktur, prosa, kontinuitas, tension map, dan checklist bab pembuka untuk bab 1.
+Produces `output/review/bab-13.md` with metrics, a structure checklist, prose,
+continuity, a tension map, and an opening-chapter checklist for chapter 1.
 
 ## `cards`
 
@@ -244,11 +256,17 @@ python3 novel.py cards 13 --plan
 python3 novel.py cards 13 --plan --adegan 4 --judul "Hujan"
 ```
 
-Tanpa `--plan`: memecah bab pada `***`, `* * *`, atau `---`, lalu menulis `output/scene-cards/bab-13.md`. Satu kartu per adegan berisi kata, dialog, tokoh terdeteksi, pembuka, penutup, dan kolom POV, tujuan, konflik, hasil, reaksi, fungsi, hook, serta tension.
+Without `--plan`: splits the chapter at `***`, `* * *`, or `---`, then writes
+`output/scene-cards/bab-13.md`. One card per scene holds words, dialogue,
+detected characters, opening, closing, and columns for POV, goal, conflict,
+outcome, reaction, function, hook, and tension.
 
-Dengan `--plan`: membuat `scenes/bab-13.md` berisi kartu rencana kosong, tanpa membutuhkan naskah. `--adegan` mengatur jumlah kartu (default 3, maksimal 12). `--judul` mengisi judul bab.
+With `--plan`: creates `scenes/bab-13.md` with empty plan cards, without needing
+a manuscript. `--adegan` sets the number of cards (default 3, maximum 12).
+`--judul` fills in the chapter title.
 
-Berkas yang sudah ada tidak ditimpa tanpa `--force`. `--plan` tidak bisa digabung dengan `--all`.
+Existing files are not overwritten without `--force`. `--plan` cannot be combined
+with `--all`.
 
 ## `outline`
 
@@ -258,13 +276,16 @@ python3 novel.py outline --all
 python3 novel.py outline --book
 ```
 
-Menggabungkan kartu di `scenes/bab-13.md` menjadi `output/outline/bab-13.md`.
+Merges the cards in `scenes/bab-13.md` into `output/outline/bab-13.md`.
 
-Isi: ringkasan target kata dan tension, tabel adegan, beat berurutan, catatan, dan peringatan untuk kolom yang kosong.
+Contents: a target word-count and tension summary, a scene table, sequential
+beats, notes, and warnings for empty columns.
 
-`--all` memproses semua `scenes/bab-*.md`. `--book` menggabungkan semuanya menjadi `output/outline/buku.md`: peta bab, total target, rentang tension, beat per bab, dan peringatan. `--book` berdiri sendiri.
+`--all` processes every `scenes/bab-*.md`. `--book` merges everything into
+`output/outline/buku.md`: chapter map, total targets, tension range, beats per
+chapter, and warnings. `--book` stands alone.
 
-Tanpa kartu rencana, perintah berhenti dan menyarankan `novel cards N --plan`.
+Without plan cards, the command stops and suggests `novel cards N --plan`.
 
 ## `pacing`
 
@@ -273,9 +294,10 @@ python3 novel.py pacing
 python3 novel.py pacing --tension bible/tension.md
 ```
 
-Menghasilkan `output/pacing.md`: tabel per bab, grafik panjang, kurva tension, grid struktur, dan catatan anomali.
+Produces `output/pacing.md`: a per-chapter table, a length chart, a tension
+curve, a structure grid, and anomaly notes.
 
-Skor tension dibaca dari `bible/tension.md`, satu baris per bab:
+The tension score is read from `bible/tension.md`, one line per chapter:
 
 ```text
 bab-01: 3
@@ -290,50 +312,57 @@ python3 novel.py context 13 --maks-kata 2000
 python3 novel.py context 13 --cetak
 ```
 
-Menyusun satu berkas konteks untuk menulis bab N di `output/konteks/bab-NN.md`. Isinya:
+Assembles one context file for writing chapter N into `output/konteks/bab-NN.md`.
+It holds:
 
-- Kanon: `bible/canon-glossary.md` (ejaan, istilah, angka tetap).
-- Timeline hanya sampai bab N; entri bab yang belum ditulis tidak ikut.
-- Voice Card: kata Dilarang/Dibatasi plus ambang mesin dari berkas proyek.
-- Benang plot yang statusnya belum tutup.
-- Rencana bab dari `scenes/bab-NN.md` bila ada (POV, lokasi, target kata).
-- Jejak bab sebelumnya: judul, jumlah kata, kalimat pembuka dan penutup.
-- Nama dan angka ribuan yang sudah dipakai, ditandai bila belum ada di bible.
+- Canon: `bible/canon-glossary.md` (spelling, terms, fixed numbers).
+- Timeline only up to chapter N; entries for chapters not yet written are excluded.
+- Voice Card: the Dilarang/Dibatasi words plus the engine thresholds from the project file.
+- Plot threads whose status is not yet closed.
+- The chapter plan from `scenes/bab-NN.md` when present (POV, location, target word count).
+- The trail of the previous chapter: title, word count, opening and closing sentence.
+- Names and thousands-separated numbers already used, flagged when not yet in the bible.
 
-Berkas ini pengganti RAG: berikan ke agent sebelum menulis bab, supaya fakta tidak diambil dari ingatan.
+This file replaces RAG: give it to the agent before writing a chapter, so facts
+are not pulled from memory.
 
-| Opsi | Wajib | Default |
+| Option | Required | Default |
 |---|---|---|
-| `bab` | ya | |
-| `--maks-kata` | tidak | `1200` |
-| `--out` | tidak | `output/konteks` |
-| `--cetak` | tidak | tulis berkas |
+| `bab` | yes | |
+| `--maks-kata` | no | `1200` |
+| `--out` | no | `output/konteks` |
+| `--cetak` | no | write file |
 
-Bagian yang melebihi anggaran dipotong per baris dan dilaporkan di stdout; naikkan `--maks-kata` bila perlu. Tiap bagian tetap minimal 30 kata, jadi anggaran yang sangat kecil bisa sedikit melewati batas.
+A section that exceeds the budget is cut line by line and reported on stdout;
+raise `--maks-kata` if needed. Each section keeps a minimum of 30 words, so a very
+small budget can slightly exceed the limit.
 
 ## `riset`
 
-Mengelola ledger riset.
+Manages the research ledger.
 
 ```bash
 python3 novel.py riset
 python3 novel.py riset 13
 ```
 
-Tanpa nomor bab: ringkasan status dan daftar entri yang perlu dicek.
+Without a chapter number: a status summary and a list of entries with status
+`perlu cek`.
 
-Dengan nomor bab: membuat `bible/riset/bab-NN.md` berisi daftar angka dan nama yang perlu diverifikasi. File yang sudah ada tidak ditimpa kecuali memakai `--force`.
+With a chapter number: creates `bible/riset/bab-NN.md` with a list of numbers and
+names to verify. An existing file is not overwritten unless `--force` is used.
 
-`check` menambahkan catatan untuk entri `perlu cek`, `terverifikasi` tanpa sumber, atau tanpa status. Catatan tidak menggagalkan.
+`check` adds a note for entries that are `perlu cek`, `terverifikasi` without a
+source, or have no status. The note does not fail the run.
 
 ## `detect`
 
-**Eksperimen.** Deteksi AI lewat Pangram. Bahasa Indonesia tidak didukung
-Pangram, jadi skor untuk prosa Indonesia **tidak bermakna sebagai putusan**.
-Perintah ini tidak masuk daftar fitur utama; baca sebagai eksperimen saja.
+**Experimental.** AI detection via Pangram. Indonesian is not supported by
+Pangram, so the score for Indonesian prose **is not meaningful as a verdict**.
+This command is not part of the main feature list; read it as an experiment only.
 
-Butuh `PANGRAM_API_KEY` dan memakai kredit. Sebelum mengirim teks, perintah
-menanyakan konfirmasi. Untuk skrip non-interaktif, tambahkan `--eksperimen`.
+Requires `PANGRAM_API_KEY` and consumes credits. Before sending text, the command
+asks for confirmation. For non-interactive scripts, add `--eksperimen`.
 
 ```bash
 python3 novel.py detect --chapter 13
@@ -341,103 +370,113 @@ python3 novel.py detect --all --estimate
 python3 novel.py detect --all
 ```
 
-| Opsi | Fungsi |
+| Option | Function |
 |---|---|
-| `--chapter N` | Satu bab |
-| `--all` | Semua bab lewat Bulk API |
-| `--file` | Berkas teks |
-| `--text` | Teks langsung |
-| `--estimate` | Perkiraan unit dan biaya, tanpa API |
-| `--models` | Daftar model untuk key |
-| `--balance` | Saldo kredit API |
-| `--key-file` | Berkas berisi API key |
-| `--single` | Satu task per teks |
-| `--dashboard-link` | Tautan dashboard publik |
-| `--json` | Hasil mentah ke layar |
-| `--top N` | Jumlah window yang ditampilkan |
-| `--timeout` | Batas tunggu detik |
-| `--out` | Folder hasil, default `output/deteksi` |
-| `--eksperimen` | Kirim tanpa konfirmasi (wajib untuk skrip) |
+| `--chapter N` | A single chapter |
+| `--all` | Every chapter via the Bulk API |
+| `--file` | A text file |
+| `--text` | Text directly |
+| `--estimate` | Estimate units and cost, without the API |
+| `--models` | List models for the key |
+| `--balance` | API credit balance |
+| `--key-file` | A file holding the API key |
+| `--single` | One task per text |
+| `--dashboard-link` | Public dashboard link |
+| `--json` | Raw result to the screen |
+| `--top N` | Number of windows shown |
+| `--timeout` | Wait limit in seconds |
+| `--out` | Result folder, default `output/deteksi` |
+| `--eksperimen` | Send without confirmation (required for scripts) |
 
-Kode keluar: 0 berhasil, 1 gagal API atau key tidak ada. Lihat `docs/detect.md`.
+Exit codes: 0 success, 1 API failure or missing key. See `docs/detect.md`.
 
-Tidak ada tier API gratis umum. Kredit API minimum $5. Trial Individual tidak termasuk kredit API. Riset akademik nonkomersial bisa mengajukan kredit gratis.
+There is no general free API tier. The minimum API credit is $5. The Individual
+Trial does not include API credit. Non-commercial academic research can apply for
+free credit.
 
 ## `pitch`
 
-Membuat paket pitching untuk agen atau penerbit.
+Builds a pitching package for an agent or publisher.
 
 ```bash
 python3 novel.py pitch
 ```
 
-Menghasilkan `output/pitch.md`: logline, blurb, sinopsis, kerangka query letter, data buku, dan checklist.
+Produces `output/pitch.md`: logline, blurb, synopsis, query-letter skeleton, book
+data, and a checklist.
 
-Isi diambil dari `bible/logline.md`, `bible/blurb.md`, dan `bible/synopsis.md` bila ada. Bagian yang kosong tetap menjadi placeholder untuk diisi penulis.
+Content comes from `bible/logline.md`, `bible/blurb.md`, and `bible/synopsis.md`
+when present. Empty sections stay as placeholders for the writer to fill.
 
 ## `package`
 
-Membuat materi depan dan belakang dari `publishing.json`.
+Builds the front and back matter from `publishing.json`.
 
 ```bash
 python3 novel.py package
 python3 novel.py package --force
 ```
 
-Berkas yang sudah ada dan isinya berbeda tidak ditimpa. Perintah gagal dan
-meminta `--force`, supaya suntingan tangan tidak hilang. Bila isinya sama,
-perintah selesai tanpa menulis ulang.
+An existing file whose content differs is not overwritten. The command fails and
+asks for `--force`, so a manual edit is not lost. If the content is identical, the
+command finishes without rewriting.
 
-| Berkas | Isi |
+| File | Contents |
 |---|---|
-| `output/materi-depan.md` | Hak cipta, persembahan |
-| `output/materi-belakang.md` | Ucapan terima kasih, tentang penulis, karya lain |
+| `output/materi-depan.md` | Copyright, dedication |
+| `output/materi-belakang.md` | Acknowledgments, about the author, other works |
 
-Materi ini juga otomatis masuk saat `build`, meski `package` belum dijalankan.
+This material also enters automatically at `build`, even if `package` was not run.
 
 ## `report`
 
-Membuat laporan naskah.
+Builds a manuscript report.
 
 ```bash
 python3 novel.py report
 ```
 
-Isi: kata per bab, kalimat, rata-rata, dialog, total kata, estimasi waktu baca 220 kata per menit, bab yang timpang, dan benang plot yang masih terbuka.
+Contents: words per chapter, sentences, average, dialogue, total words, a reading
+time estimate at 220 words per minute, lopsided chapters, and plot threads still
+open.
 
-Hasil disimpan di `output/laporan.md`.
+The result is saved to `output/laporan.md`.
 
 ## `validate`
 
-Memvalidasi EPUB dengan `epubcheck`.
+Validates the EPUB with `epubcheck`.
 
 ```bash
 python3 novel.py validate
 ```
 
-Mencari `epubcheck` di PATH, atau JAR di `/usr/share/java/epubcheck.jar`, atau `EPUBCHECK_JAR`. Bila hanya ada JAR, dijalankan lewat `java -jar`.
+Looks for `epubcheck` on PATH, or a JAR at `/usr/share/java/epubcheck.jar`, or
+`EPUBCHECK_JAR`. If only the JAR exists, it runs it via `java -jar`.
 
-Kode keluar: 0 valid, 1 ada masalah, 2 `epubcheck` tidak ditemukan.
+Exit codes: 0 valid, 1 there is a problem, 2 `epubcheck` not found.
 
 ## `pdf`
 
-Membuat PDF cetak.
+Builds the print PDF.
 
 ```bash
 python3 novel.py pdf
 ```
 
-Memakai `xelatex`, `tectonic`, atau `lualatex`, mana yang tersedia. Ukuran halaman = trim + 2 x bleed dari `publishing.json`. Margin 2 cm, font DejaVu bila ada.
+Uses `xelatex`, `tectonic`, or `lualatex`, whichever is available. Page size =
+trim + 2 x bleed from `publishing.json`. Margin 2 cm, DejaVu font when available.
 
-`pdf_chapter_start` di `publishing.json` mengatur awal bab: `"any"` (default) mulai di halaman berikutnya; `"right"` memaksa bab baru di halaman ganjil, yang menambah halaman kosong.
+`pdf_chapter_start` in `publishing.json` sets the start of chapters: `"any"`
+(default) starts on the next page; `"right"` forces a new chapter on an odd page,
+which adds blank pages.
 
-Tanda potong belum ditambahkan. Bleed sudah masuk ukuran halaman.
+Crop marks are not added yet. The bleed is already in the page size.
 
-Kode keluar: 0 berhasil, 1 gagal, 2 mesin PDF tidak ditemukan.
+Exit codes: 0 success, 1 failure, 2 PDF engine not found.
 
 ## `serial`
 
-Paket serial satu bab per platform: Wattpad, Karyakarsa, WebNovel, RoyalRoad.
+A serial package, one chapter per platform: Wattpad, Karyakarsa, WebNovel, RoyalRoad.
 
 ```bash
 python3 novel.py serial 3
@@ -446,35 +485,36 @@ python3 novel.py serial 3 --profil wattpad
 python3 novel.py serial 3 --profil webnovel --force
 ```
 
-Hasil di `output/serial/<profil>/`: `bab-03.md`, `bab-03.html` (fragmen tanpa
-`<head>`), `bab-03.txt`, `index.json`, dan `saran-bab.md` (saran gratis atau
-berbayar per bab). Format `pdf` menambah `bab-03.pdf`.
-Profil bawaan berasal dari `templates/serial/*.json`; proyek bisa menambah atau
-menimpa lewat `serial/<nama>.json`. Panduan tempel lengkap ada di
-`docs/serial.md`.
+Results in `output/serial/<profil>/`: `bab-03.md`, `bab-03.html` (a fragment
+without `<head>`), `bab-03.txt`, `index.json`, and `saran-bab.md` (a free or paid
+recommendation per chapter). The `pdf` format adds `bab-03.pdf`.
+The built-in profiles come from `templates/serial/*.json`; a project can add or
+override via `serial/<nama>.json`. The full paste guide is in `docs/serial.md`.
 
-Hasil lama tidak ditimpa bila isinya berbeda; pakai `--force` untuk
-menggantinya. Dengan `--force`, paket lama dipindah ke
-`output/serial/_lama/<cap>/<profil>/` lebih dulu.
+Old results are not overwritten when their content differs; use `--force` to
+replace them. With `--force`, the old package is first moved to
+`output/serial/_lama/<cap>/<profil>/`.
 
-- HTML: fragmen pandoc dengan `<p>`, `<em>`, `<blockquote>` utuh. Judul
-  `# Bab N ...` dibuang karena platform punya kolom judul sendiri, lalu
-  disimpan di `index.json`. Pemisah adegan `***` diganti lambang profil.
-- PDF: halaman A5 (`geometry:a5paper`), 11 pt, `openany`, font dan bahasa
-  eksplisit. Butuh xelatex/tectonic/lualatex. Saat gagal, log LaTeX disimpan ke
+- HTML: a pandoc fragment with `<p>`, `<em>`, `<blockquote>` intact. The title
+  `# Bab N ...` is dropped because the platform has its own title field, then
+  stored in `index.json`. The scene break `***` is replaced with the profile symbol.
+- PDF: A5 page (`geometry:a5paper`), 11 pt, `openany`, explicit font and language.
+  Requires xelatex/tectonic/lualatex. On failure, the LaTeX log is saved to
   `output/serial/<profil>/bab-NN.latex.log`.
-- Pemeriksaan: batas karakter judul, peringatan bab di atas 5.000 kata, dan
-  selisih jumlah paket dengan draf. Peringatan tidak menggagalkan perintah.
-- `saran-bab.md`: keputusan gratis atau berbayar per bab dari skor tension
-  `bible/tension.md`, panjang bab, dan `monetisasi` profil. Wattpad dan
-  RoyalRoad selalu gratis karena tidak punya kunci bab; Karyakarsa gratis 3 bab
-  pertama; WebNovel premium setelah 30 bab dengan biaya koin per 200 kata.
+- Checks: the title character limit, a warning for chapters above 5,000 words, and
+  a difference between the package count and the draft. Warnings do not fail the
+  command.
+- `saran-bab.md`: a free-or-paid decision per chapter from the tension score in
+  `bible/tension.md`, chapter length, and the profile `monetisasi`. Wattpad and
+  RoyalRoad are always free because they have no chapter lock; Karyakarsa is free
+  for the first 3 chapters; WebNovel is premium after 30 chapters with a coin cost
+  per 200 words.
 
-Kode keluar: 0 berhasil, 1 pandoc/LaTeX gagal, 2 pandoc atau mesin PDF tidak ada.
+Exit codes: 0 success, 1 pandoc/LaTeX failure, 2 pandoc or the PDF engine missing.
 
 ## `sinopsis`
 
-Blurb publik per platform dan pancingan per bab.
+The public blurb per platform and per-chapter hooks.
 
 ```bash
 python3 novel.py sinopsis
@@ -482,50 +522,54 @@ python3 novel.py sinopsis --profil wattpad
 python3 novel.py sinopsis --force
 ```
 
-Menghasilkan `output/sinopsis/<profil>.md` untuk tiap profil (`wattpad`,
-`karyakarsa`, `webnovel`, `royalroad`) dan `output/sinopsis/pancingan.md`.
+Produces `output/sinopsis/<profil>.md` for each profile (`wattpad`,
+`karyakarsa`, `webnovel`, `royalroad`) and `output/sinopsis/pancingan.md`.
 
-Bahan diambil dari `bible/blurb.md` dan `bible/logline.md`; perintah tidak
-mengarang sinopsis. Bila blurb masih placeholder, hasilnya kerangka dan
-peringatan menyebutkannya.
+The material comes from `bible/blurb.md` and `bible/logline.md`; the command does
+not invent a synopsis. If the blurb is still a placeholder, the result is a
+skeleton and a warning mentions it.
 
-- Blurb dipangkas ke `batas_sinopsis` profil pada batas kalimat. Wattpad 2.000
-  karakter; platform lain tidak mempublikasikan batas.
-- Tautan dibuang dari versi tempel dan dilaporkan, karena Wattpad dan RoyalRoad
-  menolaknya di deskripsi.
-- Peringatan spoiler menandai kata yang sering muncul di akhir cerita dan benang
-  `bible/plot-threads.md` yang sudah ditutup. Ini lint, bukan putusan. Daftar
-  kata mengikuti bahasa naskah; `spoiler_words` di berkas proyek menambah kata
-  sendiri.
-- `pancingan.md` memakai kalimat penutup tiap bab, dipotong paling banyak 220
-  karakter, sehingga tidak membocorkan bab berikutnya.
+- The blurb is trimmed to the profile `batas_sinopsis` at a sentence boundary.
+  Wattpad 2,000 characters; the other platforms do not publish a limit.
+- Links are stripped from the paste version and reported, because Wattpad and
+  RoyalRoad reject them in the description.
+- A spoiler warning flags words that often appear at the end of the story and
+  `bible/plot-threads.md` threads that are already closed. This is a lint, not a
+  verdict. The word list follows the manuscript's language; `spoiler_words` in the
+  project file adds custom words.
+- `pancingan.md` uses the closing sentence of each chapter, cut to at most 220
+  characters, so it does not leak the next chapter.
 
-Berkas lama tidak ditimpa tanpa `--force`.
+Old files are not overwritten without `--force`.
 
-Kode keluar: 0 berhasil, 1 profil tidak dikenal.
+Exit codes: 0 success, 1 unknown profile.
 
 ## `adopsi`
 
-Memakai folder yang sudah berisi naskah tetapi belum punya berkas proyek — misalnya
-proyek lama yang dibangun dengan skrip sendiri.
+Adopts a folder that already holds a manuscript but has no project file — for
+example an old project built with its own script.
 
 ```bash
 novel adopsi ../buku-lama
 novel adopsi ../buku-lama --title "Judul" --author "Nama" --date 2026-11-27
 ```
 
-Yang dibuat: `.ncw/project.json` (metadata + uuid), `publishing.json` bila belum ada,
-folder `output/`, `drafts/`, `scenes/`, dan baris `.gitignore` yang belum ada.
-Naskah, bible, dan berkas lain **tidak diubah**. Perintah menolak jalan bila
-berkas proyek sudah ada, atau bila folder tidak punya `chapters/` maupun `bible/`.
+What it creates: `.ncw/project.json` (metadata + uuid), `publishing.json` if not
+present, the `output/`, `drafts/`, `scenes/` folders, and any missing
+`.gitignore` lines.
+The manuscript, bible, and other files are **not changed**. The command refuses to
+run if the project file already exists, or if the folder has neither `chapters/`
+nor `bible/`.
 
-Tanpa argumen, judul dibaca dari H1 `outline.md` (`# Outline — Judul`), penulis dan
-uuid dibaca dari skrip `*.sh` (`penulis="..."`, `urn:uuid:...`), lalu nama folder.
-Nilai yang diberikan lewat opsi selalu menang.
+With no arguments, the title is read from the H1 in `outline.md`
+(`# Outline — Judul`), the author and uuid from the `*.sh` script
+(`penulis="..."`, `urn:uuid:...`), then the folder name.
+Values given via options always win.
 
 ## `write`
 
-Draf satu bab lewat LLM OpenAI-compatible. Opsional; tanpa API key, perintah lain tetap jalan.
+Drafts a single chapter via an OpenAI-compatible LLM. Optional; without an API key,
+the other commands still run.
 
 ```bash
 python3 novel.py write 13
@@ -534,48 +578,54 @@ python3 novel.py write 13 --dry-run
 python3 novel.py write 13 --maks-token 8000 --coba 4
 ```
 
-Alur: menyusun paket konteks (`context N`), mengirim satu permintaan ke LLM, lalu
-menulis hasil ke `drafts/bab-13.md`. **Tidak pernah** menulis ke `chapters/`.
+Flow: assemble the context package (`context N`), send one request to the LLM, then
+write the result to `drafts/bab-13.md`. It **never** writes to `chapters/`.
 
-Model penalaran (`reasoning_content`, mis. `deepseek-*-flash`) memakai sebagian
-`max_tokens` untuk berpikir sebelum menulis. Bila seluruh anggaran habis saat
-berpikir, penyedia membalas `finish_reason: length` dengan `content: null`.
-Perintah ini tidak lagi gagal dengan `AttributeError`: ia mengulang sampai
-`--coba` kali, lalu berhenti dengan pesan yang menyebut token penalaran dan
-opsi yang bisa dinaikkan. Sebagian proxy menolak `max_tokens` besar dengan
-galat 502; bila itu terjadi, turunkan `--target` atau pakai model tanpa penalaran.
+Reasoning models (`reasoning_content`, e.g. `deepseek-*-flash`) spend part of
+`max_tokens` thinking before writing. If the whole budget is spent while thinking,
+the provider replies `finish_reason: length` with `content: null`.
+The command no longer fails with `AttributeError`: it retries up to `--coba` times,
+then stops with a message naming the reasoning tokens and the options that can be
+raised. Some proxies reject a large `max_tokens` with a 502 error; if that happens,
+lower `--target` or use a model without reasoning.
 
-## Konfigurasi LLM
+## LLM configuration
 
-Sumber konfigurasi dibaca dengan **prioritas pertama menang**:
+Configuration sources are read with a **first match wins** priority:
 
-1. **Environment variable proses** — `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT`.
-2. **Konfigurasi pengguna** — `~/.config/novel-co-writer/env` (atau `NOVEL_CONFIG_DIR`/env bila diarahkan).
-3. **Konfigurasi proyek** — `.env` di folder proyek (hanya CLI `write`).
-4. **Default aplikasi** — base `https://api.openai.com/v1`, model `gpt-4.1-mini`, timeout `180`.
+1. **Process environment variables** — `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT`.
+2. **User configuration** — `~/.config/novel-co-writer/env` (or `NOVEL_CONFIG_DIR`/env when pointed elsewhere).
+3. **Project configuration** — `.env` in the project folder (only the `write` CLI).
+4. **Application default** — base `https://api.openai.com/v1`, model `gpt-4.1-mini`, timeout `180`.
 
-Catatan:
-- **Nilai kosong** dianggap "tidak disetel" dan dilanjutkan ke sumber berikutnya.
-- **`LLM_TIMEOUT`** yang bukan bilangan bulat positif kembali ke default (tidak membuat program berhenti).
-- **`.env` di working directory (`. ./.env`)** sengaja **tidak** dibaca; taruh konfigurasi per proyek di `<folder-proyek>/.env`, atau global di `~/.config/novel-co-writer/env`.
-- **CLI** memakai seluruh urutan di atas (termasuk `.env` proyek).
-- **Web UI** hanya memakai **konfigurasi server**: environment proses, konfigurasi pengguna, dan default — **tidak** memakai `.env` proyek. Panel Pengaturan, uji koneksi, dan tampilan pengaturan tidak pernah mengambil kredensial dari proyek, sehingga berpindah proyek tidak memakai kredensial proyek lain.
+Notes:
+- **Empty values** are treated as "not set" and fall through to the next source.
+- An **`LLM_TIMEOUT`** that is not a positive integer falls back to the default (it does not stop the program).
+- **`.env` in the working directory (`. ./.env`)** is deliberately **not** read; put per-project configuration in `<project-folder>/.env`, or global configuration in `~/.config/novel-co-writer/env`.
+- **The CLI** uses the whole order above (including the project `.env`).
+- **The Web UI** uses only **server configuration**: the process environment, the user configuration, and the default — it does **not** use the project `.env`. The Settings panel, the connection test, and the settings display never take credentials from a project, so switching projects does not use another project's credentials.
 
-Panel Web UI menyimpan kredensial server secara atomik ke `~/.config/novel-co-writer/env` dengan permission `0600`. API tidak pernah mengembalikan API key (termasuk potongan terakhirnya).
+The Web UI panel stores server credentials atomically to
+`~/.config/novel-co-writer/env` with permission `0600`. The API never returns the
+API key (including its last characters).
 
-### Konfigurasi PANGRAM (detect) — urutan berbeda
+### PANGRAM configuration (detect) — a different order
 
-Konfigurasi `PANGRAM_API_KEY` di `detect.py` **tidak** memakai urutan yang sama; ini subsistem terpisah. Urutannya (pertama yang ketemu dipakai): environment `PANGRAM_API_KEY` → `--key-file` → `.env` proyek → `./.env` (working directory) → `~/.config/novel-co-writer/env`. Perbedaan ini disengaja agar tidak dianggap sebagai aturan yang seragam; lihat `docs/detect.md`.
+The `PANGRAM_API_KEY` configuration in `detect.py` does **not** use the same order;
+it is a separate subsystem. Its order (first found wins): environment
+`PANGRAM_API_KEY` → `--key-file` → project `.env` → `./.env` (working directory) →
+`~/.config/novel-co-writer/env`. This difference is deliberate so it is not taken
+as a uniform rule; see `docs/detect.md`.
 
-| Opsi | Default | Keterangan |
+| Option | Default | Remarks |
 |---|---|---|
-| `bab` | wajib | nomor bab |
-| `--maks-kata` | 1200 | anggaran kata paket konteks |
-| `--target` | 1500 | target kata bab |
-| `--maks-token` | otomatis (~2,2x target) | anggaran `max_tokens`; naikkan untuk model penalaran |
-| `--coba` | 3 | percobaan ulang bila balasan kosong |
-| `--model` | dari konfigurasi | override model |
-| `--dengan-skill` | mati | sertakan SKILL.md di system prompt |
-| `--dry-run` | mati | hitung prompt, tanpa memanggil API |
+| `bab` | required | chapter number |
+| `--maks-kata` | 1200 | word budget of the context package |
+| `--target` | 1500 | chapter target words |
+| `--maks-token` | automatic (~2.2x target) | `max_tokens` budget; raise it for reasoning models |
+| `--coba` | 3 | retries on an empty reply |
+| `--model` | from configuration | override the model |
+| `--dengan-skill` | off | include SKILL.md in the system prompt |
+| `--dry-run` | off | count the prompt, without calling the API |
 
-Kode keluar: 0 draf ditulis, 1 konfigurasi/jaringan/LLM gagal, 2 context gagal.
+Exit codes: 0 draft written, 1 configuration/network/LLM failure, 2 context failed.
