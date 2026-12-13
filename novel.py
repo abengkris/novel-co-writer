@@ -39,7 +39,7 @@ import messages
 import project_paths
 
 AKAR = Path(__file__).resolve().parent
-VERSI = "2.37.0"
+VERSI = "2.38.0"
 
 
 def _aset(nama):
@@ -342,13 +342,13 @@ def cmd_adopsi(args):
     print(messages.t("adopsi.done", path=akar))
     print(messages.t("adopsi.title", nilai=cfg["title"]))
     print(messages.t("adopsi.author", nilai=cfg["author"]))
-    print(f"  uuid    : {cfg['uuid']}"
+    print(messages.t("adopsi.uuid", nilai=cfg["uuid"])
           + (messages.t("adopsi.uuid_src") if uuid_ada else ""))
     print(messages.t("adopsi.chapters", jumlah=len(bab)))
     print(messages.t("adopsi.next"))
     perintah = f"{sys.executable} {AKAR / 'novel.py'}"
-    print(f"  {perintah} check")
-    print(f"  {perintah} build")
+    print(messages.t("cli.next_check", perintah=perintah))
+    print(messages.t("cli.next_build", perintah=perintah))
 
 
 # ---------------------------------------------------------------- migrate
@@ -402,12 +402,12 @@ def cmd_migrate_ncw(args):
     terbakar = getattr(args, "dry_run", False)
     if terbakar:
         print(messages.t("migrate.preview", path=akar))
-        print(f"  novel.json    -> .ncw/project.json + .ncw/codex.json")
+        print(messages.t("cli.migrate_project"))
         if sumber.legacy_publishing_file.is_file():
-            print("  publishing.json -> .ncw/publishing.json")
+            print(messages.t("cli.migrate_publishing"))
         if sumber.legacy_history_dir.is_dir():
             jumlah = sum(1 for p in sumber.legacy_history_dir.rglob("*") if p.is_file())
-            print(f"  .novel_history/ -> .ncw/history/ ({jumlah} berkas)")
+            print(messages.t("cli.migrate_history", jumlah=jumlah))
         print(messages.t("migrate.preview_next"))
         return 0
 
@@ -468,10 +468,10 @@ def cmd_build(args):
     akar = cfg["_akar"]
     bab = berkas_bab(cfg)
     if not bab:
-        sys.exit("Tidak ada chapters/bab-*.md")
+        sys.exit(messages.t("cli.no_chapters"))
     if not shutil.which("pandoc"):
-        print("pandoc tidak ditemukan. build butuh pandoc; belum ada berkas output yang ditulis.")
-        print("Pasang pandoc (https://pandoc.org/installing.html) lalu jalankan `novel build` lagi.")
+        print(messages.t("cli.build_needs_pandoc"))
+        print(messages.t("cli.build_install_pandoc"))
         return 2
 
     pub = publishing.muat_pub(cfg)
@@ -480,8 +480,8 @@ def cmd_build(args):
         print(baris)
     if gagal:
         for baris in gagal:
-            print("GAGAL:", baris)
-        print("Perbaiki gambar di atas; belum ada berkas output yang ditulis.")
+            print(messages.t("cli.failed"), baris)
+        print(messages.t("cli.build_fix_images"))
         return 1
     bagian = publishing.susun_bagian(cfg, pub)
     isi = publishing.susun_isi(cfg, pub)
@@ -547,18 +547,19 @@ def cmd_build(args):
 
     valid, keluaran = publishing.validasi_epub(epub)
     if valid is None:
-        print("epubcheck tidak ada; EPUB belum divalidasi.")
+        print(messages.t("cli.epubcheck_absent"))
     elif valid:
-        print("epubcheck: valid")
+        print(messages.t("cli.epubcheck_valid"))
     else:
         print(keluaran[-2000:])
-        print("epubcheck: ada masalah. EPUB tidak ditandai selesai.")
+        print(messages.t("cli.epubcheck_problem"))
         return 1
 
-    print(f"md   {md_path.stat().st_size:>7} byte")
-    print(f"docx {docx.stat().st_size:>7} byte")
-    print(f"epub {epub.stat().st_size:>7} byte")
-    print(f"{len(bab)} bab, {sum(len(p.read_text(encoding='utf-8').split()) for p in bab)} kata")
+    print(messages.t("cli.build_size", label="md  ", ukuran=md_path.stat().st_size))
+    print(messages.t("cli.build_size", label="docx", ukuran=docx.stat().st_size))
+    print(messages.t("cli.build_size", label="epub", ukuran=epub.stat().st_size))
+    print(messages.t("cli.build_total", bab=len(bab),
+                     kata=sum(len(p.read_text(encoding='utf-8').split()) for p in bab)))
 
 
 def tambah_pagebreak(path):
@@ -615,8 +616,8 @@ def check_spelling(cfg, path):
             baris = nar.count("\n", 0, m.start()) + 1
             kutip = teks.splitlines()[baris - 1].strip() if baris <= len(teks.splitlines()) else ""
             gagal.append(f"KBBI: '{salah}' -> '{benar}'"
-                         + (f" (narasi baris {baris}: {kutip[:72]})" if kutip
-                            else f" (narasi baris {baris})"))
+                         + (messages.t("check.kbbi_narasi", nomor=baris, kutip=kutip[:72])
+                            if kutip else messages.t("check.kbbi_narasi_saja", nomor=baris)))
         for d in dia:
             if re.search(r"\b" + re.escape(salah) + r"\b", d, re.I):
                 catatan.append(f"KBBI di dialog: '{salah}' -> '{benar}'")
@@ -625,7 +626,7 @@ def check_spelling(cfg, path):
 
 
 def _where(teks, m, sumber=None):
-    """Keterangan lokasi untuk temuan: ' — baris N: kutipan baris itu'."""
+    """Location suffix for a finding: ' — line N: the text of that line'."""
     if not m:
         return ""
     dasar = sumber if sumber is not None else teks
@@ -635,7 +636,8 @@ def _where(teks, m, sumber=None):
     if len(kutip) > 72:
         s = max(0, m.start() - dasar.rfind("\n", 0, m.start()) - 20)
         kutip = kutip[s:s + 72].strip()
-    return f" — baris {nomor}: {kutip}" if kutip else f" — baris {nomor}"
+    return (messages.t("check.lokasi", nomor=nomor, kutip=kutip) if kutip
+            else messages.t("check.lokasi_saja", nomor=nomor))
 
 
 def _style_findings(nar, teks):
@@ -776,11 +778,14 @@ def cmd_compare(args):
     lama, baru = baca(args.lama), baca(args.baru)
     ml, mb = metrik(lama), metrik(baru)
     if ml["kata"]:
-        print(f"kata {ml['kata']} -> {mb['kata']} ({mb['kata']/ml['kata']:.2f}x)")
+        print(messages.t("cli.compare_words", lama=ml["kata"], baru=mb["kata"],
+                         rasio=f"{mb['kata']/ml['kata']:.2f}"))
     else:
-        print(f"kata 0 -> {mb['kata']} (berkas lama kosong)")
+        print(messages.t("cli.compare_words_empty", baru=mb["kata"]))
     if ml.get("kalimat") and mb.get("kalimat"):
-        print(f"rata2 {ml['rata']:.1f} -> {mb['rata']:.1f} | sd {ml['sd']:.1f} -> {mb['sd']:.1f}")
+        print(messages.t("cli.compare_stats",
+                         rl=f"{ml['rata']:.1f}", rb=f"{mb['rata']:.1f}",
+                         sl=f"{ml['sd']:.1f}", sb=f"{mb['sd']:.1f}"))
 
     a = [tuple(kata(x)) for x in dialog(lama)]
     b = [tuple(kata(x)) for x in dialog(baru)]
@@ -792,19 +797,21 @@ def cmd_compare(args):
             tambah += dialog(baru)[j1:j2]
         elif tag == "replace":
             ubah += list(zip(dialog(lama)[i1:i2], dialog(baru)[j1:j2]))
-    print(f"dialog {len(a)} -> {len(b)}")
+    print(messages.t("cli.compare_dialog", lama=len(a), baru=len(b)))
     for x in hilang[:args.maks]:
-        print(f"  hilang: {x}")
+        print(messages.t("cli.compare_removed", teks=x))
     for x in tambah[:args.maks]:
-        print(f"  tambah: {x}")
+        print(messages.t("cli.compare_added", teks=x))
     for x, y in ubah[:args.maks]:
-        print(f"  ubah: {x} -> {y}")
+        print(messages.t("cli.compare_changed", x=x, y=y))
 
     gagal = bool(hilang or tambah or ubah)
     rasio = mb["kata"] / ml["kata"] if ml["kata"] else float("inf")
     if rasio < 0.9 or rasio > 1.1:
         gagal = True
-    print("STATUS:", "gagal" if (args.ketat and gagal) else "ok")
+    print(messages.t("cli.status_label",
+                     status=messages.t("cli.status_fail") if (args.ketat and gagal)
+                     else messages.t("cli.status_ok")))
     return 1 if (args.ketat and gagal) else 0
 
 
@@ -814,7 +821,7 @@ def cmd_kit(args):
     cfg = muat(args.dir)
     path = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
     if not path.exists():
-        sys.exit(f"Tidak ada {path}")
+        sys.exit(messages.t("cli.no_file", path=path))
     teks = baca(path)
     judul = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
     judul = judul.group(1) if judul else "Tanpa Judul"
@@ -853,12 +860,12 @@ def cmd_kit(args):
               "2. Saya cek fakta, dialog, dan kontinuitas.", ""]
     out = cfg["_akar"] / "rewrite-kit" / f"bab-{int(args.bab):02d}.md"
     if out.exists() and not args.force:
-        print(f"Sudah ada: {out}")
-        print("Pakai --force untuk menimpa.")
+        print(messages.t("cli.exists", path=out))
+        print(messages.t("cli.use_force"))
         return 0
     tulis(out, "\n".join(baris))
-    print(f"Kit ditulis ke {out}")
-    print("Lengkapi tabel beat dan larangan sebelum dipakai.")
+    print(messages.t("cli.kit_written", path=out))
+    print(messages.t("cli.kit_finish"))
 
 
 # ---------------------------------------------------------------- check
@@ -910,30 +917,31 @@ def cmd_riset(args):
     if args.bab is None:
         items = baca_riset(cfg)
         if not items:
-            print("Belum ada entri riset. Buat brief dengan: novel riset <bab>")
+            print(messages.t("cli.riset_empty"))
             return 0
         hitung = {}
         for item in items:
             kunci = item["status"] or "belum diisi"
             hitung[kunci] = hitung.get(kunci, 0) + 1
-        print("== Ledger riset")
+        print(messages.t("cli.riset_ledger"))
         for kunci in ("terverifikasi", "perlu cek", "asumsi", "belum diisi"):
             if kunci in hitung:
-                print(f"  {kunci}: {hitung[kunci]}")
+                print(messages.t("cli.riset_count", status=kunci, jumlah=hitung[kunci]))
         perlu = [x for x in items if x["status"] == "perlu cek"]
         if perlu:
-            print("\nPerlu cek:")
+            print(messages.t("cli.needs_check"))
             for x in perlu:
-                print(f"  - {x['file']} ({x['dipakai'] or 'bab belum dicatat'})")
+                print(messages.t("cli.riset_item", berkas=x["file"],
+                                 lokasi=x["dipakai"] or messages.t("cli.chapter_undocumented")))
         return 0
 
     path = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
     if not path.exists():
-        sys.exit(f"Tidak ada {path}")
+        sys.exit(messages.t("cli.no_file", path=path))
     out = folder / f"bab-{int(args.bab):02d}.md"
     if out.exists() and not args.force:
-        print(f"Sudah ada: {out}")
-        print("Pakai --force untuk menimpa.")
+        print(messages.t("cli.exists", path=out))
+        print(messages.t("cli.use_force"))
         return 0
 
     teks = path.read_text(encoding="utf-8")
@@ -954,7 +962,7 @@ def cmd_riset(args):
               "## Cara mengisi", "",
               "Buat entri di `bible/riset/<topik>.md` dengan format `_template.md`.", ""]
     tulis(out, "\n".join(baris))
-    print(f"Brief riset ditulis ke {out}")
+    print(messages.t("cli.riset_written", path=out))
     return 0
 
 
@@ -1097,29 +1105,29 @@ def cmd_snapshot(args):
 
     if args.list:
         if not folder.exists():
-            print("Belum ada snapshot.")
+            print(messages.t("cli.no_snapshot"))
             return 0
         for p in sorted((x for x in folder.iterdir()
                          if x.is_dir() and not x.name.startswith(".")), reverse=True):
             bab = len(list((p / "chapters").glob("bab-*.md"))) if (p / "chapters").exists() else 0
-            print(f"{p.name}  ({bab} bab)")
+            print(messages.t("cli.snapshot_item", nama=p.name, bab=bab))
         return 0
 
     if args.restore:
         src = folder / args.restore
         if not src.is_dir():
-            sys.exit(f"Snapshot tidak ditemukan: {src}")
+            sys.exit(messages.t("cli.snapshot_missing", src=src))
         if not args.force:
-            sys.exit("Restore menimpa chapters/ dan bible/. Pakai --force bila yakin.")
+            sys.exit(messages.t("cli.restore_needs_force"))
         try:
             _validasi_sumber_restore(src)
         except Exception as e:
-            sys.exit(f"Gagal memverifikasi snapshot sumber: {e}")
+            sys.exit(messages.t("cli.restore_verify_failed", galat=e))
         try:
             cadangan = buat_snapshot(akar, "sebelum-restore")
             verifikasi_snapshot(akar, cadangan)
         except Exception as e:
-            sys.exit(f"Gagal membuat snapshot cadangan sebelum restore: {e}")
+            sys.exit(messages.t("cli.restore_backup_failed", galat=e))
         for sub in SNAPSHOT_FOLDER:
             if (src / sub).exists():
                 shutil.copytree(src / sub, akar / sub, dirs_exist_ok=True)
@@ -1127,15 +1135,15 @@ def cmd_snapshot(args):
             tujuan = akar / rel
             tujuan.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src / rel, tujuan)
-        print(f"Dipulihkan dari {src.name}. Cadangan sebelumnya: {cadangan.name}")
+        print(messages.t("cli.restore_done", sumber=src.name, cadangan=cadangan.name))
         return 0
 
     try:
         dest = buat_snapshot(akar, args.label)
         verifikasi_snapshot(akar, dest)
     except Exception as e:
-        sys.exit(f"Gagal membuat snapshot: {e}")
-    print(f"Snapshot: {dest}")
+        sys.exit(messages.t("cli.snapshot_failed", galat=e))
+    print(messages.t("cli.snapshot_written", path=dest))
     return 0
 
 
@@ -1143,7 +1151,7 @@ def cmd_cold_read(args):
     cfg = muat(args.dir)
     p = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
     if not p.exists():
-        sys.exit(f"Tidak ada {p}")
+        sys.exit(messages.t("cli.no_file", path=p))
     teks = p.read_text(encoding="utf-8").strip()
     judul = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
     judul = judul.group(1) if judul else "Tanpa Judul"
@@ -1171,8 +1179,8 @@ Kutip teks untuk setiap poin. Jangan menulis ulang atau menyarankan perbaikan. S
 """
     out = cfg["_akar"] / "output" / "cold-reads" / f"bab-{int(args.bab):02d}.md"
     tulis(out, isi)
-    print(f"Cold read: {out}")
-    print("Beri berkas ini ke pembaca atau agent baru tanpa konteks lain.")
+    print(messages.t("cli.cold_read_written", path=out))
+    print(messages.t("cli.cold_read_hint"))
     return 0
 
 
@@ -1180,7 +1188,7 @@ def cmd_review(args):
     cfg = muat(args.dir)
     p = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
     if not p.exists():
-        sys.exit(f"Tidak ada {p}")
+        sys.exit(messages.t("cli.no_file", path=p))
     teks = p.read_text(encoding="utf-8")
     judul = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
     judul = judul.group(1) if judul else "Tanpa Judul"
@@ -1243,8 +1251,9 @@ def cmd_review(args):
         ]
     out = cfg["_akar"] / "output" / "review" / f"bab-{int(args.bab):02d}.md"
     tulis(out, "\n".join(baris))
-    print(f"Review: {out}")
-    print(f"{kata} kata | {m.get('rata', 0):.1f} kata/kalimat | dialog {rasio:.0f}%")
+    print(messages.t("cli.review_written", path=out))
+    print(messages.t("cli.review_summary", kata=kata, rata=f"{m.get('rata', 0):.1f}",
+                     dialog=f"{rasio:.0f}"))
     return 0
 
 
@@ -1438,26 +1447,26 @@ def cmd_cards(args):
     cfg = muat(args.dir)
     if args.plan:
         if args.all:
-            sys.exit("--plan butuh nomor bab; tidak bisa digabung dengan --all.")
+            sys.exit(messages.t("cli.plan_needs_chapter"))
         if args.bab is None:
-            sys.exit("Sebutkan nomor bab untuk --plan.")
+            sys.exit(messages.t("cli.give_chapter_plan"))
         if not 1 <= args.adegan <= 12:
-            sys.exit("--adegan harus 1-12.")
+            sys.exit(messages.t("cli.scenes_range"))
         status, out, jml, _ = _kartu_rencana(cfg, int(args.bab), args)
         if status == "ada":
-            print(f"Sudah ada: {out} (pakai --force untuk menimpa)")
+            print(messages.t("cli.exists_force", path=out))
         else:
-            print(f"Rencana adegan: {out}")
-            print(f"  {jml} adegan")
+            print(messages.t("cli.plan_written", path=out))
+            print(messages.t("cli.plan_scenes", jml=jml))
         return 0
 
     if args.all:
         nomor = [_nomor_bab(p) for p in berkas_bab(cfg)]
         if not nomor:
-            sys.exit("Tidak ada chapters/bab-*.md")
+            sys.exit(messages.t("cli.no_chapters"))
     else:
         if args.bab is None:
-            sys.exit("Sebutkan nomor bab atau pakai --all.")
+            sys.exit(messages.t("cli.give_chapter_or_all"))
         nomor = [int(args.bab)]
 
     dibuat = 0
@@ -1465,17 +1474,17 @@ def cmd_cards(args):
         status, out, jml, kata = _kartu_bab(cfg, bab, args.force)
         if status == "hilang":
             if not args.all:
-                sys.exit(f"Tidak ada {out}")
-            print(f"Lewati: {out} tidak ada")
+                sys.exit(messages.t("cli.no_file", path=out))
+            print(messages.t("cli.skip_missing", path=out))
         elif status == "ada":
-            print(f"Sudah ada: {out} (pakai --force untuk menimpa)")
+            print(messages.t("cli.exists_force", path=out))
         else:
-            print(f"Kartu adegan: {out}")
-            print(f"  {jml} adegan | {kata} kata")
+            print(messages.t("cli.cards_written", path=out))
+            print(messages.t("cli.cards_detail", jml=jml, kata=kata))
             dibuat += 1
 
     if args.all:
-        print(f"{dibuat} kartu dibuat.")
+        print(messages.t("cli.cards_count", jumlah=dibuat))
     return 0
 
 
@@ -1769,24 +1778,25 @@ def cmd_outline(args):
     cfg = muat(args.dir)
     if args.book:
         if args.all or args.bab is not None:
-            sys.exit("--book berdiri sendiri; jangan gabung dengan nomor bab atau --all.")
+            sys.exit(messages.t("cli.book_standalone"))
         status, out, jml_bab, jml_adegan, target = _outline_buku(cfg)
         if status == "kosong":
-            sys.exit("Tidak ada kartu rencana. Jalankan novel cards N --plan dulu.")
-        print(f"Outline buku: {out}")
-        target_txt = f"target {_format_angka(target)} kata" if target else "target kata belum diisi"
-        print(f"  {jml_bab} bab | {jml_adegan} adegan | {target_txt}")
+            sys.exit(messages.t("cli.no_plan_cards"))
+        print(messages.t("cli.outline_book", path=out))
+        target_txt = (messages.t("cli.target_words", nilai=_format_angka(target)) if target
+                      else messages.t("cli.target_missing"))
+        print(messages.t("cli.outline_book_detail", bab=jml_bab, adegan=jml_adegan, target=target_txt))
         return 0
 
     if args.all:
         folder = cfg["_akar"] / cfg.get("scenes", "scenes")
         berkas = sorted(folder.glob("bab-*.md"), key=_nomor_bab) if folder.exists() else []
         if not berkas:
-            sys.exit(f"Tidak ada kartu rencana di {folder}. Jalankan novel cards N --plan dulu.")
+            sys.exit(messages.t("cli.no_plan_in", folder=folder))
         nomor = [_nomor_bab(p) for p in berkas]
     else:
         if args.bab is None:
-            sys.exit("Sebutkan nomor bab atau pakai --all.")
+            sys.exit(messages.t("cli.give_chapter_or_all"))
         nomor = [int(args.bab)]
 
     dibuat = 0
@@ -1794,20 +1804,21 @@ def cmd_outline(args):
         status, out, jml, target = _outline_bab(cfg, bab)
         if status == "hilang":
             if not args.all:
-                sys.exit(f"Tidak ada {out}. Jalankan: novel cards {bab} --plan")
-            print(f"Lewati: {out} tidak ada")
+                sys.exit(messages.t("cli.missing_plan_hint", path=out, bab=bab))
+            print(messages.t("cli.skip_missing", path=out))
         elif status == "kosong":
             if not args.all:
-                sys.exit(f"{out} tidak punya kartu adegan.")
-            print(f"Lewati: {out} tidak punya kartu adegan")
+                sys.exit(messages.t("cli.no_scene_cards", path=out))
+            print(messages.t("cli.no_scene_cards_skip", path=out))
         else:
-            print(f"Outline: {out}")
-            target_txt = f"target {_format_angka(target)} kata" if target else "target kata belum diisi"
-            print(f"  {jml} adegan | {target_txt}")
+            print(messages.t("cli.outline_written", path=out))
+            target_txt = (messages.t("cli.target_words", nilai=_format_angka(target)) if target
+                          else messages.t("cli.target_missing"))
+            print(messages.t("cli.outline_detail", adegan=jml, target=target_txt))
             dibuat += 1
 
     if args.all:
-        print(f"{dibuat} outline dibuat.")
+        print(messages.t("cli.outline_count", jumlah=dibuat))
     return 0
 
 
@@ -1854,7 +1865,7 @@ def cmd_pacing(args):
     cfg = muat(args.dir)
     bab = berkas_bab(cfg)
     if not bab:
-        sys.exit("Tidak ada chapters/bab-*.md")
+        sys.exit(messages.t("cli.no_chapters"))
 
     skor, sumber = _skor_tension(cfg, args.tension)
     data = []
@@ -1977,8 +1988,9 @@ def cmd_pacing(args):
 
     out = cfg["_akar"] / cfg["output"] / "pacing.md"
     tulis(out, "\n".join(baris))
-    print(f"Pacing: {out}")
-    print(f"{len(data)} bab | {total} kata | median {median:.0f} | {adegan} adegan")
+    print(messages.t("cli.pacing_written", path=out))
+    print(messages.t("cli.pacing_detail", bab=len(data), kata=total,
+                     median=f"{median:.0f}", adegan=adegan))
     return 0
 
 
@@ -2063,10 +2075,10 @@ def cmd_check(args):
             "check.problems", jumlah=len(gagal))
         print(messages.t("check.heading", berkas=p.name, status=status))
         for g in gagal:
-            print(f"  - {g}")
+            print(messages.t("cli.check_item", teks=g))
         if not args.ringkas:
             for t in hasil["tinjau"]:
-                print(f"  tinjau: {t}")
+                print(messages.t("cli.check_review_item", teks=t))
     bolong = publishing.missing_chapters(semua)
     if not args.ringkas and bolong:
         print(messages.t("check.gap",
@@ -2080,7 +2092,7 @@ def cmd_check(args):
         if catatan:
             print(messages.t("check.riset"))
             for x in catatan:
-                print(f"  - {x}")
+                print(messages.t("cli.check_item", teks=x))
 
     print("\n" + messages.t("check.total", jumlah=total))
     return 1 if total else 0
@@ -2109,14 +2121,16 @@ def cmd_promote(args):
     except RuntimeError as e:
         sys.exit(messages.t("promote.read_failed", pesan=e))
 
-    print(f"== {draf.name} | {'OK' if hasil['ok'] else str(len(hasil['masalah'])) + ' masalah'}")
+    print(messages.t("cli.promote_heading", berkas=draf.name,
+                     status=(messages.t("cli.promote_ok") if hasil["ok"]
+                             else messages.t("cli.promote_problems", jumlah=len(hasil["masalah"])))))
     for g in hasil["masalah"]:
-        print(f"  - {g}")
+        print(messages.t("cli.check_item", teks=g))
     for t in hasil["tinjau"]:
-        print(f"  tinjau: {t}")
+        print(messages.t("cli.check_review_item", teks=t))
 
     if hasil["dialog_pendek"]:
-        print("  tinjau: dialog pendek (bukan kegagalan)")
+        print(messages.t("cli.short_dialog_note"))
 
     if not hasil["ok"] and not getattr(args, "force", False):
         sys.exit(messages.t("promote.cancelled", jumlah=len(hasil["masalah"]),
@@ -2217,7 +2231,7 @@ def cmd_context(args):
     akar = cfg["_akar"]
     bab = int(args.bab)
     if bab < 1:
-        sys.exit("Nomor bab harus 1 atau lebih.")
+        sys.exit(messages.t("cli.bab_invalid"))
 
     semua = berkas_bab(cfg)
     sebelum = [p for p in semua if _nomor_bab(p) < bab]
@@ -2350,13 +2364,12 @@ def cmd_context(args):
     else:
         out = akar / args.out / f"bab-{bab:02d}.md"
         tulis(out, teks)
-        print(f"Konteks bab {bab}: {out} ({jumlah_kata} kata)")
+        print(messages.t("cli.context_written", bab=bab, path=out, kata=jumlah_kata))
         if jumlah_kata > args.maks_kata:
-            print(f"Catatan: {jumlah_kata} kata, di atas anggaran {args.maks_kata} "
-                  "karena tiap bagian minimal 30 kata.")
+            print(messages.t("cli.context_over_budget", kata=jumlah_kata, maks=args.maks_kata))
         if dipotong:
-            print("Dipotong karena anggaran: " + ", ".join(dipotong))
-            print(f"Naikkan dengan --maks-kata (sekarang {args.maks_kata}).")
+            print(messages.t("cli.context_cut", daftar=", ".join(dipotong)))
+            print(messages.t("cli.context_raise", maks=args.maks_kata))
     return 0
 
 
@@ -2366,24 +2379,28 @@ def cmd_doctor(args):
     ok = True
     for alat in ("pandoc",):
         if shutil.which(alat):
-            print(f"ok   {alat}")
+            print(messages.t("cli.tool_ok", alat=alat))
         else:
-            print(f"GAGAL {alat} tidak ditemukan")
+            print(messages.t("cli.tool_missing", alat=alat))
             ok = False
-    print(f"{'ok  ' if DATA.exists() else 'WARN'} kbbi: {DATA.name}")
+    print(messages.t("cli.kbbi_line",
+                     tanda=messages.t("pub.status_ok") if DATA.exists() else messages.t("pub.status_warn"),
+                     nama=DATA.name))
     try:
         cfg = muat(args.dir)
         jalur_aktif = cfg.get("_paths") or project_paths.resolve_paths(cfg["_akar"])
         label_cfg = jalur_aktif.project_file.relative_to(cfg["_akar"]).as_posix()
-        print(f"ok   {label_cfg}: {cfg['title']}")
+        print(messages.t("cli.project_line", label=label_cfg, judul=cfg["title"]))
         for k in ("glossary", "timeline", "voice_card"):
             p = cfg["_akar"] / cfg[k]
-            print(f"{'ok  ' if p.exists() else 'WARN'} {k}: {p.name}")
-        print(f"ok   {len(berkas_bab(cfg))} bab")
+            print(messages.t("cli.file_line",
+                             tanda=messages.t("pub.status_ok") if p.exists() else messages.t("pub.status_warn"),
+                             kunci=k, nama=p.name))
+        print(messages.t("cli.chapters_count", jumlah=len(berkas_bab(cfg))))
         publishing.cek(cfg)
     except SystemExit:
         ok = False
-    print("Siap." if ok else "Perbaiki item di atas.")
+    print(messages.t("cli.ready") if ok else messages.t("cli.fix_items"))
     return 0 if ok else 1
 
 
@@ -2420,277 +2437,269 @@ def _jalankan(args):
     return hasil if isinstance(hasil, int) else 0
 
 
-def _lang_global(argumen):
-    """Read --lang only when it comes before the subcommand.
+def _global_opts(argumen):
+    """Read --lang and --dir only when they come before the subcommand.
 
-    `init` and `adopsi` reuse the name for the book language, so a `--lang`
+    `init` and `adopsi` reuse `--lang` for the book language, so a `--lang`
     after the subcommand must not change terminal messages.
     """
-    nilai = []
-    i = 0
+    bahasa, folder, i = None, None, 0
     while i < len(argumen):
         a = argumen[i]
         if a.startswith("--lang="):
-            nilai.append(a.split("=", 1)[1])
-        elif a == "--lang" and i + 1 < len(argumen):
-            nilai.append(argumen[i + 1])
+            bahasa = a.split("=", 1)[1]
+        elif a.startswith("--dir="):
+            folder = a.split("=", 1)[1]
+        elif a in ("--lang", "--dir") and i + 1 < len(argumen):
+            if a == "--lang":
+                bahasa = argumen[i + 1]
+            else:
+                folder = argumen[i + 1]
             i += 1
-        elif a.startswith("-"):
-            if a == "--dir" and i + 1 < len(argumen):
-                i += 1
-        else:
-            return nilai[0] if nilai else None
+        elif not a.startswith("-"):
+            break
         i += 1
-    return nilai[0] if nilai else None
+    return bahasa, folder
 
 
 def main(argv=None):
+    argumen = list(sys.argv[1:] if argv is None else argv)
+    bahasa, folder = _global_opts(argumen)
+    messages.begin(bahasa)
+    messages.use_project(messages.project_language(folder or "."))
     ap = argparse.ArgumentParser(
         prog="novel",
-        description="Novel Co-Writer: bible, pemeriksa suara dan fakta, kit, dan ekspor.",
+        description=messages.t("help.main.description"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "Contoh:\n"
-            "  novel init ./buku --title \"Judul\" --author \"Nama\"\n"
-            "  novel check\n"
-            "  novel build\n"
-            "  novel report"
+            messages.t("help.main.epilog")
         ),
     )
-    ap.add_argument("--dir", default=".", help="akar proyek novel (default: direktori saat ini)")
-    ap.add_argument("--lang", help="bahasa pesan terminal: id atau en "
-                                   "(default: NOVEL_LANG, lalu language di .ncw/project.json atau novel.json)")
+    ap.add_argument("--dir", default=".", help=messages.t("help.main.dir"))
+    ap.add_argument("--lang", help=messages.t("help.main.lang"))
     ap.add_argument("--version", action="version", version=f"novel-co-writer {VERSI}")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    # ponytail: rename the default positional group so section order is unchanged.
+    ap._positionals.title = messages.t("help.main.commands")
 
     p = sub.add_parser(
         "init",
-        help="buat proyek novel baru",
-        description="Membuat struktur proyek, .ncw/ berisi konfigurasi, dan template bible.",
-        epilog="Contoh: novel init ./buku --title \"Judul\" --author \"Nama\" --lang id",
+        help=messages.t("help.init.help"),
+        description=messages.t("help.init.description"),
+        epilog=messages.t("help.init.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("folder", help="folder tujuan; harus kosong atau belum ada")
-    p.add_argument("--title", required=True, help="judul novel")
-    p.add_argument("--author", required=True, help="nama penulis")
-    p.add_argument("--lang", default="id", help="kode bahasa (default: id)")
-    p.add_argument("--date", default="2026-01-01", help="tanggal mulai atau terbit (YYYY-MM-DD)")
+    p.add_argument("folder", help=messages.t("help.init.folder"))
+    p.add_argument("--title", required=True, help=messages.t("help.init.title"))
+    p.add_argument("--author", required=True, help=messages.t("help.init.author"))
+    p.add_argument("--lang", default="id", help=messages.t("help.init.lang"))
+    p.add_argument("--date", default="2026-01-01", help=messages.t("help.init.date"))
     p.add_argument("--vendored", action="store_true",
-                   help="salin kode dan data ke proyek agar bisa jalan tanpa pemasangan")
+                   help=messages.t("help.init.vendored"))
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser(
         "adopsi",
-        help="pakai folder proyek lama tanpa konfigurasi",
-        description=("Membuat .ncw/ (project.json, codex.json, publishing.json) untuk "
-                     "folder yang sudah berisi chapters/ atau bible/, tanpa mengubah naskah."),
-        epilog='Contoh: novel adopsi ~/novel/buku-lama --author "Nama"',
+        help=messages.t("help.adopsi.help"),
+        description=(messages.t("help.adopsi.description")),
+        epilog=messages.t("help.adopsi.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("folder", nargs="?", default=".",
-                   help="folder proyek lama (default: direktori saat ini)")
-    p.add_argument("--title", help="judul; default dibaca dari outline.md atau nama folder")
-    p.add_argument("--author", help="penulis; default dari skrip build atau 'Penulis'")
-    p.add_argument("--lang", default="id", help="kode bahasa (default: id)")
-    p.add_argument("--date", help="tanggal ISO (default: hari ini)")
+                   help=messages.t("help.adopsi.folder"))
+    p.add_argument("--title", help=messages.t("help.adopsi.title"))
+    p.add_argument("--author", help=messages.t("help.adopsi.author"))
+    p.add_argument("--lang", default="id", help=messages.t("help.adopsi.lang"))
+    p.add_argument("--date", help=messages.t("help.adopsi.date"))
     p.set_defaults(func=cmd_adopsi)
 
     p = sub.add_parser(
         "migrate-ncw",
-        help="pindahkan proyek lama ke direktori .ncw/",
-        description=("Memindahkan novel.json, publishing.json, dan riwayat ke dalam "
-                     ".ncw/ agar konfigurasi ikut pindah bersama folder buku. "
-                     "Proyek yang sudah memakai .ncw/ ditolak."),
-        epilog="Contoh: novel migrate-ncw   |   novel migrate-ncw ~/novel/buku --dry-run",
+        help=messages.t("help.migrate-ncw.help"),
+        description=(messages.t("help.migrate-ncw.description")),
+        epilog=messages.t("help.migrate-ncw.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("folder", nargs="?", default=".",
-                   help="akar proyek lama (default: direktori saat ini)")
+                   help=messages.t("help.migrate-ncw.folder"))
     p.add_argument("--dry-run", action="store_true",
-                   help="tampilkan rencana migrasi tanpa menulis apa pun")
+                   help=messages.t("help.migrate-ncw.dry-run"))
     p.set_defaults(func=cmd_migrate_ncw)
 
     p = sub.add_parser(
         "build",
-        help="bangun md, docx, epub",
-        description="Menghasilkan output/buku.md, buku.docx, dan buku.epub dari chapters/.",
-        epilog="Butuh pandoc. Sampul dan materi depan diambil dari publishing.json.",
+        help=messages.t("help.build.help"),
+        description=messages.t("help.build.description"),
+        epilog=messages.t("help.build.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_build)
 
     p = sub.add_parser(
         "check",
-        help="cek voice dan fakta",
-        description="Memeriksa ritme, kata terlarang, KBBI/EYD, dan fakta di semua bab.",
-        epilog="Kode keluar 1 bila ada kegagalan. Catatan tidak menggagalkan.",
+        help=messages.t("help.check.help"),
+        description=messages.t("help.check.description"),
+        epilog=messages.t("help.check.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--ringkas", action="store_true", help="hanya tampilkan bab yang bermasalah")
+    p.add_argument("--ringkas", action="store_true", help=messages.t("help.check.ringkas"))
     p.set_defaults(func=cmd_check)
 
     p = sub.add_parser(
         "compare",
-        help="bandingkan dua versi",
-        description="Membandingkan kata, metrik, dialog, angka, dan nama antara dua berkas.",
-        epilog="Contoh: novel compare chapters/bab-06.md drafts/bab-06-baru.md --ketat",
+        help=messages.t("help.compare.help"),
+        description=messages.t("help.compare.description"),
+        epilog=messages.t("help.compare.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("lama", help="berkas versi lama")
-    p.add_argument("baru", help="berkas versi baru")
-    p.add_argument("--ketat", action="store_true", help="gagal bila dialog berubah atau panjang di luar 90-110%%")
-    p.add_argument("--maks", type=int, default=12, help="batas baris yang ditampilkan (default: 12)")
+    p.add_argument("lama", help=messages.t("help.compare.lama"))
+    p.add_argument("baru", help=messages.t("help.compare.baru"))
+    p.add_argument("--ketat", action="store_true", help=messages.t("help.compare.ketat"))
+    p.add_argument("--maks", type=int, default=12, help=messages.t("help.compare.maks"))
     p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser(
         "kit",
-        help="buat kerangka kit menulis ulang",
-        description="Membuat rewrite-kit/bab-N.md berisi beat kosong, dialog, angka, dan nama.",
-        epilog="Lengkapi beat dan larangan sebelum diberikan ke penulis.",
+        help=messages.t("help.kit.help"),
+        description=messages.t("help.kit.description"),
+        epilog=messages.t("help.kit.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", type=int, help="nomor bab, misalnya 6")
-    p.add_argument("--force", action="store_true", help="timpa kit yang sudah ada")
+    p.add_argument("bab", type=int, help=messages.t("help.kit.bab"))
+    p.add_argument("--force", action="store_true", help=messages.t("help.kit.force"))
     p.set_defaults(func=cmd_kit)
 
     p = sub.add_parser(
         "doctor",
-        help="cek prasyarat",
-        description="Memeriksa pandoc, novel.json, bible, sampul, epubcheck, dan mesin PDF.",
-        epilog="Peringatan tidak menggagalkan. Hanya pandoc dan novel.json yang wajib.",
+        help=messages.t("help.doctor.help"),
+        description=messages.t("help.doctor.description"),
+        epilog=messages.t("help.doctor.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.set_defaults(func=cmd_doctor)
 
     p = sub.add_parser(
         "riset",
-        help="ledger dan brief riset",
-        description="Menampilkan ringkasan ledger riset, atau membuat brief untuk satu bab.",
-        epilog="Contoh: novel riset 13   |   novel riset",
+        help=messages.t("help.riset.help"),
+        description=messages.t("help.riset.description"),
+        epilog=messages.t("help.riset.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", nargs="?", type=int, help="nomor bab untuk membuat brief")
-    p.add_argument("--force", action="store_true", help="timpa brief yang sudah ada")
+    p.add_argument("bab", nargs="?", type=int, help=messages.t("help.riset.bab"))
+    p.add_argument("--force", action="store_true", help=messages.t("help.riset.force"))
     p.set_defaults(func=cmd_riset)
 
     p = sub.add_parser(
         "snapshot",
-        help="snapshot dan restore",
-        description="Menyimpan salinan chapters/ dan bible/ ke revisions/, atau memulihkannya.",
-        epilog="Contoh: novel snapshot --label sebelum-revisi   |   novel snapshot --list",
+        help=messages.t("help.snapshot.help"),
+        description=messages.t("help.snapshot.description"),
+        epilog=messages.t("help.snapshot.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--list", action="store_true", help="tampilkan daftar snapshot")
-    p.add_argument("--restore", metavar="NAMA", help="pulihkan snapshot berdasarkan nama")
-    p.add_argument("--force", action="store_true", help="izinkan restore menimpa berkas")
-    p.add_argument("--label", help="label tambahan untuk nama snapshot")
+    p.add_argument("--list", action="store_true", help=messages.t("help.snapshot.list"))
+    p.add_argument("--restore", metavar="NAMA", help=messages.t("help.snapshot.restore"))
+    p.add_argument("--force", action="store_true", help=messages.t("help.snapshot.force"))
+    p.add_argument("--label", help=messages.t("help.snapshot.label"))
     p.set_defaults(func=cmd_snapshot)
 
     p = sub.add_parser(
         "cold-read",
-        help="siapkan bacaan untuk pembaca baru",
-        description="Membuat berkas berisi teks bab dan pertanyaan untuk pembaca tanpa konteks.",
-        epilog="Contoh: novel cold-read 13",
+        help=messages.t("help.cold-read.help"),
+        description=messages.t("help.cold-read.description"),
+        epilog=messages.t("help.cold-read.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", type=int, help="nomor bab")
+    p.add_argument("bab", type=int, help=messages.t("help.cold-read.bab"))
     p.set_defaults(func=cmd_cold_read)
 
     p = sub.add_parser(
         "review",
-        help="checklist dan metrik review bab",
-        description="Membuat checklist struktur, prosa, kontinuitas, dan tension map untuk satu bab.",
-        epilog="Contoh: novel review 13",
+        help=messages.t("help.review.help"),
+        description=messages.t("help.review.description"),
+        epilog=messages.t("help.review.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", type=int, help="nomor bab")
+    p.add_argument("bab", type=int, help=messages.t("help.review.bab"))
     p.set_defaults(func=cmd_review)
 
     p = sub.add_parser(
         "cards",
-        help="kartu adegan untuk naskah atau rencana",
-        description="Memecah bab menjadi adegan, atau membuat kartu rencana sebelum bab ditulis.",
-        epilog="Contoh: novel cards 13   |   novel cards 13 --plan --adegan 4 --judul \"Hujan\"",
+        help=messages.t("help.cards.help"),
+        description=messages.t("help.cards.description"),
+        epilog=messages.t("help.cards.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", nargs="?", type=int, help="nomor bab")
-    p.add_argument("--all", action="store_true", help="buat kartu untuk semua bab")
-    p.add_argument("--plan", action="store_true", help="buat kartu rencana di scenes/, tanpa naskah")
-    p.add_argument("--adegan", type=int, default=3, help="jumlah kartu rencana (default: 3)")
-    p.add_argument("--judul", help="judul bab untuk kartu rencana")
-    p.add_argument("--force", action="store_true", help="timpa kartu yang sudah ada")
+    p.add_argument("bab", nargs="?", type=int, help=messages.t("help.cards.bab"))
+    p.add_argument("--all", action="store_true", help=messages.t("help.cards.all"))
+    p.add_argument("--plan", action="store_true", help=messages.t("help.cards.plan"))
+    p.add_argument("--adegan", type=int, default=3, help=messages.t("help.cards.adegan"))
+    p.add_argument("--judul", help=messages.t("help.cards.judul"))
+    p.add_argument("--force", action="store_true", help=messages.t("help.cards.force"))
     p.set_defaults(func=cmd_cards)
 
     p = sub.add_parser(
         "outline",
-        help="ringkas kartu rencana menjadi outline bab",
-        description="Menggabungkan kartu di scenes/bab-NN.md menjadi satu halaman outline.",
-        epilog="Contoh: novel outline 13   |   novel outline --all",
+        help=messages.t("help.outline.help"),
+        description=messages.t("help.outline.description"),
+        epilog=messages.t("help.outline.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", nargs="?", type=int, help="nomor bab")
-    p.add_argument("--all", action="store_true", help="buat outline untuk semua kartu rencana")
-    p.add_argument("--book", action="store_true", help="gabungkan semua kartu menjadi outline buku")
+    p.add_argument("bab", nargs="?", type=int, help=messages.t("help.outline.bab"))
+    p.add_argument("--all", action="store_true", help=messages.t("help.outline.all"))
+    p.add_argument("--book", action="store_true", help=messages.t("help.outline.book"))
     p.set_defaults(func=cmd_outline)
 
     p = sub.add_parser(
         "pacing",
-        help="blueprint pacing seluruh buku",
-        description="Membuat tabel panjang bab, adegan, dialog, kurva tension, dan grid struktur.",
-        epilog="Contoh: novel pacing   |   novel pacing --tension bible/tension.md",
+        help=messages.t("help.pacing.help"),
+        description=messages.t("help.pacing.description"),
+        epilog=messages.t("help.pacing.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--tension", metavar="BERKAS", help="berkas skor tension (default: bible/tension.md)")
+    p.add_argument("--tension", metavar="BERKAS", help=messages.t("help.pacing.tension"))
     p.set_defaults(func=cmd_pacing)
 
     p = sub.add_parser(
         "context",
-        help="paket konteks untuk menulis satu bab",
+        help=messages.t("help.context.help"),
         description=(
-            "Menyusun satu berkas konteks untuk bab N: kanon, timeline sampai N, voice card, "
-            "benang terbuka, rencana bab, dan jejak bab sebelumnya."
+            messages.t("help.context.description")
         ),
         epilog=(
-            "Contoh: novel context 13\n"
-            "        novel context 13 --maks-kata 2000\n"
-            "        novel context 13 --cetak"
+            messages.t("help.context.epilog")
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", type=int, help="nomor bab yang akan ditulis")
+    p.add_argument("bab", type=int, help=messages.t("help.context.bab"))
     p.add_argument("--maks-kata", type=int, default=1200,
-                   help="anggaran kata paket konteks (default: 1200)")
+                   help=messages.t("help.context.maks-kata"))
     p.add_argument("--out", default="output/konteks",
-                   help="folder keluaran (default: output/konteks)")
-    p.add_argument("--cetak", action="store_true", help="cetak ke layar, tanpa menulis berkas")
+                   help=messages.t("help.context.out"))
+    p.add_argument("--cetak", action="store_true", help=messages.t("help.context.cetak"))
     p.set_defaults(func=cmd_context)
 
     p = sub.add_parser(
         "promote",
-        help="validasi dan promosikan draf ke chapters/",
+        help=messages.t("help.promote.help"),
         description=(
-            "Memeriksa fakta dan KBBI pada drafts/bab-NN.md, membuat snapshot "
-            "terverifikasi, lalu mempromosikannya ke chapters/bab-NN.md. Saran gaya "
-            "hanya ditampilkan; pakai --strict-voice untuk menjadikannya gerbang."
+            messages.t("help.promote.description")
         ),
-        epilog="Contoh: novel promote 13   |   novel promote 13 --strict-voice   |   "
-               "novel promote 13 --force",
+        epilog=messages.t("help.promote.epilog"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", type=int, help="nomor bab yang akan dipromosikan")
+    p.add_argument("bab", type=int, help=messages.t("help.promote.bab"))
     p.add_argument("--strict-voice", action="store_true",
-                   help="perlakukan saran gaya (ritme, em dash, kurung, kapital) sebagai galat")
+                   help=messages.t("help.promote.strict-voice"))
     p.add_argument("--force", action="store_true",
-                   help="tetap promosikan meski ada temuan check (tidak disarankan)")
+                   help=messages.t("help.promote.force"))
     p.set_defaults(func=cmd_promote)
 
     publishing.register(sub)
     detect.register(sub)
     writer.register(sub)
 
-    args = ap.parse_args(argv)
-    args.message_lang = messages.begin(
-        _lang_global(sys.argv[1:] if argv is None else argv))
+    args = ap.parse_args(argumen)
+    args.message_lang = bahasa
     return _jalankan(args)
 
 def run(argv=None):
@@ -2715,12 +2724,12 @@ def run(argv=None):
                 print(pesan, file=sys.stderr)
                 kode = 1
         except TimeoutError as e:
-            print(f"Gagal: {e}", file=sys.stderr)
+            print(messages.t("cli.error_prefix", galat=e), file=sys.stderr)
             kode = 1
         except BrokenPipeError:
             kode = 2
         except (OSError, shutil.Error, RuntimeError) as e:
-            print(f"Gagal: {e}", file=sys.stderr)
+            print(messages.t("cli.error_prefix", galat=e), file=sys.stderr)
             kode = 1
     return int(kode or 0), keluar.getvalue(), galat.getvalue()
 

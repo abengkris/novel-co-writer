@@ -1089,34 +1089,26 @@ def panggil_aman(chat, konf, timeout=None):
 def register(sub):
     p = sub.add_parser(
         "write",
-        help="tulis draf bab lewat LLM (opsional)",
+        help=messages.t("help.write.help"),
         description=(
-            "Satu panggilan LLM OpenAI-compatible untuk menghasilkan draf satu bab "
-            "di drafts/bab-NN.md. Tidak pernah menulis ke chapters/."
+            messages.t("help.write.description")
         ),
         epilog=(
-            "Butuh LLM_API_KEY. Konfigurasi: env, ~/.config/novel-co-writer/env, .env proyek.\n"
-            "Contoh: novel write 13\n"
-            "        novel write 13 --dry-run\n"
-            "        novel write 13 --model gpt-4.1-mini --maks-kata 900\n"
-            "        novel write 13 --maks-token 8000   # model penalaran\n"
+            messages.t("help.write.epilog")
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("bab", type=int, help="nomor bab yang akan ditulis")
+    p.add_argument("bab", type=int, help=messages.t("help.write.bab"))
     p.add_argument("--maks-kata", type=int, default=MAKS_KATA_BAWAAN,
-                   help=f"anggaran konteks (default: {MAKS_KATA_BAWAAN})")
-    p.add_argument("--target", type=int, default=1500, help="target kata bab (default: 1500)")
+                   help=messages.t("help.write.maks-kata", default=MAKS_KATA_BAWAAN))
+    p.add_argument("--target", type=int, default=1500, help=messages.t("help.write.target"))
     p.add_argument("--maks-token", type=int, default=0, dest="maks_token",
-                   help=("anggaran max_tokens (default: otomatis ~2,2x target). "
-                         "Naikkan untuk model penalaran yang menghabiskan token "
-                         "sebelum menulis naskah"))
+                   help=(messages.t("help.write.maks-token")))
     p.add_argument("--coba", type=int, default=3,
-                   help=("jumlah percobaan bila balasan kosong; model penalaran "
-                         "kadang memakai seluruh anggaran untuk berpikir (default: 3)"))
-    p.add_argument("--model", default="", help="override model dari konfigurasi")
+                   help=(messages.t("help.write.coba")))
+    p.add_argument("--model", default="", help=messages.t("help.write.model"))
     p.add_argument("--dengan-skill", action="store_true",
-                   help="sertakan SKILL.md sebagai system prompt tambahan")
+                   help=messages.t("help.write.dengan-skill"))
     p.add_argument("--dry-run", action="store_true",
-                   help="hitung prompt tanpa memanggil API")
+                   help=messages.t("help.write.dry-run"))
     p.set_defaults(func=cmd_write)
