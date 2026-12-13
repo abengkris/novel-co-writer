@@ -4,166 +4,205 @@
 
 # Novel Co-Writer
 
-English quickstart: [`README.en.md`](README.en.md).
+A toolkit for writing a novel consistently: a split story bible, automatic voice and fact checks, rewrite kits, and export to Markdown, DOCX, and EPUB.
 
-Alat untuk menulis novel secara konsisten: bible terpisah, pemeriksa suara dan fakta, kit menulis ulang, dan ekspor ke Markdown, DOCX, EPUB.
+## Requirements
 
-## Pasang
+- Python 3.9+
+- `pandoc`
+- Optional: `epubcheck` and Java for EPUB validation
+- Optional: xelatex, lualatex, or tectonic for print PDF
 
-Salin folder ini ke direktori skill agent, atau pakai langsung:
+## Install
+
+```bash
+git clone <url> novel-co-writer
+cd novel-co-writer
+./install.sh
+```
+
+Or use it straight from the checkout, with no install step:
 
 ```bash
 python3 novel.py --help
 ```
 
-Butuh Python 3.9+ dan `pandoc`.
+### MCP Market and the skill folder
 
-## MCP Market dan folder skill
-
-Akar repo adalah sumber proyek. Paket skill yang bisa diimpor MCP Market ada di:
+The repo root is the source project. The importable skill package lives in:
 
 ```text
 skills/novel-co-writer/
 ```
 
-Impor lewat GitHub dengan URL:
+Import it over GitHub with:
 
 ```text
 https://github.com/abengkris/novel-co-writer/tree/main/skills/novel-co-writer
 ```
 
-Ada salinan yang sama di `.claude/skills/novel-co-writer/` untuk Claude Code. Keduanya dihasilkan dari akar repo oleh `scripts/sync_skill.py`.
+The same package is mirrored at `.claude/skills/novel-co-writer/` for Claude Code. Both are generated from the repo root by `scripts/sync_skill.py`.
 
-Folder skill berisi `SKILL.md` di akarnya. Jangan menunjuk ke akar repo untuk import skill.
+The skill folder has `SKILL.md` at its root. Do not point an import at the repo root.
 
-`chapters/`, `bible/`, `assets/`, `output/`, dan `scenes/` adalah folder **proyek novel** yang dibuat oleh `novel init`. Folder itu tidak ada di paket skill, kecuali sebagai template di `templates/` dan contoh di `examples/`.
+`chapters/`, `bible/`, `assets/`, `output/`, and `scenes/` are **novel-project** folders created by `novel init`. They are not part of the skill package, except as templates in `templates/` and examples in `examples/`.
 
-## Pasang ke agent
+### Install into an agent
 
-| Agent | Perintah |
+| Agent | Command |
 |---|---|
 | OpenCode | `./install.sh ~/.config/opencode/skills` |
 | Claude Code | `./install.sh ~/.claude/skills` |
 | Hermes | `./install.sh ~/.hermes/skills/creative` |
-| Agent lain | salin `skills/novel-co-writer/` ke folder skill |
+| Other agents | copy `skills/novel-co-writer/` into your skills directory |
 
-`SKILL.md` adalah format Agent Skills, bukan format khusus Claude. Isi paketnya sama untuk semua agent.
+`SKILL.md` follows the Agent Skills format, not a Claude-only one. The package contents are the same for every agent.
 
-### Pasang lewat Skills Hub Hermes
+#### Install through the Hermes Skills Hub
 
 ```bash
 hermes skills install abengkris/novel-co-writer/skills/novel-co-writer
 ```
 
-Pakai identifier GitHub tiga bagian itu, bukan URL `SKILL.md` mentah. Pemasangan lewat URL langsung hanya mengambil `SKILL.md` beserta `references/`, `templates/`, `scripts/`, dan `assets/` yang ditautkan, sedangkan paket ini butuh `novel.py`, `data/`, dan `docs/` di akar folder skill. Identifier GitHub mengunduh seluruh isi folder skill, jadi CLI-nya ikut terpasang.
+Use that three-part GitHub identifier, not a raw `SKILL.md` URL: the URL path only fetches `SKILL.md` plus the `references/`, `templates/`, `scripts/`, and `assets/` files it links to, while this package also needs `novel.py`, `data/`, and `docs/` beside `SKILL.md`. The GitHub identifier downloads the whole skill directory, so the CLI comes with it.
 
-## Web UI
-
-Web UI adalah app bundle: tidak ikut paket skill, dipasang dari repo atau pip.
+Or clone straight into a skills directory:
 
 ```bash
-python3 webui.py --dir ./buku --port 8080
-# buka http://127.0.0.1:8080/
+git clone <url> ~/.config/opencode/skills/novel-co-writer
 ```
 
-Web UI berjalan lokal dari repo atau pip: membaca bab, menyunting berkas yang
-diizinkan (dengan cek `if_match` dan riwayat versi), memicu perintah berat sebagai
-**background job** yang bisa dipantau dan dibatalkan (termasuk `write` opsional), dan
-menjalankan `check`. Saat di-bind ke luar `127.0.0.1`, server mewajibkan token Bearer
-(minimal 16 karakter). Detail endpoint, token, job, dan batasan ada di
-`docs/webui/serve.md`; cara mengeksposnya dengan aman (TLS/reverse-proxy, systemd) di
-`docs/webui/deploy.md`; rencana lengkapnya di `docs/webui/roadmap.md`.
-
-## Pasang lewat pip
+### Install from pip
 
 ```bash
-pip install novel-co-writer       # dari PyPI
-pip install -e .                  # dari klon repo: modul mengikuti repo
+pip install novel-co-writer       # from PyPI
+pip install -e .                  # from a checkout: modules follow the repo
 novel --help
 ```
 
-Pasang di dalam virtual environment; Debian/Ubuntu menolak `pip install` ke
-Python sistem (`EXTERNALLY-MANAGED`). Kalau versi terbaru belum terbit di PyPI,
-pasang langsung dari tag Git:
+Install inside a virtual environment; Debian/Ubuntu rejects `pip install` into
+the system Python (`EXTERNALLY-MANAGED`). If the newest version is not on PyPI
+yet, install straight from a Git tag:
 
 ```bash
-pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.37.0"
+pip install "git+https://github.com/abengkris/novel-co-writer.git@v2.38.0"
 ```
 
-Cara utama tetap `./install.sh` atau menjalankan `novel.py` langsung. Pemasangan pip berguna untuk memakai perintah `novel` dari mana saja.
+`./install.sh` and running `novel.py` directly remain the primary paths. A pip install is how you get the `novel` command anywhere.
 
-## Mulai
+## Quick start
 
 ```bash
-novel init ./novel-baru --title "Judul" --author "Nama" --lang id
-cd novel-baru
+novel init ./my-novel --title "Title" --author "Name" --lang en
+cd my-novel
 novel doctor
 ```
 
-Dari clone repo tanpa pemasangan, ganti `novel` dengan
-`python3 /path/ke/novel-co-writer/novel.py --dir .`. Kode tidak disalin ke proyek;
-`init --vendored` memilih proyek mandiri.
+From a checkout without installing, replace `novel` with
+`python3 /path/to/novel-co-writer/novel.py --dir .`. The code is not copied into
+the project; `init --vendored` selects a standalone project.
 
-Isi `bible/`, tulis `chapters/bab-01.md`, lalu:
+Fill in `bible/`, write `chapters/bab-01.md`, then:
 
 ```bash
 novel check
 novel build
 ```
 
-Hasil ada di `output/`.
+Output lands in `output/`.
 
-## Perintah
+## Web UI
 
-| Perintah | Fungsi |
+The Web UI is an app bundle: it is not part of the skill package, and is installed from the repo or pip.
+
+```bash
+python3 webui.py --dir ./buku --port 8080
+# open http://127.0.0.1:8080/
+```
+
+It runs locally from the repo or pip: it reads chapters, edits the files it is
+allowed to (with an `if_match` check and version history), runs heavy commands as
+**background jobs** you can watch and cancel (including the optional `write`), and
+runs `check`. When bound outside `127.0.0.1`, the server requires a Bearer token
+(at least 16 characters). Endpoints, tokens, jobs, and limits are in
+`docs/webui/serve.md`; exposing it safely (TLS/reverse proxy, systemd) in
+`docs/webui/deploy.md`; the full plan in `docs/webui/roadmap.md`.
+
+## Commands
+
+| Command | Purpose |
 |---|---|
-| `init` | Buat proyek baru |
-| `doctor` | Cek prasyarat |
-| `check` | Cek fakta dan ejaan; saran gaya terpisah |
-| `build` | Hasilkan md, docx, epub |
-| `compare` | Bandingkan dua versi |
-| `kit` | Kerangka kit menulis ulang |
-| `snapshot` | Snapshot dan restore |
-| `cold-read` | Berkas untuk pembaca baru |
-| `review` | Checklist review bab |
-| `cards` | Kartu adegan dan rencana |
-| `outline` | Outline bab dan seluruh buku |
-| `pacing` | Pacing blueprint seluruh buku |
-| `context` | Paket konteks untuk menulis satu bab |
-| `pitch` | Logline, blurb, sinopsis, query |
-| `package` | Materi depan dan belakang (`--force` untuk menimpa) |
-| `report` | Laporan naskah |
-| `validate` | Validasi EPUB |
-| `pdf` | PDF cetak |
-| `serial` | Paket serial per platform di `output/serial/<profil>/` (Markdown, HTML, teks, PDF; `--force` untuk menimpa) |
-| `promote` | Pindahkan draf ke `chapters/` setelah dicek |
-| `write` | Draf bab lewat LLM (opsional, ke `drafts/`) |
+| `init` | Create a project from templates |
+| `doctor` | Check pandoc, config, bible, cover, epubcheck |
+| `check` | Voice, fact, and KBBI/EYD checks; style notes are separate |
+| `build` | Produce Markdown, DOCX, EPUB |
+| `compare` | Compare two chapter versions |
+| `kit` | Scaffold a rewrite kit |
+| `snapshot` | Back up and restore chapters and bible |
+| `cold-read` | Prepare a blind reader copy |
+| `review` | Chapter review checklist |
+| `cards` | Scene cards and pre-draft planning |
+| `outline` | Chapter and book outlines from cards |
+| `pacing` | Book-level pacing blueprint |
+| `context` | Context pack for writing one chapter |
+| `pitch` | Logline, blurb, synopsis, query |
+| `package` | Generate front and back matter (`--force` to overwrite) |
+| `report` | Manuscript report |
+| `validate` | Validate EPUB with epubcheck |
+| `pdf` | Print PDF with trim and margins |
+| `serial` | Per-platform serial packages in `output/serial/<profile>/` (Markdown, HTML, text, PDF; `--force` to overwrite) |
+| `promote` | Move a draft into `chapters/` after it is checked |
+| `write` | Draft a chapter through an LLM (optional, into `drafts/`) |
 
-## Dokumentasi
+## Structure
 
-- `docs/roadmap.md`: arah produk 2.31 sampai 3.0 dan kriteria siap pakai.
-- `docs/install.md`: pasang di OpenCode, Claude Code, Claude.ai, Hermes, dan agent lain.
-- `docs/commands.md`: referensi semua perintah.
-- `docs/cold-read.md`: cold read untuk pembaca baru.
-- `docs/revision.md`: checklist review, tension map, dan snapshot.
-- `docs/pitch.md`: logline, sinopsis, dan query letter.
-- `docs/planning.md`: kartu adegan, kurva tension, dan pacing blueprint.
-- `docs/publishing.md`: field `.ncw/publishing.json`, sampul, ISBN, cetak.
-- `docs/serial.md`: paket per platform dan panduan tempel ke Wattpad, Karyakarsa, WebNovel, RoyalRoad.
+```
+.ncw/project.json   project config (novel.json in a legacy project)
+.ncw/publishing.json  ISBN, publisher, BISAC, trim, cover
+.ncw/codex.json     characters, locations, lore
+chapters/bab-01.md
+bible/              timeline, glossary, plot threads, voice, characters, world
+assets/epub.css
+allowlist.txt
+```
+
+## What the checks do
+
+The voice check reads the Voice Card and verifies rhythm, banned words, point of view, and mechanics. The fact check reads the glossary and timeline, flags forbidden variants, and reports amounts missing from the bible. The KBBI/EYD check uses a bundled wordlist; non-standard words fail in narration and only produce notes in dialogue.
+
+## Language
+
+Code, comments, docstrings, and documentation are English. Terminal messages and
+the Web UI stay bilingual (`id`/`en`) and read their text from
+`data/messages/{id,en}.json`; `--lang` or `NOVEL_LANG` picks the terminal
+language. The KBBI/EYD wordlist and references are Indonesian, because they
+describe Indonesian usage.
+
+## Documentation
+
+- `docs/roadmap.md`: product direction from 2.31 to 3.0 and the ready-to-use criteria.
+- `docs/install.md`: install in OpenCode, Claude Code, Claude.ai, Hermes, and other agents.
+- `docs/commands.md`: reference for every command.
+- `docs/cold-read.md`: cold read for a new reader.
+- `docs/revision.md`: review checklist, tension map, and snapshots.
+- `docs/pitch.md`: logline, synopsis, and query letter.
+- `docs/planning.md`: scene cards, tension curve, and pacing blueprint.
+- `docs/publishing.md`: `.ncw/publishing.json` fields, cover, ISBN, print.
+- `docs/serial.md`: per-platform packages and paste guides for Wattpad, Karyakarsa, WebNovel, RoyalRoad.
 - `docs/troubleshooting.md`: pandoc, epubcheck, LaTeX, pip.
-- `docs/architecture.md`: peta berkas dan cara menambah fitur.
-- `docs/riset.md`: ledger riset dan aturan sumber.
-- `docs/detect.md`: deteksi AI Pangram lewat API dan MCP. Eksperimen saja: bahasa Indonesia belum didukung, jadi skornya tidak dipakai sebagai putusan.
-- `docs/webui/serve.md`: endpoint Web UI, token, job (timeout/pembatalan), dan batasan.
-- `docs/webui/deploy.md`: mengekspos Web UI dengan aman (TLS/reverse-proxy, systemd, token).
-- `CONTRIBUTING.md`: aturan kontribusi dan cara menjalankan unit test + smoke test.
-- `ATTRIBUTION.md`: sumber KBBI, EYD, dan alat eksternal.
+- `docs/architecture.md`: file map and how to add a feature.
+- `docs/riset.md`: research ledger and source rules.
+- `docs/detect.md`: AI detection through the Pangram API and MCP. Experimental only: Indonesian is not supported, so the score is not a verdict.
+- `docs/webui/serve.md`: Web UI endpoints, tokens, jobs (timeout/cancel), and limits.
+- `docs/webui/deploy.md`: exposing the Web UI safely (TLS/reverse proxy, systemd, tokens).
+- `CONTRIBUTING.md`: contribution rules and how to run the unit and smoke tests.
+- `ATTRIBUTION.md`: sources for KBBI, EYD, and external tools.
 
-## Prinsip
+## Principles
 
-- Bible adalah canon.
-- Satu fakta, satu tempat.
-- Penulis memutuskan, agent mengerjakan.
-- Tidak ada trik mengecoh detektor.
+- The bible is canon.
+- One fact, one place.
+- The author decides, the agent does the work.
+- No tricks to fool detectors.
 
-Lisensi MIT.
+MIT licensed.

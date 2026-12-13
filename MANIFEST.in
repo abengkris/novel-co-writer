@@ -5,7 +5,6 @@
 
 # Dokumentasi & metadata proyek di akar repo.
 include README.md
-include README.en.md
 include CHANGELOG.md
 include CONTRIBUTING.md
 include ATTRIBUTION.md

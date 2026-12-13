@@ -118,12 +118,19 @@ class UjiPaketAset(unittest.TestCase):
             self.assertIn(pola, gabung, f"data-files tidak menyertakan {pola}")
 
     def test_readme_merujuk_logo_yang_ada(self):
-        for nama in ("README.md", "README.en.md"):
+        for nama in ("README.md",):
             teks = (AKAR / nama).read_text(encoding="utf-8")
             rujukan = re.findall(r'src="([^"]+\.svg)"', teks)
             self.assertTrue(rujukan, f"{nama} tidak merujuk logo")
             for jalur in rujukan:
                 self.assertTrue((AKAR / jalur).is_file(), f"{nama} merujuk {jalur} yang tidak ada")
+
+    def test_tidak_ada_dokumen_dua_bahasa(self):
+        """Bilingual text lives only in data/messages and the UI (K-1)."""
+        kembar = sorted(p.name for p in AKAR.glob("*.en.md"))
+        self.assertEqual(kembar, [], f"dokumen dua bahasa: {kembar}")
+        kembar_docs = sorted(p.name for p in (AKAR / "docs").rglob("*.en.md"))
+        self.assertEqual(kembar_docs, [], f"dokumen dua bahasa: {kembar_docs}")
 
 
 if __name__ == "__main__":

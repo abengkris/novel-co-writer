@@ -23,7 +23,6 @@ TUJUAN = [
 BERKAS = [
     "SKILL.md",
     "README.md",
-    "README.en.md",
     "LICENSE",
     "CHANGELOG.md",
     "CONTRIBUTING.md",

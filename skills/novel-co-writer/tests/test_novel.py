@@ -524,7 +524,7 @@ class DokumenGuardTest(unittest.TestCase):
 
     def test_dokumen_tidak_memakai_curl_dengan_variabel_env(self):
         """Perintah curl dengan variabel lingkungan dibaca Skills Guard sebagai exfiltrasi."""
-        berkas = [AKAR / "SKILL.md", AKAR / "README.md", AKAR / "README.en.md",
+        berkas = [AKAR / "SKILL.md", AKAR / "README.md",
                   AKAR / "CHANGELOG.md"]
         berkas += sorted((AKAR / "docs").rglob("*.md"))
         berkas += sorted((AKAR / "references").rglob("*.md"))
@@ -534,7 +534,7 @@ class DokumenGuardTest(unittest.TestCase):
                     self.fail(f"{p}:{nomor} memakai curl dengan variabel env")
 
     def test_dokumen_tidak_memicu_pola_jailbreak(self):
-        berkas = [AKAR / "SKILL.md", AKAR / "README.md", AKAR / "README.en.md",
+        berkas = [AKAR / "SKILL.md", AKAR / "README.md",
                   AKAR / "CHANGELOG.md", AKAR / "CONTRIBUTING.md", AKAR / "ATTRIBUTION.md"]
         berkas += sorted((AKAR / "docs").rglob("*.md"))
         berkas += sorted((AKAR / "references").rglob("*.md"))
