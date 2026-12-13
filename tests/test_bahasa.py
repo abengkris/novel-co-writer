@@ -78,10 +78,50 @@ def public_names(path):
     return sorted(names)
 
 
+def private_names(path):
+    """Private functions, classes, and module constants.
+
+    Dunder methods are excluded: they are dictated by the language.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            name = node.name
+            if name.startswith("_") and not (name.startswith("__") and name.endswith("__")):
+                names.add(name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id.startswith("_"):
+                    names.add(target.id)
+    return sorted(names)
+
+
+def parameter_names(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return sorted({node.arg for node in ast.walk(tree)
+                   if isinstance(node, ast.arg)
+                   and node.arg not in ("self", "cls", "args", "kwargs")})
+
+
 def indonesian_names(path, allowed=ALLOWED):
     return [name for name in public_names(path)
             if name not in allowed
             and any(token in INDONESIAN for token in tokens(name))]
+
+
+def _flagged(names, allowed=ALLOWED):
+    return [name for name in names
+            if name not in allowed
+            and any(token in INDONESIAN for token in tokens(name))]
+
+
+def indonesian_private_names(path, allowed=ALLOWED):
+    return _flagged(private_names(path), allowed)
+
+
+def indonesian_parameter_names(path, allowed=ALLOWED):
+    return _flagged(parameter_names(path), allowed)
 
 
 class BahasaTest(unittest.TestCase):
@@ -119,6 +159,35 @@ class BahasaTest(unittest.TestCase):
         belum = sorted(p.name for p in ROOT.glob("*.py")
                        if not is_marked(p) and p.name != "messages.py")
         self.assertEqual(belum, [])
+
+    def test_private_names_ikut_inggris(self):
+        """Private helpers are code too: they carry the same rule."""
+        marked = sorted(p for p in ROOT.rglob("*.py") if is_marked(p))
+        for path in marked:
+            found = indonesian_private_names(path)
+            self.assertEqual(
+                found, [],
+                f"{path.relative_to(ROOT)} has Indonesian private names: {found}")
+
+    def test_parameter_ikut_inggris(self):
+        """A parameter is a keyword at every call site, so it is code as well."""
+        marked = sorted(p for p in ROOT.rglob("*.py") if is_marked(p))
+        for path in marked:
+            found = indonesian_parameter_names(path)
+            self.assertEqual(
+                found, [],
+                f"{path.relative_to(ROOT)} has Indonesian parameters: {found}")
+
+    def test_private_checker_rejects_an_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "contoh.py"
+            path.write_text(
+                "# language: en\n"
+                "def _ambil_data(berkas):\n"
+                "    return 1\n",
+                encoding="utf-8")
+            self.assertEqual(indonesian_private_names(path), ["_ambil_data"])
+            self.assertEqual(indonesian_parameter_names(path), ["berkas"])
 
 
 if __name__ == "__main__":
