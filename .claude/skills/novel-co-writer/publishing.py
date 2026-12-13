@@ -297,7 +297,7 @@ PROJECT_DEFAULTS = {
 }
 
 
-def _jalur_proyek(project):
+def _project_paths(project):
     akar = Path(project).resolve()
     try:
         import project_paths
@@ -308,7 +308,7 @@ def _jalur_proyek(project):
 
 def load_config(project):
     """Load novel.json with defaults, the same way novel.load() does."""
-    akar, sumber, _ = _jalur_proyek(project)
+    akar, sumber, _ = _project_paths(project)
     # Direct callers (Web UI, tests) do not go through novel.run, so the project
     # language is picked here; --lang/NOVEL_LANG still wins in messages.use_project.
     messages.use_project(messages.project_language(akar))
@@ -320,7 +320,7 @@ def load_config(project):
 
 
 def load_publishing(cfg):
-    akar, _, bawaan = _jalur_proyek(cfg["_akar"])
+    akar, _, bawaan = _project_paths(cfg["_akar"])
     # `publishing` in novel.json is still used as a relative name, but in
     # `.ncw/` mode the file lives inside that directory.
     p = akar / cfg.get("publishing", "publishing.json")
@@ -352,17 +352,17 @@ def chapter_files(cfg):
                   key=lambda p: (chapter_number(p), p.name))
 
 
-def duplicate_chapters(berkas):
+def duplicate_chapters(files):
     """Return [(number, [name, ...])] for chapter numbers used by more than one file."""
     peta = {}
-    for p in berkas:
+    for p in files:
         peta.setdefault(chapter_number(p), []).append(Path(p).name)
     return [(n, sorted(name)) for n, name in sorted(peta.items()) if len(name) > 1]
 
 
-def missing_chapters(berkas):
+def missing_chapters(files):
     """Return chapter numbers missing between the lowest and highest present."""
-    nomor = sorted({chapter_number(p) for p in berkas} - {0})
+    nomor = sorted({chapter_number(p) for p in files} - {0})
     if len(nomor) < 2:
         return []
     return [n for n in range(nomor[0], nomor[-1] + 1) if n not in nomor]
@@ -461,7 +461,7 @@ def back_matter(cfg, pub):
     return "\n".join(lines)
 
 
-def _jenis_gambar(path):
+def _image_kind(path):
     """Return 'png', 'jpeg', or '' for a file that cannot go into an EPUB."""
     try:
         data = Path(path).read_bytes()[:8]
@@ -480,7 +480,7 @@ def check_images(cfg, pub):
     akar = cfg["_akar"]
     cover = akar / pub.get("cover", "assets/cover.jpg")
     if cover.exists():
-        jenis = _jenis_gambar(cover)
+        jenis = _image_kind(cover)
         if not jenis:
             gagal.append(f"Sampul {cover.name} bukan JPEG atau PNG; EPUB menolak "
                          "format lain. Simpan ulang sebagai .jpg atau .png.")
@@ -1294,7 +1294,7 @@ def cmd_sinopsis(args):
 def check(cfg):
     pub = load_publishing(cfg)
     akar = cfg["_akar"]
-    _, _, pub_path = _jalur_proyek(akar)
+    _, _, pub_path = _project_paths(akar)
     print(
         messages.t(
             "pub.check_publishing_json",
