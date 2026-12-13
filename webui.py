@@ -51,7 +51,7 @@ TUNGGU_LOCK = 30.0
 
 
 @contextlib.contextmanager
-def _kunci_tulis(akar):
+def _write_lock(akar):
     """Hold the project lock for one Web UI write critical section.
 
     ``TimeoutError`` becomes ``GalatAPI`` 503 ``proyek_terkunci`` so a request
@@ -66,7 +66,7 @@ def _kunci_tulis(akar):
 
 
 @contextlib.contextmanager
-def _kunci_tulis_eksekusi(akar):
+def _write_lock_execution(akar):
     """Hold EKSEKUSI then the project lock — the global EKSEKUSI -> projlock order.
 
     Used by endpoints whose critical section calls ``_wajib_snapshot`` (which
@@ -78,7 +78,7 @@ def _kunci_tulis_eksekusi(akar):
     under the same projlock.
     """
     with EKSEKUSI:
-        with _kunci_tulis(akar):
+        with _write_lock(akar):
             yield
 
 
@@ -97,7 +97,7 @@ EKSEKUSI = threading.RLock()   # sys.stdout is global: one command at a time.
 # RLock (not Lock) so a path that holds EKSEKUSI and then (via snapshot ->
 # novel.run in-process) asks for EKSEKUSI again on the SAME THREAD does not
 # self-deadlock. This is NOT the cross-thread ABBA fix; the global order
-# (EKSEKUSI -> project lock) is (see _kunci_tulis_eksekusi).
+# (EKSEKUSI -> project lock) is (see _write_lock_execution).
 
 KELOMPOK = (
     ("chapters", "*.md"),
@@ -184,7 +184,7 @@ def _path_aman(akar, rel):
     One narrow exception: config files under ``.ncw/`` may be read through the
     API because they are book data (``project.json``, ``codex.json``,
     ``publishing.json``). ``workspace.json``, ``history/``, and
-    ``secrets.env`` are still rejected in ``_cek_baca``.
+    ``secrets.env`` are still rejected in ``_check_read``.
     """
     if not rel or "\x00" in rel:
         raise GalatAPI(400, "path_kosong")
@@ -203,7 +203,7 @@ def _path_aman(akar, rel):
     return calon
 
 
-def _cek_baca(akar, rel):
+def _check_read(akar, rel):
     p = _path_aman(akar, rel)
     parts = p.relative_to(akar).parts
     if len(parts) == 1:
@@ -223,7 +223,7 @@ DOWNLOAD_TYPES = set(DOWNLOAD_MIME)
 DOWNLOAD_LIMIT = 60 * 1024 * 1024  # 60 MB
 
 
-def _cek_unduh(akar, rel):
+def _check_download(akar, rel):
     """Only files under output/ with an allowed type may be downloaded."""
     p = _path_aman(akar, rel)
     parts = p.relative_to(akar).parts
@@ -238,7 +238,7 @@ def _cek_unduh(akar, rel):
     return p
 
 
-def _path_tulis(akar, rel):
+def _write_path(akar, rel):
     """Resolve a writable path; the file may not exist yet."""
     if not rel or "\x00" in rel:
         raise GalatAPI(400, "path_kosong")
@@ -252,8 +252,8 @@ def _path_tulis(akar, rel):
     return calon, parts
 
 
-def _cek_tulis(akar, rel):
-    p, parts = _path_tulis(akar, rel)
+def _check_write(akar, rel):
+    p, parts = _write_path(akar, rel)
     if len(parts) == 1:
         if parts[0] not in WRITABLE_ROOT_FILES:
             raise GalatAPI(403, "tidak_diizinkan", varian="akar_tulis", rel=rel)
@@ -264,7 +264,7 @@ def _cek_tulis(akar, rel):
     return p
 
 
-def _folder_riwayat(akar, p):
+def _history_folder(akar, p):
     """Folder of older versions of file ``p``.
 
     ``.ncw/`` mode keeps them in ``.ncw/history/editor/`` (Git-ignored); old
@@ -277,9 +277,9 @@ def _folder_riwayat(akar, p):
     return akar / LEGACY_HISTORY / rel.parent / p.stem
 
 
-def _simpan_riwayat(akar, p, content):
+def _save_history(akar, p, content):
     """Save the previous version atomically, capped at MAX_HISTORY per file."""
-    folder = _folder_riwayat(akar, p)
+    folder = _history_folder(akar, p)
     folder.mkdir(parents=True, exist_ok=True)
     cap = time.strftime("%Y%m%d-%H%M%S")
     name = f"{cap}-{int(time.time() * 1000) % 1000:03d}.md"
@@ -298,8 +298,8 @@ def _simpan_riwayat(akar, p, content):
     return name
 
 
-def _daftar_riwayat(akar, p):
-    folder = _folder_riwayat(akar, p)
+def _list_history(akar, p):
+    folder = _history_folder(akar, p)
     if not folder.exists():
         return []
     result = []
@@ -327,7 +327,7 @@ def _pola(key, name):
     return "|".join(pola) or r"(?!)"
 
 
-_BARIS_RX = _pola("check.lokasi_saja", "nomor")
+_LINE_RX = _pola("check.lokasi_saja", "nomor")
 _TOTAL_RX = "^(?:%s)$" % _pola("check.total", "jumlah")
 
 
@@ -348,14 +348,14 @@ def _parse_check(teks):
             continue
         if bab and line.startswith("  - "):
             message = line[4:].strip()
-            hit = re.search(_BARIS_RX, message)
+            hit = re.search(_LINE_RX, message)
             bab[-1]["masalah"].append({"pesan": message, "baris": _nomor(hit),
                                        "tinjau": False})
             continue
         tinjau = messages.t("cli.check_review_item", teks="").strip()
         if bab and line.startswith("  " + tinjau):
             message = line.strip()[len(tinjau):].strip()
-            hit = re.search(_BARIS_RX, message)
+            hit = re.search(_LINE_RX, message)
             bab[-1]["masalah"].append({"pesan": message, "baris": _nomor(hit),
                                        "tinjau": True})
     m = re.search(_TOTAL_RX, teks, re.M)
@@ -479,7 +479,7 @@ def _baca_aliran(proses, job):
         pass
 
 
-def _buka_proses(perintah):
+def _open_process(perintah):
     """Popen with its own process group when the platform supports it."""
     kwargs = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                   text=True, bufsize=1, cwd=str(BASE))
@@ -490,7 +490,7 @@ def _buka_proses(perintah):
     return subprocess.Popen(perintah, **kwargs)
 
 
-def _mulai_job(akar, cmd, args):
+def _start_job(akar, cmd, args):
     global NOMOR_JOB
     with JOBS_LOCK:
         NOMOR_JOB += 1
@@ -526,7 +526,7 @@ def _jalankan_job(akar, jid):
         pembaca = None
         dipaksa = False
         try:
-            proses = _buka_proses(perintah)
+            proses = _open_process(perintah)
             job["pid"] = getattr(proses, "pid", None)
             job["_proses"] = proses  # for the fast signal from /cancel (not serialized)
             pembaca = threading.Thread(target=_baca_aliran, args=(proses, job),
@@ -625,7 +625,7 @@ def _baca_env_server():
     return writer._from_file(p)
 
 
-def _simpan_env_server(value):
+def _save_server_env(value):
     """Write server credentials with mode 600; the key is never returned."""
     p = _env_server()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -650,7 +650,7 @@ def _pratinjau(teks):
     return {"mode": "html", "html": result.stdout}
 
 
-def _proyek(akar):
+def _project(akar):
     jalur = project_paths.resolve_paths(akar)
     if not jalur.project_file.exists():
         raise GalatAPI(409, "bukan_proyek")
@@ -1244,7 +1244,7 @@ def _refactor_args(payload):
     }
 
 
-def _refactor_berkas(akar, args):
+def _refactor_files(akar, args):
     result = []
     folder = akar / "chapters"
     if folder.is_dir():
@@ -1292,7 +1292,7 @@ def _refactor_preview(akar, payload):
     pola = _refactor_pola(args["old"], args["case_sensitive"])
     files = []
     total = 0
-    for p, kind in _refactor_berkas(akar, args):
+    for p, kind in _refactor_files(akar, args):
         try:
             teks = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -1338,7 +1338,7 @@ def _refactor_rencana(akar, args):
     """Read every affected file and prepare its replacement without writing."""
     pola = _refactor_pola(args["old"], args["case_sensitive"])
     rencana = []
-    for p, kind in _refactor_berkas(akar, args):
+    for p, kind in _refactor_files(akar, args):
         try:
             teks = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -1361,7 +1361,7 @@ def _refactor_rencana(akar, args):
 
 def _refactor_apply(akar, payload):
     args = _refactor_args(payload)
-    with _kunci_tulis(akar):
+    with _write_lock(akar):
         pola, rencana = _refactor_rencana(akar, args)
         if not rencana:
             raise GalatAPI(400, "refactor_kosong")
@@ -2037,7 +2037,7 @@ def _bible_cards(root):
     return {"grup": groups}
 
 
-def _pohon(akar):
+def _tree(akar):
     result = {}
     for name, pola in KELOMPOK:
         folder = akar / name
@@ -2183,7 +2183,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 self.close_connection = True
 
         # ------------------------------------------------------------ HTTP utils
-        def _kirim(self, status, content, tipe="application/json; charset=utf-8", tambahan=None):
+        def _send(self, status, content, tipe="application/json; charset=utf-8", tambahan=None):
             badan = content if isinstance(content, bytes) else content.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", tipe)
@@ -2201,7 +2201,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 pass
 
         def _json(self, status, obj):
-            self._kirim(status, json.dumps(obj, ensure_ascii=False, indent=2))
+            self._send(status, json.dumps(obj, ensure_ascii=False, indent=2))
 
         def _sse(self, potongan):
             """Stream Server-Sent Events; each item is a JSON-serialisable dict."""
@@ -2228,7 +2228,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             self._json(exc.status, {"error": {"kode": exc.kode, "pesan": exc.message}})
 
         # ------------------------------------------------------------ guards
-        def _cek_host(self):
+        def _check_host(self):
             host = (self.headers.get("Host") or "").strip()
             if not host:
                 raise GalatAPI(400, "host_kosong")
@@ -2241,7 +2241,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             if name not in host_diizinkan:
                 raise GalatAPI(421, "host_tidak_dikenal", nama=name)
 
-        def _cek_token(self):
+        def _check_token(self):
             if not token:
                 return
             kepala = self.headers.get("Authorization") or ""
@@ -2249,7 +2249,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             if not hmac.compare_digest(dikirim, token):
                 raise GalatAPI(401, "token_salah")
 
-        def _cek_asal(self):
+        def _check_origin(self):
             """Reject write requests from another origin (CSRF / hostile tab).
 
             Rules:
@@ -2308,7 +2308,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         def do_GET(self):
             self.akar = ctx["akar"]
             try:
-                self._cek_host()
+                self._check_host()
                 url = urlparse(self.path)
                 jalur = url.path
                 q = parse_qs(url.query)
@@ -2318,7 +2318,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if jalur.startswith("/assets/"):
                     return self._aset(jalur[len("/assets/"):])
                 if jalur.startswith("/api/"):
-                    self._cek_token()
+                    self._check_token()
                     return self._api(jalur, q)
                 raise GalatAPI(404, "tidak_ada", varian="jalur", jalur=jalur)
             except GalatAPI as e:
@@ -2341,7 +2341,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 ".jpg": "image/jpeg",
                 ".webmanifest": "application/manifest+json",
             }.get(calon.suffix, "application/octet-stream")
-            self._kirim(200, calon.read_bytes(), tipe)
+            self._send(200, calon.read_bytes(), tipe)
 
         def _satu(self, q, name, default=""):
             value = q.get(name, [default])
@@ -2349,7 +2349,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
         def _api(self, jalur, q):
             if jalur == "/api/project":
-                return self._json(200, _proyek(self.akar))
+                return self._json(200, _project(self.akar))
 
             if jalur == "/api/bootstrap":
                 return self._json(200, _bootstrap(self.akar))
@@ -2371,19 +2371,19 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 return self._json(200, _bible_cards(self.akar))
 
             if jalur == "/api/tree":
-                return self._json(200, {"akar": str(self.akar), "pohon": _pohon(self.akar)})
+                return self._json(200, {"akar": str(self.akar), "pohon": _tree(self.akar)})
 
             if jalur == "/api/unduh":
-                p = _cek_unduh(self.akar, self._satu(q, "path"))
+                p = _check_download(self.akar, self._satu(q, "path"))
                 lampiran = self._satu(q, "unduh") == "1"
                 disposisi = "attachment" if lampiran else "inline"
                 tipe = DOWNLOAD_MIME.get(p.suffix.lower(), "application/octet-stream")
-                return self._kirim(200, p.read_bytes(), tipe, {
+                return self._send(200, p.read_bytes(), tipe, {
                     "Content-Disposition": f'{disposisi}; filename="{p.name}"'})
 
             if jalur == "/api/file":
                 rel = self._satu(q, "path")
-                p = _cek_baca(self.akar, rel)
+                p = _check_read(self.akar, rel)
                 if p.suffix.lower() not in JENIS_TEKS:
                     raise GalatAPI(415, "biner", nama=p.name)
                 if p.stat().st_size > BATAS_BACA:
@@ -2421,7 +2421,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 return self._json(200, result)
 
             if jalur == "/api/preview":
-                p = _cek_baca(self.akar, self._satu(q, "path"))
+                p = _check_read(self.akar, self._satu(q, "path"))
                 if p.stat().st_size > BATAS_BACA:
                     raise GalatAPI(413, "terlalu_besar", varian="berkas")
                 data = _pratinjau(p.read_text(encoding="utf-8"))
@@ -2429,19 +2429,19 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 return self._json(200, data)
 
             if jalur == "/api/history":
-                p = _cek_tulis(self.akar, self._satu(q, "path"))
+                p = _check_write(self.akar, self._satu(q, "path"))
                 version = self._satu(q, "versi")
                 if version:
                     if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
                         raise GalatAPI(400, "versi_tidak_valid")
-                    folder = _folder_riwayat(self.akar, p).resolve()
+                    folder = _history_folder(self.akar, p).resolve()
                     sumber = (folder / version).resolve()
                     if not sumber.is_relative_to(folder) or not sumber.is_file():
                         raise GalatAPI(404, "versi_tidak_ada")
                     return self._json(200, {"versi": version,
                                             "isi": sumber.read_text(encoding="utf-8")})
                 return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
-                                        "versi": _daftar_riwayat(self.akar, p)})
+                                        "versi": _list_history(self.akar, p)})
 
             if jalur == "/api/settings":
                 konf = writer.konfigurasi(self.akar, include_project=False)
@@ -2463,7 +2463,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             if jalur == "/api/projects":
                 return self._json(200, {
                     "akar": str(self.akar),
-                    "proyek": [_info_proyek(p) for p in _daftar_proyek(ctx["roots"])],
+                    "proyek": [_project_info(p) for p in _list_projects(ctx["roots"])],
                 })
 
             if jalur == "/api/jobs":
@@ -2485,16 +2485,16 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         def do_PUT(self):
             self.akar = ctx["akar"]
             try:
-                self._cek_host()
-                self._cek_token()
-                self._cek_asal()
+                self._check_host()
+                self._check_token()
+                self._check_origin()
                 data = self._badan()
                 jalur = urlparse(self.path).path
                 if jalur == "/api/workspace":
                     # Portable UI state. A legacy project without `.ncw/` gets
                     # a 200 no-op so an old folder does not change mode just
                     # because the Web UI was opened.
-                    with _kunci_tulis(self.akar):
+                    with _write_lock(self.akar):
                         tersimpan = _workspace_save(self.akar, data.get("workspace", data))
                     return self._json(200, {
                         "workspace": tersimpan,
@@ -2505,7 +2505,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     content = data.get("isi")
                     if not isinstance(content, str):
                         raise GalatAPI(400, "isi_tidak_valid")
-                    with _kunci_tulis(self.akar):
+                    with _write_lock(self.akar):
                         lama, hash_lama, _ = publishing.read_file(p)
                         if str(data.get("if_match") or "") != hash_lama:
                             return self._json(409, {
@@ -2521,15 +2521,15 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                             "words": len(content.split()),
                                             "chars": len(content)})
                 if jalur == "/api/codex":
-                    with _kunci_tulis(self.akar):
+                    with _write_lock(self.akar):
                         _write_novel(self.akar, data)
                     return self._json(200, _bootstrap(self.akar))
                 rel = str(data.get("path") or "")
                 content = data.get("isi")
                 if not isinstance(content, str):
                     raise GalatAPI(400, "isi_tidak_valid")
-                p = _cek_tulis(self.akar, rel)
-                with _kunci_tulis(self.akar):
+                p = _check_write(self.akar, rel)
+                with _write_lock(self.akar):
                     lama, hash_lama, _ = publishing.read_file(p)
                     if str(data.get("if_match") or "") != hash_lama:
                         return self._json(409, {
@@ -2537,7 +2537,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                             "sekarang": {"isi": lama or "", "hash": hash_lama},
                         })
                     if lama is not None and lama != content:
-                        _simpan_riwayat(self.akar, p, lama)
+                        _save_history(self.akar, p, lama)
                     publishing.write_atomic(p, content)
                     _, hash_baru, mtime = publishing.read_file(p)
                 self._json(200, {"path": p.relative_to(self.akar).as_posix(), "hash": hash_baru,
@@ -2551,9 +2551,9 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         def do_POST(self):
             self.akar = ctx["akar"]
             try:
-                self._cek_host()
-                self._cek_token()
-                self._cek_asal()
+                self._check_host()
+                self._check_token()
+                self._check_origin()
                 jalur = urlparse(self.path).path
                 if jalur == "/api/chapters":
                     data = self._badan()
@@ -2562,7 +2562,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         raise GalatAPI(400, "bab_penuh")
                     cid = "bab-%02d" % nomor
                     p = self.akar / "chapters" / (cid + ".md")
-                    with _kunci_tulis(self.akar):
+                    with _write_lock(self.akar):
                         if p.exists():
                             raise GalatAPI(409, "bab_ada", cid=cid)
                         content = "# Bab %d\n\n" % nomor
@@ -2572,7 +2572,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if jalur == "/api/snapshots":
                     data = self._badan()
                     cid, p = _chapter_path(self.akar, data.get("chapter"), must_exist=True)
-                    with _kunci_tulis(self.akar):
+                    with _write_lock(self.akar):
                         content = data.get("text")
                         if not isinstance(content, str):
                             content = p.read_text(encoding="utf-8")
@@ -2582,7 +2582,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     # Server-side derivation only: never trust client entries,
                     # and never overwrite manual codex without `replace`.
                     data = self._badan()
-                    with _kunci_tulis(self.akar):
+                    with _write_lock(self.akar):
                         old_data = _novel_raw(self.akar)
                         derived = _bible_codex(self.akar)
                         if not derived:
@@ -2618,7 +2618,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     else:
                         raise GalatAPI(400, "snapshot_tidak_valid", varian="source")
                     cid, p = _chapter_path(self.akar, cid, must_exist=True)
-                    with _kunci_tulis(self.akar):
+                    with _write_lock(self.akar):
                         lama, hash_lama, _ = publishing.read_file(p)
                         if data.get("if_match") not in (None, "") and str(data["if_match"]) != hash_lama:
                             return self._json(409, {"error": {"kode": "konflik",
@@ -2645,7 +2645,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                             yield {"type": "error", "message": str(e)}
                     return self._sse(aliran())
                 if jalur == "/api/publish":
-                    with _kunci_tulis_eksekusi(self.akar):
+                    with _write_lock_execution(self.akar):
                         result = _publish(self.akar, self._badan())
                     return self._json(200, result)
                 if jalur == "/api/detect":
@@ -2664,10 +2664,10 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     if not tujuan:
                         raise GalatAPI(400, "path_kosong", varian="field")
                     p = Path(tujuan).resolve()
-                    if p not in _daftar_proyek(ctx["roots"]):
+                    if p not in _list_projects(ctx["roots"]):
                         raise GalatAPI(403, "di_luar_izin")
                     ctx["akar"] = p
-                    return self._json(200, {"akar": str(p), "proyek": _proyek(p)})
+                    return self._json(200, {"akar": str(p), "proyek": _project(p)})
 
                 if jalur == "/api/run":
                     data = self._badan()
@@ -2675,7 +2675,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     if not cmd:
                         raise GalatAPI(400, "perintah_kosong")
                     args = _validasi_argumen(cmd, data.get("args") or [])
-                    job = _mulai_job(self.akar, cmd, args)
+                    job = _start_job(self.akar, cmd, args)
                     return self._json(202, {"id": job["id"], "status": job["status"]})
 
                 if jalur.startswith("/api/jobs/") and jalur.endswith("/cancel"):
@@ -2724,7 +2724,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         value["LLM_API_KEY"] = key
                     if data.get("hapus_key"):
                         value.pop("LLM_API_KEY", None)
-                    _simpan_env_server(value)
+                    _save_server_env(value)
                     return self._json(200, {"ok": True,
                                             "key_set": bool(value.get("LLM_API_KEY")),
                                             "base_url": value.get("LLM_BASE_URL", writer.BASE_BAWAAN),
@@ -2755,7 +2755,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     if not draft.exists():
                         raise GalatAPI(404, "draf_tidak_ada", nomor=chapter_number)
                     target = self.akar / "chapters" / f"bab-{chapter_number:02d}.md"
-                    with _kunci_tulis_eksekusi(self.akar):
+                    with _write_lock_execution(self.akar):
                         lama, hash_lama, _ = publishing.read_file(target)
                         if str(data.get("if_match") or "") != hash_lama:
                             return self._json(409, {
@@ -2768,7 +2768,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         paksa = bool(data.get("paksa"))
                         try:
                             cfg = novel.load(str(self.akar))
-                            check = novel.check_draft(cfg, draft, nomor_bab=chapter_number)
+                            check = novel.check_draft(cfg, draft, chapter_number=chapter_number)
                         except (RuntimeError, SystemExit) as e:
                             raise GalatAPI(422, "draf_tidak_terbaca", message=str(e)) from e
 
@@ -2826,7 +2826,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                             })
 
                         if lama is not None and lama != content:
-                            _simpan_riwayat(self.akar, target, lama)
+                            _save_history(self.akar, target, lama)
                         publishing.write_atomic(target, content)
                         _, hash_baru, mtime = publishing.read_file(target)
                         return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
@@ -2842,15 +2842,15 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     return self._json(200, _wajib_snapshot(self.akar, label or None))
                 if jalur == "/api/history/restore":
                     data = self._badan()
-                    p = _cek_tulis(self.akar, str(data.get("path") or ""))
+                    p = _check_write(self.akar, str(data.get("path") or ""))
                     version = str(data.get("versi") or "")
                     if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
                         raise GalatAPI(400, "versi_tidak_valid")
-                    folder = _folder_riwayat(self.akar, p).resolve()
+                    folder = _history_folder(self.akar, p).resolve()
                     sumber = (folder / version).resolve()
                     if not sumber.is_relative_to(folder) or not sumber.is_file():
                         raise GalatAPI(404, "versi_tidak_ada")
-                    with _kunci_tulis_eksekusi(self.akar):
+                    with _write_lock_execution(self.akar):
                         lama, hash_lama, _ = publishing.read_file(p)
                         if str(data.get("if_match") or "") != hash_lama:
                             return self._json(409, {
@@ -2860,7 +2860,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         content = sumber.read_text(encoding="utf-8")
                         snap = _wajib_snapshot(self.akar, "sebelum-restore")
                         if lama is not None and lama != content:
-                            _simpan_riwayat(self.akar, p, lama)
+                            _save_history(self.akar, p, lama)
                         publishing.write_atomic(p, content)
                         _, hash_baru, mtime = publishing.read_file(p)
                         return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
@@ -2908,7 +2908,7 @@ def _perintah_mesin_pdf():
     return saran
 
 
-def _info_proyek(p):
+def _project_info(p):
     try:
         cfg = json.loads(project_paths.resolve_paths(p).project_file.read_text(
             encoding="utf-8"))
@@ -2918,7 +2918,7 @@ def _info_proyek(p):
             "penulis": cfg.get("author", "")}
 
 
-def _daftar_proyek(roots):
+def _list_projects(roots):
     """Projects under an allowed root: the root itself and its children."""
     result = []
     for r in roots:

@@ -1116,8 +1116,8 @@ class PromoteValidationCLITest(unittest.TestCase):
         self.draf.write_text(TEKS_BAB_BERSIH, encoding="utf-8")
         asli_periksa = novel.check_draft
 
-        def periksa_lalu_ubah(cfg, path, nomor_bab=None, strict_voice=False):
-            hasil = asli_periksa(cfg, path, nomor_bab=nomor_bab,
+        def periksa_lalu_ubah(cfg, path, chapter_number=None, strict_voice=False):
+            hasil = asli_periksa(cfg, path, chapter_number=chapter_number,
                                  strict_voice=strict_voice)
             Path(path).write_text(TEKS_BAB_BERSIH + "\nTambahan gelap.\n", encoding="utf-8")
             return hasil
@@ -1350,10 +1350,10 @@ class ProseGateTest(unittest.TestCase):
         cfg = novel.load(str(self.proyek))
         p = self.tmp / "draf.md"
         p.write_text(self._narasi("Ia menutup pintu—pelan—lalu duduk.\n"), encoding="utf-8")
-        hasil = novel.check_draft(cfg, p, nomor_bab=1, strict_voice=True)
+        hasil = novel.check_draft(cfg, p, chapter_number=1, strict_voice=True)
         self.assertFalse(hasil["ok"])
         self.assertTrue(any("em dash" in m for m in hasil["masalah"]))
-        longgar = novel.check_draft(cfg, p, nomor_bab=1)
+        longgar = novel.check_draft(cfg, p, chapter_number=1)
         self.assertTrue(longgar["ok"])
         self.assertTrue(any("em dash" in t for t in longgar["tinjau"]))
 

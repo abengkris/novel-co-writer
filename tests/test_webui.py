@@ -2764,7 +2764,7 @@ class JobTimeoutCancelTest(unittest.TestCase):
         _ENV["NOVEL_JOB_GRACE"] = str(detik)
 
     def _job(self, cmd, args):
-        job = webui._mulai_job(self.proyek, cmd, args)
+        job = webui._start_job(self.proyek, cmd, args)
         self.addCleanup(webui.JOBS.pop, job["id"], None)
         # Job bisa menulis ke temporary directory; hub harus menunggunya
         # sebelum rmtree.
@@ -2780,7 +2780,7 @@ class JobTimeoutCancelTest(unittest.TestCase):
         self.fail(f"job tidak berakhir dalam {batas} dtk: {job['status']}")
 
     def _pasang_tidur(self, detik=60):
-        """Ganti hanya ``_buka_proses`` agar job menjalankan proses tidur TANPA
+        """Ganti hanya ``_open_process`` agar job menjalankan proses tidur TANPA
         output (deterministik). Supervisor, sinyal, dan process-group tetap asli;
         allowlist perintah tidak diubah."""
         def buka(_perintah):
@@ -2790,7 +2790,7 @@ class JobTimeoutCancelTest(unittest.TestCase):
                 kwargs["start_new_session"] = True
             return subprocess.Popen(
                 [sys.executable, "-c", f"import time; time.sleep({detik})"], **kwargs)
-        return mock.patch.object(webui, "_buka_proses", side_effect=buka)
+        return mock.patch.object(webui, "_open_process", side_effect=buka)
 
     @staticmethod
     def _hidup(pid):
@@ -2812,8 +2812,8 @@ class JobTimeoutCancelTest(unittest.TestCase):
         with self._pasang_tidur(60):
             job = self._job("context", ["99", "--maks-kata", "200"])
             # Pastikan proses (sleeper patched) benar-benar telah diluncurkan
-            # SELAMA mock _buka_proses masih aktif. Tanpa ini, thread job bisa
-            # baru memanggil _buka_proses setelah scope `with` berakhir -> memakai
+            # SELAMA mock _open_process masih aktif. Tanpa ini, thread job bisa
+            # baru memanggil _open_process setelah scope `with` berakhir -> memakai
             # peluncur asli -> menjalankan `context 99` nyata yang selesai cepat,
             # sehingga status menjadi "selesai" (race asli yang flaky).
             tenggat_pid = time.time() + 10
@@ -2919,7 +2919,7 @@ class JobTimeoutCancelTest(unittest.TestCase):
                  "signal.signal(signal.SIGTERM, signal.SIG_IGN);"
                  "print('siap', flush=True);"
                  "time.sleep(120)")
-        proses = webui._buka_proses([sys.executable, "-c", skrip])
+        proses = webui._open_process([sys.executable, "-c", skrip])
         try:
             proses.stdout.readline()  # pastikan anak sudah memasang SIG_IGN
             t0 = time.time()
@@ -2948,7 +2948,7 @@ class JobTimeoutCancelTest(unittest.TestCase):
                  f"open({str(pidfile)!r},'w').write(str(c.pid));"
                  f"print('ok', flush=True);"
                  f"time.sleep(120)")
-        proses = webui._buka_proses([sys.executable, "-c", skrip])
+        proses = webui._open_process([sys.executable, "-c", skrip])
         try:
             proses.stdout.readline()
             for _ in range(200):
@@ -2982,7 +2982,7 @@ class JobTimeoutCancelTest(unittest.TestCase):
                  "    sys.stdout.write('O'*120 + '\\n')\n"
                  "    sys.stderr.write('E'*120 + '\\n')\n"
                  "sys.stdout.flush(); sys.stderr.flush()\n")
-        proses = webui._buka_proses([sys.executable, "-c", skrip])
+        proses = webui._open_process([sys.executable, "-c", skrip])
         job = {"log": []}
         pembaca = threading.Thread(target=webui._baca_aliran, args=(proses, job),
                                    daemon=True)
@@ -3311,7 +3311,7 @@ class AbbaLockOrderingTest(unittest.TestCase):
                       "EKSEKUSI harus RLock (reentrancy thread-sama)")
 
     def test_nested_eksekusi_thread_sama_tidak_deadlock(self):
-        # Meniru _kunci_tulis_eksekusi -> snapshot -> _jalankan (minta EKSEKUSI lagi).
+        # Meniru _write_lock_execution -> snapshot -> _jalankan (minta EKSEKUSI lagi).
         hasil = {}
 
         def kerja():
@@ -3331,10 +3331,10 @@ class AbbaLockOrderingTest(unittest.TestCase):
     def test_promote_dan_restore_ambil_eksekusi_sebelum_projlock(self):
         # Bukti statis: kunci nilai kode sumber (tidak mudah diuji dinamis).
         src = (AKAR / "webui.py").read_text(encoding="utf-8")
-        self.assertIn("def _kunci_tulis_eksekusi", src)
-        self.assertIn("with EKSEKUSI:\n        with _kunci_tulis(akar):", src)
+        self.assertIn("def _write_lock_execution", src)
+        self.assertIn("with EKSEKUSI:\n        with _write_lock(akar):", src)
         # promote, restore, dan publish memakai helper gabungan.
-        self.assertEqual(src.count("with _kunci_tulis_eksekusi(self.akar):"), 3)
+        self.assertEqual(src.count("with _write_lock_execution(self.akar):"), 3)
 
     def _jalankan_campuran(self):
         hasil = {"ok": 0, "err": []}

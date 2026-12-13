@@ -354,7 +354,7 @@ def cmd_adopsi(args):
 
 # ---------------------------------------------------------------- migrate
 
-def _salin_terverifikasi(sumber, tujuan):
+def _copy_verified(sumber, tujuan):
     """Copy a file, then confirm the contents are identical before the source is removed."""
     tujuan.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(sumber, tujuan)
@@ -363,7 +363,7 @@ def _salin_terverifikasi(sumber, tujuan):
     return tujuan
 
 
-def _pindah_pohon(sumber, tujuan):
+def _copy_tree(sumber, tujuan):
     """Copy a whole directory with verification, without removing the source.
 
     The caller removes the source only after the directory swap succeeds, so a
@@ -376,7 +376,7 @@ def _pindah_pohon(sumber, tujuan):
         if p.is_dir():
             continue
         rel = p.relative_to(sumber)
-        _salin_terverifikasi(p, tujuan / rel)
+        _copy_verified(p, tujuan / rel)
         jumlah += 1
     return jumlah
 
@@ -428,10 +428,10 @@ def cmd_migrate_ncw(args):
         (sementara / project_paths.HISTORY_DIR).mkdir(exist_ok=True)
 
         if sumber.legacy_publishing_file.is_file():
-            _salin_terverifikasi(sumber.legacy_publishing_file,
+            _copy_verified(sumber.legacy_publishing_file,
                                  sementara / project_paths.PUBLISHING_FILE)
         if sumber.legacy_history_dir.is_dir():
-            _pindah_pohon(sumber.legacy_history_dir,
+            _copy_tree(sumber.legacy_history_dir,
                           sementara / project_paths.HISTORY_DIR)
 
         # Final verification before announcing success.
@@ -970,7 +970,7 @@ def cmd_riset(args):
 SNAPSHOT_FOLDER = ("chapters", "bible", "scenes")
 
 
-def _berkas_snapshot_cfg(akar):
+def _snapshot_config_files(akar):
     """Config files included in a snapshot, per layout mode.
 
     In ``.ncw/`` mode all three live inside that directory; in legacy mode
@@ -993,7 +993,7 @@ def _label_snapshot(label=None):
     return f"{stamp}-{bersih}" if bersih else stamp
 
 
-def _berkas_snapshot(dasar):
+def _snapshot_files(dasar):
     """Collect every file a snapshot covers, with its SHA-256 hash."""
     dasar = Path(dasar)
     entries = {}
@@ -1011,7 +1011,7 @@ def _berkas_snapshot(dasar):
             rel = p.relative_to(dasar).as_posix()
             data = p.read_bytes()
             entries[rel] = (len(data), hashlib.sha256(data).hexdigest())
-    for rel, p in _berkas_snapshot_cfg(dasar):
+    for rel, p in _snapshot_config_files(dasar):
         if not p.is_file():
             raise RuntimeError(f"Bukan berkas valid: {rel}")
         data = p.read_bytes()
@@ -1025,10 +1025,10 @@ def verifikasi_snapshot(akar, dest):
     dest = Path(dest)
     if not dest.is_dir():
         raise RuntimeError(f"Folder snapshot tidak ditemukan: {dest}")
-    sumber = _berkas_snapshot(akar)
+    sumber = _snapshot_files(akar)
     if not sumber:
         raise RuntimeError("Tidak ada berkas proyek untuk dicadangkan.")
-    copy = _berkas_snapshot(dest)
+    copy = _snapshot_files(dest)
     hilang = sorted(set(sumber) - set(copy))
     if hilang:
         raise RuntimeError(f"Snapshot tidak lengkap; berkas hilang: {', '.join(hilang[:5])}")
@@ -1048,14 +1048,14 @@ def _validasi_sumber_restore(src):
     if not src.is_dir():
         raise RuntimeError(f"Snapshot tidak ditemukan: {src}")
     has_content = any((src / sub).is_dir() for sub in SNAPSHOT_FOLDER) or bool(
-        _berkas_snapshot_cfg(src)
+        _snapshot_config_files(src)
     )
     if not has_content:
         raise RuntimeError(f"Snapshot kosong atau rusak: {src}")
-    files = _berkas_snapshot(src)
+    files = _snapshot_files(src)
     if not files:
         raise RuntimeError(f"Snapshot tidak berisi berkas yang dapat dipulihkan: {src}")
-    for rel, p in _berkas_snapshot_cfg(src):
+    for rel, p in _snapshot_config_files(src):
         try:
             json.loads(p.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as e:
@@ -1081,7 +1081,7 @@ def make_snapshot(akar, label=None):
             src = akar / sub
             if src.exists():
                 shutil.copytree(src, tmp / sub)
-        for rel, src in _berkas_snapshot_cfg(akar):
+        for rel, src in _snapshot_config_files(akar):
             tujuan = tmp / rel
             tujuan.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, tujuan)
@@ -1132,7 +1132,7 @@ def cmd_snapshot(args):
         for sub in SNAPSHOT_FOLDER:
             if (src / sub).exists():
                 shutil.copytree(src / sub, akar / sub, dirs_exist_ok=True)
-        for rel, _ in _berkas_snapshot_cfg(src):
+        for rel, _ in _snapshot_config_files(src):
             tujuan = akar / rel
             tujuan.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src / rel, tujuan)
@@ -1263,11 +1263,11 @@ def cmd_review(args):
 PEMISAH = re.compile(r"^\s*(?:\*\s*){3,}\s*$|^\s*-{3,}\s*$", re.M)
 
 
-def _nomor_bab(p):
+def _chapter_number(p):
     return publishing.chapter_number(p)
 
 
-def _judul_bab(teks, p):
+def _chapter_title(teks, p):
     m = re.search(r"^# Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
     return m.group(1).strip() if m else Path(p).stem
 
@@ -1290,11 +1290,11 @@ def _kutip(teks, awal=True, maks=28):
     return s
 
 
-def _nama_judul(line):
+def _title_head(line):
     return re.split(r"\s+[—–-]\s+", line)[0].strip()
 
 
-def _daftar_tokoh(cfg):
+def _character_list(cfg):
     folder = cfg["_akar"] / "bible" / "characters"
     name = []
     if not folder.exists():
@@ -1305,18 +1305,18 @@ def _daftar_tokoh(cfg):
             continue
         teks = p.read_text(encoding="utf-8")
         h1 = re.search(r"^#\s+(.+?)\s*$", teks, re.M)
-        title = _nama_judul(h1.group(1)) if h1 else ""
+        title = _title_head(h1.group(1)) if h1 else ""
         if title and title.lower() not in generik:
             kandidat = [title]
         else:
-            kandidat = [_nama_judul(x) for x in re.findall(r"^##\s+(.+?)\s*$", teks, re.M)]
+            kandidat = [_title_head(x) for x in re.findall(r"^##\s+(.+?)\s*$", teks, re.M)]
         for x in kandidat:
             if x and x.lower() not in generik and x not in name:
                 name.append(x)
     return name
 
 
-def _tokoh_adegan(teks, entries):
+def _scene_characters(teks, entries):
     result = []
     for name in entries:
         parts = name.split()
@@ -1330,15 +1330,15 @@ def _tokoh_adegan(teks, entries):
     return [name for _, name in result]
 
 
-def _kartu_bab(cfg, bab, force):
+def _chapter_cards(cfg, bab, force):
     p = cfg["_akar"] / cfg["chapters"] / f"bab-{bab:02d}.md"
     if not p.exists():
         return "hilang", p, 0, 0
 
     teks = p.read_text(encoding="utf-8")
-    title = _judul_bab(teks, p)
+    title = _chapter_title(teks, p)
     adegan = [x.strip() for x in PEMISAH.split(teks) if x.strip()]
-    characters = _daftar_tokoh(cfg)
+    characters = _character_list(cfg)
 
     line = [
         f"# Kartu Adegan — Bab {bab} — {title}", "",
@@ -1351,7 +1351,7 @@ def _kartu_bab(cfg, bab, force):
         d = dialog(content)
         k = len(content.split())
         rasio = 100 * sum(len(x.split()) for x in d) / k if k else 0
-        name = _tokoh_adegan(content, characters)
+        name = _scene_characters(content, characters)
         line.append(f"| {i} | {k} | {len(d)} ({rasio:.0f}%) | {', '.join(name) or '—'} |")
 
     line += [
@@ -1364,7 +1364,7 @@ def _kartu_bab(cfg, bab, force):
         d = dialog(content)
         k = len(content.split())
         rasio = 100 * sum(len(x.split()) for x in d) / k if k else 0
-        name = _tokoh_adegan(content, characters)
+        name = _scene_characters(content, characters)
         line += [
             f"## Adegan {i}", "",
             f"- Kata: {k}",
@@ -1393,12 +1393,12 @@ def _kartu_bab(cfg, bab, force):
     return "ok", out, len(adegan), len(teks.split())
 
 
-def _kartu_rencana(cfg, bab, args):
+def _plan_cards(cfg, bab, args):
     p = cfg["_akar"] / cfg["chapters"] / f"bab-{bab:02d}.md"
     if args.judul:
         title = args.judul
     elif p.exists():
-        title = _judul_bab(p.read_text(encoding="utf-8"), p)
+        title = _chapter_title(p.read_text(encoding="utf-8"), p)
     else:
         title = f"[Judul Bab {bab}]"
 
@@ -1453,7 +1453,7 @@ def cmd_cards(args):
             sys.exit(messages.t("cli.give_chapter_plan"))
         if not 1 <= args.adegan <= 12:
             sys.exit(messages.t("cli.scenes_range"))
-        status, out, jml, _ = _kartu_rencana(cfg, int(args.bab), args)
+        status, out, jml, _ = _plan_cards(cfg, int(args.bab), args)
         if status == "ada":
             print(messages.t("cli.exists_force", path=out))
         else:
@@ -1462,7 +1462,7 @@ def cmd_cards(args):
         return 0
 
     if args.all:
-        nomor = [_nomor_bab(p) for p in chapter_files(cfg)]
+        nomor = [_chapter_number(p) for p in chapter_files(cfg)]
         if not nomor:
             sys.exit(messages.t("cli.no_chapters"))
     else:
@@ -1472,7 +1472,7 @@ def cmd_cards(args):
 
     dibuat = 0
     for bab in nomor:
-        status, out, jml, kata = _kartu_bab(cfg, bab, args.force)
+        status, out, jml, kata = _chapter_cards(cfg, bab, args.force)
         if status == "hilang":
             if not args.all:
                 sys.exit(messages.t("cli.no_file", path=out))
@@ -1491,7 +1491,7 @@ def cmd_cards(args):
 
 # ---------------------------------------------------------------- outline
 
-def _angka_kata(teks):
+def _number_value(teks):
     m = re.search(r"\d[\d.,]*", str(teks))
     if not m:
         return 0
@@ -1508,7 +1508,7 @@ def _format_angka(n):
     return f"{n:,}".replace(",", ".")
 
 
-def _kartu_dari_rencana(teks):
+def _cards_from_plan(teks):
     parts = re.split(r"^## Adegan\s+(\d+)\s*$", teks, flags=re.M)
     cards = []
     for i in range(1, len(parts), 2):
@@ -1542,7 +1542,7 @@ def _kartu_dari_rencana(teks):
             elif key.startswith("tension"):
                 data["tension"] = _angka_tension(value)
             elif key.startswith("target"):
-                data["target"] = _angka_kata(value)
+                data["target"] = _number_value(value)
         m = re.search(r"^Catatan:[ \t]*(.*)$", content, re.M)
         if m:
             sisa = content[m.end():].strip()
@@ -1553,17 +1553,17 @@ def _kartu_dari_rencana(teks):
     return cards
 
 
-def _judul_rencana(teks, bab):
+def _plan_title(teks, bab):
     m = re.search(r"^# Rencana Adegan\s+—\s+Bab\s+\d+\s+—\s+(.+)$", teks, re.M)
     return m.group(1).strip() if m else f"Bab {bab}"
 
 
-def _judul_kartu(cfg, bab, teks):
-    title = _judul_rencana(teks, bab)
+def _card_title(cfg, bab, teks):
+    title = _plan_title(teks, bab)
     if title.startswith("[Judul Bab"):
         p_ch = cfg["_akar"] / cfg["chapters"] / f"bab-{bab:02d}.md"
         if p_ch.exists():
-            title = _judul_bab(p_ch.read_text(encoding="utf-8"), p_ch)
+            title = _chapter_title(p_ch.read_text(encoding="utf-8"), p_ch)
     return title
 
 
@@ -1589,7 +1589,7 @@ def _akhiri(teks):
     return teks + "."
 
 
-def _baris_beat(cards):
+def _beat_rows(cards):
     line = []
     for x in cards:
         pov = x.get("pov") or "[POV]"
@@ -1608,7 +1608,7 @@ def _baris_beat(cards):
     return line
 
 
-def _peringatan_kartu(cards):
+def _card_warning(cards):
     wajib = [("POV", "pov"), ("keinginan", "keinginan"), ("konflik", "konflik"), ("hasil", "hasil")]
     peringatan = []
     for x in cards:
@@ -1635,17 +1635,17 @@ def _rentang_tension(value):
     return f"{min(value):g} → {max(value):g}"
 
 
-def _outline_bab(cfg, bab):
+def _chapter_outline(cfg, bab):
     p = cfg["_akar"] / cfg.get("scenes", "scenes") / f"bab-{bab:02d}.md"
     if not p.exists():
         return "hilang", p, 0, 0
 
     teks = p.read_text(encoding="utf-8")
-    cards = _kartu_dari_rencana(teks)
+    cards = _cards_from_plan(teks)
     if not cards:
         return "kosong", p, 0, 0
 
-    title = _judul_kartu(cfg, bab, teks)
+    title = _card_title(cfg, bab, teks)
 
     target = sum(x.get("target", 0) for x in cards)
     tension = [x["tension"] for x in cards if x.get("tension") is not None]
@@ -1674,7 +1674,7 @@ def _outline_bab(cfg, bab):
             f"{_sel(gabung)} | {_sel(x.get('fungsi') or '—')} | {tension_txt} | {target_txt} |"
         )
 
-    line += ["", "## Beat", ""] + _baris_beat(cards)
+    line += ["", "## Beat", ""] + _beat_rows(cards)
 
     catatan = [x for x in cards if x.get("catatan")]
     if catatan:
@@ -1682,7 +1682,7 @@ def _outline_bab(cfg, bab):
         for x in catatan:
             line.append(f"- **Adegan {x['nomor']}:** {x['catatan']}")
 
-    peringatan = _peringatan_kartu(cards)
+    peringatan = _card_warning(cards)
     if peringatan:
         line += ["", "## Peringatan", ""] + [f"- {x}" for x in peringatan]
 
@@ -1695,15 +1695,15 @@ def _outline_bab(cfg, bab):
 
 def _outline_buku(cfg):
     folder = cfg["_akar"] / cfg.get("scenes", "scenes")
-    files = (sorted(folder.glob("bab-*.md"), key=_nomor_bab)
+    files = (sorted(folder.glob("bab-*.md"), key=_chapter_number)
               if folder.exists() else [])
     data = []
     for p in files:
         teks = p.read_text(encoding="utf-8")
-        cards = _kartu_dari_rencana(teks)
+        cards = _cards_from_plan(teks)
         if not cards:
             continue
-        bab = _nomor_bab(p)
+        bab = _chapter_number(p)
         target = sum(x.get("target", 0) for x in cards)
         tension = [x["tension"] for x in cards if x.get("tension") is not None]
         pov = []
@@ -1713,7 +1713,7 @@ def _outline_buku(cfg):
                 pov.append(name)
         data.append({
             "bab": bab,
-            "judul": _judul_kartu(cfg, bab, teks),
+            "judul": _card_title(cfg, bab, teks),
             "kartu": cards,
             "target": target,
             "tension": tension,
@@ -1755,7 +1755,7 @@ def _outline_buku(cfg):
             f"{len(x['kartu'])} adegan | {target_txt} | tension {_rentang_tension(x['tension'])}",
             "",
         ]
-        line += _baris_beat(x["kartu"])
+        line += _beat_rows(x["kartu"])
 
     peringatan = []
     nomor = [x["bab"] for x in data]
@@ -1764,7 +1764,7 @@ def _outline_buku(cfg):
         if hilang:
             peringatan.append(f"Tidak ada kartu rencana untuk bab {', '.join(map(str, hilang))}.")
     for x in data:
-        for message in _peringatan_kartu(x["kartu"]):
+        for message in _card_warning(x["kartu"]):
             peringatan.append(f"Bab {x['bab']} — {message}")
     if peringatan:
         line += ["", "## Peringatan", ""] + [f"- {p}" for p in peringatan]
@@ -1791,10 +1791,10 @@ def cmd_outline(args):
 
     if args.all:
         folder = cfg["_akar"] / cfg.get("scenes", "scenes")
-        files = sorted(folder.glob("bab-*.md"), key=_nomor_bab) if folder.exists() else []
+        files = sorted(folder.glob("bab-*.md"), key=_chapter_number) if folder.exists() else []
         if not files:
             sys.exit(messages.t("cli.no_plan_in", folder=folder))
-        nomor = [_nomor_bab(p) for p in files]
+        nomor = [_chapter_number(p) for p in files]
     else:
         if args.bab is None:
             sys.exit(messages.t("cli.give_chapter_or_all"))
@@ -1802,7 +1802,7 @@ def cmd_outline(args):
 
     dibuat = 0
     for bab in nomor:
-        status, out, jml, target = _outline_bab(cfg, bab)
+        status, out, jml, target = _chapter_outline(cfg, bab)
         if status == "hilang":
             if not args.all:
                 sys.exit(messages.t("cli.missing_plan_hint", path=out, bab=bab))
@@ -1872,14 +1872,14 @@ def cmd_pacing(args):
     data = []
     for p in bab:
         teks = p.read_text(encoding="utf-8")
-        n = _nomor_bab(p)
+        n = _chapter_number(p)
         m = metrik(teks)
         d = dialog(teks)
         k = len(teks.split())
         rasio = 100 * sum(len(x.split()) for x in d) / k if k else 0
         data.append({
             "n": n,
-            "judul": _judul_bab(teks, p),
+            "judul": _chapter_title(teks, p),
             "kata": k,
             "adegan": count_scenes(teks),
             "dialog": rasio,
@@ -1995,7 +1995,7 @@ def cmd_pacing(args):
     return 0
 
 
-def check_draft(cfg, path, nomor_bab=None, strict_voice=False):
+def check_draft(cfg, path, chapter_number=None, strict_voice=False):
     """Check one manuscript file.
 
     Returns ``{"ok", "masalah", "tinjau", "dialog_pendek", "kata", "hash",
@@ -2024,9 +2024,9 @@ def check_draft(cfg, path, nomor_bab=None, strict_voice=False):
     g3, c3 = check_spelling(cfg, path)
     gagal = g1 + g2 + g3
 
-    if nomor_bab is not None:
+    if chapter_number is not None:
         title = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
-        if title and int(title.group(1)) != int(nomor_bab):
+        if title and int(title.group(1)) != int(chapter_number):
             number_message = "nomor judul tidak cocok dengan nama berkas"
             if number_message not in gagal:
                 gagal.append(number_message)
@@ -2117,7 +2117,7 @@ def cmd_promote(args):
         sys.exit(messages.t("promote.duplicate", nomor=bab, daftar=name))
 
     try:
-        result = check_draft(cfg, draft, nomor_bab=bab,
+        result = check_draft(cfg, draft, chapter_number=bab,
                             strict_voice=getattr(args, "strict_voice", False))
     except RuntimeError as e:
         sys.exit(messages.t("promote.read_failed", pesan=e))
@@ -2159,7 +2159,7 @@ def cmd_promote(args):
 
 # ---------------------------------------------------------------- context
 
-def _potong_kata(teks, maks):
+def _trim_words(teks, maks):
     """Trim text to a word count on line boundaries; return (text, trimmed)."""
     teks = (teks or "").strip()
     if maks <= 0 or len(teks.split()) <= maks:
@@ -2176,7 +2176,7 @@ def _potong_kata(teks, maks):
     return "\n".join(result).rstrip() + "\n\n… dipotong karena anggaran kata.", True
 
 
-def _bagian_teks(teks, name, berikut):
+def _text_parts(teks, name, berikut):
     m = re.search(rf"###\s*{name}\s*\n(.*?)(?=###\s*{berikut}|\Z)", teks, re.S | re.I)
     return m.group(1).strip() if m else ""
 
@@ -2208,7 +2208,7 @@ def _benang_terbuka(teks):
     return "\n".join(result)
 
 
-def _nama_glosarium(teks):
+def _glossary_names(teks):
     name = []
     m = re.search(r"^## Nama Tokoh.*?$(.*?)(?=^## |\Z)", teks, re.S | re.M | re.I)
     if not m:
@@ -2235,16 +2235,16 @@ def cmd_context(args):
         sys.exit(messages.t("cli.bab_invalid"))
 
     semua = chapter_files(cfg)
-    sebelum = [p for p in semua if _nomor_bab(p) < bab]
+    sebelum = [p for p in semua if _chapter_number(p) < bab]
     teks_sebelum = "\n\n".join(baca(p) for p in sebelum)
 
     rencana_p = akar / cfg.get("scenes", "scenes") / f"bab-{bab:02d}.md"
     chapter_path = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
     title = ""
     if rencana_p.exists():
-        title = _judul_kartu(cfg, bab, baca(rencana_p))
+        title = _card_title(cfg, bab, baca(rencana_p))
     elif chapter_path.exists():
-        title = _judul_bab(baca(chapter_path), chapter_path)
+        title = _chapter_title(baca(chapter_path), chapter_path)
 
     def bible_file(key):
         p = akar / cfg.get(key, "")
@@ -2265,11 +2265,11 @@ def cmd_context(args):
         ("Voice Card — larangan dan batasan",
          "\n".join(x for x in (
              ("Kata dilarang, jangan dipakai sama sekali:\n"
-              + _bagian_teks(vcard, "Dilarang", "Dibatasi"))
-             if _bagian_teks(vcard, "Dilarang", "Dibatasi") else "",
+              + _text_parts(vcard, "Dilarang", "Dibatasi"))
+             if _text_parts(vcard, "Dilarang", "Dibatasi") else "",
              (f"Kata dibatasi, maksimal {v['kata_batas']} per 1.000 kata:\n"
-              + _bagian_teks(vcard, "Dibatasi", "Bebas"))
-             if _bagian_teks(vcard, "Dibatasi", "Bebas") else "",
+              + _text_parts(vcard, "Dibatasi", "Bebas"))
+             if _text_parts(vcard, "Dibatasi", "Bebas") else "",
              f"Ambang mesin: rata-rata {v['rata_min']}-{v['rata_maks']} kata/kalimat, "
              f"stdev minimal {v['sd_min']}, kalimat 30+ kata {v['p30_min']}-{v['p30_maks']}%, "
              f"pembuka unik minimal {v['pembuka_min']}%.",
@@ -2279,7 +2279,7 @@ def cmd_context(args):
     ]
 
     if rencana_p.exists():
-        cards = _kartu_dari_rencana(baca(rencana_p))
+        cards = _cards_from_plan(baca(rencana_p))
         line = []
         for k in cards:
             ket = " | ".join(x for x in (
@@ -2296,12 +2296,12 @@ def cmd_context(args):
     for p in sebelum:
         t = baca(p)
         jejak.append(
-            f"- Bab {_nomor_bab(p)} — {_judul_bab(t, p)} ({len(t.split())} kata) — "
+            f"- Bab {_chapter_number(p)} — {_chapter_title(t, p)} ({len(t.split())} kata) — "
             f"buka: “{_kutip(t, awal=True)}” | tutup: “{_kutip(t, awal=False)}”"
         )
     trace_content = "\n".join(jejak) or f"_Belum ada bab sebelum bab {bab}._"
 
-    name = _daftar_tokoh(cfg) or _nama_glosarium(glos)
+    name = _character_list(cfg) or _glossary_names(glos)
     name_counts = [(n, len(re.findall(r"\b" + re.escape(n.split()[0]) + r"\b", teks_sebelum)))
                 for n in name]
     name_counts = [(n, c) for n, c in sorted(name_counts, key=lambda x: (-x[1], x[0])) if c]
@@ -2351,7 +2351,7 @@ def cmd_context(args):
 
     line = list(kepala)
     for judul_bagian, content, jatah in parts:
-        content, kena = _potong_kata(content, max(30, int(jatah * skala)))
+        content, kena = _trim_words(content, max(30, int(jatah * skala)))
         if kena:
             dipotong.append(judul_bagian)
         line += [f"## {judul_bagian}", "", content, ""]

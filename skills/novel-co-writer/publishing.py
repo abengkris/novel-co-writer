@@ -37,7 +37,7 @@ import project_paths
 import messages
 
 # Per-thread state for the reentrant lock: {resolved_root: [handle, refcount]}.
-_kunci_lokal = threading.local()
+_local_lock = threading.local()
 
 
 def _asset_dir(name):
@@ -144,9 +144,9 @@ def project_lock(akar, tunggu=30.0):
     critical section" safe without self-deadlock.
     """
     akar = Path(str(Path(akar).resolve()))
-    tumpukan = getattr(_kunci_lokal, "dipegang", None)
+    tumpukan = getattr(_local_lock, "dipegang", None)
     if tumpukan is None:
-        tumpukan = _kunci_lokal.dipegang = {}
+        tumpukan = _local_lock.dipegang = {}
     if akar in tumpukan:  # reentrant: inner layer, just count
         tumpukan[akar][1] += 1
         try:
