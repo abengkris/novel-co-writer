@@ -98,6 +98,16 @@ endpoints, CSS classes, DOM ids, `localStorage` keys, and project file names.
 Renaming them breaks writer scripts, old templates, and the existing tests,
 without adding any new experience for the writer.
 
+**Indonesian flags move to English at 3.0, all of them at once** (owner
+decision 2026-12-13). Flags such as `--maks-kata`, `--ringkas`, `--ketat`,
+`--eksperimen`, `--judul`, `--adegan`, `--dengan-skill`, the `adopsi`/`riset`
+commands, and the `?maks_kata=` query keep their names until then, because a
+half-renamed CLI is worse than a consistently Indonesian one. The 3.0 release
+adds the English spelling as an alias first (`--maks-kata` and `--max-words`
+accepted together, `--help` showing both), documents the deprecation, and drops
+the Indonesian spelling in 3.1. Until 3.0 the Python side is already English:
+the flag is `--maks-kata`, the attribute is `args.max_words` through `dest=`.
+
 **Owner decision (2026-12-12): finish it, not per phase.** Every code name moves
 to English — functions, classes, variables, constants, comments, docstrings, and
 internal messages.
