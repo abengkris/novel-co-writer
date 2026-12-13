@@ -1,8 +1,9 @@
+# language: en
 #!/usr/bin/env python3
-"""Deteksi AI opsional lewat Pangram.
+"""Optional AI detection through Pangram.
 
-Memakai REST API langsung, tanpa dependensi Python tambahan.
-Membutuhkan PANGRAM_API_KEY. Setiap panggilan memakai kredit Pangram.
+Uses the REST API directly, with no extra Python dependency.
+Requires PANGRAM_API_KEY. Every call spends Pangram credit.
 """
 
 import argparse
@@ -20,19 +21,19 @@ import publishing
 import project_paths
 
 BASE = os.environ.get("PANGRAM_BASE_URL", "https://text.external-api.pangram.com")
-HARGA_PER_UNIT = 0.05
-DISKON_BULK = 0.20
-BATAS_UNIT_BULK = 1000
+PRICE_PER_UNIT = 0.05
+BULK_DISCOUNT = 0.20
+BULK_UNIT_LIMIT = 1000
 
-BAHASA_DIDUKUNG = {
+SUPPORTED_LANGUAGES = {
     "en", "ar", "zh", "cs", "nl", "fr", "de", "el", "hi", "hu", "it",
     "ja", "ko", "fa", "pl", "pt", "ro", "ru", "es", "sv", "tr", "uk",
     "ur", "vi",
 }
 
 
-def muat_cfg(project):
-    """Delegasi ke publishing agar nilai bawaan proyek selalu sama."""
+def load_config(project):
+    """Delegate to publishing so the project defaults always match."""
     return publishing.muat_cfg(project)
 
 
@@ -40,52 +41,52 @@ _KEY_FILE = None
 _PROJECT_DIR = None
 
 
-def _dari_berkas(path):
+def _from_file(path):
     return project_paths.read_env_file(path).get("PANGRAM_API_KEY") or None
 
 
 _HTTP_CODES = (401, 402, 403, 404, 413, 422, 429, 503)
 
 
-def kunci():
-    nilai = os.environ.get("PANGRAM_API_KEY", "").strip()
-    if nilai:
-        return nilai
-    kandidat = []
+def api_key():
+    value = os.environ.get("PANGRAM_API_KEY", "").strip()
+    if value:
+        return value
+    candidates = []
     if _KEY_FILE:
-        kandidat.append(Path(_KEY_FILE))
+        candidates.append(Path(_KEY_FILE))
     if _PROJECT_DIR:
-        # `.ncw/secrets.env` menimpa `.env` di akar proyek.
-        kandidat.append(project_paths.project_secrets_file(_PROJECT_DIR))
-        kandidat.append(Path(_PROJECT_DIR) / ".env")
-    kandidat += [Path(".env"), Path.home() / ".config" / "novel-co-writer" / "env"]
-    for p in kandidat:
+        # `.ncw/secrets.env` overrides `.env` at the project root.
+        candidates.append(project_paths.project_secrets_file(_PROJECT_DIR))
+        candidates.append(Path(_PROJECT_DIR) / ".env")
+    candidates += [Path(".env"), Path.home() / ".config" / "novel-co-writer" / "env"]
+    for p in candidates:
         if p.exists():
-            nilai = _dari_berkas(p)
-            if nilai:
-                return nilai
+            value = _from_file(p)
+            if value:
+                return value
     sys.exit(messages.t("detect.no_key"))
 
 
-def panggil(method, path, payload=None, timeout=60):
+def request(method, path, payload=None, timeout=60):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(BASE + path, data=data, method=method)
-    req.add_header("x-api-key", kunci())
+    req.add_header("x-api-key", api_key())
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        badan = e.read().decode("utf-8", errors="replace")
-        pesan = messages.t(f"detect.http.{e.code}") if e.code in _HTTP_CODES \
+        body = e.read().decode("utf-8", errors="replace")
+        message = messages.t(f"detect.http.{e.code}") if e.code in _HTTP_CODES \
             else messages.t("detect.http_other", kode=e.code)
-        sys.exit(messages.t("detect.http_error", pesan=pesan, badan=badan[:600]))
+        sys.exit(messages.t("detect.http_error", pesan=message, badan=body[:600]))
     except urllib.error.URLError as e:
         sys.exit(messages.t("detect.unreachable", galat=e.reason))
 
 
-def ambil_teks(args, cfg):
+def collect_texts(args, cfg):
     if args.text:
         return [("teks", args.text)]
     if args.file:
@@ -99,108 +100,108 @@ def ambil_teks(args, cfg):
             sys.exit(messages.t("cli.no_file", path=p))
         return [(p.stem, p.read_text(encoding="utf-8"))]
     if args.all:
-        berkas = publishing.berkas_bab(cfg)
-        if not berkas:
+        files = publishing.berkas_bab(cfg)
+        if not files:
             sys.exit(messages.t("cli.no_chapters"))
-        return [(p.stem, p.read_text(encoding="utf-8")) for p in berkas]
+        return [(p.stem, p.read_text(encoding="utf-8")) for p in files]
     sys.exit(messages.t("detect.no_source"))
 
 
-def unit_kata(teks):
-    return sum(max(1, math.ceil(len(t.split()) / 100)) for t in teks)
+def word_units(texts):
+    return sum(max(1, math.ceil(len(t.split()) / 100)) for t in texts)
 
 
-def perkiraan(teks, bulk):
-    unit = unit_kata(teks)
-    harga = unit * HARGA_PER_UNIT * ((1 - DISKON_BULK) if bulk else 1)
-    return unit, harga
+def estimate_cost(texts, bulk):
+    units = word_units(texts)
+    price = units * PRICE_PER_UNIT * ((1 - BULK_DISCOUNT) if bulk else 1)
+    return units, price
 
 
 def task(text, model, dashboard, timeout):
-    r = panggil("POST", "/task", {
+    r = request("POST", "/task", {
         "text": text,
         "model": model,
         "public_dashboard_link": dashboard,
     })
     tid = r["task_id"]
-    mulai = time.time()
+    started = time.time()
     while True:
-        s = panggil("GET", f"/task/{tid}")
+        s = request("GET", f"/task/{tid}")
         if s.get("stage") in ("STAGE_SUCCESS", "STAGE_FAILED"):
             return s
-        if time.time() - mulai > timeout:
+        if time.time() - started > timeout:
             sys.exit(messages.t("detect.timeout_task", tid=tid))
         time.sleep(1)
 
 
 def bulk(items, model, timeout):
-    unit = unit_kata([x["text"] for x in items])
-    if unit > BATAS_UNIT_BULK:
-        sys.exit(messages.t("detect.bulk_limit", unit=unit, batas=BATAS_UNIT_BULK))
-    r = panggil("POST", "/bulk", {"items": items, "model": model})
+    units = word_units([x["text"] for x in items])
+    if units > BULK_UNIT_LIMIT:
+        sys.exit(messages.t("detect.bulk_limit", unit=units, batas=BULK_UNIT_LIMIT))
+    r = request("POST", "/bulk", {"items": items, "model": model})
     bid = r["bulk_id"]
-    mulai = time.time()
+    started = time.time()
     while True:
-        s = panggil("GET", f"/bulk/{bid}")
+        s = request("GET", f"/bulk/{bid}")
         if s.get("status") in ("succeeded", "failed", "partial"):
             break
-        if time.time() - mulai > timeout:
+        if time.time() - started > timeout:
             sys.exit(messages.t("detect.timeout_bulk", bid=bid))
         time.sleep(2)
-    return panggil("GET", f"/bulk/{bid}/results?offset=0&limit=1000")
+    return request("GET", f"/bulk/{bid}/results?offset=0&limit=1000")
 
 
-def ringkas(label, hasil, maks_window=3):
-    if not hasil or hasil.get("stage") != "STAGE_SUCCESS":
+def print_summary(label, results, max_windows=3):
+    if not results or results.get("stage") != "STAGE_SUCCESS":
         print(messages.t("detect.result_failed", label=label))
         return
     print(messages.t(
         "detect.result_line",
         label=label,
-        prediksi=hasil.get("prediction_short", "?"),
-        ai=hasil.get("fraction_ai") or 0,
-        dibantu=hasil.get("fraction_ai_assisted") or 0,
-        manusia=hasil.get("fraction_human") or 0,
+        prediksi=results.get("prediction_short", "?"),
+        ai=results.get("fraction_ai") or 0,
+        dibantu=results.get("fraction_ai_assisted") or 0,
+        manusia=results.get("fraction_human") or 0,
     ))
-    tampil = 0
-    for w in hasil.get("windows", []):
+    shown = 0
+    for w in results.get("windows", []):
         if w.get("label") == "Human Written":
             continue
         if w.get("confidence") != "High":
             continue
-        potongan = " ".join(w.get("text", "").split())[:120]
+        excerpt = " ".join(w.get("text", "").split())[:120]
         print(messages.t("detect.result_window", label=w.get("label"),
-                         skor=w.get("ai_assistance_score") or 0, potongan=potongan))
-        tampil += 1
-        if tampil >= maks_window:
+                         skor=w.get("ai_assistance_score") or 0, potongan=excerpt))
+        shown += 1
+        if shown >= max_windows:
             break
 
 
 def cmd_detect(args):
     global _KEY_FILE, _PROJECT_DIR
     _KEY_FILE = args.key_file
-    cfg = muat_cfg(args.dir)
+    cfg = load_config(args.dir)
     _PROJECT_DIR = cfg["_akar"]
 
     if args.estimate:
-        teks = ambil_teks(args, cfg)
-        isi = [t for _, t in teks]
-        pakai_bulk = len(teks) > 1 and not args.single
-        unit, harga = perkiraan(isi, pakai_bulk)
-        mode = "bulk" if pakai_bulk else "single"
-        print(messages.t("detect.estimate_texts", jumlah=len(teks),
-                         kata=sum(len(t.split()) for t in isi)))
-        print(messages.t("detect.estimate_cost", unit=unit, harga=harga, mode=mode))
+        texts = collect_texts(args, cfg)
+        contents = [t for _, t in texts]
+        use_bulk = len(texts) > 1 and not args.single
+        units, price = estimate_cost(contents, use_bulk)
+        mode = "bulk" if use_bulk else "single"
+        print(messages.t("detect.estimate_texts", jumlah=len(texts),
+                         kata=sum(len(t.split()) for t in contents)))
+        print(messages.t("detect.estimate_cost", unit=units, harga=price, mode=mode))
         return 0
 
     if not (args.balance or args.models):
-        _peringatan_bahasa(cfg)
-        if not getattr(args, "eksperimen", False) and not _konfirmasi_eksperimen():
+        _language_warning(cfg)
+        if not getattr(args, "eksperimen", False) and not _confirm_spend():
             print(messages.t("detect.cancelled"))
             return 0
 
     if args.balance:
-        r = panggil("GET", "/balance")
+        r = request("GET", "/balance")
         print(messages.t("detect.balance_available", nilai=r.get("available_balance_usd", "?")))
         print(messages.t("detect.balance_purchased", nilai=r.get("purchased_balance_usd", "?")))
         print(messages.t("detect.balance_subscription",
@@ -208,63 +209,63 @@ def cmd_detect(args):
         return 0
 
     if args.models:
-        r = panggil("GET", "/models")
+        r = request("GET", "/models")
         print("\n".join(r.get("models", [])))
         return 0
 
-    teks = ambil_teks(args, cfg)
-    isi = [t for _, t in teks]
-    pakai_bulk = len(teks) > 1 and not args.single
-    unit, harga = perkiraan(isi, pakai_bulk)
+    texts = collect_texts(args, cfg)
+    contents = [t for _, t in texts]
+    use_bulk = len(texts) > 1 and not args.single
+    units, price = estimate_cost(contents, use_bulk)
 
     model = args.model or cfg.get("pangram_model", "pangram-4")
-    hasil = {}
+    results = {}
 
-    if pakai_bulk:
-        items = [{"id": nama, "text": isi_teks} for nama, isi_teks in teks]
+    if use_bulk:
+        items = [{"id": name, "text": content} for name, content in texts]
         r = bulk(items, model, args.timeout)
         for item in r.get("items", []):
-            hasil[item.get("id", str(item.get("index")))] = item.get("result")
-        for gagal in r.get("failed_items", []):
-            hasil[gagal.get("id", str(gagal.get("index")))] = {"stage": "STAGE_FAILED", "error": gagal.get("error")}
+            results[item.get("id", str(item.get("index")))] = item.get("result")
+        for failed in r.get("failed_items", []):
+            results[failed.get("id", str(failed.get("index")))] = {"stage": "STAGE_FAILED", "error": failed.get("error")}
     else:
-        for nama, isi_teks in teks:
-            hasil[nama] = task(isi_teks, model, args.dashboard_link, args.timeout)
+        for name, content in texts:
+            results[name] = task(content, model, args.dashboard_link, args.timeout)
 
     if args.json:
-        print(json.dumps(hasil, indent=2, ensure_ascii=False))
+        print(json.dumps(results, indent=2, ensure_ascii=False))
     else:
-        for nama, res in hasil.items():
-            ringkas(nama, res, args.top)
+        for name, result in results.items():
+            print_summary(name, result, args.top)
 
     out = cfg["_akar"] / args.out
     out.mkdir(parents=True, exist_ok=True)
     path = out / (time.strftime("%Y%m%d-%H%M%S") + ".json")
-    path.write_text(json.dumps({"model": model, "results": hasil}, indent=2, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps({"model": model, "results": results}, indent=2, ensure_ascii=False), encoding="utf-8")
     print(messages.t("detect.raw_results", path=path))
     return 0
 
 
-def _peringatan_bahasa(cfg):
-    bahasa = (cfg.get("language") or "").lower()
-    if bahasa in BAHASA_DIDUKUNG:
+def _language_warning(cfg):
+    language = (cfg.get("language") or "").lower()
+    if language in SUPPORTED_LANGUAGES:
         return
-    nama = bahasa or messages.t("detect.language_unset")
-    print(messages.t("detect.warn_unsupported", nama=nama))
+    name = language or messages.t("detect.language_unset")
+    print(messages.t("detect.warn_unsupported", nama=name))
     print()
 
 
-def _konfirmasi_eksperimen():
+def _confirm_spend():
     """Ask before spending credit; a non-interactive caller needs --eksperimen."""
     print(messages.t("detect.confirm_intro"))
     if not sys.stdin.isatty():
         print(messages.t("detect.confirm_noninteractive"))
         return False
     try:
-        jawab = input(messages.t("detect.confirm_prompt")).strip().lower()
+        answer = input(messages.t("detect.confirm_prompt")).strip().lower()
     except EOFError:
         return False
-    return jawab in ("y", "ya")
+    return answer in ("y", "ya")
 
 
 def register(sub):

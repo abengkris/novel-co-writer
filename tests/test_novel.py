@@ -202,17 +202,17 @@ class TeksTest(unittest.TestCase):
 class DetectTest(unittest.TestCase):
     def test_unit_kata_pembulatan_per_100(self):
         # Satu teks selalu dihitung minimal 1 unit, sesuai perilaku API Pangram.
-        self.assertEqual(detect.unit_kata([""]), 1)
-        self.assertEqual(detect.unit_kata(["kata " * 100]), 1)
-        self.assertEqual(detect.unit_kata(["kata " * 101]), 2)
-        self.assertEqual(detect.unit_kata(["kata " * 100, "kata " * 250]), 4)
+        self.assertEqual(detect.word_units([""]), 1)
+        self.assertEqual(detect.word_units(["kata " * 100]), 1)
+        self.assertEqual(detect.word_units(["kata " * 101]), 2)
+        self.assertEqual(detect.word_units(["kata " * 100, "kata " * 250]), 4)
 
     def test_perkiraan_harga_dan_diskon_bulk(self):
         teks = ["kata " * 100]
-        unit, harga = detect.perkiraan(teks, bulk=False)
+        unit, harga = detect.estimate_cost(teks, bulk=False)
         self.assertEqual(unit, 1)
         self.assertAlmostEqual(harga, 0.05)
-        _, harga_bulk = detect.perkiraan(teks, bulk=True)
+        _, harga_bulk = detect.estimate_cost(teks, bulk=True)
         self.assertAlmostEqual(harga_bulk, 0.04)
 
 
@@ -833,7 +833,7 @@ class PerbaikanReviewTest(unittest.TestCase):
         self.assertEqual(cfg["chapters"], "chapters")
         self.assertEqual(cfg["title"], "Minimal")
         self.assertEqual(cfg["voice"]["sd_min"], novel.BAWAAN["voice"]["sd_min"])
-        self.assertEqual(detect.muat_cfg(self.proyek)["output"], "output")
+        self.assertEqual(detect.load_config(self.proyek)["output"], "output")
 
     def test_report_jalan_dengan_novel_json_minimal(self):
         kode, keluar, galat = novel.run(["--dir", str(self.proyek), "report"])

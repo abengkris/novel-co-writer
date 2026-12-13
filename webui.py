@@ -1664,7 +1664,7 @@ def _detect(akar, payload):
         raise GalatAPI(400, "teks_kosong")
     cfg = publishing.muat_cfg(akar)
     kode_bahasa = str(cfg.get("language", "id")).split("-")[0].lower()
-    if kode_bahasa not in detect.BAHASA_DIDUKUNG:
+    if kode_bahasa not in detect.SUPPORTED_LANGUAGES:
         raise GalatAPI(400, "bahasa_tidak_didukung", bahasa=kode_bahasa)
     kunci = os.environ.get("PANGRAM_API_KEY", "").strip()
     if not kunci:
