@@ -1,8 +1,9 @@
+# language: en
 #!/usr/bin/env python3
-"""Modul penerbitan untuk Novel Co-Writer.
+"""Publishing module for Novel Co-Writer.
 
-Menangani materi depan/belakang, sampul, validasi EPUB, PDF cetak,
-dan laporan naskah.
+Handles front and back matter, the cover, EPUB validation, print PDF,
+and manuscript reports.
 """
 
 import argparse
@@ -35,7 +36,7 @@ if _HERE not in sys.path:
 import project_paths
 import messages
 
-# State per-thread untuk lock reentrant: {akar_resolved: [handle, refcount]}.
+# Per-thread state for the reentrant lock: {resolved_root: [handle, refcount]}.
 _kunci_lokal = threading.local()
 
 
@@ -77,16 +78,16 @@ BAWAAN = {
 }
 
 
-def baca(path):
+def read_text(path):
     return Path(path).read_text(encoding="utf-8")
 
 
-def tulis(path, teks):
-    """Tulis atomik: tmp di direktori yang sama, lalu ``os.replace``.
+def write_atomic(path, teks):
+    """Atomic write: tmp in the same directory, then ``os.replace``.
 
-    Web UI dan CLI bisa menyimpan kapan saja. Tanpa ini, proses yang terputus di
-    tengah penulisan meninggalkan berkas naskah setengah jadi. Nama tmp memakai
-    awalan titik supaya tidak pernah cocok dengan pola ``bab-*.md``.
+    The Web UI and the CLI can save at any time. Without this, a process killed
+    mid-write leaves a half-written manuscript file. The tmp name gets a leading
+    dot so it never matches the ``bab-*.md`` pattern.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -100,7 +101,7 @@ def tulis(path, teks):
             os.replace(tmp, path)
             return
         except PermissionError:
-            # Windows: berkas tujuan bisa sedang dibuka proses lain.
+            # Windows: another process may have the target file open.
             if percobaan == 2:
                 tmp.unlink(missing_ok=True)
                 raise
@@ -110,11 +111,11 @@ def tulis(path, teks):
             raise
 
 
-def baca_berkas(path):
-    """``(isi, sha256, mtime)`` untuk precondition ``If-Match`` di Web UI.
+def read_file(path):
+    """``(content, sha256, mtime)`` for the ``If-Match`` precondition in the Web UI.
 
-    Berkas yang belum ada mengembalikan ``(None, "", 0.0)`` supaya pemanggil bisa
-    membedakan "belum ada" dari "kosong".
+    A file that does not exist yet returns ``(None, "", 0.0)`` so the caller can
+    tell "missing" from "empty".
     """
     path = Path(path)
     try:
@@ -125,28 +126,28 @@ def baca_berkas(path):
 
 
 @contextlib.contextmanager
-def kunci_proyek(akar, tunggu=30.0):
-    """Kunci eksklusif per folder proyek, lintas proses, dan reentrant per-thread.
+def project_lock(akar, tunggu=30.0):
+    """Exclusive lock per project folder, cross-process, reentrant per thread.
 
-    POSIX memakai ``fcntl.flock`` (otomatis lepas saat proses mati). Windows tidak
-    punya ``fcntl``, jadi dipakai berkas kunci ``O_EXCL`` dengan deteksi basi 10
-    menit. Fallback yang sama dipakai bila filesystem menolak ``flock`` (ENOSYS/
-    EOPNOTSUPP), misalnya penyimpanan bersama Android/FUSE di ``/sdcard``.
-    Dipakai Web UI dan perintah CLI yang menulis, supaya dua proses tidak saling
-    menimpa.
+    POSIX uses ``fcntl.flock`` (released automatically when the process dies).
+    Windows has no ``fcntl``, so an ``O_EXCL`` lock file is used with stale
+    detection after 10 minutes. The same fallback applies when the filesystem
+    rejects ``flock`` (ENOSYS/EOPNOTSUPP), for example Android/FUSE shared
+    storage in ``/sdcard``. The Web UI and the writing CLI commands use it so two
+    processes never overwrite each other.
 
-    Reentrant: memanggil ``kunci_proyek`` lagi pada proyek yang sama dari thread
-    yang sama TIDAK menambah lock baru (yang akan menggantung, karena ``flock``
-    mengunci per open-file-description). Acquire pertama memegang lock sungguhan;
-    acquire berlapis hanya menaikkan hitungan. Lock baru dilepas saat lapisan
-    terluar keluar. Thread lain/proses lain tetap diblokir. Ini membuat
-    "snapshot di dalam critical section" aman tanpa self-deadlock.
+    Reentrant: calling ``project_lock`` again on the same project from the same
+    thread does NOT add a new lock (which would hang, because ``flock`` locks per
+    open-file-description). The first acquire holds the real lock; nested
+    acquires only bump the count. The lock is released when the outermost layer
+    exits. Other threads/processes stay blocked. That makes "snapshot inside a
+    critical section" safe without self-deadlock.
     """
     akar = Path(str(Path(akar).resolve()))
     tumpukan = getattr(_kunci_lokal, "dipegang", None)
     if tumpukan is None:
         tumpukan = _kunci_lokal.dipegang = {}
-    if akar in tumpukan:  # reentrant: lapisan dalam, cukup hitung
+    if akar in tumpukan:  # reentrant: inner layer, just count
         tumpukan[akar][1] += 1
         try:
             yield
@@ -166,17 +167,17 @@ def kunci_proyek(akar, tunggu=30.0):
 
     if fcntl is not None:
         fh = open(lock, "a+", encoding="utf-8")
-        dapat = False
+        acquired = False
         while True:
             try:
                 fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                dapat = True
+                acquired = True
                 break
             except OSError as e:
-                if not dapat and e.errno in (errno.ENOSYS, errno.EOPNOTSUPP,
+                if not acquired and e.errno in (errno.ENOSYS, errno.EOPNOTSUPP,
                                              errno.ENOLCK, errno.EINVAL):
                     fh.close()
-                    fcntl = None  # filesystem tanpa flock: pakai jalur O_EXCL
+                    fcntl = None  # filesystem without flock: use the O_EXCL path
                     break
                 if time.time() >= batas:
                     fh.close()
@@ -219,23 +220,23 @@ def kunci_proyek(akar, tunggu=30.0):
         hold.unlink(missing_ok=True)
 
 
-def gabung(bawaan, timpa):
-    """Gabungkan dua dict secara rekursif, tanpa memutasi keduanya.
+def merge(bawaan, timpa):
+    """Merge two dicts recursively, without mutating either one.
 
-    Dict bertingkat (misalnya ``voice`` dan ``trim``) digabung kuncinya satu per
-    satu, sehingga menimpa satu nilai tidak menghapus nilai bawaan lainnya.
+    Nested dicts (``voice`` and ``trim``, for example) merge key by key, so
+    overriding one value does not drop the other defaults.
     """
-    hasil = dict(bawaan)
-    for kunci, nilai in timpa.items():
-        if isinstance(nilai, dict) and isinstance(hasil.get(kunci), dict):
-            hasil[kunci] = gabung(hasil[kunci], nilai)
+    result = dict(bawaan)
+    for key, value in timpa.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merge(result[key], value)
         else:
-            hasil[kunci] = nilai
-    return hasil
+            result[key] = value
+    return result
 
 
-def muat_json(path):
-    """Baca berkas JSON dengan pesan galat yang menyebut berkas dan posisinya."""
+def load_json(path):
+    """Read a JSON file, with an error message naming the file and its position."""
     path = Path(path)
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -253,18 +254,18 @@ def muat_json(path):
         sys.exit(messages.t("pub.read_failed", path=path, galat=e.strerror))
 
 
-MESIN_PDF = ("xelatex", "lualatex", "tectonic")
+PDF_ENGINES = ("xelatex", "lualatex", "tectonic")
 
 
-def mesin_pdf():
-    """Nama mesin PDF pertama yang tersedia di PATH, atau string kosong."""
-    for alat in MESIN_PDF:
+def pdf_engine():
+    """Name of the first PDF engine available on PATH, or an empty string."""
+    for alat in PDF_ENGINES:
         if shutil.which(alat):
             return alat
     return ""
 
 
-BAWAAN_PROYEK = {
+PROJECT_DEFAULTS = {
     "title": "Judul Novel",
     "author": "Penulis",
     "language": "id",
@@ -300,34 +301,34 @@ def _jalur_proyek(project):
     akar = Path(project).resolve()
     try:
         import project_paths
-    except ImportError:  # pragma: no cover - sdist lama tanpa modul ini
+    except ImportError:  # pragma: no cover - old sdist without this module
         return akar, akar / "novel.json", akar / "publishing.json"
     jalur = project_paths.resolve_paths(akar)
     return akar, jalur.project_file, jalur.publishing_file
 
-def muat_cfg(project):
-    """Muat novel.json dengan nilai bawaan, sama seperti novel.muat()."""
+def load_config(project):
+    """Load novel.json with defaults, the same way novel.muat() does."""
     akar, sumber, _ = _jalur_proyek(project)
-    # Pemanggil langsung (Web UI, tes) tidak lewat novel.run, jadi bahasa proyek
-    # dipilih di sini; --lang/NOVEL_LANG tetap menang di messages.use_project.
+    # Direct callers (Web UI, tests) do not go through novel.run, so the project
+    # language is picked here; --lang/NOVEL_LANG still wins in messages.use_project.
     messages.use_project(messages.project_language(akar))
     if not sumber.exists():
         sys.exit(messages.t("pub.no_project", akar=akar))
-    cfg = gabung(BAWAAN_PROYEK, muat_json(sumber))
+    cfg = merge(PROJECT_DEFAULTS, load_json(sumber))
     cfg["_akar"] = akar
     return cfg
 
 
-def muat_pub(cfg):
+def load_publishing(cfg):
     akar, _, bawaan = _jalur_proyek(cfg["_akar"])
-    # `publishing` di novel.json tetap dipakai sebagai nama relatif, tapi
-    # di mode `.ncw/` berkasnya berada di dalam direktori itu.
+    # `publishing` in novel.json is still used as a relative name, but in
+    # `.ncw/` mode the file lives inside that directory.
     p = akar / cfg.get("publishing", "publishing.json")
     if not p.exists():
         p = bawaan
     pub = dict(BAWAAN)
     if p.exists():
-        pub = gabung(pub, muat_json(p))
+        pub = merge(pub, load_json(p))
     return pub
 
 
@@ -344,7 +345,7 @@ def chapter_number(path):
     return int(m.group(1)) if m else 0
 
 
-def berkas_bab(cfg):
+def chapter_files(cfg):
     import glob
     pola = str(cfg["_akar"] / cfg["chapters"] / "bab-*.md")
     return sorted((Path(x) for x in glob.glob(pola)),
@@ -352,11 +353,11 @@ def berkas_bab(cfg):
 
 
 def duplicate_chapters(berkas):
-    """Return [(nomor, [nama, ...])] for chapter numbers used by more than one file."""
+    """Return [(number, [name, ...])] for chapter numbers used by more than one file."""
     peta = {}
     for p in berkas:
         peta.setdefault(chapter_number(p), []).append(Path(p).name)
-    return [(n, sorted(nama)) for n, nama in sorted(peta.items()) if len(nama) > 1]
+    return [(n, sorted(name)) for n, name in sorted(peta.items()) if len(name) > 1]
 
 
 def missing_chapters(berkas):
@@ -371,7 +372,7 @@ def dialog(teks):
     return [x.strip() for x in re.findall(r'"([^"]*)"|“([^”]*)”', teks) for x in x if x]
 
 
-def metrik(teks):
+def text_metrics(teks):
     t = re.sub(r'"[^"]*"|“[^”]*”', "", teks)
     S = [s for s in re.split(r"(?<=[.!?])\s+", t) if len(s.split()) > 1]
     W = [len(s.split()) for s in S]
@@ -383,33 +384,33 @@ def metrik(teks):
     }
 
 
-def susun_bagian(cfg, pub):
+def assemble_parts(cfg, pub):
     """Split the manuscript into front matter, one part per chapter, back matter.
 
     Pandoc needs a separate input per chapter, otherwise the EPUB ends up as one
     giant document and the table of contents points into the middle of it.
     """
     akar = cfg["_akar"]
-    bagian = []
-    depan = materi_depan(cfg, pub).rstrip("\n")
+    parts = []
+    depan = front_matter(cfg, pub).rstrip("\n")
     if depan.strip():
-        bagian.append(("00-depan.md", depan))
+        parts.append(("00-depan.md", depan))
     p = akar / cfg.get("blurb", "bible/blurb.md")
     if p.exists():
         blurb = p.read_text(encoding="utf-8").strip()
         if blurb:
-            bagian.append(("01-sinopsis.md", "# Sinopsis\n\n" + blurb))
-    for berkas in berkas_bab(cfg):
-        bagian.append((berkas.name, berkas.read_text(encoding="utf-8").rstrip("\n")))
-    belakang = materi_belakang(cfg, pub).rstrip("\n")
+            parts.append(("01-sinopsis.md", "# Sinopsis\n\n" + blurb))
+    for berkas in chapter_files(cfg):
+        parts.append((berkas.name, berkas.read_text(encoding="utf-8").rstrip("\n")))
+    belakang = back_matter(cfg, pub).rstrip("\n")
     if belakang.strip():
-        bagian.append(("99-belakang.md", belakang))
-    return bagian
+        parts.append(("99-belakang.md", belakang))
+    return parts
 
 
-def susun_isi(cfg, pub):
+def assemble_body(cfg, pub):
     """One Markdown body for the .md and .docx outputs."""
-    return "\n\n\n".join(teks for _, teks in susun_bagian(cfg, pub))
+    return "\n\n\n".join(teks for _, teks in assemble_parts(cfg, pub))
 
 
 def _titik(teks):
@@ -417,47 +418,47 @@ def _titik(teks):
     return teks if teks.endswith((".", "!", "?")) else teks + "."
 
 
-def materi_depan(cfg, pub):
+def front_matter(cfg, pub):
     doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
-    baris = []
+    lines = []
     holder = pub.get("copyright_holder") or cfg.get("author", "")
     tahun = pub.get("copyright_year") or str(cfg.get("date", ""))[:4]
     if pub.get("isbn") or pub.get("imprint") or pub.get("publisher") or pub.get("copyright_holder"):
-        baris += [doc("doc.front.copyright_title"), ""]
-        baris.append(doc("doc.front.copyright_line", tahun=tahun, holder=holder))
-        baris.append(doc("doc.front.rights"))
+        lines += [doc("doc.front.copyright_title"), ""]
+        lines.append(doc("doc.front.copyright_line", tahun=tahun, holder=holder))
+        lines.append(doc("doc.front.rights"))
         if pub.get("publisher"):
-            baris.append(doc("doc.front.publisher", nilai=_titik(pub["publisher"])))
+            lines.append(doc("doc.front.publisher", nilai=_titik(pub["publisher"])))
         if pub.get("imprint"):
-            baris.append(doc("doc.front.imprint", nilai=_titik(pub["imprint"])))
+            lines.append(doc("doc.front.imprint", nilai=_titik(pub["imprint"])))
         if pub.get("isbn"):
-            baris.append(doc("doc.front.isbn", nilai=pub["isbn"]))
+            lines.append(doc("doc.front.isbn", nilai=pub["isbn"]))
         if pub.get("edition"):
-            baris.append(_titik(pub["edition"]))
+            lines.append(_titik(pub["edition"]))
         if pub.get("bisac"):
-            baris.append(doc("doc.front.category", nilai=", ".join(pub["bisac"])))
+            lines.append(doc("doc.front.category", nilai=", ".join(pub["bisac"])))
         if pub.get("keywords"):
-            baris.append(doc("doc.front.keywords", nilai=", ".join(pub["keywords"])))
+            lines.append(doc("doc.front.keywords", nilai=", ".join(pub["keywords"])))
         if pub.get("cover_credit"):
-            baris.append(doc("doc.front.cover_credit", nilai=_titik(pub["cover_credit"])))
+            lines.append(doc("doc.front.cover_credit", nilai=_titik(pub["cover_credit"])))
         if pub.get("website"):
-            baris.append(pub["website"])
-        baris += ["", ""]
+            lines.append(pub["website"])
+        lines += ["", ""]
     if pub.get("dedication"):
-        baris += [doc("doc.front.dedication_title"), "", pub["dedication"].strip(), "", ""]
-    return "\n".join(baris)
+        lines += [doc("doc.front.dedication_title"), "", pub["dedication"].strip(), "", ""]
+    return "\n".join(lines)
 
 
-def materi_belakang(cfg, pub):
+def back_matter(cfg, pub):
     doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
-    baris = []
+    lines = []
     if pub.get("acknowledgments"):
-        baris += [doc("doc.back.thanks_title"), "", pub["acknowledgments"].strip(), ""]
+        lines += [doc("doc.back.thanks_title"), "", pub["acknowledgments"].strip(), ""]
     if pub.get("author_bio"):
-        baris += [doc("doc.back.about_title"), "", pub["author_bio"].strip(), ""]
+        lines += [doc("doc.back.about_title"), "", pub["author_bio"].strip(), ""]
     if pub.get("also_by"):
-        baris += [doc("doc.back.also_title"), ""] + [f"- {x}" for x in pub["also_by"]] + [""]
-    return "\n".join(baris)
+        lines += [doc("doc.back.also_title"), ""] + [f"- {x}" for x in pub["also_by"]] + [""]
+    return "\n".join(lines)
 
 
 def _jenis_gambar(path):
@@ -473,7 +474,7 @@ def _jenis_gambar(path):
     return ""
 
 
-def cek_gambar(cfg, pub):
+def check_images(cfg, pub):
     """Return (errors, warnings) for the cover and images used in chapters."""
     gagal, saran = [], []
     akar = cfg["_akar"]
@@ -484,11 +485,11 @@ def cek_gambar(cfg, pub):
             gagal.append(f"Sampul {cover.name} bukan JPEG atau PNG; EPUB menolak "
                          "format lain. Simpan ulang sebagai .jpg atau .png.")
         else:
-            ukuran = ukuran_gambar(cover)
+            ukuran = image_size(cover)
             if ukuran and (ukuran[0] < 1200 or ukuran[1] < 1800):
                 saran.append(f"Sampul {ukuran[0]}x{ukuran[1]} px; minimal 1200x1800. "
                              "Toko buku bisa menolak di bawah itu.")
-    for berkas in berkas_bab(cfg):
+    for berkas in chapter_files(cfg):
         teks = berkas.read_text(encoding="utf-8")
         for m in re.finditer(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", teks):
             tujuan = m.group(1).strip()
@@ -499,7 +500,7 @@ def cek_gambar(cfg, pub):
     return gagal, saran
 
 
-def ukuran_gambar(path):
+def image_size(path):
     p = Path(path)
     if not p.exists():
         return None
@@ -526,7 +527,7 @@ def ukuran_gambar(path):
     return None
 
 
-def cari_epubcheck():
+def find_epubcheck():
     import os
     jar = os.environ.get("EPUBCHECK_JAR", "")
     if jar and Path(jar).exists() and shutil.which("java"):
@@ -564,7 +565,7 @@ def _metadata_baru(pub):
     return tambahan
 
 
-def tambah_metadata_epub(path, pub):
+def add_epub_metadata(path, pub):
     """Insert publisher, ISBN, and subjects into EPUB/content.opf.
 
     Parsed instead of string-matched: one whitespace change in the OPF used to
@@ -645,7 +646,7 @@ def _serial_profile(cfg, name):
     for path in (SERIAL_TEMPLATES / f"{name}.json",
                  cfg["_akar"] / "serial" / f"{name}.json"):
         if path.is_file():
-            profile = gabung(profile, muat_json(path))
+            profile = merge(profile, load_json(path))
             found = True
     if not found:
         sys.exit(messages.t("serial.unknown_profile", nama=name,
@@ -657,13 +658,13 @@ def _write_safe(path, teks, force=False):
     """Write unless the target already holds other content and --force is off."""
     path = Path(path)
     if path.exists():
-        lama = path.read_text(encoding="utf-8")
-        if lama == teks:
+        old = path.read_text(encoding="utf-8")
+        if old == teks:
             print(messages.t("publish.same", path=path))
             return 0
         if not force:
             sys.exit(messages.t("publish.exists", path=path))
-    tulis(path, teks)
+    write_atomic(path, teks)
     return 0
 
 
@@ -737,7 +738,7 @@ def _write_serial_index(path, text):
                 return False
         except (OSError, UnicodeDecodeError):
             pass
-    tulis(path, text)
+    write_atomic(path, text)
     return True
 
 
@@ -787,7 +788,7 @@ def _write_serial_text(out_root, profile_name, files, force, state):
     for name, content in files.items():
         path = profile_dir / name
         if not path.exists():
-            tulis(path, content)
+            write_atomic(path, content)
             written = True
             continue
         try:
@@ -795,7 +796,7 @@ def _write_serial_text(out_root, profile_name, files, force, state):
         except (OSError, UnicodeDecodeError):
             same = False
         if not same:
-            tulis(path, content)
+            write_atomic(path, content)
             written = True
     if not written:
         print(messages.t("serial.package_same", profil=profile_name,
@@ -885,7 +886,7 @@ def _serial_checks(profile, title, chapter_words, draft_numbers, package_numbers
 
 
 def cmd_serial(args):
-    cfg = muat_cfg(args.dir)
+    cfg = load_config(args.dir)
     bab = int(args.bab)
     chapter_path = (cfg["_akar"] / cfg.get("chapters", "chapters")
                     / f"bab-{bab:02d}.md")
@@ -915,8 +916,8 @@ def cmd_serial(args):
         print(messages.t("pub.pandoc_failed", galat=(plain_result.stderr or "").strip()[:300]))
         return 1
 
-    words = metrik(clean)["kata"]
-    chapter_words = metrik(raw)["kata"]
+    words = text_metrics(clean)["kata"]
+    chapter_words = text_metrics(raw)["kata"]
     index_title = _serial_index_title(profile, bab, title)
     entry = {
         "nomor": bab,
@@ -935,10 +936,10 @@ def cmd_serial(args):
     # Advice covers every draft, not only the chapters packaged so far, because
     # the writer decides free or paid for the whole book at once.
     advice_entries = []
-    for draft in berkas_bab(cfg):
+    for draft in chapter_files(cfg):
         draft_text = draft.read_text(encoding="utf-8")
         advice_entries.append({"nomor": chapter_number(draft),
-                               "kata_bab": metrik(draft_text)["kata"]})
+                               "kata_bab": text_metrics(draft_text)["kata"]})
     files = {
         f"bab-{bab:02d}.md": clean,
         f"bab-{bab:02d}.html": html_result.stdout.rstrip() + "\n",
@@ -955,7 +956,7 @@ def cmd_serial(args):
                      path=profile_dir))
 
     if getattr(args, "format", "html") == "pdf":
-        engine = mesin_pdf()
+        engine = pdf_engine()
         if not engine:
             print(messages.t("serial.no_pdf"))
             return 2
@@ -963,11 +964,11 @@ def cmd_serial(args):
         temp_pdf = profile_dir / f".bab-{bab:02d}.novel-tmp.pdf"
         temp_pdf.unlink(missing_ok=True)
         cmd = _serial_pdf_command(cfg, index_title, temp_pdf, engine)
-        hasil = subprocess.run(cmd, input=clean, capture_output=True, text=True)
-        if hasil.returncode != 0 or not temp_pdf.exists() or temp_pdf.stat().st_size == 0:
+        result = subprocess.run(cmd, input=clean, capture_output=True, text=True)
+        if result.returncode != 0 or not temp_pdf.exists() or temp_pdf.stat().st_size == 0:
             log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
-            log += (hasil.stdout or "") + "\n" + (hasil.stderr or "") + "\n"
-            tulis(log_path, log)
+            log += (result.stdout or "") + "\n" + (result.stderr or "") + "\n"
+            write_atomic(log_path, log)
             temp_pdf.unlink(missing_ok=True)
             print(messages.t("serial.pdf_failed", path=log_path))
             return 1
@@ -978,7 +979,7 @@ def cmd_serial(args):
         print(messages.t("serial.pdf_saved", path=target,
                          ukuran=target.stat().st_size))
 
-    draft_numbers = {chapter_number(p) for p in berkas_bab(cfg)}
+    draft_numbers = {chapter_number(p) for p in chapter_files(cfg)}
     package_numbers = {_as_int(item.get("nomor")) for item in index.get("bab", [])
                        if isinstance(item, dict)}
     print(messages.t("serial.package_summary", profil=profile_name,
@@ -1207,11 +1208,11 @@ def _advice_markdown(profile, profile_name, entries, tension):
 
 def cmd_sinopsis(args):
     """Write per-platform public blurbs and a per-chapter hook list."""
-    cfg = muat_cfg(args.dir)
+    cfg = load_config(args.dir)
     doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
     blurb, logline, had_links = _blurb_sources(cfg)
     hooks = []
-    for path in berkas_bab(cfg):
+    for path in chapter_files(cfg):
         raw = path.read_text(encoding="utf-8")
         hook = _chapter_hook(raw)
         if hook:
@@ -1220,8 +1221,8 @@ def cmd_sinopsis(args):
                   doc("doc.sinopsis.hooks_intro"), ""]
     for number, title, hook in hooks:
         # Untitled chapters would read "## Bab 1 — Bab"; drop the repeated word.
-        judul = "" if title == doc("doc.serial.untitled") else title
-        heading = (doc("doc.sinopsis.hook_heading", nomor=number, judul=judul) if judul
+        shown_title = "" if title == doc("doc.serial.untitled") else title
+        heading = (doc("doc.sinopsis.hook_heading", nomor=number, judul=shown_title) if shown_title
                    else doc("doc.sinopsis.hook_heading_bare", nomor=number))
         hook_lines += [heading, "", f"> {hook}", ""]
     out = cfg["_akar"] / cfg["output"] / "sinopsis"
@@ -1290,8 +1291,8 @@ def cmd_sinopsis(args):
         print(messages.t("sinopsis.skeleton"))
     return 0
 
-def cek(cfg):
-    pub = muat_pub(cfg)
+def check(cfg):
+    pub = load_publishing(cfg)
     akar = cfg["_akar"]
     _, _, pub_path = _jalur_proyek(akar)
     print(
@@ -1302,7 +1303,7 @@ def cek(cfg):
     )
     cover = akar / pub["cover"]
     if cover.exists():
-        ukuran = ukuran_gambar(cover)
+        ukuran = image_size(cover)
         if ukuran:
             w, h = ukuran
             tanda = messages.t("pub.status_ok") if w >= 1200 and h >= 1800 else messages.t("pub.status_warn")
@@ -1311,9 +1312,9 @@ def cek(cfg):
             print(messages.t("pub.cover_unreadable", cover=cover))
     else:
         print(messages.t("pub.cover_missing"))
-    jenis, _ = cari_epubcheck()
+    jenis, _ = find_epubcheck()
     print(messages.t("pub.check_epubcheck", tanda=messages.t("pub.status_ok") if jenis else messages.t("pub.status_warn")))
-    mesin = mesin_pdf()
+    mesin = pdf_engine()
     print(
         messages.t(
             "pub.check_pdf",
@@ -1323,15 +1324,15 @@ def cek(cfg):
     )
 
 
-# ---------------------------------------------------------------- perintah
+# ------------------------------------------------------------- commands
 
 def cmd_package(args):
-    cfg = muat_cfg(args.dir)
-    pub = muat_pub(cfg)
+    cfg = load_config(args.dir)
+    pub = load_publishing(cfg)
     out = cfg["_akar"] / cfg["output"]
     out.mkdir(exist_ok=True)
-    depan = materi_depan(cfg, pub) or messages.render(cfg.get("language") or messages.DEFAULT, "doc.placeholder.front")
-    belakang = materi_belakang(cfg, pub) or messages.render(cfg.get("language") or messages.DEFAULT, "doc.placeholder.back")
+    depan = front_matter(cfg, pub) or messages.render(cfg.get("language") or messages.DEFAULT, "doc.placeholder.front")
+    belakang = back_matter(cfg, pub) or messages.render(cfg.get("language") or messages.DEFAULT, "doc.placeholder.back")
     _write_safe(out / "materi-depan.md", depan, getattr(args, "force", False))
     _write_safe(out / "materi-belakang.md", belakang, getattr(args, "force", False))
     print(messages.t("pub.front_matter", path=out / "materi-depan.md"))
@@ -1344,42 +1345,42 @@ def cmd_package(args):
 
 
 def cmd_report(args):
-    cfg = muat_cfg(args.dir)
+    cfg = load_config(args.dir)
     doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
-    bab = berkas_bab(cfg)
+    bab = chapter_files(cfg)
     if not bab:
         sys.exit(messages.t("pub.no_chapters"))
-    baris = [doc("doc.report.title"), ""]
-    baris += [doc("doc.report.columns"), "|---|---:|---:|---:|---:|"]
+    lines = [doc("doc.report.title"), ""]
+    lines += [doc("doc.report.columns"), "|---|---:|---:|---:|---:|"]
     total = 0
-    kata_bab = []
+    chapter_words = []
     for p in bab:
         t = p.read_text(encoding="utf-8")
-        m = metrik(t)
+        m = text_metrics(t)
         total += m["kata"]
-        kata_bab.append((p.name, m["kata"]))
-        baris.append(f"| {p.stem} | {m['kata']} | {m['kalimat']} | {m['rata']:.1f} | {len(dialog(t))} |")
+        chapter_words.append((p.name, m["kata"]))
+        lines.append(f"| {p.stem} | {m['kata']} | {m['kalimat']} | {m['rata']:.1f} | {len(dialog(t))} |")
 
     rata = total / len(bab)
     menit = total / 220
-    baris += ["", doc("doc.report.total", kata=total, menit=f"{menit:.0f}"), "",
+    lines += ["", doc("doc.report.total", kata=total, menit=f"{menit:.0f}"), "",
               doc("doc.report.average", rata=f"{rata:.0f}"), ""]
 
-    timpang = [(n, k) for n, k in kata_bab if k > rata * 1.25 or k < rata * 0.75]
+    timpang = [(n, k) for n, k in chapter_words if k > rata * 1.25 or k < rata * 0.75]
     if timpang:
-        baris += [doc("doc.report.unbalanced"), ""]
+        lines += [doc("doc.report.unbalanced"), ""]
         for n, k in timpang:
-            baris.append(doc("doc.report.unbalanced_item", nama=n, kata=k, rasio=f"{k / rata:.2f}"))
-        baris.append("")
+            lines.append(doc("doc.report.unbalanced_item", nama=n, kata=k, rasio=f"{k / rata:.2f}"))
+        lines.append("")
 
     pt = cfg["_akar"] / "bible" / "plot-threads.md"
     if pt.exists():
         terbuka = [x.strip() for x in pt.read_text(encoding="utf-8").splitlines()
                    if x.strip().startswith("|") and "terbuka" in x.lower()
                    and "---" not in x]
-        baris += [doc("doc.report.open_threads"), ""]
-        baris += terbuka or [doc("doc.report.none")]
-        baris.append("")
+        lines += [doc("doc.report.open_threads"), ""]
+        lines += terbuka or [doc("doc.report.none")]
+        lines.append("")
 
     riset_dir = cfg["_akar"] / "bible" / "riset"
     if riset_dir.exists():
@@ -1387,60 +1388,60 @@ def cmd_report(args):
         for berkas in sorted(riset_dir.glob("*.md")):
             if berkas.name == "_template.md" or berkas.name.startswith("bab-"):
                 continue
-            isi = berkas.read_text(encoding="utf-8")
+            content = berkas.read_text(encoding="utf-8")
 
-            def ambil(label, teks=isi):
+            def get_field(label, teks=content):
                 m = re.search(rf"^-\s*{re.escape(label)}\s*:\s*(.+)$", teks, re.M | re.I)
                 return m.group(1).strip() if m else ""
 
-            entri.append((berkas.name, ambil("Status").lower(), ambil("Dipakai di")))
+            entri.append((berkas.name, get_field("Status").lower(), get_field("Dipakai di")))
         if entri:
-            baris += [doc("doc.report.research"), ""]
-            hitung = {}
+            lines += [doc("doc.report.research"), ""]
+            counts = {}
             for _, status, _ in entri:
-                kunci = status or "belum diisi"
-                hitung[kunci] = hitung.get(kunci, 0) + 1
-            for kunci in ("terverifikasi", "perlu cek", "asumsi", "belum diisi"):
-                if kunci in hitung:
-                    baris.append(doc("doc.report.research_count", status=kunci, jumlah=hitung[kunci]))
+                key = status or "belum diisi"
+                counts[key] = counts.get(key, 0) + 1
+            for key in ("terverifikasi", "perlu cek", "asumsi", "belum diisi"):
+                if key in counts:
+                    lines.append(doc("doc.report.research_count", status=key, jumlah=counts[key]))
             perlu = [(n, d) for n, s, d in entri if s == "perlu cek"]
             if perlu:
-                baris.append("")
-                baris.append(doc("doc.report.needs_check"))
+                lines.append("")
+                lines.append(doc("doc.report.needs_check"))
                 for n, d in perlu:
-                    baris.append(doc("doc.report.research_item", nama=n, lokasi=d or doc("doc.report.chapter_missing")))
-            baris.append("")
+                    lines.append(doc("doc.report.research_item", nama=n, lokasi=d or doc("doc.report.chapter_missing")))
+            lines.append("")
 
-    teks = "\n".join(baris)
+    teks = "\n".join(lines)
     out = cfg["_akar"] / cfg["output"] / "laporan.md"
-    tulis(out, teks + "\n")
+    write_atomic(out, teks + "\n")
     print(teks)
     print(messages.t("pub.saved_to", path=out))
     return 0
 
 
-def validasi_epub(epub):
+def validate_epub(epub):
     """Run epubcheck on one file. Returns (status, output); status None if absent."""
-    jenis, path = cari_epubcheck()
+    jenis, path = find_epubcheck()
     if jenis == "jar":
         cmd = ["java", "-jar", path, str(epub)]
     elif jenis == "exe":
         cmd = [path, str(epub)]
     else:
         return None, ""
-    hasil = subprocess.run(cmd, capture_output=True, text=True)
-    keluaran = (hasil.stdout or "") + (hasil.stderr or "")
-    ok = hasil.returncode == 0 and ("No errors" in keluaran or "0 errors" in keluaran)
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    keluaran = (result.stdout or "") + (result.stderr or "")
+    ok = result.returncode == 0 and ("No errors" in keluaran or "0 errors" in keluaran)
     return ok, keluaran
 
 
 def cmd_validate(args):
-    cfg = muat_cfg(args.dir)
-    nama = cfg.get("basename", "buku")
-    epub = cfg["_akar"] / cfg["output"] / f"{nama}.epub"
+    cfg = load_config(args.dir)
+    name = cfg.get("basename", "buku")
+    epub = cfg["_akar"] / cfg["output"] / f"{name}.epub"
     if not epub.exists():
-        sys.exit(messages.t("pub.no_epub", nama=nama))
-    ok, keluaran = validasi_epub(epub)
+        sys.exit(messages.t("pub.no_epub", nama=name))
+    ok, keluaran = validate_epub(epub)
     if ok is None:
         print(messages.t("pub.epubcheck_missing"))
         return 2
@@ -1495,17 +1496,17 @@ def _pdf_crop_marks(trim_w_cm, trim_h_cm, paper_w_cm=21.0, paper_h_cm=29.7):
 
 def _pdf_classoption(pub):
     """Chapters open on a right page unless the project asks otherwise."""
-    mulai = str(pub.get("pdf_chapter_start") or "right").lower()
-    return "openany" if mulai in {"any", "kiri", "verso", "left"} else "openright"
+    start = str(pub.get("pdf_chapter_start") or "right").lower()
+    return "openany" if start in {"any", "kiri", "verso", "left"} else "openright"
 
 
 def cmd_pdf(args):
-    cfg = muat_cfg(args.dir)
-    pub = muat_pub(cfg)
+    cfg = load_config(args.dir)
+    pub = load_publishing(cfg)
     if not shutil.which("pandoc"):
         print(messages.t("pub.pandoc_missing"))
         return 2
-    engine = mesin_pdf()
+    engine = pdf_engine()
     if not engine:
         print(messages.t("pub.pdf_engine_missing"))
         return 2
@@ -1519,7 +1520,7 @@ def cmd_pdf(args):
         w += 2 * bleed / 10
         h += 2 * bleed / 10
     gutter = float(pub.get("gutter_mm", 0) or 0)
-    isi = susun_isi(cfg, pub)
+    content = assemble_body(cfg, pub)
     out = cfg["_akar"] / cfg["output"]
     out.mkdir(exist_ok=True)
 
@@ -1527,7 +1528,7 @@ def cmd_pdf(args):
     log_path = out / f"{cfg.get('basename', 'buku')}-cetak.latex.log"
     with tempfile.TemporaryDirectory() as tmp:
         body = Path(tmp) / "isi.md"
-        body.write_text(isi, encoding="utf-8")
+        body.write_text(content, encoding="utf-8")
         header = Path(tmp) / "kepala.tex"
         kepala = PDF_RUNNING_HEAD
         if crop:
@@ -1557,18 +1558,18 @@ def cmd_pdf(args):
         font = None
         dipilih = str(cfg.get("pdf_font") or "").strip()
         if shutil.which("fc-list"):
-            daftar = subprocess.run(["fc-list"], capture_output=True, text=True).stdout
-            if dipilih and dipilih in daftar:
+            font_list = subprocess.run(["fc-list"], capture_output=True, text=True).stdout
+            if dipilih and dipilih in font_list:
                 font = dipilih
-            elif "DejaVu Serif" in daftar:
+            elif "DejaVu Serif" in font_list:
                 font = "DejaVu Serif"
         if font:
             cmd += ["-V", f"mainfont={font}", "-V", "monofont=DejaVu Sans Mono"]
-        hasil = subprocess.run(cmd, capture_output=True, text=True)
-        if hasil.returncode != 0 or not target.exists():
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0 or not target.exists():
             log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
-            log += (hasil.stdout or "") + "\n" + (hasil.stderr or "") + "\n"
-            tulis(log_path, log)
+            log += (result.stdout or "") + "\n" + (result.stderr or "") + "\n"
+            write_atomic(log_path, log)
             print(messages.t("pub.pdf_failed"))
             print(messages.t("pub.pdf_log", path=log_path))
             return 1
@@ -1586,32 +1587,32 @@ def cmd_pdf(args):
 
 
 def cmd_pitch(args):
-    cfg = muat_cfg(args.dir)
-    pub = muat_pub(cfg)
+    cfg = load_config(args.dir)
+    pub = load_publishing(cfg)
     akar = cfg["_akar"]
     doc = lambda key, **values: messages.render(cfg.get("language") or messages.DEFAULT, key, **values)  # noqa: E731
 
-    def ambil(kunci, bawaan):
-        p = akar / cfg.get(kunci, bawaan)
+    def get_field(key, bawaan):
+        p = akar / cfg.get(key, bawaan)
         return p.read_text(encoding="utf-8").strip() if p.exists() else ""
 
-    blurb = ambil("blurb", "bible/blurb.md")
-    logline = ambil("logline", "bible/logline.md")
-    sinopsis = ambil("synopsis", "bible/synopsis.md")
+    blurb = get_field("blurb", "bible/blurb.md")
+    logline = get_field("logline", "bible/logline.md")
+    sinopsis = get_field("synopsis", "bible/synopsis.md")
 
-    bab = berkas_bab(cfg)
+    bab = chapter_files(cfg)
     total = sum(len(x.read_text(encoding="utf-8").split()) for x in bab)
-    def daftar(nilai):
-        if isinstance(nilai, str):
-            return [nilai] if nilai.strip() else []
-        return list(nilai or [])
+    def as_list(value):
+        if isinstance(value, str):
+            return [value] if value.strip() else []
+        return list(value or [])
 
     sinopsis_tampil = sinopsis or doc("doc.pitch.sinopsis")
-    bisac = ", ".join(daftar(pub.get("bisac"))) or doc("doc.pitch.bisac_ph")
-    kata_kunci = ", ".join(daftar(pub.get("keywords"))) or doc("doc.pitch.keywords_ph")
+    bisac = ", ".join(as_list(pub.get("bisac"))) or doc("doc.pitch.bisac_ph")
+    keywords = ", ".join(as_list(pub.get("keywords"))) or doc("doc.pitch.keywords_ph")
     bio = pub.get("author_bio") or doc("doc.pitch.bio_ph")
 
-    isi = doc(
+    content = doc(
         "doc.pitch.body",
         judul=cfg["title"],
         penulis=cfg["author"],
@@ -1619,12 +1620,12 @@ def cmd_pitch(args):
         blurb=blurb or doc("doc.pitch.blurb_ph"),
         sinopsis=sinopsis_tampil,
         bisac=bisac,
-        kata_kunci=kata_kunci,
+        kata_kunci=keywords,
         total=total,
         bio=bio,
     )
     out = akar / cfg["output"] / "pitch.md"
-    tulis(out, isi)
+    write_atomic(out, content)
     print(messages.t("pub.pitch_path", path=out))
     print(messages.t("pub.pitch_summary", kata=total, bab=len(bab), bisac=bisac))
     return 0

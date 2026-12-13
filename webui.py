@@ -58,7 +58,7 @@ def _kunci_tulis(akar):
     menerima pesan yang jelas (bukan 500).
     """
     try:
-        with publishing.kunci_proyek(akar, tunggu=TUNGGU_LOCK):
+        with publishing.project_lock(akar, tunggu=TUNGGU_LOCK):
             yield
     except TimeoutError as e:
         raise GalatAPI(503, "proyek_terkunci", galat=e) from e
@@ -288,7 +288,7 @@ def _simpan_riwayat(akar, p, isi):
         nama = f"{cap}-{int(time.time() * 1000) % 1000:03d}-{urutan}.md"
         tujuan = folder / nama
         urutan += 1
-    publishing.tulis(tujuan, isi)
+    publishing.write_atomic(tujuan, isi)
     if not tujuan.is_file() or tujuan.read_text(encoding="utf-8") != isi:
         raise RuntimeError(f"Gagal memverifikasi riwayat berkas: {tujuan}")
     versi = sorted(folder.glob("*.md"))
@@ -792,7 +792,7 @@ def _snapshot_save(akar, chapter_id, text):
         nama = cid + "_" + _snapshot_stamp() + "-%d.md" % urutan
         tujuan = folder / nama
         urutan += 1
-    publishing.tulis(tujuan, text)
+    publishing.write_atomic(tujuan, text)
     return nama
 
 
@@ -1027,7 +1027,7 @@ def _workspace_save(akar, nilai):
 
 def _bootstrap(akar):
     data = _novel_raw(akar)
-    cfg = publishing.gabung(publishing.BAWAAN_PROYEK, data)
+    cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
     katalog = {kode: dict(messages.CATALOG.get(kode, {})) for kode in messages.CODES}
     codex, codex_sumber = _effective_codex(akar, data)
     voice, voice_sumber = _effective_voice(akar, data)
@@ -1376,14 +1376,14 @@ def _refactor_apply(akar, payload):
         backups = []
         for p, kind, lama, baru, jumlah in rencana:
             tujuan = folder / p.relative_to(akar)
-            publishing.tulis(tujuan, lama)
+            publishing.write_atomic(tujuan, lama)
             if tujuan.read_text(encoding="utf-8") != lama:
                 raise RuntimeError("Cadangan refactor gagal diverifikasi: %s" % tujuan)
             backups.append(tujuan.relative_to(akar).as_posix())
         total = 0
         files = []
         for p, kind, lama, baru, jumlah in rencana:
-            publishing.tulis(p, baru)
+            publishing.write_atomic(p, baru)
             total += jumlah
             files.append(_refactor_entry(akar, p, kind, lama, pola, jumlah))
     return {
@@ -1444,7 +1444,7 @@ def _continuity_bahan(akar, payload):
     cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
     bab = int(publishing.chapter_number(p) or cid.split("-")[1])
     data = _novel_raw(akar)
-    cfg = publishing.gabung(publishing.BAWAAN_PROYEK, data)
+    cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
     codex, _ = _effective_codex(akar, data)
     teks, rincian = writer.kumpulkan_konteks_audit(akar, cfg, bab, codex)
     naskah = p.read_text(encoding="utf-8")
@@ -1592,7 +1592,7 @@ def _publish(akar, payload):
         _write_novel(akar, {"pdf_font": font})
     logs = []
     files = []
-    cfg = publishing.muat_cfg(akar)
+    cfg = publishing.load_config(akar)
     out = akar / cfg.get("output", "output")
     nama = cfg.get("basename", "buku")
     if fmt == "md":
@@ -1600,7 +1600,7 @@ def _publish(akar, payload):
         if scope == "chapter":
             cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
             dest = out / ("%s-%s.md" % (nama, cid))
-            publishing.tulis(dest, p.read_text(encoding="utf-8"))
+            publishing.write_atomic(dest, p.read_text(encoding="utf-8"))
             files.append(dest)
         else:
             kode, keluar, galat = novel.run(["--dir", str(akar), "build"])
@@ -1662,7 +1662,7 @@ def _detect(akar, payload):
         teks = p.read_text(encoding="utf-8")
     if not teks.strip():
         raise GalatAPI(400, "teks_kosong")
-    cfg = publishing.muat_cfg(akar)
+    cfg = publishing.load_config(akar)
     kode_bahasa = str(cfg.get("language", "id")).split("-")[0].lower()
     if kode_bahasa not in detect.SUPPORTED_LANGUAGES:
         raise GalatAPI(400, "bahasa_tidak_didukung", bahasa=kode_bahasa)
@@ -2355,7 +2355,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
             if jalur.startswith("/api/chapters/"):
                 cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
-                isi, hash_, mtime = publishing.baca_berkas(p)
+                isi, hash_, mtime = publishing.read_file(p)
                 return self._json(200, {
                     "id": cid,
                     "title": _chapter_title(isi or "", p),
@@ -2387,7 +2387,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     raise GalatAPI(415, "biner", nama=p.name)
                 if p.stat().st_size > BATAS_BACA:
                     raise GalatAPI(413, "terlalu_besar", varian="berkas")
-                isi, hash_, mtime = publishing.baca_berkas(p)
+                isi, hash_, mtime = publishing.read_file(p)
                 self._json(200, {
                     "path": p.relative_to(self.akar).as_posix(),
                     "isi": isi,
@@ -2455,7 +2455,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 })
 
             if jalur == "/api/pdf/engine":
-                mesin = publishing.mesin_pdf()
+                mesin = publishing.pdf_engine()
                 return self._json(200, {"ada": bool(mesin), "mesin": mesin,
                                         "perintah": _perintah_mesin_pdf()})
 
@@ -2505,7 +2505,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     if not isinstance(isi, str):
                         raise GalatAPI(400, "isi_tidak_valid")
                     with _kunci_tulis(self.akar):
-                        lama, hash_lama, _ = publishing.baca_berkas(p)
+                        lama, hash_lama, _ = publishing.read_file(p)
                         if str(data.get("if_match") or "") != hash_lama:
                             return self._json(409, {
                                 "error": {"kode": "konflik",
@@ -2514,8 +2514,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                             })
                         if lama is not None and lama != isi:
                             _snapshot_save(self.akar, cid, lama)
-                        publishing.tulis(p, isi)
-                        _, hash_baru, mtime = publishing.baca_berkas(p)
+                        publishing.write_atomic(p, isi)
+                        _, hash_baru, mtime = publishing.read_file(p)
                     return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
                                             "words": len(isi.split()),
                                             "chars": len(isi)})
@@ -2529,7 +2529,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     raise GalatAPI(400, "isi_tidak_valid")
                 p = _cek_tulis(self.akar, rel)
                 with _kunci_tulis(self.akar):
-                    lama, hash_lama, _ = publishing.baca_berkas(p)
+                    lama, hash_lama, _ = publishing.read_file(p)
                     if str(data.get("if_match") or "") != hash_lama:
                         return self._json(409, {
                             "error": {"kode": "konflik", "pesan": messages.t("ui.konflik.berkas")},
@@ -2537,8 +2537,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         })
                     if lama is not None and lama != isi:
                         _simpan_riwayat(self.akar, p, lama)
-                    publishing.tulis(p, isi)
-                    _, hash_baru, mtime = publishing.baca_berkas(p)
+                    publishing.write_atomic(p, isi)
+                    _, hash_baru, mtime = publishing.read_file(p)
                 self._json(200, {"path": p.relative_to(self.akar).as_posix(), "hash": hash_baru,
                                  "mtime": mtime, "kata": len(isi.split()),
                                  "baris": isi.count("\n") + (1 if isi else 0)})
@@ -2565,7 +2565,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         if p.exists():
                             raise GalatAPI(409, "bab_ada", cid=cid)
                         isi = "# Bab %d\n\n" % nomor
-                        publishing.tulis(p, isi)
+                        publishing.write_atomic(p, isi)
                     return self._json(201, {"id": cid, "title": _chapter_title(isi, p),
                                           "isi": isi, "words": len(isi.split())})
                 if jalur == "/api/snapshots":
@@ -2618,15 +2618,15 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         raise GalatAPI(400, "snapshot_tidak_valid", varian="source")
                     cid, p = _chapter_path(self.akar, cid, must_exist=True)
                     with _kunci_tulis(self.akar):
-                        lama, hash_lama, _ = publishing.baca_berkas(p)
+                        lama, hash_lama, _ = publishing.read_file(p)
                         if data.get("if_match") not in (None, "") and str(data["if_match"]) != hash_lama:
                             return self._json(409, {"error": {"kode": "konflik",
                                 "pesan": messages.t("ui.konflik.bab")}})
                         if lama is not None and lama != sumber.read_text(encoding="utf-8"):
                             _snapshot_save(self.akar, cid, lama)
                         isi = sumber.read_text(encoding="utf-8")
-                        publishing.tulis(p, isi)
-                        _, hash_baru, mtime = publishing.baca_berkas(p)
+                        publishing.write_atomic(p, isi)
+                        _, hash_baru, mtime = publishing.read_file(p)
                     return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
                                             "isi": isi, "words": len(isi.split())})
                 if jalur == "/api/ai/transform":
@@ -2755,7 +2755,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         raise GalatAPI(404, "draf_tidak_ada", nomor=nomor_bab)
                     target = self.akar / "chapters" / f"bab-{nomor_bab:02d}.md"
                     with _kunci_tulis_eksekusi(self.akar):
-                        lama, hash_lama, _ = publishing.baca_berkas(target)
+                        lama, hash_lama, _ = publishing.read_file(target)
                         if str(data.get("if_match") or "") != hash_lama:
                             return self._json(409, {
                                 "error": {"kode": "konflik",
@@ -2798,7 +2798,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                 "validasi": ringkasan_validasi,
                             })
 
-                        _, hash_draf_kini, _ = publishing.baca_berkas(draf)
+                        _, hash_draf_kini, _ = publishing.read_file(draf)
                         if hash_draf_kini != cek["hash"]:
                             return self._json(409, {
                                 "error": {"kode": "draf_berubah",
@@ -2811,13 +2811,13 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         # CLI -> _jalankan tidak deadlock.
                         snap = _wajib_snapshot(self.akar, "sebelum-promote")
 
-                        _, hash_draf_akhir, _ = publishing.baca_berkas(draf)
+                        _, hash_draf_akhir, _ = publishing.read_file(draf)
                         if hash_draf_akhir != cek["hash"]:
                             return self._json(409, {
                                 "error": {"kode": "draf_berubah",
                                           "pesan": messages.t("ui.konflik.draf_pasca_validasi")},
                             })
-                        _, hash_target_akhir, _ = publishing.baca_berkas(target)
+                        _, hash_target_akhir, _ = publishing.read_file(target)
                         if hash_target_akhir != hash_lama:
                             return self._json(409, {
                                 "error": {"kode": "konflik",
@@ -2826,8 +2826,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
                         if lama is not None and lama != isi:
                             _simpan_riwayat(self.akar, target, lama)
-                        publishing.tulis(target, isi)
-                        _, hash_baru, mtime = publishing.baca_berkas(target)
+                        publishing.write_atomic(target, isi)
+                        _, hash_baru, mtime = publishing.read_file(target)
                         return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
                                                 "hash": hash_baru, "mtime": mtime,
                                                 "kata": cek["kata"],
@@ -2850,7 +2850,7 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     if not sumber.is_relative_to(folder) or not sumber.is_file():
                         raise GalatAPI(404, "versi_tidak_ada")
                     with _kunci_tulis_eksekusi(self.akar):
-                        lama, hash_lama, _ = publishing.baca_berkas(p)
+                        lama, hash_lama, _ = publishing.read_file(p)
                         if str(data.get("if_match") or "") != hash_lama:
                             return self._json(409, {
                                 "error": {"kode": "konflik", "pesan": messages.t("ui.konflik.berkas")},
@@ -2860,8 +2860,8 @@ def buat_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         snap = _wajib_snapshot(self.akar, "sebelum-restore")
                         if lama is not None and lama != isi:
                             _simpan_riwayat(self.akar, p, lama)
-                        publishing.tulis(p, isi)
-                        _, hash_baru, mtime = publishing.baca_berkas(p)
+                        publishing.write_atomic(p, isi)
+                        _, hash_baru, mtime = publishing.read_file(p)
                         return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
                                                 "hash": hash_baru, "mtime": mtime,
                                                 "kata": len(isi.split()),

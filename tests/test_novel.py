@@ -35,7 +35,7 @@ class GabungTest(unittest.TestCase):
     def test_dict_bertingkat_digabung_bukan_ditimpa(self):
         bawaan = {"voice": {"rata_min": 8.5, "rata_maks": 13.5, "kata_batas": 1.0}}
         timpa = {"voice": {"rata_min": 9.0}}
-        hasil = publishing.gabung(bawaan, timpa)
+        hasil = publishing.merge(bawaan, timpa)
         self.assertEqual(hasil["voice"]["rata_min"], 9.0)
         self.assertEqual(hasil["voice"]["rata_maks"], 13.5)
         self.assertEqual(hasil["voice"]["kata_batas"], 1.0)
@@ -43,12 +43,12 @@ class GabungTest(unittest.TestCase):
     def test_tidak_memutasi_sumber(self):
         bawaan = {"a": {"b": 1}}
         timpa = {"a": {"b": 2}}
-        publishing.gabung(bawaan, timpa)
+        publishing.merge(bawaan, timpa)
         self.assertEqual(bawaan["a"]["b"], 1)
         self.assertEqual(timpa["a"]["b"], 2)
 
     def test_nilai_bukan_dict_ditimpa(self):
-        hasil = publishing.gabung({"x": 1, "y": {"z": 1}}, {"x": 5, "y": 7})
+        hasil = publishing.merge({"x": 1, "y": {"z": 1}}, {"x": 5, "y": 7})
         self.assertEqual(hasil, {"x": 5, "y": 7})
 
 
@@ -97,7 +97,7 @@ class MuatTest(unittest.TestCase):
         (proyek / "publishing.json").write_text(
             json.dumps({"trim": {"width_cm": 14.0}}), encoding="utf-8")
         cfg = novel.muat(str(proyek))
-        pub = publishing.muat_pub(cfg)
+        pub = publishing.load_publishing(cfg)
         self.assertEqual(pub["trim"]["width_cm"], 14.0)
         self.assertEqual(pub["trim"]["height_cm"], publishing.BAWAAN["trim"]["height_cm"])
 
@@ -106,7 +106,7 @@ class MuatTest(unittest.TestCase):
         (proyek / "publishing.json").write_text("bukan json", encoding="utf-8")
         cfg = novel.muat(str(proyek))
         with self.assertRaises(SystemExit) as ctx:
-            publishing.muat_pub(cfg)
+            publishing.load_publishing(cfg)
         self.assertIn("publishing.json", str(ctx.exception))
 
 
@@ -372,7 +372,7 @@ class TulisAtomikTest(unittest.TestCase):
 
     def test_isi_ditulis_dan_tidak_ada_tmp(self):
         p = self.tmp / "bible" / "timeline.md"
-        publishing.tulis(p, "isi baru\n")
+        publishing.write_atomic(p, "isi baru\n")
         self.assertEqual(p.read_text(encoding="utf-8"), "isi baru\n")
         self.assertEqual(self._sisa_tmp(), [])
 
@@ -384,10 +384,10 @@ class TulisAtomikTest(unittest.TestCase):
 
     def test_gagal_replace_isi_lama_utuh(self):
         p = self.tmp / "bible" / "canon-glossary.md"
-        publishing.tulis(p, "isi lama\n")
+        publishing.write_atomic(p, "isi lama\n")
         with mock.patch.object(publishing.os, "replace", side_effect=OSError("disk penuh")):
             with self.assertRaises(OSError):
-                publishing.tulis(p, "isi baru\n")
+                publishing.write_atomic(p, "isi baru\n")
         self.assertEqual(p.read_text(encoding="utf-8"), "isi lama\n")
         self.assertEqual(self._sisa_tmp(), [])
 
@@ -405,7 +405,7 @@ class KunciProyekTest(unittest.TestCase):
 
         def jalan():
             try:
-                with publishing.kunci_proyek(self.tmp, tunggu=tunggu):
+                with publishing.project_lock(self.tmp, tunggu=tunggu):
                     hasil["ok"] = True
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = e
@@ -417,7 +417,7 @@ class KunciProyekTest(unittest.TestCase):
 
     def test_lock_thread_lain_timeout(self):
         # Reentrancy hanya untuk thread yang sama; thread lain tetap diblokir.
-        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
+        with publishing.project_lock(self.tmp, tunggu=1.0):
             mulai = time.time()
             hasil = self._coba_di_thread_lain(tunggu=0.2)
             self.assertGreaterEqual(time.time() - mulai, 0.15)
@@ -427,8 +427,8 @@ class KunciProyekTest(unittest.TestCase):
     def test_lock_reentrant_thread_sama(self):
         # Nested pada thread yang sama tidak boleh menggantung (dipakai snapshot
         # di dalam critical section). Lapisan dalam hanya menaikkan hitungan.
-        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
-            with publishing.kunci_proyek(self.tmp, tunggu=0.2):
+        with publishing.project_lock(self.tmp, tunggu=1.0):
+            with publishing.project_lock(self.tmp, tunggu=0.2):
                 (self.tmp / "di-dalam.txt").write_text("x", encoding="utf-8")
         self.assertTrue((self.tmp / "di-dalam.txt").is_file())
         # Setelah keluar sepenuhnya, thread lain bisa mengambil lock lagi.
@@ -436,9 +436,9 @@ class KunciProyekTest(unittest.TestCase):
         self.assertTrue(hasil.get("ok"), hasil)
 
     def test_lock_lepas_setelah_selesai(self):
-        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
+        with publishing.project_lock(self.tmp, tunggu=1.0):
             pass
-        with publishing.kunci_proyek(self.tmp, tunggu=1.0):
+        with publishing.project_lock(self.tmp, tunggu=1.0):
             pass
 
     def test_perintah_check_memakai_lock_dan_melepasnya(self):
@@ -451,14 +451,14 @@ class KunciProyekTest(unittest.TestCase):
         kode, _, _ = novel.run(["--dir", str(proyek), "check"])
         self.assertIn(kode, (0, 1))
         # Kalau lock tidak dilepas, baris ini akan TimeoutError.
-        with publishing.kunci_proyek(proyek, tunggu=0.5):
+        with publishing.project_lock(proyek, tunggu=0.5):
             pass
         # Lock harus benar-benar lepas untuk proses/thread lain juga.
         hasil = {}
 
         def jalan():
             try:
-                with publishing.kunci_proyek(proyek, tunggu=1.0):
+                with publishing.project_lock(proyek, tunggu=1.0):
                     hasil["ok"] = True
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = e
@@ -477,20 +477,20 @@ class BacaBerkasTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_berkas_belum_ada(self):
-        isi, h, mtime = publishing.baca_berkas(self.tmp / "tidak-ada.md")
+        isi, h, mtime = publishing.read_file(self.tmp / "tidak-ada.md")
         self.assertIsNone(isi)
         self.assertEqual(h, "")
         self.assertEqual(mtime, 0.0)
 
     def test_hash_stabil_dan_berubah(self):
         p = self.tmp / "bab-01.md"
-        publishing.tulis(p, "satu\n")
-        isi1, h1, _ = publishing.baca_berkas(p)
-        isi2, h2, _ = publishing.baca_berkas(p)
+        publishing.write_atomic(p, "satu\n")
+        isi1, h1, _ = publishing.read_file(p)
+        isi2, h2, _ = publishing.read_file(p)
         self.assertEqual(isi1, "satu\n")
         self.assertEqual(h1, h2)
-        publishing.tulis(p, "dua\n")
-        _, h3, _ = publishing.baca_berkas(p)
+        publishing.write_atomic(p, "dua\n")
+        _, h3, _ = publishing.read_file(p)
         self.assertNotEqual(h1, h3)
 
 
@@ -783,7 +783,7 @@ class KunciTanpaFlockTest(unittest.TestCase):
     def test_fallback_ke_o_excl(self):
         galat = OSError(errno.ENOSYS, "flock tidak didukung")
         with mock.patch.object(self.fcntl, "flock", side_effect=galat):
-            with publishing.kunci_proyek(self.tmp, tunggu=1):
+            with publishing.project_lock(self.tmp, tunggu=1):
                 (self.tmp / "tulis.txt").write_text("x", encoding="utf-8")
         self.assertTrue((self.tmp / "tulis.txt").is_file())
         self.assertFalse((self.tmp / ".novel.lock.hold").exists())
@@ -796,13 +796,13 @@ class KunciTanpaFlockTest(unittest.TestCase):
 
         def dari_thread_lain():
             try:
-                with publishing.kunci_proyek(self.tmp, tunggu=0.1):
+                with publishing.project_lock(self.tmp, tunggu=0.1):
                     hasil["ok"] = True
             except BaseException as e:  # noqa: BLE001
                 hasil["err"] = e
 
         with mock.patch.object(self.fcntl, "flock", side_effect=galat):
-            with publishing.kunci_proyek(self.tmp, tunggu=1):
+            with publishing.project_lock(self.tmp, tunggu=1):
                 t = threading.Thread(target=dari_thread_lain)
                 t.start()
                 t.join(timeout=5)
@@ -828,7 +828,7 @@ class PerbaikanReviewTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_muat_cfg_memberi_nilai_bawaan(self):
-        cfg = publishing.muat_cfg(self.proyek)
+        cfg = publishing.load_config(self.proyek)
         self.assertEqual(cfg["output"], "output")
         self.assertEqual(cfg["chapters"], "chapters")
         self.assertEqual(cfg["title"], "Minimal")
@@ -844,8 +844,8 @@ class PerbaikanReviewTest(unittest.TestCase):
     def test_metrik_membuang_kutip_lengkung(self):
         lurus = 'Hujan berhenti. "Pulang," kata Karim. Ia menutup terpal.'
         lengkung = 'Hujan berhenti. “Pulang,” kata Karim. Ia menutup terpal.'
-        self.assertEqual(publishing.metrik(lurus)["kalimat"],
-                         publishing.metrik(lengkung)["kalimat"])
+        self.assertEqual(publishing.text_metrics(lurus)["kalimat"],
+                         publishing.text_metrics(lengkung)["kalimat"])
 
     def test_compare_berkas_lama_kosong(self):
         lama = self.tmp / "lama.md"
@@ -888,17 +888,17 @@ class MesinPdfTest(unittest.TestCase):
 
     def test_tanpa_mesin(self):
         with mock.patch.object(publishing.shutil, "which", return_value=None):
-            self.assertEqual(publishing.mesin_pdf(), "")
+            self.assertEqual(publishing.pdf_engine(), "")
 
     def test_memilih_mesin_pertama_yang_ada(self):
         def which(nama):
             return "/usr/bin/" + nama if nama == "lualatex" else None
         with mock.patch.object(publishing.shutil, "which", side_effect=which):
-            self.assertEqual(publishing.mesin_pdf(), "lualatex")
+            self.assertEqual(publishing.pdf_engine(), "lualatex")
 
     def test_urutan_prioritas(self):
         with mock.patch.object(publishing.shutil, "which", side_effect=lambda n: "/x/" + n):
-            self.assertEqual(publishing.mesin_pdf(), "xelatex")
+            self.assertEqual(publishing.pdf_engine(), "xelatex")
 
 
 class LokasiTemuanTest(unittest.TestCase):
@@ -1135,7 +1135,7 @@ class KonkurensiCrossProcessTest(unittest.TestCase):
     Deterministik: INDUK (proses test) memegang lock in-process selama SELURUH
     hidup anak, sehingga hasil tidak bergantung pada lamanya startup subprocess.
     Anak proses terpisah menulis berkas penanda 'mencoba' tepat sebelum memanggil
-    ``publishing.kunci_proyek()`` sebagai bukti eksplisit bahwa ia benar-benar
+    ``publishing.project_lock()`` sebagai bukti eksplisit bahwa ia benar-benar
     mencapai tahap percobaan lock. ``timeout`` hanya jaring pengaman.
     """
 
@@ -1147,7 +1147,7 @@ proyek, durasi, penanda = sys.argv[1], float(sys.argv[2]), sys.argv[3]
 # Bukti eksplisit anak mencapai tahap percobaan lock (ditulis SEBELUM acquire).
 open(penanda, "w").write("coba")
 try:
-    with publishing.kunci_proyek(proyek, tunggu=durasi):
+    with publishing.project_lock(proyek, tunggu=durasi):
         print("DAPAT", flush=True)
 except TimeoutError:
     print("TIMEOUT", flush=True)
@@ -1183,7 +1183,7 @@ except TimeoutError:
         penanda = self.tmp / "mencoba"
         # INDUK memegang lock selama seluruh hidup anak -> kontensi dijamin NYATA
         # (bukan bergantung timing startup). Lock baru dilepas setelah anak selesai.
-        with publishing.kunci_proyek(self.tmp, tunggu=5):
+        with publishing.project_lock(self.tmp, tunggu=5):
             kode, keluar, galat, mencoba = self._jalankan_anak(skrip, 0.3, penanda)
         self.assertTrue(mencoba, "anak tidak pernah mencapai tahap percobaan lock")
         self.assertEqual(kode, 0, galat)
@@ -1193,7 +1193,7 @@ except TimeoutError:
         skrip = self._skrip()
         penanda = self.tmp / "mencoba2"
         # Pastikan induk benar-benar keluar dari context manager (lock DILEPAS).
-        with publishing.kunci_proyek(self.tmp, tunggu=5):
+        with publishing.project_lock(self.tmp, tunggu=5):
             pass
         kode, keluar, galat, mencoba = self._jalankan_anak(skrip, 5, penanda)
         self.assertTrue(mencoba)
@@ -1241,7 +1241,7 @@ class TulisDrafLockTest(unittest.TestCase):
         self.assertEqual(kode, 0, keluar + galat)
         self.assertIn("Mode kering", keluar)
         # Lock harus lepas setelah write selesai.
-        with publishing.kunci_proyek(self.proyek, tunggu=0.5):
+        with publishing.project_lock(self.proyek, tunggu=0.5):
             pass
 
 
@@ -1512,7 +1512,7 @@ class DetectEksperimenTest(unittest.TestCase):
         for nama, n in (("bab-9.md", 9), ("bab-10.md", 10)):
             (bab / nama).write_text(f"# Bab {n} — U\n\nHujan turun pelan.\n", encoding="utf-8")
         cfg = novel.muat(str(self.proyek))
-        self.assertEqual([p.name for p in publishing.berkas_bab(cfg)],
+        self.assertEqual([p.name for p in publishing.chapter_files(cfg)],
                          ["bab-9.md", "bab-10.md"])
 
 
@@ -1745,7 +1745,7 @@ class SerialPaketTest(unittest.TestCase):
         paket = self.proyek / "output" / "serial" / "wattpad"
         indeks = json.loads((paket / "index.json").read_text(encoding="utf-8"))
         teks = (paket / "bab-01.md").read_text(encoding="utf-8")
-        self.assertEqual(indeks["bab"][0]["kata"], publishing.metrik(teks)["kata"])
+        self.assertEqual(indeks["bab"][0]["kata"], publishing.text_metrics(teks)["kata"])
         self.assertEqual(indeks["bab"][0]["judul"], "Warung Tutup")
         self.assertEqual(indeks["nama"], "Wattpad")
         self.assertGreater(indeks["total_kata"], 0)
@@ -1753,7 +1753,7 @@ class SerialPaketTest(unittest.TestCase):
     def test_profil_bawaan_tersedia(self):
         for nama in ("wattpad", "karyakarsa", "webnovel", "royalroad"):
             self.assertTrue((AKAR / "templates" / "serial" / f"{nama}.json").exists())
-        cfg = publishing.muat_cfg(str(self.proyek))
+        cfg = publishing.load_config(str(self.proyek))
         self.assertEqual(publishing.serial_profile_names(cfg),
                          ["karyakarsa", "royalroad", "wattpad", "webnovel"])
 
@@ -1803,7 +1803,7 @@ class SinopsisSaranTest(unittest.TestCase):
             f"# Bab {nomor} — Uji\n\n{isi}\n", encoding="utf-8")
 
     def test_profil_sesuai_dokumen_platform(self):
-        cfg = publishing.muat_cfg(str(self.proyek))
+        cfg = publishing.load_config(str(self.proyek))
         wattpad = publishing._serial_profile(cfg, "wattpad")
         self.assertEqual(wattpad["batas_judul"], 80)
         self.assertEqual(wattpad["batas_sinopsis"], 2000)

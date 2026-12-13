@@ -34,7 +34,7 @@ SUPPORTED_LANGUAGES = {
 
 def load_config(project):
     """Delegate to publishing so the project defaults always match."""
-    return publishing.muat_cfg(project)
+    return publishing.load_config(project)
 
 
 _KEY_FILE = None
@@ -100,7 +100,7 @@ def collect_texts(args, cfg):
             sys.exit(messages.t("cli.no_file", path=p))
         return [(p.stem, p.read_text(encoding="utf-8"))]
     if args.all:
-        files = publishing.berkas_bab(cfg)
+        files = publishing.chapter_files(cfg)
         if not files:
             sys.exit(messages.t("cli.no_chapters"))
         return [(p.stem, p.read_text(encoding="utf-8")) for p in files]

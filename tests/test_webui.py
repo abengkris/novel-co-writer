@@ -2038,7 +2038,7 @@ class MesinPdfWebTest(unittest.TestCase):
         self.assertNotIn("texlive-fontsrecommended", apt[0]["teks"])
 
     def test_tanpa_mesin_tetap_200(self):
-        with mock.patch.object(webui.publishing, "mesin_pdf", return_value=""):
+        with mock.patch.object(webui.publishing, "pdf_engine", return_value=""):
             status, data, _ = self.server.get_json("/api/pdf/engine")
         self.assertEqual(status, 200)
         self.assertFalse(data["ada"])
@@ -2635,7 +2635,7 @@ class TulisKonkurenTest(unittest.TestCase):
         self.assertEqual(kode, [200, 409], hasil)
         _, akhir = self._hash("chapters/bab-01.md")
         menang = [d["hash"] for st, d in hasil if st == 200]
-        _, hash_akhir, _ = webui.publishing.baca_berkas(self.proyek / "chapters" / "bab-01.md")
+        _, hash_akhir, _ = webui.publishing.read_file(self.proyek / "chapters" / "bab-01.md")
         self.assertEqual(hash_akhir, menang[0])
         self.assertIn(akhir, (isi_a, isi_b))
         # Tidak ada percampuran: isi akhir persis salah satu penulisan utuh.
@@ -2702,7 +2702,7 @@ class TulisKonkurenTest(unittest.TestCase):
         rel = "chapters/bab-01.md"
         awal_hash, awal_isi = self._hash(rel)
         galat = OSError("simulasi disk penuh")
-        with mock.patch.object(webui.publishing, "tulis", side_effect=galat):
+        with mock.patch.object(webui.publishing, "write_atomic", side_effect=galat):
             status, data = self.server.kirim("PUT", "/api/file", {
                 "path": rel, "isi": awal_isi + "\nGagal ditulis.\n", "if_match": awal_hash})
         self.assertEqual(status, 500, data)
@@ -2719,7 +2719,7 @@ class TulisKonkurenTest(unittest.TestCase):
         rel = "chapters/bab-01.md"
         awal_hash, awal_isi = self._hash(rel)
         # Pegang lock proyek dari thread lain selama endpoint mencoba.
-        with webui.publishing.kunci_proyek(self.proyek, tunggu=1):
+        with webui.publishing.project_lock(self.proyek, tunggu=1):
             with mock.patch.object(webui, "TUNGGU_LOCK", 0.2):
                 status, data = self.server.kirim("PUT", "/api/file", {
                     "path": rel, "isi": "tidak boleh masuk\n", "if_match": awal_hash})
@@ -3434,7 +3434,7 @@ class AbbaLockOrderingTest(unittest.TestCase):
         st, data, _ = self.server.get_json("/api/file?path=chapters/bab-01.md")
         self.assertEqual(st, 200)
         self.assertIn("# Bab 1", data["isi"])           # isi utuh, bukan terpotong/korup
-        _, h_akhir, _ = webui.publishing.baca_berkas(self.proyek / "chapters" / "bab-01.md")
+        _, h_akhir, _ = webui.publishing.read_file(self.proyek / "chapters" / "bab-01.md")
         self.assertEqual(h_akhir, data["hash"])          # hash konsisten dgn isi
         # history tetap dapat dibaca
         st2, hist2, _ = self.server.get_json("/api/history?path=chapters/bab-01.md")

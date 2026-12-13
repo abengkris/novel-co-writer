@@ -672,7 +672,7 @@ def chapter_profile_text(akar, cfg, bab):
     if blurb_p.is_file():
         parts.append(_baca_aman(blurb_p))
     try:
-        semua = publishing.berkas_bab(cfg)
+        semua = publishing.chapter_files(cfg)
     except (KeyError, TypeError):
         semua = []
     for p in semua:
@@ -725,7 +725,7 @@ def cmd_write(args):
     # Lazy import: novel.py imports writer to register the subcommand.
     import novel
 
-    cfg = publishing.muat_cfg(args.dir)
+    cfg = publishing.load_config(args.dir)
     akar = cfg["_akar"]
     bab = int(args.bab)
     if bab < 1:
@@ -781,7 +781,7 @@ def cmd_write(args):
             print(messages.t("writer.retry_empty", i=i, n=percobaan))
     teks = _bersihkan(jawaban, bab, title)
     out = akar / "drafts" / f"bab-{bab:02d}.md"
-    publishing.tulis(out, teks)
+    publishing.write_atomic(out, teks)
     print(messages.t("writer.draft_saved", jalur=out, kata=len(teks.split())))
     print(messages.t("writer.draft_not_promoted"))
     return 0

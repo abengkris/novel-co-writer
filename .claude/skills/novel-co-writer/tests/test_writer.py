@@ -822,7 +822,7 @@ class ProfilWriteTest(unittest.TestCase):
     def test_profil_memuat_peran_penampilan_dan_relasi(self):
         self._tulis_profil()
         blok = writer.codex_profile_for_chapter(self.proyek,
-                                             publishing.muat_cfg(self.proyek), 2)
+                                             publishing.load_config(self.proyek), 2)
         self.assertIn("Arum", blok)
         self.assertIn("penjual ayam", blok)
         self.assertIn("rambut pendek", blok)
@@ -834,7 +834,7 @@ class ProfilWriteTest(unittest.TestCase):
     def test_bab_tanpa_entitas_tidak_menyuntik_profil(self):
         self._tulis_profil()
         self.assertEqual(writer.codex_profile_for_chapter(
-            self.proyek, publishing.muat_cfg(self.proyek), 9), "")
+            self.proyek, publishing.load_config(self.proyek), 9), "")
 
     def test_write_mengirim_profil_ke_model(self):
         self._tulis_profil()
@@ -902,7 +902,7 @@ class AuditKontinuitasTest(unittest.TestCase):
         self.assertNotIn("Nanti saja", terbuka + tertutup + campuran)
 
     def test_konteks_audit_memuat_semua_bagian(self):
-        cfg = publishing.muat_cfg(self.proyek)
+        cfg = publishing.load_config(self.proyek)
         codex = [{"id": "arum", "name": "Arum", "type": "character",
                   "summary": "Penjual ayam.", "aliases": []}]
         teks, rincian = writer.kumpulkan_konteks_audit(self.proyek, cfg, 2, codex)
@@ -918,7 +918,7 @@ class AuditKontinuitasTest(unittest.TestCase):
         self.assertEqual(set(rincian), {"naskah", "codex", "timeline", "threads", "summary"})
 
     def test_konteks_audit_bab_pertama(self):
-        cfg = publishing.muat_cfg(self.proyek)
+        cfg = publishing.load_config(self.proyek)
         teks, _ = writer.kumpulkan_konteks_audit(self.proyek, cfg, 1, [])
         self.assertIn("(bab pertama)", teks)
         self.assertNotIn("Arum membeli cabai", teks)

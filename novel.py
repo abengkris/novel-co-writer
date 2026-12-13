@@ -57,7 +57,7 @@ def _aset(nama):
 TEMPLATE = _aset("templates")
 DATA = _aset("data") / "kbbi-wordlist.json"
 
-BAWAAN = publishing.BAWAAN_PROYEK  # satu sumber dengan publishing/detect
+BAWAAN = publishing.PROJECT_DEFAULTS  # satu sumber dengan publishing/detect
 
 DI_LEKAT = [
     "diatas", "didepan", "dirumah", "disini", "disana", "kesini", "kesana",
@@ -91,8 +91,8 @@ def baca(path):
 
 
 def tulis(path, teks):
-    # Satu implementasi tulis atomik untuk CLI dan Web UI (lihat publishing.tulis).
-    publishing.tulis(path, teks)
+    # Satu implementasi tulis atomik untuk CLI dan Web UI (lihat publishing.write_atomic).
+    publishing.write_atomic(path, teks)
 
 
 def muat(project="."):
@@ -103,17 +103,17 @@ def muat(project="."):
     messages.use_project(messages.project_language(akar))
     if not jalur.project_file.is_file():
         sys.exit(messages.t("common.no_novel"))
-    # `publishing.muat_json` memberi pesan galat yang menyebut berkas dan baris,
+    # `publishing.load_json` memberi pesan galat yang menyebut berkas dan baris,
     # jadi JSON rusak di `.ncw/project.json` sama jelasnya dengan di novel.json.
-    data = publishing.muat_json(jalur.project_file)
+    data = publishing.load_json(jalur.project_file)
     if not isinstance(data, dict):
         sys.exit(messages.t("common.no_novel"))
     if jalur.has_ncw:
         # Mode `.ncw/` memisahkan codex ke berkasnya sendiri.
-        codex = publishing.muat_json(jalur.codex_file) if jalur.codex_file.is_file() else []
+        codex = publishing.load_json(jalur.codex_file) if jalur.codex_file.is_file() else []
     else:
         codex = data.pop("codex", None)
-    cfg = publishing.gabung(BAWAAN, data)
+    cfg = publishing.merge(BAWAAN, data)
     # Satukan lagi supaya pemanggil lama tetap melihat `cfg["codex"]` tanpa
     # tahu tata letaknya. Mode lama sudah memuatnya di dalam novel.json.
     if isinstance(codex, list) and codex:
@@ -180,7 +180,7 @@ def split_text(teks):
 
 
 def berkas_bab(cfg):
-    return publishing.berkas_bab(cfg)
+    return publishing.chapter_files(cfg)
 
 
 def metrik(teks):
@@ -474,8 +474,8 @@ def cmd_build(args):
         print(messages.t("cli.build_install_pandoc"))
         return 2
 
-    pub = publishing.muat_pub(cfg)
-    gagal, saran = publishing.cek_gambar(cfg, pub)
+    pub = publishing.load_publishing(cfg)
+    gagal, saran = publishing.check_images(cfg, pub)
     for baris in saran:
         print(baris)
     if gagal:
@@ -483,8 +483,8 @@ def cmd_build(args):
             print(messages.t("cli.failed"), baris)
         print(messages.t("cli.build_fix_images"))
         return 1
-    bagian = publishing.susun_bagian(cfg, pub)
-    isi = publishing.susun_isi(cfg, pub)
+    bagian = publishing.assemble_parts(cfg, pub)
+    isi = publishing.assemble_body(cfg, pub)
 
     out = akar / cfg["output"]
     out.mkdir(exist_ok=True)
@@ -543,9 +543,9 @@ def cmd_build(args):
         if deskripsi:
             cmd += ["--metadata", f"description={deskripsi}"]
         subprocess.run(cmd, check=True)
-        publishing.tambah_metadata_epub(epub, pub)
+        publishing.add_epub_metadata(epub, pub)
 
-    valid, keluaran = publishing.validasi_epub(epub)
+    valid, keluaran = publishing.validate_epub(epub)
     if valid is None:
         print(messages.t("cli.epubcheck_absent"))
     elif valid:
@@ -2109,7 +2109,7 @@ def cmd_promote(args):
         sys.exit(messages.t("promote.no_draft", path=draf))
 
     target = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
-    kembar = sorted(p for p in publishing.berkas_bab(cfg)
+    kembar = sorted(p for p in publishing.chapter_files(cfg)
                     if publishing.chapter_number(p) == bab and p != target)
     if kembar:
         nama = ", ".join(p.name for p in kembar)
@@ -2136,7 +2136,7 @@ def cmd_promote(args):
         sys.exit(messages.t("promote.cancelled", jumlah=len(hasil["masalah"]),
                             berkas=draf.name))
 
-    _, hash_kini, _ = publishing.baca_berkas(draf)
+    _, hash_kini, _ = publishing.read_file(draf)
     if hash_kini != hasil["hash"]:
         sys.exit(messages.t("promote.changed"))
 
@@ -2146,7 +2146,7 @@ def cmd_promote(args):
     except Exception as e:
         sys.exit(messages.t("promote.snapshot_failed", pesan=e))
 
-    _, hash_akhir, _ = publishing.baca_berkas(draf)
+    _, hash_akhir, _ = publishing.read_file(draf)
     if hash_akhir != hasil["hash"]:
         sys.exit(messages.t("promote.changed_after"))
 
@@ -2397,7 +2397,7 @@ def cmd_doctor(args):
                              tanda=messages.t("pub.status_ok") if p.exists() else messages.t("pub.status_warn"),
                              kunci=k, nama=p.name))
         print(messages.t("cli.chapters_count", jumlah=len(berkas_bab(cfg))))
-        publishing.cek(cfg)
+        publishing.check(cfg)
     except SystemExit:
         ok = False
     print(messages.t("cli.ready") if ok else messages.t("cli.fix_items"))
@@ -2432,7 +2432,7 @@ def _jalankan(args):
         hasil = args.func(args)
         return hasil if isinstance(hasil, int) else 0
     tunggu = float(os.environ.get("NOVEL_LOCK_TIMEOUT", "30"))
-    with publishing.kunci_proyek(akar, tunggu=tunggu):
+    with publishing.project_lock(akar, tunggu=tunggu):
         hasil = args.func(args)
     return hasil if isinstance(hasil, int) else 0
 
