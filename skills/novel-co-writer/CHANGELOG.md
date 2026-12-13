@@ -10,6 +10,7 @@
 - `tests/test_help_bahasa.py` locks it: the two languages must differ, and no
   argparse text may be a literal again.
 - F7.7 batch A: `writer.py`, `project_paths.py`, and `sync_merge.py` now carry `# language: en` with English comments, docstrings, and public names. `panggil`/`panggil_aman` became `complete`/`complete_safe`. `tests/test_bahasa.py` grew a finish-line test listing every module still unmarked.
+- F7.7 batch B: `detect.py` and `publishing.py` carry `# language: en` with English comments, docstrings, and public names; `publishing.BAWAAN_PROYEK` became `PROJECT_DEFAULTS` with every importer updated.
 
 ## 2.37.0 — 2026-12-11
 
