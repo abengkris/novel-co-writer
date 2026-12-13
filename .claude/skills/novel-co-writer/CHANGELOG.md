@@ -17,6 +17,7 @@
 - `SKILL.md` and `CONTRIBUTING.md` are English. The skill frontmatter, every command, flag, and path are unchanged.
 - `docs/commands.md` and `docs/install.md` are English, and both now describe `.ncw/project.json` as the config location with the legacy `novel.json` layout noted once.
 - `docs/roadmap.md`, `docs/architecture.md`, and `docs/troubleshooting.md` are English; the roadmap records F7.7 as complete and drops the README language-split row that no longer exists. `tests/test_roadmap.py` asserts the English roadmap with the same seven phases, seven status rows, and three decision records.
+- `docs/planning.md`, `docs/serial.md`, and the three `docs/webui/` documents are English; they cite the current `.ncw/` layout and the renamed Python entry points.
 
 ## 2.37.0 — 2026-12-11
 
