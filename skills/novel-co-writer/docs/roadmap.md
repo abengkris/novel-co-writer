@@ -1,432 +1,439 @@
-# Roadmap Produk: Novel Co-Writer 3.0
+# Product Roadmap: Novel Co-Writer 3.0
 
-Roadmap ini mengganti asumsi "alat pengembang" dengan asumsi "produk untuk penulis".
-Dokumen ini adalah acuan untuk v2.31 sampai 3.0. Pendamping teknis tetap
-`docs/webui/roadmap.md` (riwayat pembangunan 2.14–2.30, tidak diubah) dan
-`DESIGN.md` (bahasa visual).
+This roadmap replaces the "developer tool" assumption with a "product for writers"
+assumption. It covers v2.31 through 3.0. The technical companion documents remain
+`docs/webui/roadmap.md` (build history 2.14–2.30, unchanged) and `DESIGN.md`
+(visual language).
 
-Sumber: audit dari sisi penulis (prosa, editor, alur kerja), audit logika inti
-(voice/fakta, draf AI, detect), dan audit pipeline penerbitan (EPUB/DOCX/PDF,
-kit serial, analytics). Bukti lengkap ada di `docs/audit-validasi.md` dan
-`docs/audit-keluaran.md`. Setiap temuan di bawah punya `berkas:baris` supaya bisa
-diperiksa, bukan dipercaya.
+Source: writer-side audit (prose, editor, workflow), core-logic audit
+(voice/facts, AI drafts, detect), and publishing-pipeline audit (EPUB/DOCX/PDF,
+serial kit, analytics). Full evidence lives in `docs/audit-validasi.md` and
+`docs/audit-keluaran.md`. Every finding below carries a `file:line` so it can be
+checked, not trusted.
 
-## Tujuan
+## Goal
 
-Novel Co-Writer dipakai tiap hari oleh penulis novel dan penulis serial di
-Karyakarsa, Wattpad, WebNovel, RoyalRoad, dan penerbit indie, tanpa harus
-memahami terminal.
+Novel Co-Writer is used every day by novel and serial writers on Karyakarsa,
+Wattpad, WebNovel, RoyalRoad, and at indie publishers, without having to
+understand a terminal.
 
-Kriteria "siap produk" yang dipakai di seluruh roadmap:
+The "product ready" criteria used throughout this roadmap:
 
-1. Penulis baru bisa **menulis kalimat pertama dalam 10 menit** tanpa panduan.
-2. **Tidak ada fitur yang mengklaim mengerjakan sesuatu yang tidak dikerjakan.**
-3. Berkas keluaran **lolos alat inspeksi standar** (epubcheck) atau jelas menyatakan
-   bahwa itu draf.
-4. **Penulis memegang kendali**: tidak ada gerbang otomatis yang memblokir naskah
-   karena statistik gaya.
-5. Semua state tetap **berkas di folder proyek**; tidak ada database, tidak ada akun.
+1. A new writer can **write the first sentence within 10 minutes** without a guide.
+2. **No feature claims to do something it does not do.**
+3. Output files **pass the standard inspection tool** (epubcheck) or clearly say
+   that they are a draft.
+4. **The writer stays in control**: no automatic gate blocks a manuscript
+   because of style statistics.
+5. All state stays **files in the project folder**; no database, no accounts.
 
-## Temuan audit yang mengubah prioritas
+## Audit findings that changed priorities
 
-Beberapa temuan awal ternyata keliru atau sudah ditutup. Roadmap ini memakai
-temuan yang terbukti, dan mencatat kesalahannya supaya tidak diulang.
+Several initial findings turned out to be wrong or already closed. This roadmap
+uses the findings that hold, and records the mistakes so they are not repeated.
 
-| # | Kesimpulan awal | Fakta di kode | Akibat ke roadmap |
+| # | Initial conclusion | Fact in the code | Effect on the roadmap |
 |---|---|---|---|
-| A1 | "Draf AI bisa terpotong diam-diam ditulis sebagai utuh" | **Sudah ditutup di 2.30.0**: `content: null` dengan `finish_reason: length` jadi galat jelas, `--maks-token`, `--coba` (`writer.py:209-232, 372-396`) | Bukan agenda. Cukup dijaga F5.5 |
-| A2 | "`serial` hilang dari versi terpasang" | `publishing.cmd_serial` **ada** (`publishing.py:442-532`) dan dipakai `novel.py:2125`. Yang hilang adalah profil platform | F3 fokus pada mutu keluaran, bukan menghidupkan ulang |
-| A3 | "Em dash dan kurung dianggap galat fakta" | **Tidak benar**: keduanya di `cmd_voice` (`novel.py:450-455`), bukan `cmd_fakta`. Dan keduanya ikut memblokir `promote` (`novel.py:1845, 1742-1785`) | F1: turunkan `cmd_voice` ke saran |
-| A4 | "Editor butuh target kata per bab" | Belum ada konsep target kata per bab di `novel.json` maupun `scenes/` | F2 menambah kontrak target kata |
-| A5 | "Langkah 1 audit selesai dalam 1–2 minggu" | Termasuk migrasi data dan tes | F1 realistis 2 minggu |
-| A6 | "Penulis serial terutama memakai HP" | Asumsi, bukan data | D1 diputuskan: laptop dan HP keduanya (K-3) |
+| A1 | "AI drafts can be silently truncated and written as complete" | **Closed in 2.30.0**: `content: null` with `finish_reason: length` became a clear error, `--maks-token`, `--coba` (`writer.py:209-232, 372-396`) | Not on the agenda. Kept alive by F5.5 |
+| A2 | "`serial` is missing from the installed version" | `publishing.cmd_serial` **exists** (`publishing.py:442-532`) and is used by `novel.py:2125`. What was missing is the platform profiles | F3 focuses on output quality, not on reviving the command |
+| A3 | "Em dashes and parentheses are treated as fact errors" | **Not true**: both are in `cmd_voice` (`novel.py:450-455`), not in `cmd_fakta`. And both also block `promote` (`novel.py:1845, 1742-1785`) | F1: demote `cmd_voice` to advice |
+| A4 | "Editors need a per-chapter word target" | No per-chapter word target concept exists in `novel.json` or `scenes/` | F2 adds a word target contract |
+| A5 | "Step 1 of the audit finishes in 1–2 weeks" | Includes data migration and tests | F1 realistically needs 2 weeks |
+| A6 | "Serial writers mainly use phones" | Assumption, not data | D1 decided: laptop and phone, both are official targets (K-3) |
 
-## Yang dipertahankan (jangan dibongkar)
+## Kept as-is (do not dismantle)
 
-- State = berkas Markdown; proyek bisa dibuka di editor lain.
-- Tulis atomik, hash `if_match`, snapshot berverifikasi sebelum aksi destruktif.
-- Tanpa dependensi Python; `http.server`; token Bearer untuk host non-localhost.
-- Panduan EYD/dialog Indonesia (`references/kbbi-eyd/`) sebagai aset lokal.
-- Mode Fokus tiga tingkat dan uji geometri peramban yang menjaganya.
+- State = Markdown files; the project can be opened in another editor.
+- Atomic writes, `if_match` hash, verified snapshot before destructive actions.
+- No Python dependencies; `http.server`; Bearer token for non-localhost hosts.
+- Indonesian EYD/dialogue guide (`references/kbbi-eyd/`) as a local asset.
+- Three-level Focus Mode and the browser geometry tests that keep it honest.
 
-## Posisi yang ditolak (sengaja)
+## Rejected positions (deliberate)
 
-- **shadcn / React / Node**: menukar "langsung jalan" dengan toolchain build, dan
-  membawa bahasa visual dashboard SaaS yang bertentangan dengan `DESIGN.md`.
-- **Pangram `detect` sebagai fitur jual**: dokumentasinya sendiri menyatakan bahasa
-  Indonesia belum didukung (`docs/detect.md:13`). Skor untuk prosa Indonesia adalah
-  kredibilitas palsu.
-- **Gerbang otomatis yang memblokir naskah**: penulis selalu bisa memakai
-  `--force`, sehingga gerbang yang salah hanya melatih penulis mengabaikan gerbang.
-- **Editor WYSIWYG**: sumber kebenaran tetap Markdown (K4 di roadmap lama).
+- **shadcn / React / Node**: trades "works immediately" for a build toolchain, and
+  brings the SaaS dashboard visual language that `DESIGN.md` rejects.
+- **Pangram `detect` as a selling point**: its own documentation states that
+  Indonesian is not supported yet (`docs/detect.md:13`). A score for Indonesian
+  prose is fake credibility.
+- **Automatic gates that block a manuscript**: a writer can always use
+  `--force`, so a wrong gate only teaches writers to ignore gates.
+- **WYSIWYG editor**: the source of truth stays Markdown (K4 in the old roadmap).
 
-## Aturan main antar-fase
+## Rules of the game between phases
 
-- Satu fase = satu rilis minor yang bisa dipakai, bukan satu rangkaian commit panjang.
-- Setiap fase punya **kriteria selesai** yang bisa diukur tes, bukan "terasa lebih baik".
-- Setiap capaian memperbarui `CHANGELOG.md`, `README.md`, dan bagian terkait di
-  `docs/`. Dokumentasi yang menjanjikan fitur belum ada dianggap cacat.
-- Tes baru wajib: kompatibilitas data lama (proyek 2.30 harus tetap terbuka) dan
-  tidak ada regresi pada `tests/test_novel.py`, `tests/test_webui.py`,
+- One phase = one usable minor release, not one long series of commits.
+- Every phase has **done criteria** that a test can measure, not "feels better".
+- Every milestone updates `CHANGELOG.md`, `README.md`, and the related section in
+  `docs/`. Documentation that promises a feature that does not exist is a defect.
+- New tests are mandatory: compatibility with old data (a 2.30 project must still
+  open) and no regression in `tests/test_novel.py`, `tests/test_webui.py`,
   `tests/test_vis_webui.py`, `tests/smoke.sh`.
 
-## Konvensi kode dan bahasa (keputusan K-1)
+## Code and language conventions (K-1 decision)
 
-Keputusan: **isian kode berbahasa Inggris, isian pengguna berbahasa penulis.**
+Decision: **code fields are English, user-facing fields speak the writer's language.**
 
-| Lapisan | Bahasa | Keterangan |
+| Layer | Language | Note |
 |---|---|---|
-| Nama fungsi, kelas, variabel, konstanta | Inggris | `cmd_check` boleh; `periksa_berkas` diganti `check_file` saat berkasnya disentuh |
-| Komentar dan docstring | Inggris | Aturan berlaku untuk kode baru dan revisi, bukan berkas yang sedang ditinggal |
-| `CHANGELOG.md`, pesan commit | Inggris | Mulai F1, `CHANGELOG` ditulis Inggris; sisa Indonesia dibiarkan sebagai riwayat |
-| `README.md`, `docs/**`, `SKILL.md` | Indonesia dan Inggris | `README.md` untuk Indonesia, `README.en.md` untuk Inggris |
-| Komentar `DESIGN.md`, `docs` | Sesuai audiens | Dokumen produk ditulis ringkas, istilah teknis dimulai bahasa Inggris |
-| Pesan terminal, galat, saran | Ikuti bahasa proyek | Lihat K-2 |
-| Istilah domain di pesan | Kamus | `masalah` = issue, `tinjau` = review, `bab` = chapter, `draf` = draft |
-| Teks UI | Pengaturan bahasa UI | `id` atau `en`, awal `id` untuk pengguna lama |
+| Function, class, variable, constant names | English | `cmd_check` is fine; `periksa_berkas` became `check_file` when the file was touched |
+| Comments and docstrings | English | The rule applies to new and revised code, not to files left alone |
+| `CHANGELOG.md`, commit messages | English | From F1 on, `CHANGELOG` is written in English; the remaining Indonesian is kept as history |
+| `README.md`, `docs/**`, `SKILL.md` | English | `id`/`en` lives only in `data/messages/` and the UI |
+| `DESIGN.md` and `docs` comments | Audience-dependent | Product documents are written tersely, technical terms start in English |
+| Terminal messages, errors, advice | Follow the project language | See K-2 |
+| Domain terms inside messages | Dictionary | `masalah` = issue, `tinjau` = review, `bab` = chapter, `draf` = draft |
+| UI text | UI language setting | `id` or `en`, starting with `id` for existing users |
 
-Konvensi diterapkan sebagai **celah di tiap fase** (bukan satu fase ganti nama
-besar). Setiap fase menerjemahkan nama internal dan pesan yang memang disentuh
-pekerjaannya. Pada fase terakhir, enam sisa yang belum tersentuh dibersihkan
-sekaligus, dibantu pemeriksa baru di `tests/test_bahasa.py` yang menolak nama
-publik berbahasa Indonesia pada berkas yang sudah dinyatakan Inggris.
+The convention is applied as **gaps inside each phase** (not one big renaming
+phase). Each phase translates the internal names and messages its own work
+touches. In the final phase, the six untouched leftovers were cleaned up at once,
+helped by a new checker in `tests/test_bahasa.py` that rejects Indonesian public
+names in files already declared English.
 
-**Jangan diganti.** Nama yang terlihat pengguna tetap bahasa Indonesia karena
-merupakan kontrak: perintah CLI (`check`, `build`, `promote`, `serial`), nama
-kunci `novel.json`, `publishing.json`, `allowlist.txt`, header HTTP, endpoint
-`/api/`, kelas CSS, id DOM, kunci `localStorage`, dan nama berkas proyek.
-Mengganti nama itu memutus skrip penulis, template lama, dan uji yang ada,
-tanpa menambah pengalaman baru bagi penulis.
+**Do not rename.** User-visible names stay as they are because they are a
+contract: CLI commands (`check`, `build`, `promote`, `serial`), the keys in
+`novel.json`, `publishing.json`, `allowlist.txt`, HTTP headers, `/api/`
+endpoints, CSS classes, DOM ids, `localStorage` keys, and project file names.
+Renaming them breaks writer scripts, old templates, and the existing tests,
+without adding any new experience for the writer.
 
-**Keputusan pemilik (2026-12-12): dituntaskan, bukan per fase.** Seluruh nama
-kode pindah ke bahasa Inggris — fungsi, kelas, variabel, konstanta, komentar,
-docstring, dan pesan internal.
+**Owner decision (2026-12-12): finish it, not per phase.** Every code name moves
+to English — functions, classes, variables, constants, comments, docstrings, and
+internal messages.
 
-**Terminal tetap dua bahasa (K-2 berlaku).** `--lang` → `NOVEL_LANG` →
-`novel.json.language` → bawaan. Bedanya: **bawaan menjadi `en`**, bukan `id`,
-dan `novel init` menawarkan pilihan bahasa saat onboarding sehingga penulis
-tidak perlu tahu flag untuk mendapat bahasa yang dia mau. `id` tetap ada dan
-tetap lengkap; ia bukan lagi bawaan.
+**Terminal stays bilingual (K-2 applies).** `--lang` → `NOVEL_LANG` →
+`novel.json.language` → default. The difference: **the default became `en`**, not
+`id`, and `novel init` offers a language choice during onboarding so writers do
+not need to know the flag to get the language they want. `id` is still there and
+still complete; it is simply no longer the default.
 
-**Semua keluaran terminal lewat `t()`.** Ini syarat yang membuat dua bahasa itu
-nyata, bukan klaim. Keadaan sekarang: `novel.py` 47 `t()` vs 157
-`print`/`sys.exit`, `publishing.py` 25 vs 57, dan `writer.py`, `detect.py`,
-`webui.py` **nol** `t()` — buktinya `NOVEL_LANG=en novel … write 1` tetap
-mencetak bahasa Indonesia. Sasaran: tidak ada lagi teks terminal hardcoded;
-setiap string punya kunci di `data/messages/{id,en}.json` (kini 311 kunci,
-paritas penuh).
+**All terminal output goes through `t()`.** That is the condition that makes the
+two languages real rather than a claim. State at the time of writing: `novel.py`
+had 47 `t()` vs 157 `print`/`sys.exit`, `publishing.py` 25 vs 57, and `writer.py`,
+`detect.py`, `webui.py` had **zero** `t()` — the proof being that
+`NOVEL_LANG=en novel … write 1` still printed Indonesian. Target: no more
+hardcoded terminal text; every string has a key in `data/messages/{id,en}.json`
+(311 keys now, full parity).
 
-**Urutan wajib:** pindahkan string ke `t()` lebih dulu, baru balik bawaan ke
-`en`. Membalik bawaan sebelum migrasi selesai menghasilkan keluaran campur
-Inggris-Indonesia, yang lebih buruk daripada sekarang. Setelah migrasi selesai,
-`tests/test_bahasa.py` diperluas (atau tes baru) untuk menolak `print`/`sys.exit`
-berisi literal di berkas CLI, supaya "semua lewat `t()`" dijaga mesin, bukan
-kebiasaan.
+**Mandatory order:** move strings into `t()` first, then flip the default to
+`en`. Flipping the default before the migration finishes produces mixed
+English-Indonesian output, which is worse than what we had. Once the migration is
+done, `tests/test_bahasa.py` is extended (or a new test added) to reject literal
+`print`/`sys.exit` calls in CLI files, so that "everything goes through `t()`" is
+enforced by a machine rather than by habit.
 
-Satu-satunya pengecualian bahasa manusia yang tersisa: teks UI di dalam
-aplikasi, yang mengikuti pilihan `id`/`en` dan dilayani katalog yang sama.
+The only remaining human-language exception: UI text inside the application,
+which follows the `id`/`en` setting and is served by the same catalogs.
 
-**Dokumen ikut Inggris** (mengalahkan tabel K-1 pada baris dokumen):
-`README.md`, `docs/**`, dan `SKILL.md` ditulis Inggris, lalu `README.en.md`
-dihapus setelah isinya diserap. Memelihara dua bahasa untuk dokumen yang sama
-adalah beban yang tidak dibayar siapa pun.
+**Documents follow English too** (this overrides the document row of the K-1
+table): `README.md`, `docs/**`, and `SKILL.md` are written in English, and
+`README.en.md` was deleted after its content was absorbed. Maintaining two
+languages for the same document is a burden nobody pays for. Done as of 2.38.0.
 
-**Nama kontrak dibekukan.** Perintah CLI, kunci `novel.json`/`publishing.json`/
-`allowlist.txt`, path `/api/`, kelas CSS, id DOM, kunci `localStorage`, header
-HTTP, dan nama berkas proyek tetap seperti sekarang. Pengguna mengetiknya dan
-skrip serta template lama bergantung padanya; menerjemahkannya memutus hal yang
-tidak diminta siapa pun. Ini pengecualian kedua, dan hanya ini.
+**Contract names are frozen.** CLI commands, the keys in
+`novel.json`/`publishing.json`/`allowlist.txt`, `/api/` paths, CSS classes, DOM
+ids, `localStorage` keys, HTTP headers, and project file names stay as they are.
+Users type them and old scripts and templates depend on them; translating them
+breaks things nobody asked to break. This is the second exception, and the only
+one.
 
-Artinya F7.7 naik dari "dibersihkan saat disentuh" menjadi pekerjaan yang
-memang harus selesai, dan `tests/test_bahasa.py` dijalankan untuk **seluruh**
-berkas, bukan hanya yang bertanda.
+That made F7.7 move from "cleaned up when touched" to work that actually has to
+finish, and `tests/test_bahasa.py` now runs for **every** file, not only the
+marked ones.
 
-Urutan yang disepakati:
-1. Tandai `# language: en` per berkas **saat berkas itu disentuh**, bukan
-   serentak; `writer.py` lebih dulu karena ia satu-satunya modul besar yang
-   masih tanpa penanda.
-2. Di `writer.py`: `panggil` → `complete`, `panggil_aman` → `complete_safe`.
-   Nama yang benar untuk satu POST `/chat/completions` adalah `complete`,
-   bukan `call` (ambigu dengan `__call__`) dan bukan `calling` (gerund).
-3. Setiap rename wajib lewat `scripts/sync_skill.py`, karena `writer.py` ada
-   dalam tiga salinan (akar, `skills/`, `.claude/skills/`) dan CI memeriksa
-   ketiganya identik.
-4. Pemanggil ikut diperbarui dalam commit yang sama: `webui.py`
-   (`panggil_aman`, `stream_chat`) dan tes yang menyebut nama lama.
-5. Terjemahan dokumen dikerjakan terakhir, setelah kode stabil, supaya
-   dokumentasi tidak dua kali ditulis ulang.
+**F7.7 is complete (2.38.0).** Every Python module carries `# language: en`, with
+English comments, docstrings, and public names, and `tests/test_bahasa.py`
+enforces the whole tree instead of one file.
 
-**Skala awal (diukur 2.30.0):** sekitar 187 fungsi dan kelas, 156 `print()`,
-55 `sys.exit`/`raise`, dan 56 flag CLI berbahasa Indonesia di lima berkas
-Python. Ukuran ini alasan celah dipakai, bukan fase tersendiri.
+The agreed order:
+1. Mark `# language: en` per file **when that file is touched**, not all at once;
+   `writer.py` first because it was the only big module still without a marker.
+2. In `writer.py`: `panggil` → `complete`, `panggil_aman` → `complete_safe`.
+   The correct name for a single `POST /chat/completions` is `complete`, not
+   `call` (ambiguous with `__call__`) and not `calling` (gerund).
+3. Every rename goes through `scripts/sync_skill.py`, because `writer.py` exists
+   in three copies (root, `skills/`, `.claude/skills/`) and CI checks that all
+   three are identical.
+4. Callers are updated in the same commit: `webui.py`
+   (`panggil_aman`, `stream_chat`) and the tests that name the old name.
+5. Document translation is done last, after the code is stable, so the docs are
+   not rewritten twice.
 
-## Keputusan K-2: bahasa pesan terminal
+**Starting scale (measured at 2.30.0):** about 187 functions and classes, 156
+`print()` calls, 55 `sys.exit`/`raise`, and 56 Indonesian CLI flags across five
+Python files. That size is the reason gaps were used instead of a dedicated
+phase.
 
-Pesan terminal mengikuti **bahasa penulis**, dengan urutan prioritas:
+## K-2 decision: terminal message language
 
-1. `--lang <kode>` bila diberikan.
-2. Variabel lingkungan `NOVEL_LANG` bila diberikan.
+Terminal messages follow **the writer's language**, in priority order:
+
+1. `--lang <code>` when given.
+2. The `NOVEL_LANG` environment variable when given.
 3. `novel.json` → `language`.
-4. `id` (bawaan, mempertahankan semua proyek lama dan uji 2.30).
+4. `id` (default, preserving every old project and the 2.30 tests).
 
-Pesan disimpan sebagai kamus di `data/messages/<kode>.json`. Kunci kamus
-bahasa Inggris dan tidak dipakai untuk menyocokkan teks, hanya indeks pesan.
-Versi awal mengirim kamus `id` (pindahan dari f-string) dan `en`. Tes mengunci:
-konfigurasi 2.30 tanpa `language` tetap mendapat pesan Indonesia identik dengan
-sebelum perubahan.
+Messages are stored as dictionaries in `data/messages/<code>.json`. Catalog keys
+are English and are not used to match text, only as message indexes. The first
+version shipped the `id` catalog (moved out of f-strings) and `en`. A test locks
+it down: a 2.30 configuration without `language` still gets Indonesian messages
+identical to before the change.
 
-## Keputusan K-3: target perangkat
+## K-3 decision: device targets
 
-Penulis memakai **laptop dan HP**, keduanya target resmi. Urutan F2:
-ponsel lebih dulu, karena layar ponsel saat ini hanya bisa bernavigasi dan
-mengetik. Desktop tidak dikorbankan: setiap perubahan ponsel wajib lulus 15 uji
-geometri peramban desktop yang sudah ada. F3 (paket serial) sudah dijadwalkan
-setelahnya, sehingga aturan konten per platform (panjang bab, pemisah adegan,
-judul) diuji pada lebar 390 px sebelum dipakai penulis.
+Writers use **a laptop and a phone**, both are official targets. F2 order:
+phone first, because today the phone screen can only navigate and type. Desktop
+is not sacrificed: every phone change must pass the 15 existing desktop browser
+geometry tests. F3 (serial package) is scheduled after that, so the per-platform
+content rules (chapter length, scene breaks, titles) are tested at 390 px width
+before writers see them.
 
-## Fase 1 — Jujur dan tidak merusak (v2.31.0)
+## Phase 1 — Honest and non-destructive (v2.31.0)
 
-Tujuan: menghapus klaim yang tidak didukung, menghentikan penjagaan yang salah,
-dan membereskan kebersihan proyek. Ini prasyarat semua fase berikut; tanpa ini,
-fitur baru hanya menambah permukaan yang tidak dipercaya.
+Goal: remove unsupported claims, stop the wrong guards, and tidy the project.
+This is the prerequisite for every later phase; without it, new features only add
+surface nobody trusts.
 
-| # | Pekerjaan | Berkas | Keputusan |
+| # | Work | Files | Decision |
 |---|---|---|---|
-| 1.1 | `cmd_voice` tidak lagi memblokir. Statistik gaya (rata, sd, p30) pindah ke daftar "saran". Em dash, kurung, tag kapital, "saya di narasi" jadi **saran**, bukan galat. `promote` hanya menolak galat **fakta dan KBBI** | `novel.py:412-487, 1742-1785, 1845` | Penulis tetap melihat saran, dan tidak ada naskah sah yang ditolak otomatis |
-| 1.2 | `detect` keluar dari daftar fitur publik. Perintah tetap ada sebagai alat eksperimen dengan peringatan wajib: "bahasa Indonesia belum didukung, skor tidak bermakna" | `detect.py`, `README.md`, `docs/commands.md`, `SKILL.md` | Berhenti menjual skor yang tidak berlaku |
-| 1.3 | `init` berhenti menyalin `novel.py`, `publishing.py`, `detect.py`, `writer.py` ke proyek. `--vendored` tetap ada untuk pengguna yang butuh proyek mandiri | `novel.py:189-194` | Satu salinan kode, satu jalur pembaruan. Proyek lama tetap jalan karena `novel` dijalankan dari paket |
-| 1.4 | `pisah_teks` mengenali dialog kutip tunggal `'…'` selain `"…"` dan `“…”` | `novel.py:503-511, 107-109` | Tidak ada lagi false positive gaya pada narasi yang salah pisah |
-| 1.5 | Angka ribuan: kembalikan daftar angka **beserta konteks baris** supaya bisa diperiksa manusia. Tambah deteksi angka non-ribuan bila glosarium menuliskan bentuk yang sama | `novel.py:533-541` | "Fakta" yang dilaporkan bisa ditelusuri |
-| 1.6 | Pengurutan bab satu sumber: `nomor_bab()` publik yang membuang sufiks, dipakai `berkas_bab`, `_nomor_bab`, `outline`, `context`. Deteksi celah nomor dan duplikat angka juga masuk sini | `novel.py:119-121, 1013-1015`; `publishing.py:284-287` | `bab-1.md` dan `bab-02-revisi.md` tidak lagi merusak urutan diam-diam |
-| 1.7 | `cmd_package` tidak menimpa `output/materi-*.md` tanpa `--force`; `cmd_serial` menulis `bab-NN.<ext>` hanya bila berbeda atau pakai `--force` | `publishing.py:529, 565-566` | Tidak ada kehilangan suntingan diam-diam |
-| 1.8 | Redaksi harga/paket `detect` di dokumentasi; `README.md` dicocokkan dengan isi nyata (termasuk `serial`, `promote`, `report`) | `README.md`, `docs/*` | Klaim = isi |
-| 1.9 | Pesan terminal pindah ke kamus `data/messages/<lang>.json` (K-2). Kamus `id` dulu, `en` menyusul; `--lang` dan `NOVEL_LANG` dihormati | `novel.py`, `publishing.py`, `data/messages/` | Bahasa pesan mengikuti bahasa proyek tanpa mengubah keluaran proyek lama |
-| 1.10 | Konvensi kode Inggris berlaku: setiap nama internal dan komentar yang **disentuh** 1.1 sampai 1.8 ikut diterjemahkan. `CHANGELOG` fase ini ditulis Inggris | berkas di kolom 1.1 sampai 1.8 | Model konvensi terlihat di rilis pertama, tanpa ganti nama besar |
+| 1.1 | `cmd_voice` no longer blocks. Style statistics (mean, sd, p30) move to the "advice" list. Em dashes, parentheses, capital tags, "saya in narration" become **advice**, not errors. `promote` only rejects **fact and KBBI** errors | `novel.py:412-487, 1742-1785, 1845` | The writer still sees the advice, and no valid manuscript is rejected automatically |
+| 1.2 | `detect` leaves the public feature list. The command stays as an experimental tool with a mandatory warning: "Indonesian is not supported yet, the score is meaningless" | `detect.py`, `README.md`, `docs/commands.md`, `SKILL.md` | Stop selling a score that does not apply |
+| 1.3 | `init` stops copying `novel.py`, `publishing.py`, `detect.py`, `writer.py` into the project. `--vendored` stays for users who need a self-contained project | `novel.py:189-194` | One copy of the code, one upgrade path. Old projects keep working because `novel` runs from the package |
+| 1.4 | `pisah_teks` recognises single-quoted dialogue `'…'` in addition to `"…"` and `“…”` | `novel.py:503-511, 107-109` | No more style false positives on narration that was split wrong |
+| 1.5 | Thousands numbers: return the list of numbers **with the line context** so a human can check it. Add non-thousands number detection when the glossary spells out the same form | `novel.py:533-541` | Reported "facts" are traceable |
+| 1.6 | One source for chapter ordering: a public `nomor_bab()` that strips suffixes, used by `berkas_bab`, `_nomor_bab`, `outline`, `context`. Gap detection and duplicate numbers land here too | `novel.py:119-121, 1013-1015`; `publishing.py:284-287` | `bab-1.md` and `bab-02-revisi.md` no longer break the order silently |
+| 1.7 | `cmd_package` does not overwrite `output/materi-*.md` without `--force`; `cmd_serial` writes `bab-NN.<ext>` only when it differs or with `--force` | `publishing.py:529, 565-566` | No silent loss of edits |
+| 1.8 | Remove the pricing/package copy of `detect` from the docs; match `README.md` to the real content (including `serial`, `promote`, `report`) | `README.md`, `docs/*` | Claim = content |
+| 1.9 | Terminal messages move into the `data/messages/<lang>.json` catalog (K-2). The `id` catalog first, `en` follows; `--lang` and `NOVEL_LANG` are honoured | `novel.py`, `publishing.py`, `data/messages/` | Message language follows the project language without changing the output of old projects |
+| 1.10 | The English code convention applies: every internal name and comment **touched** by 1.1 to 1.8 is translated. This phase's `CHANGELOG` entry is written in English | files in the 1.1 to 1.8 column | The convention is visible in the first release, without a big rename |
 
-**Kriteria selesai F1**
+**Done criteria F1**
 
-- Proyek yang dibuat `init` 2.31 **tidak** berisi `novel.py` atau `publishing.py`.
-- Bab berisi em dash lolos `promote` tanpa `--force`.
-- Dialog berkutip tunggal tidak lagi dihitung sebagai narasi (dibuktikan tes).
-- `bab-10` datang setelah `bab-9` pada seluruh perintah; celah `bab-03` dilaporkan.
-- `grep` dokumentasi tidak menemukan klaim "deteksi AI" atau "kontinuitas ketat"
-  yang tidak didukung.
-- Proyek 2.30 tanpa `language` mendapat pesan terminal Indonesia yang sama
-  persis dengan sebelum perubahan (dikunci tes).
-- `NOVEL_LANG=en novel check` mengeluarkan pesan Inggris pada sampel uji.
-- Tidak ada nama fungsi publik baru berbahasa Indonesia di berkas yang disentuh.
-- Seluruh tes lama hijau.
+- A project created by `init` 2.31 does **not** contain `novel.py` or `publishing.py`.
+- A chapter containing an em dash passes `promote` without `--force`.
+- Single-quoted dialogue is no longer counted as narration (proven by a test).
+- `bab-10` comes after `bab-9` in every command; a `bab-03` gap is reported.
+- `grep` over the docs finds no unsupported "AI detection" or "strict continuity"
+  claim.
+- A 2.30 project without `language` gets exactly the same Indonesian terminal
+  messages as before the change (locked by a test).
+- `NOVEL_LANG=en novel check` emits English messages on the test sample.
+- No new Indonesian public function names in the touched files.
+- Every old test stays green.
 
-Ukuran: S–M. Risiko: **breaking untuk proyek lama** yang memakai
-`promote` sebagai gerbang gaya. Dicatat di `CHANGELOG`, dengan `--strict-voice`
-untuk pengguna yang memang ingin perilaku lama.
+Size: S–M. Risk: **breaking for old projects** that use `promote` as a style
+gate. Noted in `CHANGELOG`, with `--strict-voice` for users who really want the
+old behaviour.
 
-## Fase 2 — Editor yang bisa ditinggali (v2.32.0)
+## Phase 2 — An editor you can live in (v2.32.0)
 
-Tujuan: penulis menulis satu sesi penuh di Web UI tanpa perlu terminal dan tanpa
-keinginan membuka aplikasi lain.
+Goal: a writer spends one full session in the Web UI without needing a terminal
+and without wanting to open another application.
 
-| # | Pekerjaan | Berkas | Keputusan |
+| # | Work | Files | Decision |
 |---|---|---|---|
-| 2.1 | Toolbar format minimal: **tebal**, *miring*, "kutip", `⁂` adegan, tautan. Tombol membungkus seleksi; riwayat undo browser dipertahankan | `webui_assets/index.html` | Menulis tanpa hafal sintaks Markdown, dan tetap tanpa WYSIWYG |
-| 2.2 | Penghitung kata hidup di toolbar editor: kata bab ini / target. Kilasan per bab di pohon berkas (sekali muat, tidak memantau terus) | `webui.py` (`/api/project`), `index.html` | Target kata disimpan di `novel.json`, bukan `scenes/`, supaya ikut snapshot proyek |
-| 2.3 | Panel bibel samping: daftar kartu tokoh/tempat/istilah dari `bible/` sebagai daftar yang bisa dibuka tanpa meninggalkan editor | `webui.py`, `index.html` | Berhenti berpindah halaman untuk melihat "siapa itu Raka" |
-| 2.4 | Typewriter scrolling di Mode Fokus: baris aktif tetap di sepertiga atas, bukan tengah (lebih nyaman untuk mengetik panjang) | `index.html` (kelas fokus) | Fitur iA Writer yang paling sering disebut penulis, tanpa animasi |
-| 2.5 | Batas ukuran teks: peringatan lembut di atas ~60.000 kata per bab dan saran memecah | `webui.py` | Menyiapkan 2.6 tanpa mengejutkan penulis |
-| 2.6 | Editor berbasis segmentasi: bila `textarea` terasa berat, ganti dengan editor yang memuat berkas per adegan (paragraf dipisah `⁂`) tanpa mengubah format simpan | `index.html`, `webui.py` | **Hanya dikerjakan bila diukur** (2.5), bukan diasumsikan |
-| 2.7 | Ponsel dulu (K-3): toolbar format ringkas di bar atas editor ponsel, hitungan kata di bar bawah, tombol ≥ 44 px, tanpa gulir horizontal baru | `index.html` | Penulis menulis bab penuh di HP tanpa mendekatkan layar ke keyboard |
-| 2.8 | Pemeriksa bahasa kode: `tests/test_bahasa.py` menolak nama publik berbahasa Indonesia pada berkas yang ditandai Inggris, dan daftar izin untuk kontrak | `tests/test_bahasa.py` | Konvensi terjaga mesin, bukan kebiasaan |
+| 2.1 | Minimal format toolbar: **bold**, *italic*, "quote", `⁂` scene break, link. Buttons wrap the selection; the browser undo history is preserved | `webui_assets/index.html` | Write without memorising Markdown syntax, and still no WYSIWYG |
+| 2.2 | Live word counter in the editor toolbar: words in this chapter / target. Per-chapter glance in the file tree (loaded once, not polled) | `webui.py` (`/api/project`), `index.html` | The word target lives in `novel.json`, not `scenes/`, so it is part of the project snapshot |
+| 2.3 | Side bible panel: a list of character/place/term cards from `bible/` that opens without leaving the editor | `webui.py`, `index.html` | Stop navigating away to check "who is Raka" |
+| 2.4 | Typewriter scrolling in Focus Mode: the active line stays in the top third, not the middle (easier for long typing sessions) | `index.html` (focus class) | The iA Writer feature writers mention most, without animation |
+| 2.5 | Text size limit: soft warning above ~60,000 words per chapter and a split suggestion | `webui.py` | Prepares 2.6 without surprising the writer |
+| 2.6 | Segmented editor: if the `textarea` feels heavy, replace it with an editor that loads the file per scene (paragraphs separated by `⁂`) without changing the save format | `index.html`, `webui.py` | **Only if measured** (2.5), not assumed |
+| 2.7 | Phone first (K-3): compact format toolbar in the top bar of the phone editor, word count in the bottom bar, buttons ≥ 44 px, no new horizontal scroll | `index.html` | Writers write a whole chapter on the phone without bringing the screen close to the keyboard |
+| 2.8 | Code language checker: `tests/test_bahasa.py` rejects Indonesian public names in files marked English, plus an allowlist for contracts | `tests/test_bahasa.py` | The convention is enforced by a machine, not by habit |
 
-Selesai: 2.1 (toolbar format), 2.2 (hitungan kata dan `target_kata`), 2.3
-(panel bibel), 2.4 (typewriter scrolling), 2.5 (peringatan bab panjang), 2.6
-(editor per bagian, setelah diukur), 2.7 (editor ponsel), 2.8 (pemeriksa bahasa
-kode). F2 selesai di 2.32.0.
+Done: 2.1 (format toolbar), 2.2 (word count and `target_kata`), 2.3 (bible panel),
+2.4 (typewriter scrolling), 2.5 (long-chapter warning), 2.6 (per-section editor,
+after measuring), 2.7 (phone editor), 2.8 (code language checker). F2 finished in
+2.32.0.
 
-**Kriteria selesai F2**
+**Done criteria F2**
 
-- Uji peramban: toolbar menghasilkan Markdown yang benar untuk seleksi di dalam
-  dan di luar kata; undo mengembalikan satu langkah.
-- Penghitung kata cocok dengan `metrik()` CLI untuk berkas yang sama.
-- Panel bibel terbuka < 200 ms untuk proyek 200 berkas.
-- Typewriter scrolling tidak menggeser overlay fokus relatif terhadap teks.
-  Diukur dengan uji geometri yang sudah ada.
-- Ponsel: semua tombol baru ≥ 44 px; tidak ada gulir horizontal baru.
-- Uji peramban ponsel 390 px: bab penuh bisa ditulis dengan toolbar, hitungan
-  kata, dan simpan tanpa kehilangan fokus editor.
-- Uji geometri desktop yang lama tetap lulus (desktop tidak dikorbankan).
-- `tests/test_bahasa.py` menolak nama fungsi contoh berbahasa Indonesia.
+- Browser test: the toolbar produces correct Markdown for a selection inside and
+  outside a word; undo restores one step.
+- The word counter matches the CLI `metrik()` for the same file.
+- The bible panel opens in < 200 ms for a 200-file project.
+- Typewriter scrolling does not shift the focus overlay relative to the text.
+  Measured with the existing geometry tests.
+- Phone: every new button ≥ 44 px; no new horizontal scroll.
+- 390 px phone browser test: a full chapter can be written with the toolbar, word
+  count, and save without losing editor focus.
+- The old desktop geometry tests still pass (desktop is not sacrificed).
+- `tests/test_bahasa.py` rejects an example Indonesian function name.
 
-Ukuran: M–L. Risiko: overlay fokus adalah bagian paling rapuh. 2.4 dan 2.6 wajib
-lulus pemeriksaan geometri (seluruh uji peramban, 27 tes) sebelum dirilis. 2.7
-dikerjakan lebih dulu dari 2.4 sesuai K-3.
+Size: M–L. Risk: the focus overlay is the most fragile part. 2.4 and 2.6 must pass
+the geometry review (all browser tests, 27 tests) before release. 2.7 is done
+before 2.4 per K-3.
 
-## Fase 3 — Keluar untuk platform serial (v2.33.0)
+## Phase 3 — Shipping to serial platforms (v2.33.0)
 
-Tujuan: satu perintah menghasilkan paket yang benar-benar siap tempel ke Wattpad,
-Karyakarsa, WebNovel, RoyalRoad. Ini fase yang paling mengubah posisi pasar.
+Goal: one command produces a package that is genuinely ready to paste into
+Wattpad, Karyakarsa, WebNovel, RoyalRoad. This is the phase that changes the
+market position most.
 
-| # | Pekerjaan | Berkas | Keputusan |
+| # | Work | Files | Decision |
 |---|---|---|---|
-| 3.1 | `serial` menghasilkan **paket per platform** di `output/serial/<profil>/`: `bab-NN.md` bersih, `bab-NN.html` tanpa `<head>`, `bab-NN.txt` polos untuk tempel, `index.json` berisi judul bab, jumlah kata, perkiraan waktu baca | `publishing.py:442-532` | Menempel, bukan membuka berkas lalu menyalin dari browser |
-| 3.2 | Profil bawaan yang disertakan: `wattpad.json`, `karyakarsa.json`, `webnovel.json`, `royalroad.json`. Isi: pemisah adegan, format judul, panjang ideal, catatan tempel | `templates/serial/*.json` | Profil bukan lagi dua kunci tanpa isi |
-| 3.3 | Pemeriksaan per platform: batas karakter judul, jumlah bab terbit vs draf, peringatan bila satu bab > 5.000 kata (Wattpad nyaman ~1.500–2.500) | `publishing.py`, `novel.py` | Penulis tidak menemukan masalahnya di platform |
-| 3.4 | Draf cadangan sebelum menimpa paket serial: paket lama dipindah ke `output/serial/_lama/<cap>` | `publishing.py` | Menimpa tidak lagi menghapus suntingan siap tayang |
-| 3.5 | `--format pdf`: font dan bahasa eksplisit, pemisah adegan tidak hilang, log LaTeX disimpan ke `output/serial/bab-NN.latex.log` saat gagal | `publishing.py:490-512` | Kegagalan bisa didiagnosis penulis |
-| 3.6 | Dokumentasi "tempel ke platform" per platform, termasuk batas karakter judul, deskripsi, tag, serta model monetisasi | `docs/serial.md` (baru) | Onboarding nyata, disusun dari dokumentasi publik platform |
-| 3.7 | `sinopsis` menulis blurb publik per platform: dipangkas ke batas karakter, tanpa tautan, plus pancingan per bab dari kalimat penutup bab itu | `publishing.py`, `templates/serial/*.json` | Sinopsis siap tempel tanpa mengarang premis atau membocorkan bab berikutnya |
-| 3.8 | `saran-bab.md` di tiap paket: keputusan gratis atau berbayar dari skor tension, panjang bab, serta model monetisasi platform | `publishing.py` | Penulis tahu bab mana yang dikunci, lengkap dengan alasan yang bisa diperiksa |
+| 3.1 | `serial` produces a **per-platform package** in `output/serial/<profile>/`: clean `bab-NN.md`, `bab-NN.html` without `<head>`, plain `bab-NN.txt` for pasting, `index.json` with chapter titles, word counts, estimated reading time | `publishing.py:442-532` | Paste, instead of opening a file and copying from the browser |
+| 3.2 | Built-in profiles shipped: `wattpad.json`, `karyakarsa.json`, `webnovel.json`, `royalroad.json`. Content: scene separator, title format, ideal length, paste notes | `templates/serial/*.json` | Profiles are no longer two keys with no content |
+| 3.3 | Per-platform checks: title character limit, chapters published vs drafts, warning when a chapter is > 5,000 words (Wattpad is comfortable at ~1,500–2,500) | `publishing.py`, `novel.py` | Writers do not discover the problem on the platform |
+| 3.4 | Backup draft before overwriting a serial package: the old package moves to `output/serial/_lama/<stamp>` | `publishing.py` | Overwriting no longer deletes edits that were ready to publish |
+| 3.5 | `--format pdf`: explicit font and language, scene separators preserved, LaTeX log saved to `output/serial/bab-NN.latex.log` on failure | `publishing.py:490-512` | A writer can diagnose a failure |
+| 3.6 | "Paste to the platform" documentation per platform, including title character limits, description, tags, and the monetisation model | `docs/serial.md` (new) | Real onboarding, assembled from the platforms' public documentation |
+| 3.7 | `sinopsis` writes the public blurb per platform: trimmed to the character limit, no links, plus a per-chapter hook from that chapter's closing sentence | `publishing.py`, `templates/serial/*.json` | A synopsis ready to paste without inventing a premise or leaking the next chapter |
+| 3.8 | `saran-bab.md` in every package: free-or-paid decision from the tension score, chapter length, and the platform's monetisation model | `publishing.py` | The writer knows which chapters to lock, with a reason that can be checked |
 
-**Kriteria selesai F3**
+**Done criteria F3**
 
-- Paket Wattpad dan Karyakarsa dibuka di peramban: tidak ada markup mentah.
-- `index.json` cocok dengan jumlah kata `metrik()`.
-- Uji: menimpa paket lama menghasilkan folder `_lama/`, isi lama utuh.
-- Panduan tempel memuat batas dan langkah dari dokumentasi publik platform. Unggahan ke akun asli belum diuji (keputusan 2026-12-06: tidak memakai akun asli).
+- The Wattpad and Karyakarsa packages open in a browser: no raw markup.
+- `index.json` matches the `metrik()` word count.
+- Test: overwriting an old package produces a `_lama/` folder, old content intact.
+- The paste guide carries the limits and steps from the platforms' public docs. Uploading to real accounts has not been tested (2026-12-06 decision: no real accounts).
 
-Selesai: 3.1 (paket per profil), 3.2 (empat profil bawaan), 3.3 (pemeriksaan
-judul dan panjang), 3.4 (cadangan `_lama/`), 3.5 (PDF font dan log LaTeX), 3.6
-(panduan tempel dari dokumentasi publik platform), 3.7 (sinopsis publik dan
-pancingan per bab), 3.8 (saran gratis atau berbayar). Fase ini tetap berstatus
-jalan karena unggahan ke akun platform belum pernah dijalankan; antarmuka
-platform bisa berubah dan panduan perlu diperiksa ulang saat itu terjadi.
+Done: 3.1 (per-profile package), 3.2 (four built-in profiles), 3.3 (title and
+length checks), 3.4 (`_lama/` backup), 3.5 (PDF font and LaTeX log), 3.6 (paste
+guide from the platforms' public documentation), 3.7 (public synopsis and
+per-chapter hook), 3.8 (free-or-paid advice). This phase stays **in progress**
+because uploading to a platform account has never been run; platform interfaces
+can change and the guide needs rechecking when that happens.
 
-Ukuran: M. Risiko: platform mengubah aturannya. Profil harus berupa data, bukan kode.
+Size: M. Risk: platforms change their rules. Profiles must be data, not code.
 
-## Fase 4 — Buku yang lolos editor (v2.34.0)
+## Phase 4 — A book that passes an editor (v2.34.0)
 
-Tujuan: EPUB yang diterima toko buku dan editor, DOCX yang rapi, PDF cetak yang
-lolos KDP/IngramSpark.
+Goal: EPUB accepted by bookstores and editors, tidy DOCX, print PDF that passes
+KDP/IngramSpark.
 
-| # | Pekerjaan | Berkas | Keputusan |
+| # | Work | Files | Decision |
 |---|---|---|---|
-| 4.1 | EPUB per bab: `susun_isi` menghasilkan daftar berkas (depan, tiap bab, belakang); pandoc dijalankan `--split-level=1`. Navigasi per berkas | `publishing.py:306-320`; `novel.py:298-341` | Bab bukan lagi h1 di satu berkas raksasa |
-| 4.2 | `tambah_metadata_epub` berbasis parser OPF (bukan pencocokan string `"  </metadata>"`). Galat keras bila penyisipan gagal | `publishing.py:418-439` | ISBN/penerbit tidak lagi hilang diam-diam |
-| 4.3 | `build` menjalankan `validate` otomatis bila `epubcheck` ada; EPUB yang gagal tidak ditandai selesai | `novel.py:278-346` | Tidak ada EPUB cacat yang "berhasil" |
-| 4.4 | Sampul: tolak format selain JPEG/PNG dengan pesan yang jelas; periksa ukuran minimum; gambar di dalam bab divalidasi keberadaannya | `publishing.py:369-393`, `novel.py:336` | Tidak ada gambar rusak terkirim |
-| 4.5 | CSS EPUB untuk bahasa Indonesia: `text-align: justify` diganti `hyphens` bila mesin mendukung, atau rata kiri; pemisah adegan tetap | `templates/assets/epub.css` | Tidak ada celah antarkata di Kindle/iBooks |
-| 4.6 | PDF cetak: tanda potong, guter, `openright` default, widow/orphan penalty, running head sederhana, log LaTeX tersimpan | `publishing.py:680-730` | Lolos syarat file cetak, atau dinyatakan "PDF baca" |
+| 4.1 | Per-chapter EPUB: `susun_isi` returns a list of files (front, each chapter, back); pandoc runs with `--split-level=1`. Per-file navigation | `publishing.py:306-320`; `novel.py:298-341` | Chapters are no longer h1 in one giant file |
+| 4.2 | `tambah_metadata_epub` based on an OPF parser (not `"  </metadata>"` string matching). Hard error when the insertion fails | `publishing.py:418-439` | ISBN/publisher no longer disappear silently |
+| 4.3 | `build` runs `validate` automatically when `epubcheck` is present; an EPUB that fails is not marked done | `novel.py:278-346` | No broken EPUB "succeeds" |
+| 4.4 | Cover: reject formats other than JPEG/PNG with a clear message; check the minimum size; images inside chapters are validated for existence | `publishing.py:369-393`, `novel.py:336` | No broken image is shipped |
+| 4.5 | EPUB CSS for Indonesian: `text-align: justify` replaced with `hyphens` when the engine supports it, or left-aligned; scene separators preserved | `templates/assets/epub.css` | No inter-word gaps on Kindle/iBooks |
+| 4.6 | Print PDF: crop marks, gutter, `openright` default, widow/orphan penalties, simple running head, LaTeX log saved | `publishing.py:680-730` | Either it meets print-file requirements, or it is declared a "reading PDF" |
 
-**Kriteria selesai F4**
+**Done criteria F4**
 
-- `epubcheck` 0 galat pada proyek demo dan proyek uji 20 bab.
-- Daftar isi EPUB menampilkan setiap bab sebagai entri terpisah.
-- ISBN dan penerbit muncul di OPF EPUB hasil uji.
-- PDF cetak uji lolos pemeriksaan KDP (subset) dan teks Indonesia tidak
-  memunculkan karakter kosong.
+- `epubcheck` 0 errors on the demo project and the 20-chapter test project.
+- The EPUB table of contents lists every chapter as a separate entry.
+- ISBN and publisher appear in the OPF of the test EPUB.
+- The test print PDF passes the KDP check (subset) and Indonesian text does not
+  produce empty glyphs.
 
-Ukuran: M–L. Risiko: EPUB per bab menyentuh build dan tes build. Kerjakan
-sebagai commit tersendiri yang mudah dibalik, dengan tes epubcheck di CI bila
-tersedia, atau simpan snapshot keluaran yang diperiksa manual.
+Size: M–L. Risk: per-chapter EPUB touches the build and the build tests. Do it as
+a separate, easily reverted commit, with an epubcheck test in CI when available,
+or keep a checked-by-hand snapshot of the output.
 
-## Fase 5 — AI yang benar-benar membantu (v2.35.0)
+## Phase 5 — AI that actually helps (v2.35.0)
 
-Tujuan: AI menjadi alat menulis, bukan generator bab. Tiga asisten sempit,
-dengan potongan konteks yang bisa diaudit dan tombol terima/tolak per paragraf.
+Goal: AI becomes a writing tool, not a chapter generator. Three narrow assistants,
+with context slices that can be audited and an accept/reject button per paragraph.
 
-| # | Pekerjaan | Berkas | Keputusan |
+| # | Work | Files | Decision |
 |---|---|---|---|
-| 5.1 | `write --pembuka`: lima pilihan pembuka ≤ 120 kata dari `scenes/` + bibel | `writer.py`, `novel.py` | Membantu blokir terbesar penulis serial: halaman pertama |
-| 5.2 | `write --beat`: tujuh beat adegan dari `scenes/bab-NN.md`, dibagi per seperempat adegan | `writer.py` | Mengubah papan rencana menjadi teks |
-| 5.3 | `write --lanjut`: menyambung 300 kata dari kalimat terakhir editor | `writer.py`, `webui.py` | Alur yang paling sering dipakai ChatGPT |
-| 5.4 | Potongan konteks **terlihat**: `--dry-run` mencetak setiap bagian konteks beserta berapa kata dipotong, bukan menyisipkan "(dipotong)" diam-diam | `novel.py:1874-1888, 2065`; `writer.py:356-359` | Penulis tahu apa yang dibaca model |
-| 5.5 | Cek `finish_reason` di semua jalur, termasuk sukses: bila `length`, draf **tidak** ditulis dan saran menurunkan `--target` | `writer.py:364-396` | Tidak ada draf terpotong yang tampak lengkap |
-| 5.6 | Tombol "Sisipkan" per paragraf hasil AI di Web UI; tidak pernah menimpa naskah langsung | `index.html`, `webui.py` | Kontrol penuh, sesuai prinsip pemutus akhir |
-| 5.7 | Harga diperkirakan dari jumlah token aktual (bukan `kata × 1,4`); tokenizer opsional, bila tidak ada tampilkan rentang | `writer.py:371, 376-377` | Anggaran bisa dipercaya |
+| 5.1 | `write --pembuka`: five opening options ≤ 120 words from `scenes/` + the bible | `writer.py`, `novel.py` | Helps with serial writers' biggest block: the first page |
+| 5.2 | `write --beat`: seven scene beats from `scenes/bab-NN.md`, split per scene quarter | `writer.py` | Turns the planning board into text |
+| 5.3 | `write --lanjut`: continues 300 words from the editor's last sentence | `writer.py`, `webui.py` | The flow people use ChatGPT for most |
+| 5.4 | Context slices are **visible**: `--dry-run` prints each context part and how many words were cut, instead of inserting "(truncated)" silently | `novel.py:1874-1888, 2065`; `writer.py:356-359` | The writer knows what the model reads |
+| 5.5 | Check `finish_reason` on every path, including success: if `length`, the draft is **not** written and the advice suggests lowering `--target` | `writer.py:364-396` | No truncated draft that looks complete |
+| 5.6 | "Insert" button per AI paragraph in the Web UI; never overwrites the manuscript directly | `index.html`, `webui.py` | Full control, per the final-switch principle |
+| 5.7 | Price estimated from actual token counts (not `kata × 1.4`); tokenizer optional, show a range when unavailable | `writer.py:371, 376-377` | The budget can be trusted |
 
-**Kriteria selesai F5**
+**Done criteria F5**
 
-- Draf AI 3.000 kata di model 4k token menghasilkan galat jelas, bukan berkas separuh.
-- `--dry-run` menunjukkan setiap bagian konteks dan jumlah kata yang dibuang.
-- Hasil AI tidak pernah masuk `chapters/` tanpa aksi penulis.
-- Uji: `--lanjut` menyambung kalimat terakhir persis, tanpa pengulangan kata kunci.
+- A 3,000-word AI draft on a 4k-token model produces a clear error, not a half-written file.
+- `--dry-run` shows every context part and how many words were dropped.
+- AI output never lands in `chapters/` without a writer action.
+- Test: `--lanjut` continues the last sentence exactly, without repeating keywords.
 
-Ukuran: M–L. Risiko biaya model. Semua asisten harus gagal murah saat tanpa kunci.
+Size: M–L. Risk: model cost. Every assistant must fail cheaply without a key.
 
-## Fase 6 — Onboarding untuk penulis non-teknis (v2.36.0)
+## Phase 6 — Onboarding for non-technical writers (v2.36.0)
 
-Tujuan: penulis baru tidak pernah melihat terminal.
+Goal: a new writer never sees a terminal.
 
-| # | Pekerjaan | Berkas | Keputusan |
+| # | Work | Files | Decision |
 |---|---|---|---|
-| 6.1 | `novel ini` interaktif: judul, penulis, genre, target kata per bab, lalu proyek siap dengan **satu** bab kosong dan `scenes/bab-01.md` terisi tiga pertanyaan (siapa, ingin apa, apa yang menghalangi) | `novel.py:141-201` | Dinding 15 berkas templat diganti satu pintu |
-| 6.2 | Halaman "Mulai" di Web UI bila proyek kosong: tiga langkah, tombol isi premis yang menulis `scenes/bab-01.md` | `index.html`, `webui.py` | Bab pertama tanpa terminal dan tanpa membaca dokumentasi |
-| 6.3 | Paket satu klik: installer yang membawa pandoc (Windows/macOS). Bila berat, skrip `install.sh`/`.ps1` yang memverifikasi dan memasang pandoc | `install.sh` (ada), baru `install.ps1` | Tidak lagi "pasang pandoc dulu" |
-| 6.4 | Proyek contoh yang bisa dibuka penuh di Web UI (`novel contoh`), bukan folder `examples/` untuk pengembang | `novel.py` | Belajar dengan memutar, bukan membaca |
+| 6.1 | Interactive `novel ini`: title, author, genre, per-chapter word target, then a project ready with **one** empty chapter and `scenes/bab-01.md` filled with three questions (who, wants what, what blocks it) | `novel.py:141-201` | The 15-template-file wall is replaced by one door |
+| 6.2 | "Start" page in the Web UI when the project is empty: three steps, a button that fills in the premise and writes `scenes/bab-01.md` | `index.html`, `webui.py` | First chapter without a terminal and without reading the docs |
+| 6.3 | One-click package: an installer that bundles pandoc (Windows/macOS). If too heavy, `install.sh`/`.ps1` scripts that verify and install pandoc | `install.sh` (exists), new `install.ps1` | No more "install pandoc first" |
+| 6.4 | Sample project that opens fully in the Web UI (`novel contoh`), not an `examples/` folder for developers | `novel.py` | Learn by playing, not by reading |
 
-**Kriteria selesai F6**
+**Done criteria F6**
 
-- Uji manual dengan lima penulis yang tidak pernah melihat repo: setiap orang
-  menghasilkan bab pertama dalam < 10 menit.
-- `novel ini` pada folder kosong menghasilkan proyek yang lolos `doctor` dan `build`.
-- Windows: `install.ps1` berhasil pada mesin bersih (uji di VM).
+- Manual test with five writers who have never seen the repo: each produces a
+  first chapter in < 10 minutes.
+- `novel ini` in an empty folder produces a project that passes `doctor` and `build`.
+- Windows: `install.ps1` succeeds on a clean machine (tested in a VM).
 
-Ukuran: M. Risiko installer. Pastikan tidak menambah dependensi Python.
+Size: M. Risk: the installer. Make sure it adds no Python dependencies.
 
-## Fase 7 — Internasionalisasi dan pembersihan bahasa (v3.0.0)
+## Phase 7 — Internationalization and language cleanup (v3.0.0)
 
-Tujuan: penulis di luar Indonesia, dan kode yang konsisten berbahasa Inggris.
-Prasyarat: F1–F6 sudah stabil.
+Goal: writers outside Indonesia, and code that is consistently English.
+Prerequisite: F1–F6 are stable.
 
-| # | Pekerjaan | Berkas | Keputusan |
+| # | Work | Files | Decision |
 |---|---|---|---|
-| 7.1 | Pisahkan aturan ejaan/gaya dari kode: `data/lexicon/<lang>.json` dan `data/style/<lang>.json`; bahasa dari `novel.json` | `novel.py:58-74, 459-470` | KBBI/EYD tidak lagi hardcode |
-| 7.2 | Bahasa UI: `id` dan `en` dari kamus JSON sekecil mungkin, tanpa bundel i18n | `index.html` | Antarmuka tidak lagi hanya Indonesia untuk UI |
-| 7.3 | Panduan dialog per bahasa (kutip tunggal di Inggris, tanda pisah di Prancis/Spanyol, `«»` di Prancis) | `references/`, `publishing.py` | Keluaran tidak mengubah tanda baca penulis |
-| 7.4 | "Fakta" per bahasa: angka, tanggal, format nama | `novel.py` | Prosa Inggris tidak ditandai salah ejaan Indonesia |
-| 7.5 | Profil serial bahasa Inggris (RoyalRoad, Wattpad EN) | `templates/serial/` | Memenuhi target pasar global |
-| 7.6 | Kamus pesan terminal `id` dan `en` lengkap untuk semua perintah (K-2) | `data/messages/` | Pesan mengikuti bahasa proyek pada seluruh perintah |
-| 7.7 | Bersihkan sisa kode berbahasa Indonesia yang belum tersentuh fase lain (nama fungsi, komentar, docstring). Aktifkan `tests/test_bahasa.py` untuk seluruh berkas | `novel.py`, `publishing.py`, `webui.py`, `writer.py`, `detect.py` | Nama publik yang terlihat pengguna tetap, sisanya Inggris |
+| 7.1 | Separate spelling/style rules from code: `data/lexicon/<lang>.json` and `data/style/<lang>.json`; language from `novel.json` | `novel.py:58-74, 459-470` | KBBI/EYD is no longer hardcoded |
+| 7.2 | UI language: `id` and `en` from the smallest possible JSON catalog, no i18n bundle | `index.html` | The interface is no longer Indonesian-only |
+| 7.3 | Dialogue guide per language (single quotes in English, dashes in French/Spanish, `«»` in French) | `references/`, `publishing.py` | Output does not alter the writer's punctuation |
+| 7.4 | Per-language "facts": numbers, dates, name formats | `novel.py` | English prose is not flagged with Indonesian spelling errors |
+| 7.5 | English serial profiles (RoyalRoad, Wattpad EN) | `templates/serial/` | Meets the global market target |
+| 7.6 | Complete `id` and `en` terminal message catalogs for every command (K-2) | `data/messages/` | Messages follow the project language across all commands |
+| 7.7 | Clean up the Indonesian code left untouched by other phases (function names, comments, docstrings). Enable `tests/test_bahasa.py` for every file — **done in 2.38.0** | `novel.py`, `publishing.py`, `webui.py`, `writer.py`, `detect.py` | User-visible public names stay, the rest is English |
 
-**Kriteria selesai F7**
+**Done criteria F7**
 
-- Proyek `--lang en` tidak menjalankan aturan Indonesia; tes dengan prosa Inggris.
-- Web UI tampil Inggris tanpa teks Indonesia tersisa (uji pemindaian string).
-- `NOVEL_LANG=en` menghasilkan pesan terminal Inggris pada lima perintah uji.
-- `tests/test_bahasa.py`: tidak ada nama fungsi atau kelas publik berbahasa
-  Indonesia di berkas yang sudah dibersihkan.
-- Nama kontrak (perintah CLI, kunci JSON, id DOM, endpoint) tidak berubah; uji
-  `smoke.sh` dan seluruh uji lama tetap hijau.
+- A `--lang en` project does not run Indonesian rules; test with English prose.
+- The Web UI shows English with no Indonesian text left (string scan test).
+- `NOVEL_LANG=en` produces English terminal messages on five test commands.
+- `tests/test_bahasa.py`: no Indonesian public function or class names in files
+  that have been cleaned up.
+- Contract names (CLI commands, JSON keys, DOM ids, endpoints) are unchanged;
+  `smoke.sh` and every old test stay green.
 
-Ukuran: L. Risiko paling besar, jadi jangan dimulai sebelum enam fase lain stabil.
+Size: L. Biggest risk, so do not start before the other six phases are stable.
 
-## Di luar cakupan (untuk sekarang)
+## Out of scope (for now)
 
-- Database, akun, sinkronisasi cloud, kolaborasi realtime.
-- Aplikasi ponsel native.
+- Database, accounts, cloud sync, realtime collaboration.
+- Native phone application.
 - WYSIWYG.
-- Penerbitan langsung ke platform lewat API (tidak ada API publik yang stabil).
+- Publishing directly to a platform through an API (no stable public API exists).
 
-## Urutan dan titik keputusan
+## Sequence and decision points
 
 ```
-F1 Jujur ──► F2 Editor ──► F3 Paket serial ──► F4 EPUB/PDF ──► F5 AI ──► F6 Onboarding ──► F7 i18n + bahasa kode
-   (wajib)       (wajib)         (pasar)            (pasar)        (nilai)    (pertumbuhan)    (global)
+F1 Honest ──► F2 Editor ──► F3 Serial package ──► F4 EPUB/PDF ──► F5 AI ──► F6 Onboarding ──► F7 i18n + code language
+  (required)    (required)       (market)           (market)      (value)  (growth)          (global)
 ```
 
-**Titik keputusan D1 (diputuskan 2026-12-05): laptop dan HP, keduanya.**
-Urutan F2: ponsel dulu, desktop tetap utuh (lihat K-3). Setiap perubahan ponsel
-wajib lulus uji geometri desktop yang ada.
+**D1 decision point (decided 2026-12-05): laptop and phone, both are official targets.**
+F2 order: phone first, desktop stays intact (see K-3). Every phone
+change must pass the existing desktop geometry tests.
 
-**Titik keputusan D2 (sebelum F3):** satu platform dulu atau empat sekaligus?
-Saran: Karyakarsa dan Wattpad bersamaan (pasar Indonesia), WebNovel/RoyalRoad
-di rilis berikut setelah formatnya terbukti.
+**D2 decision point (before F3):** one platform first or all four at once?
+Suggestion: Karyakarsa and Wattpad together (Indonesian market), WebNovel/RoyalRoad
+in the next release once the format is proven.
 
-**Titik keputusan D3 (sebelum F5):** apakah AI masuk rilis gratis atau perlu
-kunci yang dipasang pengguna. Saran saat ini: tanpa kunci, asisten AI **tidak
-tampil sama sekali** di UI, bukan tampil lalu gagal.
+**D3 decision point (before F5):** whether AI ships in the free release or needs
+a user-installed key. Current suggestion: without a key, the AI assistants **do
+not appear at all** in the UI, rather than appearing and then failing.
 
 ## Status
 
-| Fase | Versi target | Status | Mitra |
+| Phase | Target version | Status | Partners |
 |---|---|---|---|
-| F1 — Jujur dan tidak merusak | 2.31.0 | selesai | — |
-| F2 — Editor yang bisa ditinggali | 2.32.0 | selesai | — |
-| F3 — Keluar untuk platform serial | 2.33.0 | jalan | — |
-| F4 — Buku yang lolos editor | 2.34.0 | belum | — |
-| F5 — AI yang benar-benar membantu | 2.35.0 | belum | — |
-| F6 — Onboarding untuk penulis non-teknis | 2.36.0 | belum | — |
-| F7 — Internasionalisasi dan pembersihan bahasa | 3.0.0 | belum | — |
+| F1 — Honest and non-destructive | 2.31.0 | done | — |
+| F2 — An editor you can live in | 2.32.0 | done | — |
+| F3 — Shipping to serial platforms | 2.33.0 | in progress | — |
+| F4 — A book that passes an editor | 2.34.0 | not started | — |
+| F5 — AI that actually helps | 2.35.0 | not started | — |
+| F6 — Onboarding for non-technical writers | 2.36.0 | not started | — |
+| F7 — Internationalization and language cleanup | 3.0.0 | not started | — |
 
-Status diperbarui di tabel ini setiap fase dimulai dan selesai. Kolom "Mitra"
-adalah penulis yang ikut menguji fase itu di proyek nyata; kosong berarti
-"belum ada yang menguji di luar repo", dan itu jujur, bukan tanda selesai.
+The status is updated in this table as each phase starts and finishes. The
+"Partners" column lists the writers who tested that phase on a real project; empty
+means "nobody outside the repo has tested it yet", and that is honest, not a sign
+of completion.

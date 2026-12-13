@@ -1,14 +1,14 @@
-# Arsitektur
+# Architecture
 
-## Peta berkas
+## File map
 
 ```
-novel.py            CLI utama
-publishing.py       materi depan/belakang, sampul, validate, pdf, report
+novel.py            main CLI
+publishing.py       front/back matter, cover, validate, pdf, report
 data/
   kbbi-wordlist.json
 templates/
-  novel.json? tidak, dibuat oleh init
+  novel.json? no, created by init
   publishing.json
   allowlist.txt
   assets/epub.css
@@ -19,25 +19,25 @@ references/
   workflow.md
   voice-card.md
   kbbi-eyd/...
-scenes/             kartu rencana sebelum bab ditulis
+scenes/             planning cards before a chapter is written
 docs/
-  roadmap.md          arah produk 2.31–3.0 (acuan fase berikutnya)
+  roadmap.md          product direction 2.31–3.0 (reference for the next phases)
 scripts/sync_skill.py
 tests/smoke.sh
-skills/novel-co-writer/           paket skill netral (hasil sync)
-.claude/skills/novel-co-writer/   salinan Claude Code (hasil sync)
+skills/novel-co-writer/           neutral skill package (sync output)
+.claude/skills/novel-co-writer/   Claude Code copy (sync output)
 ```
 
-## Alur data
+## Data flow
 
 ```
 init
-  └─ menyalin template, membuat novel.json dan UUID
+  └─ copies templates, creates novel.json and the UUID
 
 scenes/bab-*.md
-  ├─ cards --plan (sumber rencana, ikut snapshot)
-  ├─ outline (ringkasan per bab ke output/outline/)
-  └─ outline --book (peta seluruh buku)
+  ├─ cards --plan (planning source, part of the snapshot)
+  ├─ outline (per-chapter summary into output/outline/)
+  └─ outline --book (whole-book map)
 
 chapters/bab-*.md
   └─ check
@@ -46,117 +46,126 @@ chapters/bab-*.md
        └─ KBBI: data/kbbi-wordlist.json + allowlist.txt
 
 build
-  ├─ publishing.susun_isi
-  │    ├─ materi depan (hak cipta, persembahan)
+  ├─ publishing.assemble_parts
+  │    ├─ front matter (copyright, dedication)
   │    ├─ blurb
-  │    ├─ semua bab
-  │    └─ materi belakang
-  ├─ pandoc -> docx (page break, sampul)
-  └─ pandoc -> epub (metadata, sampul, CSS)
-       └─ publishing.tambah_metadata_epub (ISBN, penerbit, BISAC)
+  │    ├─ all chapters
+  │    └─ back matter
+  ├─ pandoc -> docx (page break, cover)
+  └─ pandoc -> epub (metadata, cover, CSS)
+       └─ publishing.add_epub_metadata (ISBN, publisher, BISAC)
 ```
 
-## Konfigurasi
+## Configuration
 
-`novel.json` adalah sumber utama. Nilai yang tidak ada memakai `BAWAAN` di `novel.py`.
+`novel.json` is the main source. Missing values use `BAWAAN` in `novel.py`.
 
-Field penting:
+Important fields:
 
 - `title`, `author`, `language`, `date`, `uuid`.
 - `chapters`, `scenes`, `output`, `blurb`, `css`.
 - `voice_card`, `glossary`, `timeline`, `publishing`.
 - `toc_depth`.
-- `target_kata`: target kata per bab untuk hitungan di Web UI. `0` atau tidak
-  ada berarti tidak ada target; angkanya ikut snapshot proyek.
-- `voice`: ambang pemeriksaan ritme.
+- `target_kata`: word target per chapter for the Web UI counter. `0` or missing
+  means no target; the number is part of the project snapshot.
+- `voice`: rhythm check thresholds.
 
-## Pemeriksa suara
+## Voice checker
 
-1. Baca bagian `### Dilarang` dan `### Dibatasi` dari Voice Card.
-2. Pisahkan narasi dan dialog.
-3. Hitung rata-rata, median, stdev, persentase kalimat 30+ kata, dan keragaman pembuka.
-4. Periksa mekanika: "saya", em dash, kurung, tag kapital, ejaan "di", daftar EYD.
-5. Kata KBBI dicek terpisah; di narasi gagal, di dialog catatan.
+1. Read the `### Dilarang` and `### Dibatasi` sections of the Voice Card.
+2. Split narration and dialogue.
+3. Compute mean, median, stdev, the percentage of sentences with 30+ words, and
+   opening variety.
+4. Check mechanics: "saya", em dashes, parentheses, capital tags, "di" spelling,
+   the EYD list.
+5. KBBI words are checked separately; a hit in narration fails, a hit in dialogue
+   is a note.
 
-Ambang di `novel.json` sengaja bisa diubah. Novel dengan suara berbeda butuh ambang berbeda.
+The thresholds in `novel.json` are deliberately editable. Novels with a different
+voice need different thresholds.
 
-## Pemeriksa fakta
+## Fact checker
 
-1. Baca semua pola `"baku" (bukan "varian")` dari glosarium.
-2. Cek varian hanya di narasi.
-3. Cocokkan nomor bab di judul dengan nama berkas.
-4. Kumpulkan angka ribuan dari glosarium dan timeline.
-5. Tandai angka bab yang tidak ada di bible sebagai tinjauan, bukan kegagalan.
+1. Read every `"baku" (bukan "varian")` pattern from the glossary.
+2. Check variants in narration only.
+3. Match the chapter number in the title against the file name.
+4. Collect thousands numbers from the glossary and the timeline.
+5. Flag chapter numbers that are not in the bible as a review, not a failure.
 
-## Paket skill untuk MCP Market
+## Skill package for MCP Market
 
-Akar repo adalah sumber utama. MCP Market mengimpor satu folder yang berisi `SKILL.md` di akarnya, yaitu `skills/novel-co-writer/`. Salinan yang sama ditulis ke `.claude/skills/novel-co-writer/` untuk Claude Code.
+The repo root is the main source. MCP Market imports one folder that contains
+`SKILL.md` at its root, namely `skills/novel-co-writer/`. The same copy is written
+to `.claude/skills/novel-co-writer/` for Claude Code.
 
-Alur:
+Flow:
 
-1. Ubah berkas di akar repo.
-2. Jalankan `python3 scripts/sync_skill.py`.
-3. Commit akar dan kedua folder salinan.
-4. CI menjalankan `python3 scripts/sync_skill.py --check`.
+1. Change files in the repo root.
+2. Run `python3 scripts/sync_skill.py`.
+3. Commit the root and both copy folders.
+4. CI runs `python3 scripts/sync_skill.py --check`.
 
-Jangan mengedit folder salinan secara langsung.
+Do not edit the copy folders directly.
 
-## Menambah perintah
+## Adding a command
 
-1. Tulis `cmd_xxx(args)` di `novel.py` atau `publishing.py`.
-2. Daftarkan subparser di `main()` atau `publishing.register()`.
-3. Kembalikan kode keluar integer.
-4. Tambahkan bagian di `docs/commands.md`.
-5. Tambahkan uji di `tests/smoke.sh` bila cepat.
+1. Write `cmd_xxx(args)` in `novel.py` or `publishing.py`.
+2. Register the subparser in `main()` or `publishing.register()`.
+3. Return an integer exit code.
+4. Add a section in `docs/commands.md`.
+5. Add a test in `tests/smoke.sh` when it is quick.
 
-## Menambah pemeriksaan
+## Adding a check
 
-1. Tambahkan fungsi yang mengembalikan `(gagal, catatan)`.
-2. Panggil dari `cmd_check`.
-3. Pastikan pesan memakai bahasa Indonesia dan menyebut lokasi.
-4. Tambahkan ambang ke `novel.json` bila bisa diatur.
-5. Perbarui `docs/commands.md`.
+1. Add a function that returns `(gagal, catatan)`.
+2. Call it from `cmd_check`.
+3. Make sure the message follows the project language and names the location.
+4. Add the threshold to `novel.json` when it can be configured.
+5. Update `docs/commands.md`.
 
-## Template
+## Templates
 
-Placeholder yang diganti saat `init`: `{{TITLE}}`, `{{AUTHOR}}`, `{{LANG}}`, `{{DATE}}`.
+Placeholders replaced during `init`: `{{TITLE}}`, `{{AUTHOR}}`, `{{LANG}}`,
+`{{DATE}}`.
 
-Jangan menaruh path absolut di template. Gunakan path relatif terhadap akar proyek.
+Do not put absolute paths in templates. Use paths relative to the project root.
 
-## Konfigurasi proyek
+## Project configuration
 
-`novel.json` dibaca lewat satu sumber nilai bawaan, `publishing.BAWAAN_PROYEK`.
-`novel.BAWAAN` adalah alias ke sana, dan `publishing.muat_cfg()` /
-`detect.muat_cfg()` memakai loader yang sama. Dengan begitu proyek dengan
-`novel.json` minimal tetap bisa menjalankan `report`, `package`, atau `serial`,
-dan kunci seperti `output`/`chapters` tidak pernah hilang.
+`novel.json` is read through one source of default values,
+`publishing.PROJECT_DEFAULTS`. `novel.BAWAAN` is an alias to it, and
+`publishing.load_config()` / `detect.load_config()` use the same loader. That way
+a project with a minimal `novel.json` can still run `report`, `package`, or
+`serial`, and keys such as `output`/`chapters` are never missing.
 
-## Lapisan I/O (2.14.0)
+## I/O layer (2.14.0)
 
-Tiga helper di `publishing.py` menjadi kontrak bersama CLI dan Web UI:
+Three helpers in `publishing.py` are the shared contract of the CLI and the Web UI:
 
-- `tulis(path, teks)`: tulis atomik lewat berkas tmp `.<nama>.novel-tmp` di direktori
-  yang sama, `fsync`, lalu `os.replace`. Gagal di tengah tidak memotong naskah lama;
-  `novel.tulis` mendelegasikan ke sini supaya hanya ada satu implementasi.
-- `baca_berkas(path) -> (isi, sha256, mtime)`: precondition `If-Match` untuk editor web.
-- `kunci_proyek(akar, tunggu)`: lock eksklusif lintas proses (`fcntl.flock` di POSIX,
-  berkas `O_EXCL` + deteksi basi di Windows). Perintah yang menulis (`build`, `check`,
-  `context`, `snapshot`, dan sejenisnya) mengambil lock ini; perintah baca dan `detect`
-  tidak, karena bisa berjalan lama.
+- `write_atomic(path, teks)`: atomic write through a tmp file `.<name>.novel-tmp`
+  in the same directory, `fsync`, then `os.replace`. A failure halfway does not
+  truncate the old manuscript; `novel.write` delegates here so there is only one
+  implementation.
+- `read_file(path) -> (isi, sha256, mtime)`: the `If-Match` precondition for the
+  web editor.
+- `project_lock(akar, tunggu)`: a cross-process exclusive lock (`fcntl.flock` on
+  POSIX, an `O_EXCL` file plus stale detection on Windows). Commands that write
+  (`build`, `check`, `context`, `snapshot`, and the like) take this lock; read
+  commands and `detect` do not, because they can run for a long time.
 
-`novel.run(argv) -> (kode, stdout, stderr)` menjalankan CLI di dalam proses: menangkap
-`SystemExit` dari `sys.exit("...")` maupun argparse, dan mengembalikan keluaran sebagai
-string. Web UI memakai jalur ini supaya pesan, kode keluar, dan efek sampingnya identik
-dengan terminal, tanpa menyalin logika perintah.
+`novel.run(argv) -> (kode, stdout, stderr)` runs the CLI in-process: it catches
+`SystemExit` from `sys.exit("...")` as well as from argparse, and returns the
+output as a string. The Web UI uses this path so messages, exit codes, and side
+effects are identical to the terminal, without copying command logic.
 
-Berkas runtime di folder proyek: `.novel.lock` (ada selama proyek pernah dijalankan),
-`*.novel-tmp` (sementara), `.novel-history/` (riwayat berkas Web UI). Ketiganya masuk
-`.gitignore` yang dibuat `init`.
+Runtime files in the project folder: `.novel.lock` (present as long as the project
+has been run), `*.novel-tmp` (temporary), `.novel-history/` (Web UI file history).
+All three go into the `.gitignore` created by `init`.
 
-## Prinsip desain
+## Design principles
 
-- Satu fakta, satu tempat.
-- Alat tidak mengubah canon tanpa izin.
-- Tidak ada trik mengecoh detektor.
-- Pemeriksaan harus bisa dijelaskan dan dihitung ulang.
-- Skrip stdlib, tanpa dependensi Python eksternal.
+- One fact, one place.
+- The tool does not change canon without permission.
+- No tricks to fool detectors.
+- Checks must be explainable and recomputable.
+- Stdlib scripts, no external Python dependencies.

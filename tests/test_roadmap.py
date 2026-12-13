@@ -1,9 +1,9 @@
-"""Roadmap produk tetap utuh: fase, kriteria selesai, dan statusnya.
+"""The product roadmap stays intact: phases, done criteria, and status.
 
-Roadmap (`docs/roadmap.md`) adalah acuan kerja bertahap ke 3.0. Tes ini menjaga
-tiga hal yang paling mudah rusak tanpa ketahuan: judul fase yang disebut di
-beberapa dokumen, tabel status yang harus terus cocok dengan judul fase, dan
-catatan temuan audit yang menjadi alasannya.
+The roadmap (`docs/roadmap.md`) is the step-by-step plan up to 3.0. This test
+guards the three things that break most easily without anyone noticing: the
+phase titles that other documents cite, the status table that must keep matching
+those titles, and the audit findings that justify them.
 """
 
 import re
@@ -25,45 +25,47 @@ class RoadmapProdukTest(unittest.TestCase):
             self.assertIn(versi, self.teks)
 
     def test_tujuh_fase_dengan_kriteria_selesai(self):
-        fase = re.findall(r"^## Fase (\d) — (.+?)$", self.teks, re.M)
+        fase = re.findall(r"^## Phase (\d) — (.+?)$", self.teks, re.M)
         self.assertEqual([n for n, _ in fase], [str(i) for i in range(1, 8)])
-        self.assertEqual(self.teks.count("**Kriteria selesai F"), 7)
+        self.assertEqual(self.teks.count("**Done criteria F"), 7)
 
     def test_status_cocok_dengan_judul_fase(self):
         judul = {n: nama for n, nama in
-                 re.findall(r"^## Fase (\d) — (.+?) \(v[\d.]+\)$", self.teks, re.M)}
-        status = re.findall(r"^\| F(\d) — (.+?) \| ([\d.]+) \| (\w+) \|", self.teks, re.M)
-        self.assertEqual(len(status), 7, "tabel status harus memuat tujuh fase")
+                 re.findall(r"^## Phase (\d) — (.+?) \(v[\d.]+\)$", self.teks, re.M)}
+        status = re.findall(
+            r"^\| F(\d) — (.+?) \| ([\d.]+) \| (not started|in progress|done) \|",
+            self.teks, re.M)
+        self.assertEqual(len(status), 7, "the status table must list seven phases")
         for n, nama, _, keadaan in status:
-            self.assertEqual(nama, judul[n], f"nama fase {n} berbeda antar tabel")
-            self.assertIn(keadaan, {"belum", "jalan", "selesai"})
+            self.assertEqual(nama, judul[n], f"phase {n} name differs between tables")
+            self.assertIn(keadaan, {"not started", "in progress", "done"})
 
     def test_catatan_temuan_audit_ada(self):
-        # Tabel ini mencegah roadmap mengulang kesimpulan audit yang keliru.
+        # This table keeps the roadmap from repeating a wrong audit conclusion.
         for kode in ("A1", "A2", "A3", "A4", "A5", "A6"):
             self.assertIn(f"| {kode} |", self.teks)
 
     def test_dokumen_bukti_audit_ada(self):
         for nama in ("audit-validasi.md", "audit-keluaran.md"):
             self.assertTrue((AKAR / "docs" / nama).is_file(), nama)
-            self.assertIn(nama, self.teks, "roadmap harus menunjuk dokumen bukti")
+            self.assertIn(nama, self.teks, "the roadmap must cite the evidence files")
             isi = (AKAR / "docs" / nama).read_text(encoding="utf-8")
             self.assertRegex(isi, r"`[\w./-]+\.(py|md|css):\d+",
-                             f"{nama} harus menyebut bukti berkas:baris")
+                             f"{nama} must cite file:line evidence")
 
     def test_keputusan_bahasa_dan_perangkat_tercatat(self):
-        # Konvensi kode Inggris dan dua target perangkat tidak boleh hilang diam-diam.
-        for kunci in ("keputusan K-1", "Keputusan K-2", "Keputusan K-3"):
+        # The English-code convention and the two device targets must not vanish.
+        for kunci in ("K-1 decision", "K-2 decision", "K-3 decision"):
             self.assertIn(kunci, self.teks)
         self.assertIn("NOVEL_LANG", self.teks)
-        self.assertIn("laptop dan HP, keduanya", self.teks)
+        self.assertIn("laptop and phone, both are official targets", self.teks)
         self.assertIn("tests/test_bahasa.py", self.teks)
-        self.assertNotIn("Titik keputusan D1 (sebelum F2)", self.teks,
-                         "D1 sudah diputuskan, jangan ditanyakan ulang di roadmap")
+        self.assertNotIn("D1 decision point (before F2)", self.teks,
+                         "D1 is decided, do not ask it again in the roadmap")
 
     def test_tidak_mengklaim_shadcn(self):
-        # Posisi yang ditolak harus tercatat, bukan diam-diam dibuka lagi.
-        self.assertIn("Posisi yang ditolak", self.teks)
+        # Rejected positions must stay recorded, not quietly reopened.
+        self.assertIn("Rejected positions", self.teks)
         self.assertIn("shadcn", self.teks)
 
 

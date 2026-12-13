@@ -1,123 +1,130 @@
-# Pemecahan Masalah
+# Troubleshooting
 
 ## `pandoc: command not found`
 
-`build` membutuhkan pandoc.
+`build` needs pandoc.
 
 ```bash
 sudo apt-get install pandoc
 ```
 
-Cek dengan `pandoc --version`.
+Check with `pandoc --version`.
 
-## `novel.json tidak ditemukan`
+## `novel.json tidak ditemukan` (project file not found)
 
-Jalankan perintah dari akar proyek, atau tunjuk foldernya:
+Run the command from the project root, or point at the folder:
 
 ```bash
 python3 novel.py --dir /path/ke/novel check
 ```
 
-Kalau foldernya memang berisi naskah lama tetapi belum punya `novel.json`:
+If the folder really contains an old manuscript but has no `novel.json` yet:
 
 ```bash
 novel adopsi /path/ke/novel --author "Nama"
 ```
 
-## `Mesin PDF tidak ditemukan`
+## `Mesin PDF tidak ditemukan` (PDF engine not found)
 
-`serial --format pdf` dan `pdf` membutuhkan satu mesin LaTeX: `xelatex`,
-`lualatex`, atau `tectonic`. Cek dengan `which xelatex tectonic`.
+`serial --format pdf` and `pdf` need a LaTeX engine: `xelatex`, `lualatex`, or
+`tectonic`. Check with `which xelatex tectonic`.
 
-Nama paket berbeda antar manajer paket — ini penyebab kesalahan paling sering:
+Package names differ between package managers — this is the most common cause of
+the error:
 
-| Lingkungan | Perintah |
+| Environment | Command |
 |---|---|
 | Ubuntu/Debian/proot | `apt-get install texlive-xetex texlive-fonts-recommended` |
-| Termux (pkg) | `pkg install texlive-xetex texlive-fonts-recommended` (nama bisa beda; cek `pkg search texlive`) |
+| Termux (pkg) | `pkg install texlive-xetex texlive-fonts-recommended` (names can differ; check `pkg search texlive`) |
 | macOS | `brew install --cask mactex-no-gui` |
-| Tanpa TeX Live | unduh `tectonic` dari rilis GitHub, taruh di `PATH` |
+| Without TeX Live | download `tectonic` from the GitHub releases, put it on `PATH` |
 
-Catatan: di apt namanya **`texlive-fonts-recommended`** (bertanda hubung).
-`texlive-fontsrecommended` hanya ada di repo Termux, sehingga apt akan menjawab
-`Unable to locate package`. Di proot yang sudah root, jalankan tanpa `sudo`.
+Note: on apt the package is **`texlive-fonts-recommended`** (with hyphens).
+`texlive-fontsrecommended` only exists in the Termux repo, so apt answers
+`Unable to locate package`. In a proot that is already root, run it without
+`sudo`.
 
-Setelah memasang, klik **Periksa ulang** di tab Publish; Web UI membaca ulang
-`PATH` dan menampilkan mesin yang terdeteksi. Server tidak pernah menjalankan
-`apt`/`pkg` sendiri.
+After installing, click **Periksa ulang** on the Publish tab; the Web UI re-reads
+`PATH` and shows the detected engine. The server never runs `apt`/`pkg` itself.
 
-## Tes koneksi AI: `HTTP 403` atau `HTTP 401`
+## AI connection test: `HTTP 403` or `HTTP 401`
 
-Panel AI menampilkan status, isi balasan penyedia, dan saran. Arti umumnya:
+The AI panel shows the status, the provider's reply body, and advice. The usual
+meanings:
 
-| Balasan | Arti |
+| Reply | Meaning |
 |---|---|
-| 401 | Kunci salah atau kadaluarsa. Isi ulang API key. |
-| 403 | Kunci tidak punya izin untuk model itu, base URL di balik WAF yang memblokir klien non-browser, atau endpoint salah. |
-| 404 | Base URL biasanya harus berakhir `/v1`. |
-| 429 | Kuota atau rate limit; tunggu lalu coba lagi. |
+| 401 | Wrong or expired key. Re-enter the API key. |
+| 403 | The key is not allowed to use that model, the base URL sits behind a WAF that blocks non-browser clients, or the endpoint is wrong. |
+| 404 | The base URL usually has to end in `/v1`. |
+| 429 | Quota or rate limit; wait and try again. |
 
-Sejak 2.23.0 klien mengirim `User-Agent: novel-co-writer/...` (banyak WAF menolak
-`Python-urllib`), dan bila `/models` ditolak atau tidak tersedia, koneksi diuji
-dengan satu permintaan chat kecil. Status "OK · kunci diterima" berarti kunci dan
-base URL benar meski penyedia tidak punya daftar model.
+Since 2.23.0 the client sends `User-Agent: novel-co-writer/...` (many WAFs reject
+`Python-urllib`), and when `/models` is rejected or unavailable, the connection is
+tested with one small chat request. The status "OK · kunci diterima" means the key
+and base URL are correct even if the provider has no model list.
 
-## `flock tidak didukung` / `Errno 38` di `/sdcard`
+## `flock tidak didukung` / `Errno 38` on `/sdcard`
 
-Penyimpanan bersama Android menolak `fcntl.flock`. Sejak 2.21.0 kunci proyek
-otomatis memakai berkas `.novel.lock.hold` (`O_EXCL`) pada filesystem seperti itu,
-jadi `check`, `build`, dan Web UI tetap jalan. Tidak ada yang perlu disetel.
+Android shared storage rejects `fcntl.flock`. Since 2.21.0 the project lock
+automatically uses a `.novel.lock.hold` file (`O_EXCL`) on such filesystems, so
+`check`, `build`, and the Web UI keep working. Nothing needs to be configured.
 
-## `init` menolak folder
+## `init` rejects the folder
 
-Folder tujuan harus kosong atau belum ada. Pindahkan isinya, atau pakai nama lain.
+The target folder must be empty or not exist yet. Move its contents, or use
+another name.
 
-## `check` gagal pada rata-rata atau stdev
+## `check` fails on mean or stdev
 
-Itu pemeriksaan ritme, bukan ejaan. Baca angkanya:
+That is the rhythm check, not spelling. Read the numbers:
 
-- Rata-rata terlalu rendah: kalimat terlalu pendek dan seragam. Gabungkan beberapa.
-- Rata-rata terlalu tinggi: kalimat terlalu panjang. Pecah.
-- Stdev rendah: variasi kurang. Sisipkan kalimat pendek dan satu kalimat panjang.
+- Mean too low: sentences are too short and uniform. Merge a few.
+- Mean too high: sentences are too long. Split them.
+- Low stdev: too little variation. Insert short sentences and one long one.
 
-Ambang ada di `novel.json` pada objek `voice`. Ubah bila novel ini memang punya ritme berbeda.
+The threshold lives in `novel.json` under the `voice` object. Change it if this
+novel really has a different rhythm.
 
-## `check` bilang `data/kbbi-wordlist.json` tidak ditemukan
+## `check` says `data/kbbi-wordlist.json` is missing
 
-Paket tidak menemukan daftar KBBI. Pemeriksaan EYD dasar tetap jalan, tetapi
-daftar kata KBBI dilewati.
+The package did not find the KBBI list. The basic EYD check still runs, but the
+KBBI word list is skipped.
 
-Paket dan folder skill sudah membawa `data/`; jalankan `novel` dari pemasangan
-itu, bukan dari salinan proyek yang tidak lengkap. Bila proyek memang mandiri,
-salin ulang data dari pemasangan:
+The package and the skill folder already carry `data/`; run `novel` from that
+installation, not from an incomplete project copy. If the project really is
+self-contained, copy the data again from the installation:
 
 ```bash
 cp -a ~/.config/opencode/skills/novel-co-writer/data .
 ```
 
-## `check` menandai kata KBBI di dialog
+## `check` flags a KBBI word in dialogue
 
-Itu catatan, bukan kegagalan. Dialog boleh memakai bentuk tidak baku bila cocok dengan tokoh.
+That is a note, not a failure. Dialogue may use a non-standard form when it fits
+the character.
 
-Kalau kata itu memang disengaja, tambahkan ke `allowlist.txt`:
+If the word is intentional, add it to `allowlist.txt`:
 
 ```
 kalo | suara Pak Darto | 2026-11-28
 ```
 
-## `'saya' di narasi` padahal ada di dialog
+## `'saya' di narasi` (in narration) although it is in dialogue
 
-Pemeriksa memotong kutip lurus (`"..."`) dan kutip keriting (`“...”`). Kalau tanda kutipnya tidak berpasangan, potongan bisa gagal. Periksa jumlah kutip di bab itu.
+The checker cuts straight quotes (`"..."`) and curly quotes (`“...”`). If the
+quotes are not paired, the cut can fail. Check the number of quotes in that
+chapter.
 
-## `epubcheck` tidak ditemukan
+## `epubcheck` not found
 
-Pasang:
+Install:
 
 ```bash
 sudo apt-get install epubcheck default-jre-headless
 ```
 
-Atau unduh dari <https://github.com/w3c/epubcheck>, lalu:
+Or download it from <https://github.com/w3c/epubcheck>, then:
 
 ```bash
 EPUBCHECK_JAR=/path/epubcheck.jar python3 novel.py validate
@@ -125,49 +132,53 @@ EPUBCHECK_JAR=/path/epubcheck.jar python3 novel.py validate
 
 ## `epubcheck: Exec format error`
 
-Di Debian/Ubuntu, `/usr/bin/epubcheck` adalah symlink ke JAR, bukan skrip. Versi terbaru `novel.py` sudah mendeteksi ini dan menjalankan `java -jar`. Kalau masih gagal, pastikan `java` terpasang.
+On Debian/Ubuntu, `/usr/bin/epubcheck` is a symlink to the JAR, not a script. The
+current `novel.py` detects this and runs `java -jar`. If it still fails, make sure
+`java` is installed.
 
-## `pdf` bilang mesin tidak ditemukan
+## `pdf` says the engine is not found
 
-Pasang salah satu:
+Install one of:
 
 ```bash
 sudo apt-get install texlive-xetex texlive-luatex
 ```
 
-atau tectonic dari <https://tectonic-typesetting.github.io/>.
+or tectonic from <https://tectonic-typesetting.github.io/>.
 
-## `pdf` gagal dengan `metric data not found`
+## `pdf` fails with `metric data not found`
 
-TeX Live tidak lengkap. Error seperti:
+TeX Live is incomplete. Errors such as:
 
 ```
 Font \TU/lmr/m/n/10.95=[lmroman10-regular] not loadable
 ```
 
-artinya `luaotfload` tidak ada. Pasang:
+mean `luaotfload` is missing. Install:
 
 ```bash
 sudo apt-get install texlive-luatex lmodern
 ```
 
-## PDF tidak punya tanda potong
+## PDF has no crop marks
 
-Itu memang belum dilakukan. Ukuran halaman sudah mencakup bleed. Minta percetakan menambahkan crop mark, atau tambahkan di perangkat tata letak.
+That is indeed not done. The page size already includes bleed. Ask the printer to
+add crop marks, or add them in the layout tool.
 
-## `pip install` berhasil tetapi `init` gagal
+## `pip install` works but `init` fails
 
-Pemasangan pip non-editable tidak membawa folder `templates`. Untuk pemakaian penuh, pakai `install.sh` atau clone langsung ke direktori skill.
+A non-editable pip install does not carry the `templates` folder. For full use,
+use `install.sh` or clone directly into the skill directory.
 
-Mode editable dari hasil clone aman:
+An editable install from a clone is safe:
 
 ```bash
 pip install -e /path/ke/novel-co-writer
 ```
 
-## `ModuleNotFoundError: No module named 'messages'` setelah upgrade
+## `ModuleNotFoundError: No module named 'messages'` after an upgrade
 
-Gejala: `novel-web` gagal start padahal `messages.py` ada di folder repo.
+Symptom: `novel-web` fails to start even though `messages.py` is in the repo folder.
 
 ```text
 File ".../publishing.py", line 28, in <module>
@@ -175,38 +186,41 @@ File ".../publishing.py", line 28, in <module>
 ModuleNotFoundError: No module named 'messages'
 ```
 
-Penyebab: instalasi editable (PEP 660) mencatat daftar modul saat dipasang.
-Modul yang ditambahkan belakangan (`messages.py`) tidak ikut terdaftar, dan
-folder repo tidak otomatis ada di `sys.path`.
+Cause: an editable install (PEP 660) records the module list at install time.
+Modules added later (`messages.py`) are not registered, and the repo folder is not
+automatically on `sys.path`.
 
-Perbaikan terbaik adalah memasang ulang supaya daftar modul diperbarui:
+The best fix is to reinstall so the module list is refreshed:
 
 ```bash
 pip install -e /path/ke/novel-co-writer --force-reinstall --no-deps
 ```
 
-Versi ini juga menambahkan cadangan di `publishing.py` dan `webui.py`: folder
-modul sendiri di-*append* ke `sys.path`, jadi modul tetangga tetap ditemukan
-walau metadata editable sudah usang.
+This version also adds a fallback in `publishing.py` and `webui.py`: the module's
+own folder is *appended* to `sys.path`, so sibling modules are still found even
+when the editable metadata is stale.
 
-## EPUB ditolak toko
+## EPUB rejected by a store
 
-Jalankan:
+Run:
 
 ```bash
 python3 novel.py validate
 ```
 
-Penyebab umum: metadata kosong, XHTML tidak valid, sampul terlalu kecil, atau ISBN ganda. Perbaiki, lalu build ulang.
+Common causes: empty metadata, invalid XHTML, a cover that is too small, or a
+duplicate ISBN. Fix it, then rebuild.
 
-## Jumlah kata berbeda dengan hitungan editor
+## Word count differs from the editor's count
 
-`build` menyertakan materi depan, blurb, dan materi belakang di `buku.md`. Untuk menghitung isi bab saja:
+`build` includes front matter, blurb, and back matter in `buku.md`. To count only
+the chapter content:
 
 ```bash
 wc -w chapters/bab-*.md
 ```
 
-## Berkas berantakan di Windows
+## Messy files on Windows
 
-Alat ini memakai path POSIX. Jalankan lewat WSL, atau Git Bash. Jangan mencampur path Windows dan Linux dalam satu perintah.
+This tool uses POSIX paths. Run it through WSL or Git Bash. Do not mix Windows and
+Linux paths in one command.
