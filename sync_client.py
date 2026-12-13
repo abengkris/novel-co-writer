@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+import messages
 import sync_merge
 
 # BLUEPRINT 5.1: same parameters as the TypeScript and browser implementations.
@@ -1110,24 +1111,50 @@ def _write_env_value(path: Path, key: str, value: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _global_lang(argumen: Sequence[str]) -> Optional[str]:
+    """Read --lang only before the subcommand.
+
+    No other global flag exists here, and ``--project`` belongs to a
+    subcommand, so the first non-flag token ends the scan.
+    """
+    i = 0
+    while i < len(argumen):
+        a = argumen[i]
+        if a.startswith("--lang="):
+            return a.split("=", 1)[1]
+        if a == "--lang" and i + 1 < len(argumen):
+            return argumen[i + 1]
+        if not a.startswith("-"):
+            break
+        i += 1
+    return None
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="sync_client", description="Sinkronisasi .ncw/ ke ncw-cloud (E2EE).")
+    argumen = list(sys.argv[1:] if argv is None else argv)
+    # argparse text is parse-time: the language must be chosen first.
+    messages.begin(_global_lang(argumen))
+    messages.use_project(messages.project_language("."))
+    parser = argparse.ArgumentParser(
+        prog="sync_client", description=messages.t("help.sync.description")
+    )
+    parser.add_argument("--lang", help=messages.t("help.sync.lang"))
     sub = parser.add_subparsers(dest="command", required=True)
-    push = sub.add_parser("push", help="unggah perubahan lokal ke server")
-    push.add_argument("--project", required=True, help="akar proyek novel")
-    devices = sub.add_parser("devices", help="daftar perangkat yang bisa membuka proyek ini")
-    devices.add_argument("--project", required=True)
-    revoke = sub.add_parser("revoke", help="cabut satu perangkat")
-    revoke.add_argument("--project", required=True)
-    revoke.add_argument("--device", required=True, help="device_id yang dicabut")
-    recovery = sub.add_parser("recovery", help="buat atau ganti kode pemulihan")
-    recovery.add_argument("--project", required=True)
-    ganti = sub.add_parser("passphrase", help="ganti frasa sandi proyek")
-    ganti.add_argument("--project", required=True)
-    recover = sub.add_parser("recover", help="buka kunci dengan kode pemulihan (frasa sandi lupa)")
-    recover.add_argument("--project", required=True)
-    recover.add_argument("--code", required=True, help="kode pemulihan yang Anda tulis")
-    args = parser.parse_args(argv)
+    push = sub.add_parser("push", help=messages.t("help.sync.push"))
+    push.add_argument("--project", required=True, help=messages.t("help.sync.project"))
+    devices = sub.add_parser("devices", help=messages.t("help.sync.devices"))
+    devices.add_argument("--project", required=True, help=messages.t("help.sync.project"))
+    revoke = sub.add_parser("revoke", help=messages.t("help.sync.revoke"))
+    revoke.add_argument("--project", required=True, help=messages.t("help.sync.project"))
+    revoke.add_argument("--device", required=True, help=messages.t("help.sync.device"))
+    recovery = sub.add_parser("recovery", help=messages.t("help.sync.recovery"))
+    recovery.add_argument("--project", required=True, help=messages.t("help.sync.project"))
+    ganti = sub.add_parser("passphrase", help=messages.t("help.sync.passphrase"))
+    ganti.add_argument("--project", required=True, help=messages.t("help.sync.project"))
+    recover = sub.add_parser("recover", help=messages.t("help.sync.recover"))
+    recover.add_argument("--project", required=True, help=messages.t("help.sync.project"))
+    recover.add_argument("--code", required=True, help=messages.t("help.sync.code"))
+    args = parser.parse_args(argumen)
 
     if args.command in ("devices", "revoke"):
         base = os.environ.get("NCW_API_BASE")
@@ -1135,7 +1162,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         project_id = os.environ.get("NCW_PROJECT_ID")
         missing = [n for n, v in (("NCW_API_BASE", base), ("NCW_API_TOKEN", token), ("NCW_PROJECT_ID", project_id)) if not v]
         if missing:
-            sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
+            sys.stderr.write(messages.t("sync.missing_env", names=", ".join(missing)) + "\n")
             return 2
         assert base and token and project_id
         client = SyncClient(Path(args.project), project_id, HttpTransport(base, token))
@@ -1143,21 +1170,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if args.command == "devices":
                 rows = client.list_devices()
                 if not rows:
-                    sys.stdout.write("belum ada perangkat terdaftar\n")
+                    sys.stdout.write(messages.t("sync.no_devices") + "\n")
                 for row in rows:
-                    tanda = " (perangkat ini)" if row["device_id"] == client.device_id() else ""
-                    sys.stdout.write(f"{row['device_id']}  {row['kind']}  {row['created_at']}{tanda}\n")
+                    tanda = messages.t("sync.this_device") if row["device_id"] == client.device_id() else ""
+                    sys.stdout.write(
+                        messages.t(
+                            "sync.device_row",
+                            device_id=row["device_id"],
+                            kind=row["kind"],
+                            created_at=row["created_at"],
+                            mark=tanda,
+                        )
+                        + "\n"
+                    )
                 return 0
             dicabut = client.revoke_device(args.device)
             sys.stdout.write(
-                f"{args.device}: {'dicabut' if dicabut else 'tidak ditemukan (sudah tercabut)'}\n"
+                messages.t("sync.revoked" if dicabut else "sync.revoke_missing", device=args.device)
+                + "\n"
             )
             return 0
         except ValueError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 5
         except SyncHttpError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 4
 
     if args.command == "passphrase":
@@ -1178,7 +1215,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not v
         ]
         if missing:
-            sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
+            sys.stderr.write(messages.t("sync.missing_env", names=", ".join(missing)) + "\n")
             return 2
         assert base and token and project_id and old and baru
         client = SyncClient(Path(args.project), project_id, HttpTransport(base, token))
@@ -1186,15 +1223,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             client.open_key(old)
             result = client.change_passphrase(baru)
         except ValueError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 5
         except SyncHttpError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 4
         sys.stdout.write(
-            f"frasa sandi diganti; {result['devices']} perangkat disegel ulang dengan salt baru\n"
+            messages.t("sync.passphrase_changed", devices=result["devices"]) + "\n"
         )
-        sys.stdout.write("perangkat yang tidak ikut diganti tidak bisa membuka naskah lagi\n")
+        sys.stdout.write(messages.t("sync.passphrase_warning") + "\n")
         return 0
 
     if args.command == "recover":
@@ -1203,19 +1240,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         project_id = os.environ.get("NCW_PROJECT_ID")
         missing = [n for n, v in (("NCW_API_BASE", base), ("NCW_API_TOKEN", token), ("NCW_PROJECT_ID", project_id)) if not v]
         if missing:
-            sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
+            sys.stderr.write(messages.t("sync.missing_env", names=", ".join(missing)) + "\n")
             return 2
         assert base and token and project_id
         client = SyncClient(Path(args.project), project_id, HttpTransport(base, token))
         try:
             client.recover(args.code)
         except ValueError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 5
         except SyncHttpError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 4
-        sys.stdout.write("kunci dibuka dengan kode pemulihan; DEK disimpan di .ncw/secrets.env\n")
+        sys.stdout.write(messages.t("sync.recovered") + "\n")
         return 0
 
     if args.command == "recovery":
@@ -1234,7 +1271,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not v
         ]
         if missing:
-            sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
+            sys.stderr.write(messages.t("sync.missing_env", names=", ".join(missing)) + "\n")
             return 2
         assert base and token and project_id and passphrase
         client = SyncClient(Path(args.project), project_id, HttpTransport(base, token))
@@ -1242,14 +1279,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             client.open_key(passphrase)
             code = client.set_recovery()
         except ValueError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 5
         except SyncHttpError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 4
         # The code is printed once, to stdout, because only the user may keep it.
-        sys.stdout.write(f"kode pemulihan: {code}\n")
-        sys.stdout.write("tulis kode ini di tempat aman; tanpa frasa sandi dan tanpa kode ini, naskah tidak bisa dibuka\n")
+        sys.stdout.write(messages.t("sync.recovery_code", code=code) + "\n")
+        sys.stdout.write(messages.t("sync.recovery_keep") + "\n")
         return 0
 
     if args.command == "push":
@@ -1262,7 +1299,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         salt = os.environ.get("NCW_SYNC_KDF_SALT")
         missing = [name for name, value in (("NCW_API_BASE", base), ("NCW_API_TOKEN", token), ("NCW_PROJECT_ID", project_id), ("NCW_SYNC_PASSPHRASE", passphrase)) if not value]
         if missing:
-            sys.stderr.write("variabel lingkungan belum diisi: " + ", ".join(missing) + "\n")
+            sys.stderr.write(messages.t("sync.missing_env", names=", ".join(missing)) + "\n")
             return 2
         # Required variables are already checked above; this only narrows the type.
         assert base and token and project_id and passphrase
@@ -1273,7 +1310,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             client.open_key(passphrase, salt)
             resolved_salt = _read_env_value(client.root / ".ncw" / "secrets.env", "NCW_SYNC_KDF_SALT")
             if not resolved_salt:
-                sys.stderr.write("salt tidak ditemukan setelah membuka kunci\n")
+                sys.stderr.write(messages.t("sync.salt_missing") + "\n")
                 return 4
             # A device made before this feature has the DEK on disk but no wrap
             # on the server; without this, a second device still cannot open it.
@@ -1282,19 +1319,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             # recovered with a recovery code recognizes the same files.
             summary = client.push(sync_index_key_from_dek(client.dek()))
         except ValueError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 5
         except SyncConflict as conflict:
-            sys.stderr.write(f"konflik: {len(conflict.conflicts)} berkas; versi lokal disalin ke .ncw/history/\n")
+            sys.stderr.write(
+                messages.t("sync.conflict", count=len(conflict.conflicts)) + "\n"
+            )
             for item in conflict.conflicts:
-                sys.stderr.write(f"  {item.get('path')}\n")
+                sys.stderr.write(messages.t("sync.conflict_path", path=item.get("path")) + "\n")
             return 3
         except SyncHttpError as error:
-            sys.stderr.write(f"gagal: {error}\n")
+            sys.stderr.write(messages.t("sync.failed", error=error) + "\n")
             return 4
         sys.stdout.write(
-            f"revisi {summary.revision}: {len(summary.uploaded)} diunggah, {len(summary.deleted)} dihapus, "
-            f"{len(summary.downloaded)} diunduh, {summary.unchanged} tidak berubah\n"
+            messages.t(
+                "sync.push_summary",
+                revision=summary.revision,
+                uploaded=len(summary.uploaded),
+                deleted=len(summary.deleted),
+                downloaded=len(summary.downloaded),
+                unchanged=summary.unchanged,
+            )
+            + "\n"
         )
         return 0
     return 1
