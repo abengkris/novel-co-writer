@@ -16,16 +16,17 @@ A toolkit for writing a novel consistently: a split story bible, automatic voice
 ## Install
 
 ```bash
-git clone <url> novel-co-writer
-cd novel-co-writer
-./install.sh
+curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh
+novel --version
 ```
 
-Or use it straight from the checkout, with no install step:
+That installs the `novel` and `novel-web` commands for the current user: pipx when
+it is available, otherwise a private virtual environment under `~/.local`. No sudo,
+no changes to the system Python. `--version`, `--prefix`, `--sync`, `--dry-run` are
+documented in `curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh -s -- --help`.
 
-```bash
-python3 novel.py --help
-```
+To also install the skill bundle for an agent (OpenCode, Claude Code, Hermes), keep
+using `./install.sh <skills-dir>` from a checkout — see below.
 
 ### MCP Market and the skill folder
 

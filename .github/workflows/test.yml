@@ -71,6 +71,9 @@ jobs:
       - name: Install smoke
         run: bash tests/install_smoke.sh
 
+      - name: get.sh smoke
+        run: bash tests/get_smoke.sh
+
   # ---------------------------------------------------------------------------
   # Job visual: satu Python saja. tests/test_vis_webui.py melewatkan diri bila
   # Playwright tidak ada, jadi tanpa job ini 35 uji tata letak tidak pernah jalan.

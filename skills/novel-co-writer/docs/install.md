@@ -12,6 +12,18 @@ Novel Co-Writer is a skill built on `SKILL.md` plus a Python CLI. An agent that 
 | xelatex, lualatex, or tectonic | No | pdf |
 | Pangram API key | No | detect |
 
+## One-line install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh
+```
+
+The script picks pipx if present and otherwise builds a venv under `~/.local`,
+links `novel` and `novel-web` into `~/.local/bin`, and prints the `PATH` line if
+that directory is not on it. `--dry-run` shows the plan without doing it.
+Read the script first if you prefer:
+`curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh`.
+
 ## pipx (recommended)
 
 ```bash
