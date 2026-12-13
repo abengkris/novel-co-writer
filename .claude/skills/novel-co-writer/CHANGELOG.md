@@ -12,6 +12,7 @@
 - F7.7 batch A: `writer.py`, `project_paths.py`, and `sync_merge.py` now carry `# language: en` with English comments, docstrings, and public names. `panggil`/`panggil_aman` became `complete`/`complete_safe`. `tests/test_bahasa.py` grew a finish-line test listing every module still unmarked.
 - F7.7 batch B: `detect.py` and `publishing.py` carry `# language: en` with English comments, docstrings, and public names; `publishing.BAWAAN_PROYEK` became `PROJECT_DEFAULTS` with every importer updated.
 - F7.7 batch C: `webui.py` carries `# language: en` with English comments, docstrings, and public names; the browser contract (`/api/` paths, JSON keys, DOM ids, workspace keys) is unchanged.
+- F7.7 closed: `novel.py` and `sync_client.py` now carry `# language: en`. Every Python module in the package is English in code, comments, docstrings, and public names; `tests/test_bahasa.py` enforces the whole tree instead of one marked file.
 
 ## 2.37.0 — 2026-12-11
 
