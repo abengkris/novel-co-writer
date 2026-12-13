@@ -1,12 +1,16 @@
-# Paket serial per platform
+# Serial package per platform
 
-`serial` mengubah satu bab menjadi paket yang siap ditempel ke platform serial.
-Setiap platform mendapat folder sendiri supaya berkas Wattpad tidak tercampur
-dengan berkas Karyakarsa. `sinopsis` menyiapkan blurb publik dan pancingan per
-bab, dan setiap paket membawa `saran-bab.md` berisi saran bab mana yang gratis
-dan mana yang berbayar.
+`serial` turns one chapter into a package ready to paste into a serial platform.
+Every platform gets its own folder so Wattpad files are not mixed with
+Karyakarsa files. `sinopsis` prepares the public blurb and a teaser per chapter,
+and every package carries `saran-bab.md` with advice on which chapters are free
+and which are paid.
 
-## Perintah
+A new project keeps its config in `.ncw/project.json` and its publishing profile
+in `.ncw/publishing.json`. A legacy project keeps `novel.json` and
+`publishing.json` at the project root; both layouts are read the same way.
+
+## Commands
 
 ```bash
 python3 novel.py serial 3
@@ -19,35 +23,36 @@ python3 novel.py sinopsis --profil wattpad
 python3 novel.py sinopsis --force
 ```
 
-Profil bawaan: `wattpad`, `karyakarsa`, `webnovel`, `royalroad`. Nama profil
-lain bisa ditambahkan lewat `serial/<nama>.json` di proyek. Profil proyek
-menimpa nilai bawaan dengan nama yang sama.
+Built-in profiles: `wattpad`, `karyakarsa`, `webnovel`, `royalroad`. Other
+profile names can be added through `serial/<nama>.json` in the project. A
+project profile overrides the built-in value with the same name.
 
-## Isi paket
+## Package contents
 
-Untuk bab 3 dan profil `wattpad`, hasilnya ada di:
+For chapter 3 and the `wattpad` profile, the result is in:
 
 ```
 output/serial/wattpad/
-  bab-03.md      # bab bersih dalam Markdown
-  bab-03.html    # fragmen HTML tanpa <head> dan <body>
-  bab-03.txt     # teks polos untuk tempel langsung
-  bab-03.pdf     # hanya bila --format pdf
-  index.json     # daftar bab, kata, dan perkiraan waktu baca
-  saran-bab.md   # saran gratis atau berbayar per bab
+  bab-03.md      # clean chapter in Markdown
+  bab-03.html    # HTML fragment without <head> and <body>
+  bab-03.txt     # plain text for paste-direct
+  bab-03.pdf     # only with --format pdf
+  index.json     # chapter list, words, and estimated reading time
+  saran-bab.md   # free-or-paid advice per chapter
 ```
 
-`bab-03.md`, `.html`, dan `.txt` berisi isi yang sama dengan pemisah adegan
-sudah diganti. Judul internal `# Bab 3 ...` dibuang karena platform punya kolom
-judul sendiri. Pemisah `***`, `---`, atau `___` diganti lambang sesuai profil.
+`bab-03.md`, `.html`, and `.txt` hold the same content with the scene breaks
+already replaced. The internal `# Bab 3 ...` title is dropped because the
+platform has its own title field. Scene breaks `***`, `---`, or `___` are
+replaced with the symbol the profile specifies.
 
-`index.json` menyimpan kata per bab dan `kata_bab` untuk keseluruhan bacaan.
-`kata` dihitung dari isi yang ditempel, jadi cocok dengan `metrik()` pada
+`index.json` stores words per chapter and `kata_bab` for the whole reading.
+`kata` is counted from the pasted content, so it matches `metrik()` on
 `bab-03.md`.
 
-## Profil
+## Profiles
 
-Berkas `templates/serial/<nama>.json` berisi data, bukan kode:
+The file `templates/serial/<nama>.json` holds data, not code:
 
 ```json
 {
@@ -65,225 +70,228 @@ Berkas `templates/serial/<nama>.json` berisi data, bukan kode:
 }
 ```
 
-Kunci yang bisa dipakai:
+Keys you can use:
 
-- `nama`: nama platform untuk pesan dan `index.json`.
-- `dengan_judul`: `true` bila judul ikut di dalam isi.
-- `pemisah`: teks pengganti pemisah adegan.
-- `format_judul`: pola judul untuk `index.json`, memakai `{nomor}` dan `{judul}`.
-- `batas_judul`: batas karakter judul, `0` berarti platform tidak
-  mempublikasikan batas dan tidak ada peringatan.
-- `panjang_ideal`: rentang kata yang nyaman untuk platform.
-- `monetisasi`: `undangan`, `satuan-paket`, `premium`, atau `donasi`. Dipakai
+- `nama`: platform name for messages and `index.json`.
+- `dengan_judul`: `true` when the title goes inside the body.
+- `pemisah`: replacement text for a scene break.
+- `format_judul`: title pattern for `index.json`, using `{nomor}` and `{judul}`.
+- `batas_judul`: character limit for the title, `0` means the platform does not
+  publish a limit and no warning is raised.
+- `panjang_ideal`: the word range that is comfortable for the platform.
+- `monetisasi`: `undangan`, `satuan-paket`, `premium`, or `donasi`. Used by
   `saran-bab.md`.
-- `batas_sinopsis`: batas karakter deskripsi di platform, `0` bila tidak
-  dipublikasikan. Dipakai `sinopsis`.
-- `sinopsis_min`: panjang minimum sinopsis dalam karakter, `0` bila tidak ada.
-- `tanpa_tautan`: `true` bila platform menolak tautan di deskripsi.
-- `catatan`: pengingat tempel untuk penulis.
+- `batas_sinopsis`: character limit for the platform description, `0` when it is
+  not published. Used by `sinopsis`.
+- `sinopsis_min`: minimum blurb length in characters, `0` when there is none.
+- `tanpa_tautan`: `true` when the platform rejects links in the description.
+- `catatan`: paste reminder for the writer.
 
-## Pemeriksaan
+## Checks
 
-Setelah paket dibuat, `serial` mencetak peringatan bila:
+After a package is built, `serial` prints warnings when:
 
-- judul melewati `batas_judul` platform;
-- satu bab lebih dari 5.000 kata, atau di atas `panjang_ideal`;
-- ada draf yang belum punya paket;
-- ada paket yang drafnya sudah tidak ada.
+- the title goes over the platform's `batas_judul`;
+- a chapter is over 5,000 words, or over `panjang_ideal`;
+- a draft has no package yet;
+- a package's draft no longer exists.
 
-Peringatan tidak menggagalkan perintah. Paket tetap ditulis supaya penulis bisa
-memeriksa hasilnya.
+A warning does not fail the command. The package is still written so the writer
+can inspect the result.
 
-## Sinopsis publik dan pancingan
+## Public blurb and teaser
 
 ```bash
 python3 novel.py sinopsis
 ```
 
-Perintah ini membaca `bible/blurb.md` dan `bible/logline.md`, lalu menulis:
+This command reads `bible/blurb.md` and `bible/logline.md`, then writes:
 
 ```
 output/sinopsis/
-  pancingan.md     # kutipan penutup tiap bab
+  pancingan.md     # closing quote from each chapter
   wattpad.md
   karyakarsa.md
   webnovel.md
   royalroad.md
 ```
 
-Tiap berkas profil memuat logline, blurb publik yang sudah dipangkas ke batas
-platform, jumlah kata, dan daftar peringatan. Tautan dibuang dari versi tempel
-karena Wattpad dan RoyalRoad menolaknya di deskripsi.
+Each profile file holds the logline, the public blurb trimmed to the platform
+limit, the word count, and a list of warnings. Links are stripped from the paste
+version because Wattpad and RoyalRoad reject them in the description.
 
-Peringatan spoiler bersifat lint, bukan putusan. Perintah menandai kata yang
-sering muncul di bagian akhir cerita (`ternyata`, `meninggal`, `menikah`, dan
-sejenisnya) serta benang `bible/plot-threads.md` yang sudah ditutup dan masih
-disebut di blurb. Penulis tetap pemutus akhir.
+The spoiler warning is a lint, not a verdict. The command flags words that often
+show up at the end of a story (`ternyata`, `meninggal`, `menikah`, and the like)
+as well as `bible/plot-threads.md` threads that are already closed but still
+mentioned in the blurb. The writer remains the final judge.
 
-Daftar kata mengikuti bahasa naskah (`language` di berkas proyek): Indonesia atau
-Inggris. Untuk kata khas naskah Anda — nama tokoh, istilah genre — tambahkan
-`spoiler_words` di berkas proyek (`novel.json` pada proyek lama, atau
-`.ncw/project.json` pada proyek baru):
+The word list follows the manuscript language (`language` in the project file):
+Indonesian or English. For words specific to your manuscript — character names,
+genre terms — add `spoiler_words` to the project file (`.ncw/project.json`; a
+legacy project keeps it in `novel.json`):
 
 ```json
 { "spoiler_words": ["kebangkitan", "resurrection"] }
 ```
 
-Daftar itu digabung dengan daftar bawaan, dicocokkan tanpa membedakan huruf
-besar-kecil. Nilai selain daftar teks ditolak dengan pesan galat, bukan
-diabaikan diam-diam.
+That list is merged with the built-in list and matched case-insensitively.
+Values other than a list of strings are rejected with an error message, not
+silently ignored.
 
-Bila `bible/blurb.md` masih berisi placeholder, hasilnya kerangka, bukan blurb.
-Perintah tidak mengarang sinopsis. `pancingan.md` hanya memakai kalimat penutup
-bab itu sendiri, dipotong paling banyak 220 karakter, sehingga tidak mungkin
-membocorkan bab berikutnya.
+If `bible/blurb.md` still holds placeholders, the result is an outline, not a
+blurb. The command does not invent a synopsis. `pancingan.md` uses only the
+closing sentence of that chapter itself, cut to at most 220 characters, so it
+cannot leak the next chapter.
 
-## Saran gratis dan berbayar
+## Free and paid advice
 
-Setiap paket membawa `output/serial/<profil>/saran-bab.md`:
+Every package carries `output/serial/<profil>/saran-bab.md`:
 
-| Bab | Kata | Tension | Keputusan | Alasan |
+| Chapter | Words | Tension | Decision | Reason |
 |---|---|---|---|---|
-| 1 | 1.500 | 3 | gratis | Tiga bab pertama jadi contoh gratis. |
-| 4 | 1.600 | 5 | berbayar | Jual satuan atau paket per arc setelah bab 3. |
+| 1 | 1.500 | 3 | free | The first three chapters are the free sample. |
+| 4 | 1.600 | 5 | paid | Sell per chapter or as an arc package after chapter 3. |
 
-Saran dihitung dari data yang penulis miliki sendiri: skor tension di
-`bible/tension.md`, panjang bab, serta model monetisasi profil. Ini bahan
-keputusan, bukan janji pendapatan.
+The advice is computed from data the writer already owns: tension scores in
+`bible/tension.md`, chapter length, and the profile's monetisation model. It is
+decision material, not a revenue promise.
 
-Aturan per profil:
+Rules per profile:
 
-- `wattpad` (`undangan`): semua gratis. Wattpad tidak punya tombol kunci bab;
-  uang lewat Paid Stories dan Creators Program yang bersifat undangan.
-- `royalroad` (`donasi`): semua gratis. Dukungan lewat tautan PayPal atau
-  Patreon tanpa potongan platform.
-- `karyakarsa` (`satuan-paket`): bab 1 sampai 3 gratis, sisanya boleh dijual
-  satuan atau paket per arc.
-- `webnovel` (`premium`): semua gratis sampai 30 bab. Setelah itu premium mulai
-  di bab dengan tension tertinggi, dan biaya koin dihitung per 200 kata. Bab
-  premium pertama tidak bisa dipindah setelah ditetapkan, jadi jangan buru-buru.
+- `wattpad` (`undangan`): everything free. Wattpad has no chapter-lock button;
+  money goes through Paid Stories and the Creators Program, both by invitation.
+- `royalroad` (`donasi`): everything free. Support goes through PayPal or
+  Patreon links with no platform cut.
+- `karyakarsa` (`satuan-paket`): chapters 1 through 3 free, the rest may be sold
+  per chapter or as an arc package.
+- `webnovel` (`premium`): everything free up to 30 chapters. After that, premium
+  starts at the chapter with the highest tension, and the coin cost is computed
+  per 200 words. The first premium chapter cannot be moved once set, so do not
+  rush it.
 
-Isi `bible/tension.md` agar alasannya kuat. Tanpa skor tension, saran hanya
-memakai urutan bab dan mengatakannya.
+Fill `bible/tension.md` so the reasoning is solid. Without tension scores, the
+advice only uses chapter order and says so.
 
-## Apa yang dibutuhkan tiap platform
+## What each platform needs
 
-Angka di bawah diambil dari dokumentasi publik platform pada Desember 2026.
-Tidak ada unggahan ke akun asli; antarmuka bisa berubah. Sumber ada di akhir
-bagian.
-
-### Wattpad
-
-- Deskripsi maksimal 2.000 karakter, tanpa tautan eksternal.
-- Maksimal 25 tag, tiap tag 2 sampai 128 karakter, tanpa spasi, titik, atau
-  tanda hubung.
-- Maksimal 200 bagian (part) per cerita. Judul bagian dan judul Seri maksimal
-  80 karakter.
-- Tidak ada kunci bab. Paid Stories dan Creators Program hanya lewat undangan.
-
-### Karyakarsa
-
-- Satu Seri berisi banyak Karya, satu bab per karya.
-- Tiap karya dipilih: gratis, satuan, paket, atau satuan dan paket sekaligus.
-  Harga ditentukan kreator.
-- Banner disarankan rasio 1:1. Berkas maksimal 128 MB. Ada flag Konten Dewasa.
-- Tidak ada batas karakter sinopsis yang dipublikasikan.
-
-### WebNovel
-
-- Bab premium minimal 1.000 kata. Biaya koin dihitung per penanda 200 kata, jadi
-  bab 1.200 kata sekitar 7 koin. Panduan editor menyarankan 1.500 sampai 2.000
-  kata per bab.
-- Bab bisa disaring editor mulai 4.000 kata terbit. Lamaran kontrak butuh 12.000
-  kata terbit.
-- Bab premium pertama ditetapkan sekali. Ada Fast Pass dan Privilege.
-- Tidak ada batas karakter sinopsis yang dipublikasikan; praktik aman 100 sampai
-  200 kata.
-
-### RoyalRoad
-
-- Isi bab minimal 500 karakter, saran di bawah 10.000 kata, 2.000 kata titik
-  henti yang nyaman.
-- Sinopsis minimal 50 karakter, tanpa tautan. Genre maksimal 4, tag bebas.
-- Tinjauan manual 12 sampai 24 jam. Tag AI-Assisted atau AI-Generated wajib bila
-  relevan.
-- Tidak ada bab berbayar; donasi lewat PayPal atau Patreon tanpa potongan.
-
-Sumber: support.wattpad.com (artikel deskripsi, tag, batas bagian, Series FAQ,
-Paid Stories), help.karyakarsa.com (Menu Karya), inkstone.webnovel.com (panduan
-kontrak dan premium), royalroad.com/support/knowledgebase/83 dan 84.
-
-## Menimpa paket lama
-
-Tanpa `--force`, paket yang isinya berbeda tidak ditimpa. Dengan `--force`,
-berkas lama dipindah ke `output/serial/_lama/<cap>/<profil>/` lebih dulu, lalu
-berkas baru ditulis. Isi lama tetap utuh dan bisa dibuka kembali. Aturan yang
-sama berlaku untuk `output/sinopsis/`.
-
-## Tempel ke platform
-
-Langkah di bawah adalah alur umum. Antarmuka platform berubah dari waktu ke
-waktu, jadi periksa kolomnya di akun sendiri sebelum menekan terbit.
+The numbers below come from the platforms' public documentation in December
+2026. Nothing was uploaded to a real account; the interfaces can change. Sources
+are at the end of this section.
 
 ### Wattpad
 
-1. Buka karya, lalu pilih tombol tambah bagian.
-2. Tempel judul dari `index.json` ke kolom judul. Maksimal 80 karakter.
-3. Buka `output/serial/wattpad/bab-03.html` di peramban, pilih semua isi, lalu
-   salin.
-4. Tempel ke kolom cerita. Periksa pemisah adegan tetap muncul.
-5. Simpan sebagai draf, baca ulang, lalu terbitkan.
+- Description at most 2,000 characters, no external links.
+- At most 25 tags, each 2 to 128 characters, with no spaces, periods, or
+  hyphens.
+- At most 200 parts per story. Part titles and Series titles are at most 80
+  characters.
+- No chapter lock. Paid Stories and the Creators Program are invitation-only.
 
 ### Karyakarsa
 
-1. Buka editor karya dan pilih bab baru.
-2. Tempel judul dari `index.json`.
-3. Tempel isi dari `bab-03.html` atau `bab-03.txt`.
-4. Bila pemisah adegan hilang, tempel ulang memakai `bab-03.html`.
-5. Tentukan gratis atau berbayar sesuai `saran-bab.md`.
-6. Simpan draf dan periksa pratinjau di peramban ponsel.
+- One Series holds many Works, one chapter per work.
+- Each work is set to free, per chapter, package, or both at once. The creator
+  sets the price.
+- Banner recommended at a 1:1 ratio. Files at most 128 MB. There is a Mature
+  Content flag.
+- No published character limit for the synopsis.
 
 ### WebNovel
 
-1. Buat bab baru di dashboard karya.
-2. Isi kolom judul dari `index.json`.
-3. Tempel `bab-03.txt` ke kolom isi.
-4. Periksa baris kosong dan pemisah adegan di editor platform.
-5. Simpan draf.
+- Premium chapters are at least 1,000 words. Coin cost is computed per 200-word
+  marker, so a 1,200-word chapter is about 7 coins. The editor guide recommends
+  1,500 to 2,000 words per chapter.
+- Chapters can be filtered by an editor from 4,000 published words. A contract
+  application needs 12,000 published words.
+- The first premium chapter is set once. There are Fast Pass and Privilege.
+- No published character limit for the synopsis; the safe practice is 100 to 200
+  words.
 
 ### RoyalRoad
 
-1. Buat chapter baru.
-2. Isi title dari `index.json`.
-3. Tempel `bab-03.txt` atau `bab-03.html` ke editor. Sinopsis minimal 50
-   karakter dan tanpa tautan.
-4. Pilih mode editor teks bila HTML ikut terlihat sebagai markup.
-5. Simpan draft dan periksa pratinjau.
+- Chapter content at least 500 characters, recommended under 10,000 words, 2,000
+  words is a comfortable stopping point.
+- Synopsis at least 50 characters, no links. At most 4 genres, free-form tags.
+- Manual review in 12 to 24 hours. An AI-Assisted or AI-Generated tag is required
+  when relevant.
+- No paid chapters; donations go through PayPal or Patreon with no cut.
 
-## Status verifikasi
+Sources: support.wattpad.com (description, tag, part-limit articles, Series FAQ,
+Paid Stories), help.karyakarsa.com (Menu Karya), inkstone.webnovel.com (contract
+and premium guides), royalroad.com/support/knowledgebase/83 and 84.
 
-Yang sudah diperiksa di mesin pengembangan:
+## Overwriting an old package
 
-- paket Wattpad dan Karyakarsa dibuka di peramban dan tampil tanpa markup
-  mentah;
-- `index.json` cocok dengan `metrik()` pada berkas Markdown yang sama;
-- menimpa paket menghasilkan folder `_lama/` dengan isi lama utuh;
-- PDF A5 dibuat dengan font dan bahasa eksplisit;
-- `sinopsis` memangkas blurb ke batas platform dan membuang tautan;
-- `saran-bab.md` mengikuti model monetisasi tiap profil.
+Without `--force`, a package whose content differs is not overwritten. With
+`--force`, the old files are moved to `output/serial/_lama/<cap>/<profil>/`
+first, then the new files are written. The old content stays intact and can be
+reopened. The same rule applies to `output/sinopsis/`.
 
-Batas dan aturan platform di atas berasal dari dokumentasi publik, bukan dari
-unjuk rasa unggah ke akun asli. Langkah tempel belum diuji di akun Wattpad,
-Karyakarsa, WebNovel, atau RoyalRoad. Perlakukan panduan ini sebagai titik awal
-yang beralasan, bukan jaminan. Bila platform menolak tempelan, periksa dulu
-format editor (teks atau kaya) dan batas judul di profil.
+## Pasting into a platform
 
-## Bila PDF gagal
+The steps below are the general flow. Platform interfaces change over time, so
+check the fields in your own account before pressing publish.
 
-PDF butuh `pandoc` dan mesin LaTeX (`xelatex`, `lualatex`, atau `tectonic`).
-Saat gagal, perintah menyimpan log ke
-`output/serial/<profil>/bab-NN.latex.log`. Log memuat perintah yang dijalankan
-dan keluaran mesin LaTeX. Kirim isi log itu saat melaporkan masalah.
+### Wattpad
 
-Kode keluar: `0` berhasil, `1` pandoc atau LaTeX gagal, `2` pandoc atau mesin
-PDF tidak ditemukan.
+1. Open the work, then pick the add-part button.
+2. Paste the title from `index.json` into the title field. At most 80
+   characters.
+3. Open `output/serial/wattpad/bab-03.html` in a browser, select all the
+   content, then copy.
+4. Paste it into the story field. Check that the scene breaks still show up.
+5. Save as a draft, reread, then publish.
+
+### Karyakarsa
+
+1. Open the work editor and pick a new chapter.
+2. Paste the title from `index.json`.
+3. Paste the content from `bab-03.html` or `bab-03.txt`.
+4. If the scene breaks vanish, paste again using `bab-03.html`.
+5. Set free or paid according to `saran-bab.md`.
+6. Save the draft and check the preview in a mobile browser.
+
+### WebNovel
+
+1. Create a new chapter in the work dashboard.
+2. Fill the title field from `index.json`.
+3. Paste `bab-03.txt` into the content field.
+4. Check blank lines and scene breaks in the platform editor.
+5. Save the draft.
+
+### RoyalRoad
+
+1. Create a new chapter.
+2. Fill the title from `index.json`.
+3. Paste `bab-03.txt` or `bab-03.html` into the editor. The synopsis is at least
+   50 characters and has no links.
+4. Pick text editor mode if the HTML shows up as markup.
+5. Save the draft and check the preview.
+
+## Verification status
+
+What has been checked on the development machine:
+
+- Wattpad and Karyakarsa packages were opened in a browser and render without
+  raw markup;
+- `index.json` matches `metrik()` on the same Markdown file;
+- overwriting a package produces a `_lama/` folder with the old content intact;
+- A5 PDFs are built with an explicit font and language;
+- `sinopsis` trims the blurb to the platform limit and strips links;
+- `saran-bab.md` follows each profile's monetisation model.
+
+The platform limits and rules above come from public documentation, not from
+upload trials on real accounts. The paste steps have not been tested on Wattpad,
+Karyakarsa, WebNovel, or RoyalRoad accounts. Treat this guide as a reasonable
+starting point, not a guarantee. If a platform rejects the paste, check the
+editor format first (text or rich) and the profile's title limit.
+
+## When PDF fails
+
+PDF needs `pandoc` and a LaTeX engine (`xelatex`, `lualatex`, or `tectonic`).
+On failure, the command saves the log to
+`output/serial/<profil>/bab-NN.latex.log`. The log holds the command that ran and
+the LaTeX engine output. Send that log content when reporting a problem.
+
+Exit codes: `0` success, `1` pandoc or LaTeX failed, `2` pandoc or the PDF engine
+was not found.

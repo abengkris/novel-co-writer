@@ -1,333 +1,357 @@
-# Roadmap Web UI
+# Web UI Roadmap
 
-Riwayat pembangunan Web UI 2.14–2.30. Arah produk ke depan ada di
-[`docs/roadmap.md`](../roadmap.md). Dokumen ini dipertahankan sebagai catatan
-keputusan teknis yang sudah diambil; jangan dicampur dengan roadmap produk.
+Build history of the Web UI, 2.14–2.30. The product direction from here on lives
+in [`docs/roadmap.md`](../roadmap.md). This document is kept as a record of the
+technical decisions that were already made; do not mix it with the product
+roadmap.
 
-Rencana membangun Web UI untuk Novel Co-Writer tanpa menambah dependensi Python
-dan tanpa meninggalkan prinsip "state = berkas". Dokumen pendamping: `docs/webui/ui-ux.md`.
+The plan for building a Web UI for Novel Co-Writer without adding Python
+dependencies and without leaving the "state = files" principle. Companion
+document: `docs/webui/ui-ux.md`.
 
-## Prinsip yang tidak boleh dilanggar
+A new project keeps its configuration in `.ncw/project.json`, its codex in
+`.ncw/codex.json`, its publishing profile in `.ncw/publishing.json`, its UI
+state in `.ncw/workspace.json`, and its history in `.ncw/history/`. A legacy
+project keeps `novel.json` and `publishing.json` at the project root and keeps
+its snapshots in `.novel_history/`; both layouts are read the same way.
 
-1. Core tetap stdlib-only. Web UI boleh memakai `http.server`, bukan framework.
-2. Satu-satunya state adalah berkas di folder proyek. Tidak ada database, tidak ada session store.
-3. Semua aksi yang mengubah naskah harus bisa dijelaskan dan diulang dari CLI yang sama.
-4. Alat tidak mengubah canon tanpa izin: aksi destruktif membuat snapshot lebih dulu.
-5. Binding default `127.0.0.1`. Ekspos ke jaringan = keputusan sadar + token.
+## Principles that must not be broken
+
+1. The core stays stdlib-only. The Web UI may use `http.server`, not a framework.
+2. The only state is files in the project folder. No database, no session store.
+3. Every action that changes the manuscript must be explainable and repeatable
+   from the same CLI.
+4. The tool does not change canon without permission: destructive actions make a
+   snapshot first.
+5. Default binding is `127.0.0.1`. Exposing it to the network = a conscious
+   decision + a token.
 
 ## Status
 
-| Fase | Status | Versi |
+| Phase | Status | Version |
 |---|---|---|
-| 0 — Hardening core | selesai | 2.14.0 |
-| 1 — Server + API baca | selesai | 2.15.0 |
-| 2 — Editor + panel konteks | selesai | 2.16.0 |
-| 3 — Job pipeline + publish kit | selesai | 2.17.0 |
-| 4 — AI writer + mode VPS | selesai | 2.18.0 |
-| 5 — Pemolesan | belum | |
+| 0 — Core hardening | done | 2.14.0 |
+| 1 — Server + read API | done | 2.15.0 |
+| 2 — Editor + context panel | done | 2.16.0 |
+| 3 — Job pipeline + publish kit | done | 2.17.0 |
+| 4 — AI writer + VPS mode | done | 2.18.0 |
+| 5 — Polish | not yet | |
 
-Panduan menjalankan server Fase 1: `docs/webui/serve.md`.
+Phase 1 server guide: `docs/webui/serve.md`.
 
-**Pembaruan UI (DESIGN.md).** Frontend lama dibangun ulang menjadi satu berkas
-`webui_assets/index.html` tanpa framework sesuai `DESIGN.md`: shell 100vh (48/256/340/32),
-naskah 68ch 18px/1.85, tema dan font via `data-theme`/`data-font`, editor textarea +
-lapis codex, toolbar AI mengambang, kartu diff, codex/panduan suara/snapshot di inspector,
-ekspor lewat `POST /api/publish`, serta Mode Zen. Endpoint baru: `GET /api/bootstrap`,
+**UI update (DESIGN.md).** The old frontend was rebuilt into a single file
+`webui_assets/index.html` with no framework, per `DESIGN.md`: a 100vh shell (48/256/340/32),
+a 68ch manuscript at 18px/1.85, theme and font via `data-theme`/`data-font`, a textarea editor +
+codex layer, a floating AI toolbar, diff cards, codex/voice guide/snapshots in the inspector,
+export through `POST /api/publish`, and Zen Mode. New endpoints: `GET /api/bootstrap`,
 `GET/PUT /api/chapters/<id>`, `POST /api/chapters`, `PUT /api/codex`,
 `POST /api/snapshots[/restore]`, `POST /api/ai/transform` (SSE), `POST /api/publish`,
-`POST /api/detect`. Snapshot UI disimpan di `.novel_history/`; direktori lama
-`.novel-history/` dipertahankan untuk penulisan ulang yang sudah ada.
+`POST /api/detect`. UI snapshots live in `.ncw/history/`; only a legacy project
+still writes to and reads from the old `.novel_history/` directory.
 
-**Proyek lama tanpa codex.** Proyek yang dibuat sebelum field `codex` ada tidak
-punya entri codex maupun `voice_guide`; isinya sebenarnya ada di `bible/`.
-`GET /api/bootstrap` kini menurunkan codex dari `bible/characters` (satu berkas
-bisa berisi banyak tokoh lewat heading `##`), `bible/world` (lokasi), dan
-bagian istilah/pilihan kata `canon-glossary.md` (lore), serta `voice_guide` dari
-berkas `voice_card` atau `bible/voice-penulis.md`. Hasilnya hanya dibaca —
-`codex_source`/`voice_source` bernilai `bible` dan UI menampilkan tombol
-**Impor dari Bible** (`POST /api/codex/import`, wajib `replace: true` bila codex
-sudah berisi) untuk menyimpannya ke `novel.json`. `POST /api/ai/transform`
-memakai fallback yang sama, jadi konteks AI ikut mengenal tokoh dari Bible.
-Panel snapshot juga membaca format lama `.novel-history/chapters/<bab>/<cap>.md`
-(`source: "legacy"`) dan bisa memulihkannya tanpa memindahkan berkas.
+**Old projects without a codex.** Projects created before the `codex` field
+existed have neither a codex entry nor a `voice_guide`; the content actually
+lives in `bible/`. `GET /api/bootstrap` now derives the codex from
+`bible/characters` (one file can hold many characters via `##` headings),
+`bible/world` (locations), and the terms/wording section of `canon-glossary.md`
+(lore), plus `voice_guide` from the `voice_card` file or
+`bible/voice-penulis.md`. The result is read-only —
+`codex_source`/`voice_source` are `bible` and the UI shows an
+**Impor dari Bible** button (`POST /api/codex/import`, which requires
+`replace: true` when the codex already has content) to save it into the project
+file (`.ncw/codex.json`, or `novel.json` in a legacy project).
+`POST /api/ai/transform` uses the same fallback, so AI context also knows the
+characters from the Bible. The snapshot panel also reads the old format
+`.novel_history/chapters/<bab>/<cap>.md` (`source: "legacy"`) and can restore it
+without moving files.
 
-**Kelompok A (DESIGN.md terbaru).** Empat celah yang diwajibkan spesifikasi kini
-tertutup:
+**Group A (latest DESIGN.md).** Four gaps required by the spec are now closed:
 
-- **Kontrol tipografi.** Popover `Aa` di header memberi `A-`/`A+` (16-22 px),
-  spasi baris 1.6/1.85/2.0, dan lebar 64/68/72ch. Nilai disimpan di
-  `localStorage` lalu dipasang sebagai `--prose-size`, `--prose-leading`, dan
-  `--prose-measure` di `#workspace`, sehingga lapis codex dan textarea selalu
-  memakai ukuran yang sama, termasuk di Mode Zen.
-- **Kembangkan Adegan (`expand`).** Aksi seleksi kelima membaca
-  `scenes/bab-NN.md` (atau field `scenes` dari permintaan), lalu menyusun prompt
-  berisi kartu adegan + codex + kerangka di editor. Tanpa kartu adegan endpoint
-  menjawab 404 `adegan_kosong` dengan petunjuk `novel cards N --plan`. Hasilnya
-  tetap masuk kartu diff; naskah hanya berubah setelah penulis menekan tombol.
-- **Pengaturan LLM (BYOK).** Kartu di inspector memakai `GET /api/settings`,
-  `POST /api/settings/llm` (base URL, model, kunci opsional, hapus kunci), dan
-  `POST /api/settings/test`. Kunci hanya pernah dikirim ke server, tidak pernah
-  dikembalikan ke browser.
-- **Ekspor Markdown.** Opsi `md` pada `POST /api/publish`: `scope: "chapter"`
-  menyalin `chapters/bab-NN.md` ke `output/<basename>-bab-NN.md` tanpa pandoc,
-  sedangkan `scope: "book"` memakai `novel build` yang sudah ada.
+- **Typography controls.** The `Aa` popover in the header offers `A-`/`A+`
+  (16-22 px), line spacing 1.6/1.85/2.0, and width 64/68/72ch. The values are
+  saved in `localStorage` and then applied as `--prose-size`, `--prose-leading`,
+  and `--prose-measure` on `#workspace`, so the codex layer and the textarea
+  always use the same size, including in Zen Mode.
+- **Expand Scene (`expand`).** The fifth selection action reads
+  `scenes/bab-NN.md` (or the `scenes` field of the request), then builds a prompt
+  containing the scene cards + codex + the editor outline. Without scene cards
+  the endpoint answers 404 `adegan_kosong` with the hint `novel cards N --plan`.
+  The result still lands in a diff card; the manuscript only changes when the
+  writer presses the button.
+- **LLM settings (BYOK).** The inspector card uses `GET /api/settings`,
+  `POST /api/settings/llm` (base URL, model, optional key, delete key), and
+  `POST /api/settings/test`. The key is only ever sent to the server, never
+  returned to the browser.
+- **Markdown export.** The `md` option on `POST /api/publish`: `scope: "chapter"`
+  copies `chapters/bab-NN.md` to `output/<basename>-bab-NN.md` without pandoc,
+  while `scope: "book"` uses the existing `novel build`.
 
-**Kelompok B (penguatan AI kontekstual).** Empat penambahan, semuanya di jalur
-yang sudah ada:
+**Group B (contextual AI reinforcement).** Four additions, all on existing paths:
 
-- **Konteks Codex dua lapis.** `writer.extract_codex_context` memilih entitas
-  yang namanya/aliasnya ada di dalam seleksi (`direct`) lalu entitas yang hanya
-  muncul di ±1.200 karakter sekitar seleksi (`nearby`, diurutkan menurut jarak
-  ke seleksi). Batasnya 12 entri / 2.400 karakter. Prompt menandai keduanya
-  dengan `[LANGSUNG DISEBUT DI SELEKSI]` dan `[SEDANG DIBAHAS DI ADEGAN
-  SEKITAR]`, sehingga kalimat yang hanya memakai kata ganti "ia" tetap membawa
-  profil tokoh yang tepat dari paragraf tetangga.
-- **Event SSE pertama.** `POST /api/ai/transform` kini mengirim
-  `event: codex_context` berisi `entries: [{id, name, type, summary, reason}]`
-  sebelum `start` dan token pertama. Kartu diff menampilkannya sebagai pill
-  `langsung`/`sekitar` di kepala kartu.
-- **Tiga variasi untuk `show` dan `sensory`.** `writer.instruksi_mode` meminta
-  marker `===VARIASI_1===`, `===VARIASI_2===`, `===VARIASI_3===` dengan sudut
-  berbeda (show: gestur, subteks dialog, objek/atmosfer; sensory: auditif dan
-  taktil, olfaktori dan suhu, visual mikro dan cahaya). `pisah_variasi` membaca
-  marker baru dan marker lama `---VARIANT---`. Kartu diff mengisi tab 1/2/3
-  bertahap selama stream berjalan.
-- **Usulan editable + sisip frasa.** Kotak usulan menjadi `<textarea>`;
-  menyeleksi potongan di dalamnya memunculkan **Sisipkan Frasa Terpilih**, yang
-  menyalin hanya kata terpilih ke akhir seleksi asli setelah snapshot. `Ganti
-  Teks` dan `Sisipkan di Bawah` tetap ada dan memakai isi kotak yang sudah
-  diedit.
-- **Profil Codex untuk `novel write`.** Perintah CLI memindai judul bab,
-  sinopsis, kartu adegan `scenes/bab-NN.md`, dan ringkasan kalimat pembuka/penutup
-  bab sebelumnya; entitas yang muncul disuntik sebagai bagian
-  `## Profil Codex yang relevan` (peran, penampilan, cara bicara, relasi) dengan
-  batas 3.000 karakter.
+- **Two-layer Codex context.** `writer.extract_codex_context` picks entities
+  whose name/alias is inside the selection (`direct`), then entities that only
+  appear within ±1,200 characters around the selection (`nearby`, ordered by
+  distance to the selection). The limit is 12 entries / 2,400 characters. The
+  prompt tags both with `[LANGSUNG DISEBUT DI SELEKSI]` and `[SEDANG DIBAHAS DI ADEGAN
+  SEKITAR]`, so a sentence that only uses the pronoun "ia" still carries the right
+  character profile from the neighbouring paragraphs.
+- **First SSE event.** `POST /api/ai/transform` now sends
+  `event: codex_context` containing `entries: [{id, name, type, summary, reason}]`
+  before `start` and the first token. The diff card shows them as a
+  `langsung`/`sekitar` pill in the card header.
+- **Three variations for `show` and `sensory`.** `writer.instruksi_mode` requests
+  the markers `===VARIASI_1===`, `===VARIASI_2===`, `===VARIASI_3===` with
+  different angles (show: gesture, dialogue subtext, object/atmosphere; sensory:
+  auditory and tactile, olfactory and temperature, micro-visual and light).
+  `pisah_variasi` reads the new markers and the old `---VARIANT---` marker. The
+  diff card fills tabs 1/2/3 progressively while the stream runs.
+- **Editable suggestion + phrase insert.** The suggestion box becomes a
+  `<textarea>`; selecting a fragment inside it reveals **Sisipkan Frasa Terpilih**,
+  which copies only the selected words to the end of the original selection after
+  a snapshot. `Ganti Teks` and `Sisipkan di Bawah` stay and use the edited box
+  content.
+- **Codex profile for `novel write`.** The CLI command scans the chapter title,
+  synopsis, the `scenes/bab-NN.md` scene cards, and a summary of the previous
+  chapter's opening/closing sentences; matching entities are injected as a
+  `## Profil Codex yang relevan` section (role, appearance, way of speaking,
+  relations) with a 3,000-character limit.
 
-**Kelompok C (pohon tiga tingkat + pemeriksa kontinuitas).** Dua penambahan:
+**Group C (three-level tree + continuity checker).** Two additions:
 
-- **Pohon navigasi dan kartu adegan.** `webui.parse_scene_cards` membaca
-  `scenes/bab-NN.md` (kunci field dicocokkan per awalan, karena template menulis
-  `- Hasil (ya, tapi / tidak, dan):`). `GET /api/bootstrap` dan
-  `GET /api/chapters/<id>` membawa `scenes`, dan binder kiri menjadi tiga tingkat
-  (`Novel → Bab → Adegan`) dengan tombol lipat per bab. Klik adegan memuat babnya
-  lalu membuka Kartu Adegan read-only di atas naskah; tidak ada teks yang
-  disuntik ke `chapters/`.
-- **Pemeriksa kontinuitas.** `writer.kumpulkan_konteks_audit` merakit naskah,
-  blok Codex relevan, timeline sampai bab itu, tabel Plot Threads, dan ringkasan
-  bab sebelumnya. `writer.klasifikasi_benang` memisahkan benang terbuka,
-  tertutup, dan **campuran** — baris seperti `Tertutup — dialihkan` tetap
-  dipertahankan karena masih menjadi rujukan. `POST /api/continuity/estimate`
-  menghitung token dan biaya dari tabel `writer.HARGA_MODEL` tanpa memanggil
-  API (model tak dikenal menghasilkan `price: null`), sedangkan
-  `POST /api/continuity/check` memanggil model aktif atau model audit pilihan
-  dan mengembalikan temuan terstruktur. Tombol **Lompat ke Kutipan** hanya
-  memilih dan menggulirkan editor; **Abaikan** disimpan di `localStorage` per
-  proyek dan bab, tanpa field baru di `novel.json`.
+- **Navigation tree and scene cards.** `webui.parse_scene_cards` reads
+  `scenes/bab-NN.md` (field keys are matched by prefix, because the template writes
+  `- Hasil (ya, tapi / tidak, dan):`). `GET /api/bootstrap` and
+  `GET /api/chapters/<id>` carry `scenes`, and the left binder becomes three levels
+  (`Novel → Bab → Adegan`) with a collapse button per chapter. Clicking a scene
+  loads its chapter then opens a read-only Scene Card over the manuscript; no text
+  is injected into `chapters/`.
+- **Continuity checker.** `writer.kumpulkan_konteks_audit` assembles the manuscript,
+  the relevant Codex blocks, the timeline up to that chapter, the Plot Threads
+  table, and a summary of the previous chapter. `writer.klasifikasi_benang` splits
+  threads into open, closed, and **mixed** — rows like `Tertutup — dialihkan` are
+  kept because they are still referenced. `POST /api/continuity/estimate`
+  computes tokens and cost from the `writer.HARGA_MODEL` table without calling the
+  API (an unknown model yields `price: null`), while
+  `POST /api/continuity/check` calls the active model or the chosen audit model
+  and returns structured findings. The **Lompat ke Kutipan** button only selects
+  and scrolls the editor; **Abaikan** is saved in `localStorage` per project and
+  chapter, with no new field in the project file.
 
-**Kelompok D1 (ergonomi editor & audit lokal).** Tiga penambahan, semuanya
-tanpa API berbayar:
+**Group D1 (editor ergonomics & local audit).** Three additions, all without a
+paid API:
 
-- **Mesin tik.** Tombol di bar tipografi (`ncw.editor.typewriter`) menambah
-  `50vh` ruang bawah pada kontainer gulir dan memusatkan baris kursor di `50%`
-  tinggi viewport memakai cermin offscreen yang sudah ada. Warna teks
-  `#editor-textarea` tetap opak supaya lapis bayangan tidak memantul.
-- **Papan catatan revisi.** `GET /api/notes` memindai `chapters/bab-*.md` urut
-  nomor untuk komentar `<!-- ... -->` (komentar kosong dilewati, batas 500).
-  Daftar di tab Asisten dikelompokkan per bab; klik memuat bab lalu memanggil
-  `jumpToQuote` pada komentar mentah tanpa menandai kotor atau menulis berkas.
-- **Cek diksi offline.** `[data-testid="toggle-diction-check"]` menyorot
-  pengulangan kata non-stopword (≥ 4 huruf) dalam jendela 100 kata dan kata
-  tongkat dari `novel.json["crutch_words"]` sebagai garis putus-putus di
-  `#editor-backdrop`. Daftar kata tongkat bisa ditambah/dihapus dari UI; server
-  menormalkan (trim, dedupe tanpa peduli huruf besar, maksimum 100 kata) dan
-  menolak nilai yang bukan daftar.
+- **Typewriter.** A button in the typography bar (`ncw.editor.typewriter`) adds
+  `50vh` of bottom room to the scroll container and centres the cursor line at `50%`
+  of the viewport height using the existing offscreen mirror. The
+  `#editor-textarea` text colour stays opaque so the shadow layer does not
+  reflect through.
+- **Revision notes board.** `GET /api/notes` scans `chapters/bab-*.md` in chapter
+  order for `<!-- ... -->` comments (empty comments are skipped, limit 500).
+  The list in the Assistant tab is grouped by chapter; a click loads the chapter
+  then calls `jumpToQuote` on the raw comment without marking the file dirty or
+  writing it.
+- **Offline diction check.** `[data-testid="toggle-diction-check"]` highlights
+  non-stopword word repetition (≥ 4 letters) within a 100-word window and
+  crutch words from `novel.json["crutch_words"]` as dashed underlines in
+  `#editor-backdrop`. The crutch word list can be added to and deleted from the
+  UI; the server normalises it (trim, case-insensitive dedupe, maximum 100 words)
+  and rejects a value that is not a list.
 
-**Kelompok D2 (refactor aman + matriks kehadiran).** Dua penambahan:
+**Group D2 (safe refactor + presence matrix).** Two additions:
 
-- **Refactor dua langkah.** `POST /api/refactor/preview` mencocokkan nama pada
-  batas kata (`\b`) di `chapters/`, opsional `scenes/` dan `novel.json`, lalu
-  mengembalikan jumlah serta cuplikan baris tanpa menulis. `POST
-  /api/refactor/apply` menghitung ulang rencana, menyalin setiap berkas
-  terdampak ke `.novel_history/refactor/<stamp>/<path relatif>` dan
-  memverifikasi cadangan **sebelum** menulis, lalu mengganti secara atomik.
-  `novel.json` diubah secara struktural supaya kunci dan sintaks JSON tidak
-  rusak. Nama kosong, terlalu panjang, sama, atau tanpa kecocokan ditolak 400.
-- **Matriks kehadiran.** `GET /api/analytics/presence` menghitung kemunculan
-  tiap tokoh Codex dan aliasnya per bab (tanpa peduli huruf besar, pada batas
-  kata), lalu melaporkan `counts`, `total`, dan `max_gap` — rentang bab
-  terpanjang tanpa kemunculan, termasuk awal dan akhir. Inspector merender
-  tabel `Character x Chapter`; sel kosong tetap redup, `max_gap > 3` diberi
-  tanda `!`, dan klik sel membuka bab tersebut.
+- **Two-step refactor.** `POST /api/refactor/preview` matches a name on word
+  boundaries (`\b`) in `chapters/`, optionally `scenes/` and the project file,
+  then returns the count and line snippets without writing. `POST
+  /api/refactor/apply` recomputes the plan, copies every affected file to
+  `.ncw/history/refactor/<stamp>/<path relatif>` and verifies the backup
+  **before** writing, then replaces atomically. The project file is changed
+  structurally so keys and JSON syntax are not broken. An empty name, one that is
+  too long, identical to the old one, or with no match is rejected with 400.
+- **Presence matrix.** `GET /api/analytics/presence` counts occurrences of every
+  Codex character and its aliases per chapter (case-insensitive, on word
+  boundaries), then reports `counts`, `total`, and `max_gap` — the longest run of
+  chapters without an appearance, including the start and the end. The inspector
+  renders a `Character x Chapter` table; empty cells stay dimmed, `max_gap > 3` is
+  marked `!`, and clicking a cell opens that chapter.
 
-## Keputusan yang sudah dikunci
+## Locked decisions
 
-| # | Keputusan | Alasan | Konsekuensi |
+| # | Decision | Reason | Consequence |
 |---|---|---|---|
-| K1 | AI mode **single-shot** per bab, bukan agent loop | murah, bisa diaudit, tidak ada aksi tak terduga | satu permintaan = satu draf di `drafts/` |
-| K2 | **Dua artefak** distribusi | agent tidak butuh server; guard scan tetap ringan | skill bundle tanpa `webui.py`; app bundle penuh |
-| K3 | Kredensial LLM/Pangram **server-level** (`~/.config/novel-co-writer/env`) | tidak ikut tersalin bersama proyek, tidak pernah ke browser | UI hanya menampilkan status + tombol tes |
-| K4 | Editor = **markdown sumber**, preview via pandoc | sumber kebenaran harus sama dengan yang dibaca CLI | tanpa WYSIWYG, tanpa parser JS |
-| K5 | Tulis hanya ke **allowlist path** | `novel.py`/`data/` ikut di folder proyek setelah init | endpoint tulis tidak bisa merusak runtime |
-| K6 | Eksekusi perintah lewat **`run(argv)`** yang sama dengan CLI | satu sumber logika, pesan dan kode keluar identik | Fase 0 wajib selesai sebelum server ada |
-| K7 | **Single-user**, tanpa akun/role | skala pemakaian nyata satu penulis | multi-tenant eksplisit non-goal |
+| K1 | AI mode is **single-shot** per chapter, not an agent loop | cheap, auditable, no unexpected actions | one request = one draft in `drafts/` |
+| K2 | **Two artifacts** for distribution | an agent does not need a server; the guard scan stays light | skill bundle without `webui.py`; full app bundle |
+| K3 | LLM/Pangram credentials are **server-level** (`~/.config/novel-co-writer/env`) | not copied along with the project, never sent to the browser | the UI only shows status + a test button |
+| K4 | Editor = **source markdown**, preview via pandoc | the source of truth must match what the CLI reads | no WYSIWYG, no JS parser |
+| K5 | Writes only to an **allowlisted path** | `novel.py`/`data/` live in the project folder after init | a write endpoint cannot damage the runtime |
+| K6 | Command execution through the same **`run(argv)`** as the CLI | one source of logic, identical messages and exit codes | Phase 0 must finish before the server exists |
+| K7 | **Single-user**, no accounts/roles | real usage scale is one writer | multi-tenant is an explicit non-goal |
 
-## Fase 0 — Hardening core (tanpa HTTP)
+## Phase 0 — Core hardening (no HTTP)
 
-Tujuan: menyiapkan fondasi supaya eksekusi perintah bisa dipanggil dari mana pun dengan aman.
+Goal: prepare the foundation so command execution can be called safely from
+anywhere.
 
-| # | Pekerjaan | Berkas | Selesai bila |
+| # | Work | Files | Done when |
 |---|---|---|---|
-| 0.1 | `main(argv)` + `run(argv) -> (kode, stdout, stderr)`, menangkap `SystemExit` dan `BrokenPipeError` | `novel.py` | `run(["context","0"])` mengembalikan kode 1 + pesan, tanpa traceback |
-| 0.2 | Satu helper tulis atomik (tmp dotfile + `os.replace` + retry Windows); `novel.tulis` mendelegasikan ke `publishing.tulis` | `novel.py`, `publishing.py` | Tes gagal-tulis: isi lama utuh, tidak ada `.novel-tmp` tertinggal |
-| 0.3 | `kunci_proyek(akar)` lintas-proses: `fcntl.flock` (POSIX), fallback `O_EXCL` + stale timeout (Windows) | `publishing.py` | Dua proses `check` paralel terserialisasi; tes timeout |
-| 0.4 | `baca_berkas(path) -> (isi, sha256, mtime)` untuk precondition `If-Match` | `publishing.py` | Hash berubah saat isi berubah, stabil saat tidak |
-| 0.5 | `.gitignore` proyek: `.novel.lock`, `*.novel-tmp`, `.novel-history/` | `novel.py` (init) | `init` menghasilkan entri baru |
-| 0.6 | Dokumentasi: `docs/architecture.md` bagian "Lapisan I/O" | docs | Arsitektur menyebut run/lock/atomic |
+| 0.1 | `main(argv)` + `run(argv) -> (kode, stdout, stderr)`, catching `SystemExit` and `BrokenPipeError` | `novel.py` | `run(["context","0"])` returns code 1 + a message, with no traceback |
+| 0.2 | One atomic-write helper (tmp dotfile + `os.replace` + retry on Windows); `novel.write` delegates to `publishing.write_atomic` | `novel.py`, `publishing.py` | Write-failure test: old content intact, no `.novel-tmp` left behind |
+| 0.3 | `publishing.project_lock(akar)` across processes: `fcntl.flock` (POSIX), `O_EXCL` + stale timeout fallback (Windows) | `publishing.py` | Two parallel `check` processes serialise; timeout test |
+| 0.4 | `publishing.read_file(path) -> (isi, sha256, mtime)` for the `If-Match` precondition | `publishing.py` | Hash changes when content changes, stable when it does not |
+| 0.5 | Project `.gitignore`: `.novel.lock`, `*.novel-tmp`, plus `.ncw/.gitignore` with `workspace.json`, `history/`, `secrets.env` | `novel.py` (init) | `init` produces the new entries |
+| 0.6 | Documentation: `docs/architecture.md` section "I/O layer" | docs | The architecture names run/lock/atomic |
 
-Ukuran: M. Risiko: rendah. Ini pekerjaan yang tidak terlihat di UI tetapi menentukan sisanya.
+Size: M. Risk: low. This is work that is invisible in the UI but determines
+everything else.
 
-## Fase 1 — Server + API baca
+## Phase 1 — Server + read API
 
-Tujuan: server yang hanya membaca, di localhost, dengan kontrak API yang final.
+Goal: a read-only server on localhost, with a final API contract.
 
-| # | Pekerjaan | Berkas | Selesai bila |
+| # | Work | Files | Done when |
 |---|---|---|---|
-| 1.1 | `webui.py` + `ThreadingHTTPServer`, handler routing kecil (tanpa framework) | `webui.py` | `python3 webui.py --port 8080` menyajikan halaman |
-| 1.2 | Entry point terpisah `novel-web` (tidak menambah impor ke `novel.py`); opsional delegasi `novel serve` dengan import lazy | `pyproject.toml`, `webui.py` | `py_compile` tetap cepat; `novel.py --help` tanpa impor HTTP |
-| 1.3 | Endpoint baca: `GET /api/project`, `/api/tree`, `/api/file`, `/api/context?bab=N`, `/api/check` (job) | `webui.py` | Kontrak di tabel bawah terpenuhi |
-| 1.4 | Guard: Host/Origin check, path allowlist baca, `is_relative_to` | `webui.py` | Tes traversal (`../`, symlink) ditolak 400/403 |
-| 1.5 | Aset statis dari `webui_assets/` lewat `_aset()` | `webui_assets/` | Jalan dari repo maupun setelah pip install |
-| 1.6 | Tes handler: server di port 0 + `urllib` di CI | `tests/test_webui.py` | CI lulus tanpa jaringan luar |
+| 1.1 | `webui.py` + `ThreadingHTTPServer`, a small routing handler (no framework) | `webui.py` | `python3 webui.py --port 8080` serves the page |
+| 1.2 | A separate entry point `novel-web` (no new import in `novel.py`); optional `novel serve` delegation with a lazy import | `pyproject.toml`, `webui.py` | `py_compile` stays fast; `novel.py --help` without an HTTP import |
+| 1.3 | Read endpoints: `GET /api/project`, `/api/tree`, `/api/file`, `/api/context?bab=N`, `/api/check` (job) | `webui.py` | Contract in the table below satisfied |
+| 1.4 | Guards: Host/Origin check, read path allowlist, `is_relative_to` | `webui.py` | Traversal test (`../`, symlinks) rejected 400/403 |
+| 1.5 | Static assets from `webui_assets/` through `_aset()` | `webui_assets/` | Works from the repo and after pip install |
+| 1.6 | Handler tests: server on port 0 + `urllib` in CI | `tests/test_webui.py` | CI passes with no external network |
 
-Ukuran: M. Risiko: sedang (desain API, bukan teknologinya).
+Size: M. Risk: moderate (API design, not the technology).
 
-## Fase 2 — Editor dan panel konteks
+## Phase 2 — Editor and context panel
 
-Tujuan: bisa menulis dan memeriksa dari browser tanpa kehilangan kontrol versi.
+Goal: write and inspect from the browser without losing version control.
 
-| # | Pekerjaan | Berkas | Selesai bila |
+| # | Work | Files | Done when |
 |---|---|---|---|
-| 2.1 | `PUT /api/file` dengan `If-Match` (hash/mtime) → 409 saat konflik; hanya path allowlist tulis | `webui.py` | Dua tab tidak saling menimpa; tes konflik |
-| 2.2 | Editor teks + preview markdown memakai `pandoc -f markdown -t html` di server | `webui.py`, `webui_assets/` | Preview sama dengan hasil `build` |
-| 2.3 | Panel konteks: tombol `context N`, slider `--maks-kata`, hasil bisa disalin | `webui_assets/` | Satu klik menghasilkan paket konteks bab aktif |
-| 2.4 | Panel check: jalankan `check --ringkas`, daftar masalah bisa diklik ke baris | `webui_assets/` | Klik masalah memindahkan kursor editor |
-| 2.5 | Auto-snapshot sebelum aksi destruktif (restore, build) | `webui.py` | `revisions/` bertambah sebelum aksi |
-| 2.6 | Indikator simpan: mengetik → "belum disimpan", debounce 1,5 dtk, Ctrl/Cmd+S langsung | `webui_assets/` | Tidak ada kehilangan data saat tab ditutup (beforeunload) |
+| 2.1 | `PUT /api/file` with `If-Match` (hash/mtime) → 409 on conflict; write allowlist only | `webui.py` | Two tabs do not overwrite each other; conflict test |
+| 2.2 | Text editor + markdown preview using `pandoc -f markdown -t html` on the server | `webui.py`, `webui_assets/` | Preview matches the `build` result |
+| 2.3 | Context panel: `context N` button, `--maks-kata` slider, copyable result | `webui_assets/` | One click produces the active chapter's context package |
+| 2.4 | Check panel: run `check --ringkas`, issue list clickable to the line | `webui_assets/` | Clicking an issue moves the editor cursor |
+| 2.5 | Auto-snapshot before a destructive action (restore, build) | `webui.py` | `revisions/` grows before the action |
+| 2.6 | Save indicator: typing → "belum disimpan", 1.5 s debounce, Ctrl/Cmd+S immediate | `webui_assets/` | No data loss when a tab is closed (beforeunload) |
 
-Ukuran: L. Risiko: tinggi (editor adalah tempat bug paling mahal).
+Size: L. Risk: high (the editor is where bugs cost the most).
 
-## Fase 3 — Job pipeline dan publish kit
+## Phase 3 — Job pipeline and publish kit
 
-| # | Pekerjaan | Berkas | Selesai bila |
+| # | Work | Files | Done when |
 |---|---|---|---|
-| 3.1 | Job model: `POST /api/run` → `job_id`, `GET /api/jobs/{id}` (log bertahap), `POST /api/jobs/{id}/cancel` | `webui.py` | `build`, `pdf`, `validate` tidak memblokir UI |
-| 3.2 | Profil serial: `novel serial <bab> --format html\|pdf --profil <nama>` | `publishing.py` | HTML bersih + PDF mini dari alur pandoc yang ada |
-| 3.3 | Panel Publish Kit: HTML siap tempel, penghitung kata, tombol salin rich text + fallback | `webui_assets/` | Berfungsi di localhost dan di http (fallback) |
-| 3.4 | Riwayat job + tombol ulangi | `webui_assets/` | Log bisa disalin untuk laporan bug |
+| 3.1 | Job model: `POST /api/run` → `job_id`, `GET /api/jobs/{id}` (incremental log), `POST /api/jobs/{id}/cancel` | `webui.py` | `build`, `pdf`, `validate` do not block the UI |
+| 3.2 | Serial profile: `novel serial <bab> --format html\|pdf --profil <nama>` | `publishing.py` | Clean HTML + mini PDF from the existing pandoc flow |
+| 3.3 | Publish Kit panel: paste-ready HTML, word counter, rich text copy button + fallback | `webui_assets/` | Works on localhost and over http (fallback) |
+| 3.4 | Job history + retry button | `webui_assets/` | The log can be copied for a bug report |
 
-Ukuran: M. Risiko: sedang (cancel/timeout, clipboard di non-secure context).
+Size: M. Risk: moderate (cancel/timeout, clipboard in a non-secure context).
 
-## Fase 4 — Penulis AI opsional, plus mode VPS
+## Phase 4 — Optional AI writer, plus VPS mode
 
-> Catatan untuk penulis dokumen: jangan menulis kata "dan" tepat sebelum kata "mode".
-> Scanner skill Hermes membacanya sebagai pola jailbreak DAN-mode (CRITICAL) sehingga
-> seluruh bundel berubah jadi `dangerous` dan tidak bisa dipasang. Ada tes yang menjaga ini.
+> Note for document writers: never write the Indonesian conjunction `dan`
+> directly before the word `mode`. The Hermes skill scanner reads that as the
+> DAN-mode jailbreak pattern (CRITICAL), which turns the whole bundle
+> `dangerous` and uninstallable. A test guards this.
 
-| # | Pekerjaan | Berkas | Selesai bila |
+| # | Work | Files | Done when |
 |---|---|---|---|
-| 4.1 | `writer.py` (pola `detect.py`, `urllib`): satu panggilan per bab, kirim SKILL.md + paket konteks, hasil ke `drafts/bab-NN.md` | `writer.py` | Tidak pernah menulis langsung ke `chapters/`; satu draf per permintaan |
-| 4.2 | Diff draf vs bab, tombol promote setelah `check` bersih | `webui.py`, `webui_assets/` | Promote butuh konfirmasi eksplisit |
-| 4.3 | Token wajib untuk `--host 0.0.0.0`, dibandingkan `hmac.compare_digest`, disimpan di `~/.config/novel-co-writer/env` | `webui.py` | Server menolak jalan tanpa token |
-| 4.4 | Dokumentasi TLS + reverse proxy (Caddy/nginx), plus opsi SSH tunnel | `docs/webui/deploy.md` | Panduan bisa diikuti tanpa mengekspos token di http |
+| 4.1 | `writer.py` (following `detect.py`, `urllib`): one call per chapter, sending SKILL.md + the context package, result to `drafts/bab-NN.md` | `writer.py` | Never writes straight to `chapters/`; one draft per request |
+| 4.2 | Draft-vs-chapter diff, promote button after a clean `check` | `webui.py`, `webui_assets/` | Promote requires explicit confirmation |
+| 4.3 | Mandatory token for `--host 0.0.0.0`, compared with `hmac.compare_digest`, stored in `~/.config/novel-co-writer/env` | `webui.py` | The server refuses to run without a token |
+| 4.4 | TLS + reverse proxy docs (Caddy/nginx), plus the SSH tunnel option | `docs/webui/deploy.md` | The guide can be followed without exposing the token over http |
 
-Ukuran: M. Risiko: tinggi (kredensial, biaya API).
+Size: M. Risk: high (credentials, API cost).
 
-## Fase 5 — Pemolesan
+## Phase 5 — Polish
 
-- Multi-proyek: `/api/projects`, buka/tutup proyek, lock per proyek.
-- Command palette (Ctrl/Cmd+K) berisi semua subperintah CLI.
-- Tema terang/gelap, tipografi baca, ukuran font, lebar kolom.
-- Aksesibilitas: fokus terlihat, `aria-live` untuk status job, kontras AA.
-- Onboarding: proyek pertama, isi bible, tombol "buat bab 1".
-- Ekspor/impor setelan UI (bukan state proyek).
+- Multi-project: `/api/projects`, open/close a project, a lock per project.
+- Command palette (Ctrl/Cmd+K) holding every CLI subcommand.
+- Light/dark theme, reading typography, font size, column width.
+- Accessibility: visible focus, `aria-live` for job status, AA contrast.
+- Onboarding: first project, fill the bible, a "create chapter 1" button.
+- Export/import UI settings (not project state).
 
-Ukuran: M. Risiko: rendah.
+Size: M. Risk: low.
 
-## Kontrak API (target)
+## API contract (target)
 
-| Metode | Path | Isi | Hasil |
+| Method | Path | Body | Result |
 |---|---|---|---|
 | GET | `/api/project` | — | `{judul, penulis, bahasa, akar, bab: n}` |
-| GET | `/api/tree` | `?proyek=` | pohon `chapters/`, `bible/`, `scenes/`, `output/` |
+| GET | `/api/tree` | `?proyek=` | tree of `chapters/`, `bible/`, `scenes/`, `output/` |
 | GET | `/api/file` | `?path=` | `{isi, hash, mtime}` |
-| PUT | `/api/file` | `{path, isi, if_match}` | 200 atau 409 + isi terbaru |
+| PUT | `/api/file` | `{path, isi, if_match}` | 200 or 409 + latest content |
 | POST | `/api/run` | `{cmd, args[]}` | `{job_id}` |
 | GET | `/api/jobs/{id}` | — | `{status, log[], kode}` |
 | GET | `/api/context` | `?bab=&maks_kata=` | `{isi, kata}` |
 | POST | `/api/snapshot` | `{label}` | `{nama}` |
-| GET | `/api/serial/{bab}` | `?profil=&format=` | HTML atau berkas PDF |
+| GET | `/api/serial/{bab}` | `?profil=&format=` | HTML or a PDF file |
 
-Aturan: semua respons `application/json` kecuali aset statis dan PDF; semua error memakai bentuk `{error: {kode, pesan}}` dengan pesan bahasa Indonesia yang sama seperti CLI.
+Rules: every response is `application/json` except static assets and PDFs; every
+error uses the shape `{error: {kode, pesan}}` with the same Indonesian message as
+the CLI.
 
-## Distribusi dua artefak
+## Two-artifact distribution
 
-| Artefak | Isi | Pemasangan | Untuk |
+| Artifact | Contents | Install | For |
 |---|---|---|---|
-| Skill bundle | `SKILL.md`, `docs/`, `references/`, `templates/`, `data/`, CLI (`novel.py`, `publishing.py`, `detect.py`), `tests/` | `hermes skills install`, `install.sh`, salin folder | agent (Hermes, Claude Code, OpenCode) |
-| App bundle | seluruh skill bundle **+** `webui.py`, `webui_assets/`, `tests/test_webui.py` | `pip install novel-co-writer`, `install.sh --with-web`, rilis zip | manusia yang memakai browser |
+| Skill bundle | `SKILL.md`, `docs/`, `references/`, `templates/`, `data/`, CLI (`novel.py`, `publishing.py`, `detect.py`), `tests/` | `hermes skills install`, `install.sh`, copy the folder | agents (Hermes, Claude Code, OpenCode) |
+| App bundle | the whole skill bundle **+** `webui.py`, `webui_assets/`, `tests/test_webui.py` | `pip install novel-co-writer`, `install.sh --with-web`, zip release | humans using a browser |
 
-Konsekuensi teknis:
-- `scripts/sync_skill.py` mendapat daftar abaikan untuk `webui.py` dan `webui_assets/` supaya mirror skill tetap ramping (guard scan tetap "safe", jumlah berkas tidak melonjak).
-- `pyproject.toml`: `py-modules` boleh memuat `webui`, tetapi `data-files` aset web hanya untuk app bundle.
-- `webui.py` tidak diimpor oleh `novel.py` (tidak ada biaya startup CLI); entry point sendiri `novel-web`, atau `novel serve` dengan import lazy.
+Technical consequences:
+- `scripts/sync_skill.py` gets an ignore list for `webui.py` and
+  `webui_assets/` so the skill mirror stays lean (the guard scan stays "safe",
+  the file count does not jump).
+- `pyproject.toml`: `py-modules` may hold `webui`, but the web asset
+  `data-files` belong to the app bundle only.
+- `webui.py` is not imported by `novel.py` (no CLI startup cost); its own entry
+  point is `novel-web`, or `novel serve` with a lazy import.
 
-## Yang dibutuhkan (checklist)
+## What is needed (checklist)
 
-Teknis:
-- Python 3.9+ (sama seperti sekarang), pandoc untuk build/preview, epubcheck + Java opsional, tectonic/xelatex opsional.
-- Browser modern. Clipboard API hanya untuk tombol salin rich text, dengan fallback non-secure context.
+Technical:
+- Python 3.9+ (same as now), pandoc for build/preview, epubcheck + Java optional, tectonic/xelatex optional.
+- A modern browser. The Clipboard API only for the rich text copy button, with a non-secure context fallback.
 
-Perubahan repo:
+Repo changes:
 - `webui.py`, `webui_assets/`, `tests/test_webui.py`, `docs/webui/*`.
-- `pyproject.toml`: `py-modules` + `data-files` + entry point `novel-web`.
-- `install.sh`: mode `--with-web`; `scripts/sync_skill.py`: abaikan berkas web.
-- CI: `py_compile webui.py` dan `python tests/test_webui.py` (server di port 0, tanpa jaringan luar).
-- `.gitignore` proyek: `.novel.lock`, `*.novel-tmp`, `.novel-history/`.
+- `pyproject.toml`: `py-modules` + `data-files` + the `novel-web` entry point.
+- `install.sh`: `--with-web` mode; `scripts/sync_skill.py`: ignore the web files.
+- CI: `py_compile webui.py` and `python tests/test_webui.py` (server on port 0, no external network).
+- Project `.gitignore`: `.novel.lock`, `*.novel-tmp`, and `.ncw/.gitignore` with `workspace.json`, `history/`, `secrets.env`.
 
-Kredensial (K3):
-- `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` dan `PANGRAM_API_KEY`, `PANGRAM_BASE_URL` dibaca dari env proses → `~/.config/novel-co-writer/env` (chmod 600) → `.env` proyek, urutan itu.
-- UI hanya menampilkan ada/tidak ada + 4 karakter terakhir; tidak pernah mengirim nilai kunci ke browser setelah disimpan.
-- Tombol "Tes koneksi" memanggil endpoint ringan (`/models`) untuk memastikan base URL dan kunci cocok.
+Credentials (K3):
+- `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` and `PANGRAM_API_KEY`, `PANGRAM_BASE_URL` are read from the process env → `~/.config/novel-co-writer/env` (chmod 600) → the project `.env`, in that order.
+- The UI only shows present/absent + the last 4 characters; it never sends the key value to the browser once stored.
+- The "Test connection" button calls a lightweight endpoint (`/models`) to confirm the base URL and key match.
 
-## Definisi selesai Fase 0 (harus lulus sebelum server dibuat)
+## Phase 0 definition of done (must pass before the server is built)
 
-| Tes | Bukti |
+| Test | Evidence |
 |---|---|
-| `run(["context","0"])` | kode 1, pesan "Nomor bab", tidak ada traceback |
-| `run(["--help"])` | kode 0, teks bantuan di stdout |
-| `run(["perintah-tidak-ada"])` | kode 2, pesan argparse di stderr |
-| Tulis gagal di tengah | isi lama utuh, tidak ada berkas `.novel-tmp` tertinggal |
-| Dua lock bersamaan | yang kedua gagal dengan `TimeoutError` setelah batas waktu |
-| `baca_berkas` | hash berubah saat isi berubah, sama saat isi sama |
-| `init` | `.gitignore` memuat `.novel.lock`, `*.novel-tmp`, `.novel-history/` |
-| Suite lama | 28 unit test + 4 smoke tetap hijau |
+| `run(["context","0"])` | code 1, message "Nomor bab", no traceback |
+| `run(["--help"])` | code 0, help text on stdout |
+| `run(["perintah-tidak-ada"])` | code 2, argparse message on stderr |
+| Write failing halfway | old content intact, no leftover `.novel-tmp` file |
+| Two locks at once | the second fails with `TimeoutError` after the timeout |
+| `read_file` | hash changes when content changes, the same when content is the same |
+| `init` | `.gitignore` holds `.novel.lock`, `*.novel-tmp`; `.ncw/.gitignore` holds `workspace.json`, `history/`, `secrets.env` |
+| Old suite | 28 unit tests + 4 smoke tests still green |
 
-## Yang tidak akan dibuat
+## What will not be built
 
-- Dashboard grafik, notifikasi, gamifikasi.
-- Editor WYSIWYG atau penyimpanan HTML.
-- Kolaborasi realtime, akun, multi-tenant.
-- Agent loop yang menjalankan perintah sendiri tanpa persetujuan.
-- Sinkronisasi cloud atau database.
+- Chart dashboards, notifications, gamification.
+- A WYSIWYG editor or HTML storage.
+- Real-time collaboration, accounts, multi-tenant.
+- An agent loop that runs commands on its own without approval.
+- Cloud sync or a database.
 
-## Non-goal (dijaga agar tidak melebar)
-- Tanpa database, tanpa akun/multi-tenant, tanpa kolaborasi realtime, tanpa sinkronisasi cloud, tanpa framework JS.
+## Non-goals (kept from spreading)
+- No database, no accounts/multi-tenant, no real-time collaboration, no cloud sync, no JS framework.
 
-## Definisi selesai per fase
+## Definition of done per phase
 
-Fase 0: semua suite lama hijau + 4 tes baru (atomic, lock, run, precondition).
-Fase 1: halaman terbuka, tree dan berkas terbaca, traversal ditolak, tes CI hijau.
-Fase 2: menulis bab dari browser, konflik terdeteksi, check bisa diklik.
-Fase 3: build dan serial jalan sebagai job, publish kit bisa disalin.
-Fase 4: writer hanya menulis draf, VPS menolak tanpa token.
-Fase 5: navigasi tanpa mouse untuk alur per bab.
+Phase 0: every old suite green + 4 new tests (atomic, lock, run, precondition).
+Phase 1: the page opens, the tree and files are readable, traversal is rejected, CI tests green.
+Phase 2: write a chapter from the browser, conflicts are detected, check issues are clickable.
+Phase 3: build and serial run as jobs, the publish kit can be copied.
+Phase 4: the writer only writes drafts, the VPS refuses without a token.
+Phase 5: keyboard-only navigation through the per-chapter flow.

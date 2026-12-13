@@ -1,27 +1,27 @@
-# Menjalankan Web UI di VPS
+# Running the Web UI on a VPS
 
-Fase 1-4 sudah berjalan lokal. Dokumen ini soal mengeksposnya ke jaringan dengan
-aman. Aturan dasarnya: **jangan pernah buka port tanpa TLS dan tanpa token**.
+Phases 1-4 already run locally. This document is about exposing it to the network
+safely. The base rule: **never open a port without TLS and without a token**.
 
-## 1. Token wajib
+## 1. Token mandatory
 
 ```bash
 NOVEL_WEB_TOKEN=$(openssl rand -hex 24) \
   novel-web --dir /srv/buku --host 0.0.0.0 --port 8080
 ```
 
-Server menolak start bila `--host` bukan localhost dan token kosong atau kurang
-dari 16 karakter. Semua `/api/*` membutuhkan `Authorization: Bearer <token>`;
-halaman statis tetap terbuka (jangan taruh rahasia di halaman).
+The server refuses to start when `--host` is not localhost and the token is empty
+or shorter than 16 characters. Every `/api/*` needs `Authorization: Bearer
+<token>`; static pages stay open (do not put secrets on a page).
 
-Simpan token di `~/.config/novel-co-writer/env` dengan `chmod 600`, bukan di
-`.env` proyek — file proyek sering ikut tersalin atau dibagikan.
+Store the token in `~/.config/novel-co-writer/env` with `chmod 600`, not in the
+project `.env` — project files are often copied along or shared.
 
-## 2. TLS di depan server
+## 2. TLS in front of the server
 
-Jangan akses `http://ip-vps:8080` langsung. Dua pilihan:
+Do not reach `http://ip-vps:8080` directly. Two options:
 
-**Caddy** (paling singkat, TLS otomatis):
+**Caddy** (shortest, automatic TLS):
 
 ```caddyfile
 novel.contoh.id {
@@ -29,19 +29,19 @@ novel.contoh.id {
 }
 ```
 
-Server webui mendengarkan di 127.0.0.1 saja, Caddy yang menghadap internet.
+The webui server listens on 127.0.0.1 only, Caddy faces the internet.
 
-**SSH tunnel** (tanpa domain, tanpa membuka port):
+**SSH tunnel** (no domain, no open port):
 
 ```bash
 ssh -L 8080:127.0.0.1:8080 user@vps
-# lalu buka http://127.0.0.1:8080 di laptop
+# then open http://127.0.0.1:8080 on the laptop
 ```
 
-Dengan tunnel, jalankan server tanpa `--host` (default 127.0.0.1) dan token boleh
-kosong karena tidak ada yang bisa menjangkaunya dari luar.
+With a tunnel, run the server without `--host` (default 127.0.0.1) and the token
+may be empty because nothing outside can reach it.
 
-## 3. Systemd (opsional)
+## 3. Systemd (optional)
 
 ```ini
 [Unit]
@@ -61,25 +61,26 @@ PrivateTmp=true
 WantedBy=multi-user.target
 ```
 
-`EnvironmentFile` memuat `NOVEL_WEB_TOKEN`, `LLM_API_KEY`, `LLM_BASE_URL`, dan
-`LLM_MODEL` sekaligus. File itu harus `chmod 600` milik user service.
+`EnvironmentFile` loads `NOVEL_WEB_TOKEN`, `LLM_API_KEY`, `LLM_BASE_URL`, and
+`LLM_MODEL` all at once. That file must be `chmod 600` and owned by the service
+user.
 
-## 4. Yang perlu diperiksa sebelum membuka port
+## 4. What to check before opening a port
 
-- [ ] Token ≥ 16 karakter, disimpan di config server, tidak masuk git.
-- [ ] TLS aktif (Caddy/nginx) atau akses hanya lewat SSH tunnel.
-- [ ] `--dir` menunjuk folder proyek yang benar, bukan `/`.
-- [ ] Backup folder proyek (git atau snapshot) sebelum menulis dari jauh.
-- [ ] Paham bahwa server ini single-user: tidak ada akun, tidak ada isolasi antar
-      pengguna. Satu token = satu pemilik.
-- [ ] `LLM_API_KEY` di VPS adalah kunci khusus, dengan batas pemakaian, bukan kunci
-      pribadi yang dipakai di banyak layanan.
+- [ ] Token ≥ 16 characters, stored in the server config, not committed to git.
+- [ ] TLS on (Caddy/nginx) or access only through an SSH tunnel.
+- [ ] `--dir` points at the right project folder, not `/`.
+- [ ] Back up the project folder (git or snapshot) before writing remotely.
+- [ ] Understand that this server is single-user: no accounts, no isolation between
+      users. One token = one owner.
+- [ ] `LLM_API_KEY` on the VPS is a dedicated key with a usage cap, not a personal
+      key shared across many services.
 
-## 5. Batasan yang masih ada
+## 5. Limits that remain
 
-- Satu proyek per proses; untuk dua novel, jalankan dua port/proses.
-- Log job disimpan di memori dan hilang saat restart.
-- Tidak ada rate limiting bawaan; andalkan reverse proxy atau Cloudflare bila port
-  memang terbuka.
-- `detect` (Pangram) sengaja tidak bisa dijalankan dari UI untuk menghindari
-  pemakaian kredit tak sengaja; jalankan dari CLI.
+- One project per process; for two novels, run two ports/processes.
+- Job logs are kept in memory and lost on restart.
+- No built-in rate limiting; rely on a reverse proxy or Cloudflare if the port is
+  actually open.
+- `detect` (Pangram) deliberately cannot be run from the UI to avoid accidental
+  credit use; run it from the CLI.

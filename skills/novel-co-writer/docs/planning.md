@@ -1,8 +1,8 @@
-# Kartu Adegan dan Pacing
+# Scene Cards and Pacing
 
-Tiga alat untuk melihat novel dari tiga jarak: satu adegan, satu bab, lalu seluruh buku.
+Three tools for looking at a novel from three distances: one scene, one chapter, then the whole book.
 
-## Kartu rencana (sebelum menulis)
+## Plan cards (before writing)
 
 ```bash
 novel cards 13 --plan
@@ -10,47 +10,47 @@ novel cards 13 --plan --adegan 4 --judul "Hujan"
 novel cards 13 --plan --force
 ```
 
-Membuat `scenes/bab-13.md` tanpa membutuhkan `chapters/bab-13.md`. Default tiga kartu. `--adegan` menerima 1–12. `--judul` mengisi judul bab; tanpa itu, alat memakai judul naskah kalau sudah ada, atau `[Judul Bab N]`.
+Creates `scenes/bab-13.md` without needing `chapters/bab-13.md`. Default is three cards. `--adegan` accepts 1–12. `--judul` sets the chapter title; without it, the tool uses the manuscript title when there is one, or `[Judul Bab N]`.
 
-Berkas di `scenes/` adalah sumber perencanaan, bukan output. Berkas ini ikut `snapshot` dan tidak masuk `.gitignore`.
+Files in `scenes/` are the planning source, not output. They are covered by `snapshot` and are not in `.gitignore`.
 
-Isi tiap kartu:
+Contents of each card:
 
 - POV
-- Lokasi dan waktu
-- Gambaran pembuka
-- Keinginan
-- Konflik
-- Hasil
-- Reaksi
-- Fungsi cerita
+- Location and time
+- Opening image
+- Want
+- Conflict
+- Outcome
+- Reaction
+- Story function
 - Hook
 - Tension
-- Target kata
-- Catatan
+- Word target
+- Notes
 
-Di akhir ada checklist singkat sebelum menulis. Setelah bab ditulis, `novel cards N` tetap bisa dipakai untuk membandingkan rencana dengan naskah.
+A short pre-writing checklist closes the file. After the chapter is written, `novel cards N` still works for comparing plan with manuscript.
 
-## Outline bab
+## Chapter outline
 
 ```bash
 novel outline 13
 novel outline --all
 ```
 
-Membaca `scenes/bab-13.md`, lalu menulis `output/outline/bab-13.md` sebagai satu halaman ringkas.
+Reads `scenes/bab-13.md`, then writes `output/outline/bab-13.md` as a one-page summary.
 
-Isinya:
+It contains:
 
-- Ringkasan jumlah adegan, total target kata, dan rentang tension.
-- Tabel: POV, lokasi dan waktu, konflik → hasil, fungsi, tension, target.
-- Beat berurutan, satu baris per adegan.
-- Catatan yang sudah diisi.
-- Peringatan untuk kolom wajib yang masih kosong.
+- A summary of scene count, total word target, and tension range.
+- A table: POV, location and time, conflict → outcome, function, tension, target.
+- Sequential beats, one line per scene.
+- Notes that have been filled in.
+- Warnings for required columns that are still empty.
 
-`--all` membuat outline untuk semua berkas di `scenes/`. Berkas kartu tidak diubah; outline hanya turunan dan bisa dibuat ulang.
+`--all` builds outlines for every file in `scenes/`. Card files are not modified; an outline is derived only and can be rebuilt.
 
-Contoh hasil:
+Example result:
 
 ```text
 3 adegan | target 2.400 kata | tension 4 → 8
@@ -58,40 +58,40 @@ Contoh hasil:
 1. **Sari** di **Laundry, malam** — *Hujan mengetuk atap*. Ingin menutup laundry; tetapi Rangga datang basah; hasil ya, tapi ia membuka pintu. Hook: seragam Rangga menetes di lantai.
 ```
 
-Kalau kolom konflik, hasil, atau target kata kosong, outline tetap dibuat dan menandainya di bagian **Peringatan**.
+When the conflict, outcome, or word target column is empty, the outline is still built and flags it under **Peringatan**.
 
-## Outline seluruh buku
+## Whole-book outline
 
 ```bash
 novel outline --book
 ```
 
-Menggabungkan semua `scenes/bab-*.md` menjadi `output/outline/buku.md`.
+Merges every `scenes/bab-*.md` into `output/outline/buku.md`.
 
-Isinya:
+It contains:
 
-- Ringkasan jumlah bab, adegan, total target kata, dan rentang tension.
-- Peta bab: judul, jumlah adegan, target, tension, dan POV.
-- Satu bagian per bab berisi beat berurutan.
-- Peringatan untuk bab yang belum punya kartu, kolom wajib yang kosong, dan target kata yang belum lengkap.
+- A summary of chapter count, scenes, total word target, and tension range.
+- A chapter map: title, scene count, target, tension, and POV.
+- One section per chapter with sequential beats.
+- Warnings for chapters without cards, empty required columns, and incomplete word targets.
 
-`--book` berdiri sendiri; tidak digabung dengan nomor bab atau `--all`. Untuk membuat outline per bab, pakai `novel outline N` atau `novel outline --all`.
+`--book` stands alone; it is not combined with a chapter number or `--all`. For per-chapter outlines, use `novel outline N` or `novel outline --all`.
 
-## Kartu dari naskah
+## Cards from the manuscript
 
 ```bash
 novel cards 13
 ```
 
-Memecah `chapters/bab-13.md` pada pemisah adegan (`***`, `* * *`, atau `---`) dan menulis `output/scene-cards/bab-13.md`.
+Splits `chapters/bab-13.md` on scene breaks (`***`, `* * *`, or `---`) and writes `output/scene-cards/bab-13.md`.
 
-Isi berkas:
+File contents:
 
-- Ringkasan: jumlah adegan, kata, dialog, dan tokoh yang terdeteksi.
-- Tabel pembuka dan penutup tiap adegan.
-- Satu kartu per adegan dengan kolom POV, lokasi dan waktu, keinginan, konflik, hasil, reaksi, fungsi cerita, hook, dan skor tension.
+- Summary: scene count, words, dialogue, and detected characters.
+- A table of the opening and closing of each scene.
+- One card per scene with POV, location and time, want, conflict, outcome, reaction, story function, hook, and tension score.
 
-Contoh:
+Example:
 
 ```bash
 novel cards 13
@@ -99,29 +99,29 @@ novel cards --all
 novel cards 13 --force
 ```
 
-`--all` membuat kartu untuk semua bab. Tanpa `--force`, kartu yang sudah ada dilewati.
+`--all` builds cards for every chapter. Without `--force`, existing cards are skipped.
 
-Kartu tidak menimpa berkas yang sudah ada tanpa `--force`, karena biasanya sudah diisi catatan.
+Cards do not overwrite an existing file without `--force`, because those files usually already hold notes.
 
-### Mengisi kartu
+### Filling in a card
 
-Untuk setiap adegan, jawab:
+For each scene, answer:
 
-| Kolom | Pertanyaan |
+| Column | Question |
 |---|---|
-| POV | Siapa yang mengalami adegan ini? |
-| Lokasi dan waktu | Di mana, kapan, dan berapa lama? |
-| Keinginan | Apa yang ingin dicapai tokoh di adegan ini? |
-| Konflik | Apa yang menghalangi? Orang, kekuatan, atau diri sendiri? |
-| Hasil | Berhasil, gagal, "ya, tapi", atau "tidak, dan"? |
-| Reaksi | Bagaimana tokoh bereaksi setelah hasil itu? |
-| Fungsi cerita | Plot, karakter, tema, atau dunia? Pilih satu utama. |
-| Hook | Pertanyaan apa yang dibuka untuk adegan berikut? |
-| Tension | 1–10. Apakah adegan ini menaikkan atau menurunkan tekanan? |
+| POV | Who experiences this scene? |
+| Location and time | Where, when, and for how long? |
+| Want | What does the character want to achieve in this scene? |
+| Conflict | What stands in the way? A person, a force, or themselves? |
+| Outcome | Success, failure, "yes, but", or "no, and"? |
+| Reaction | How does the character react after that outcome? |
+| Story function | Plot, character, theme, or world? Pick one main answer. |
+| Hook | What question does this open for the next scene? |
+| Tension | 1–10. Does this scene raise or lower the pressure? |
 
-Adegan tanpa konflik biasanya ringkasan, bukan adegan. Kalau kolom konflik kosong, pertimbangkan menggabungkan atau memotongnya.
+A scene without conflict is usually a summary, not a scene. If the conflict column is empty, consider merging or cutting it.
 
-Tokoh terdeteksi diambil dari judul di `bible/characters/`. Deteksi ini kasar: nama panggilan, julukan, dan tokoh yang hanya disebut tidak selalu tertangkap. Periksa manual.
+Detected characters come from titles in `bible/characters/`. The detection is crude: nicknames, honorifics, and characters who are only mentioned are not always caught. Check by hand.
 
 ## Pacing blueprint
 
@@ -129,18 +129,18 @@ Tokoh terdeteksi diambil dari judul di `bible/characters/`. Deteksi ini kasar: n
 novel pacing
 ```
 
-Menghasilkan `output/pacing.md` berisi:
+Produces `output/pacing.md` containing:
 
-1. Ringkasan total kata, median, dan rentang panjang bab.
-2. Tabel per bab: kata, adegan, dialog, rata-rata kalimat, dan skor tension.
-3. Grafik batang panjang bab.
-4. Kurva tension.
-5. Grid struktur berdasarkan persentase posisi bab.
-6. Catatan anomali panjang dan tension.
+1. Total words, median, and chapter length range.
+2. A per-chapter table: words, scenes, dialogue, average sentence, and tension score.
+3. A bar chart of chapter length.
+4. A tension curve.
+5. A structure grid based on the percentage position of each chapter.
+6. Notes on length and tension anomalies.
 
-### Skor tension
+### Tension score
 
-Buat `bible/tension.md`:
+Create `bible/tension.md`:
 
 ```text
 bab-01: 3
@@ -148,41 +148,41 @@ bab-02: 4
 bab-03: 6
 ```
 
-Skala 1–10:
+Scale 1–10:
 
-| Skor | Rasa |
+| Score | Feel |
 |---:|---|
-| 1–3 | Tenang, jeda, atau pengantar |
-| 4–6 | Tekanan sedang, masalah mulai terasa |
-| 7–8 | Tinggi, pembaca sulit berhenti |
-| 9–10 | Puncak, dipakai jarang |
+| 1–3 | Calm, a pause, or setup |
+| 4–6 | Moderate pressure, the problem starts to bite |
+| 7–8 | High, the reader cannot stop |
+| 9–10 | Peak, used sparingly |
 
-Kurva yang sehat bergelombang. Naik terus tanpa jeda membuat pembaca lelah; datar membuat bosan. Alat ini menandai kurva yang terlalu datar, semua skor 8+, atau tiga bab berturut-turut dengan skor sama.
+A healthy curve undulates. Rising without pause exhausts the reader; flat bores them. The tool flags a curve that is too flat, all scores 8+, or three consecutive chapters with the same score.
 
-Skor boleh desimal, misalnya `7.5`. Berkas ini opsional; tanpa skor, bagian kurva hanya menampilkan cara mengisinya.
+Scores may be decimal, for example `7.5`. The file is optional; without scores, the curve section only shows how to fill it in.
 
-### Catatan panjang bab
+### Chapter length notes
 
-Alat menandai bab yang kurang dari 65% median atau lebih dari 150% median. Itu bukan vonis. Bab pendek bisa disengaja untuk tempo cepat; bab panjang bisa disengaja untuk klimaks. Yang penting keputusan itu sadar.
+The tool flags chapters under 65% of the median or over 150% of it. That is not a verdict. A short chapter can be deliberate for pace; a long one can be deliberate for a climax. What matters is that the choice is conscious.
 
-### Grid struktur
+### Structure grid
 
-Grid memetakan posisi persentase ke bab: pembuka, pemicu, ambang pertama, komplikasi, midpoint, titik terendah, malam tergelap, klimaks, dan resolusi.
+The grid maps percentage positions to chapters: opening, inciting incident, first threshold, complication, midpoint, low point, dark night, climax, and resolution.
 
-Posisi ini hanya patokan. Novel slice-of-life, literer, atau berseri bisa memakai bentuk lain. Isi kolom "Peran" sendiri dan sesuaikan kalau patokan tidak cocok.
+Those positions are only a reference. Slice-of-life, literary, or serial novels can use other shapes. Fill in the "Peran" column yourself and adjust when the reference does not fit.
 
-## Alur kerja yang disarankan
+## Suggested workflow
 
-1. `novel cards N --plan` untuk membuat kartu rencana.
-2. Isi POV, tujuan, konflik, hasil, dan target kata.
-3. `novel outline N` untuk menggabungkan kartu menjadi satu halaman.
-4. `novel outline --book` setelah beberapa bab punya kartu, untuk melihat peta naskah.
-5. Tulis atau revisi bab.
-6. `novel cards N` untuk membandingkan rencana dengan naskah.
-7. `novel pacing` setelah beberapa bab untuk melihat panjang dan kurva tension.
-8. Isi `bible/tension.md` dari kartu adegan atau penilaian sendiri.
-9. Ulangi setelah revisi besar.
+1. `novel cards N --plan` to create plan cards.
+2. Fill in POV, goal, conflict, outcome, and word target.
+3. `novel outline N` to merge the cards into one page.
+4. `novel outline --book` once several chapters have cards, to see the manuscript map.
+5. Write or revise the chapter.
+6. `novel cards N` to compare plan with manuscript.
+7. `novel pacing` after several chapters to see length and the tension curve.
+8. Fill `bible/tension.md` from the scene cards or your own judgement.
+9. Repeat after a major revision.
 
-## Atribusi
+## Attribution
 
-Konsep scene card dan pacing blueprint diadaptasi dari `book-writer-skill` (MIT), dengan penyesuaian untuk novel berbahasa Indonesia dan naskah yang sudah ada.
+The scene card and pacing blueprint concepts are adapted from `book-writer-skill` (MIT), adjusted for Indonesian-language novels and manuscripts that already exist.
