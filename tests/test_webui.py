@@ -1397,6 +1397,14 @@ class DesainKomponenTest(unittest.TestCase):
         for terlarang in ("cdn.", "unpkg", "jsdelivr", "react", "vue", "tailwind"):
             self.assertNotIn(terlarang, self.html.lower(), terlarang)
 
+    def test_memakai_platform_bukan_kode_tangan(self):
+        # Panduan Modern Web Guidance: <progress> untuk target kata, replaceChildren()
+        # untuk mengosongkan wadah, isComposing untuk Enter saat IME aktif.
+        self.assertIn('id="goal" value="0" max="100"', self.html)
+        self.assertIn("field-sizing: content", self.html)
+        self.assertNotIn(".innerHTML = ''", self.html)
+        self.assertIn("e.isComposing", self.html)
+
 
 class KatalogBahasaTest(unittest.TestCase):
     """Label UI dua bahasa harus ada di katalog pesan, bukan hardcode."""

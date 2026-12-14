@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Modern web platform instead of hand-rolled code in the Web UI.
+
+- The daily word goal is a native `<progress value max>` instead of a
+  `role="progressbar"` div with an inner fill `<span>`: screen readers get the value
+  from the element itself and the CSS is four lines of track/fill instead of a width
+  calculation in JS.
+- The editor textarea uses `field-sizing: content` so the browser grows it. The
+  `scrollHeight` measurement stays only as a fallback, skipped when
+  `CSS.supports('field-sizing','content')` is true.
+- Eighteen `innerHTML = ''` clears became `replaceChildren()`: no HTML parser, and the
+  clears keep working under a Trusted Types CSP.
+- The crutch-word input ignores `Enter` while an IME composition is active
+  (`isComposing`, plus `keyCode === 229` for the Safari ordering bug), so confirming
+  a Japanese/Chinese/Korean candidate no longer adds a half-typed word.
+
 ## 2.40.2 — 2026-12-14
 
 `--prefix` now means what it says.

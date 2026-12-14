@@ -203,7 +203,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
   position: relative; display: block; background: transparent;
   color: var(--text-primary); caret-color: var(--accent-primary);
   resize: none; outline: none; height: auto; min-height: 60vh;
-  overflow: hidden;
+  overflow: hidden; field-sizing: content;
 }
 mark.codex-underline {
   background: transparent; color: transparent;
@@ -389,8 +389,11 @@ textarea { resize: vertical; }
 .save-status.failed { color: var(--diff-remove-text); }
 .status-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .goal { display: flex; align-items: center; gap: 6px; }
-.goal-bar { width: 80px; height: 6px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
-.goal-bar span { display: block; height: 100%; width: 0; background: var(--accent-primary); }
+.goal progress { appearance: none; border: 0 solid; overflow: clip;
+  width: 80px; height: 6px; border-radius: 999px; background: var(--bg-hover); }
+.goal progress::-webkit-progress-bar { background: transparent; }
+.goal progress::-webkit-progress-value { background: var(--accent-primary); border-radius: 999px; }
+.goal progress::-moz-progress-bar { background: var(--accent-primary); border-radius: 999px; }
 #codex-peek, #ai-toolbar, #ai-diff-card, #export-modal {
   position: fixed; z-index: 60; background: var(--bg-elevated);
   border: 1px solid var(--border-subtle); border-radius: 10px;
@@ -487,7 +490,7 @@ textarea { resize: vertical; }
   #editor-scroll-container { padding: 0; }
   #editor-column { padding: 24px 16px 40vh; }
   .status-right #stat-chars, .status-right #stat-read { display: none; }
-  .goal-bar { width: 48px; }
+  .goal progress { width: 48px; }
 }
 @media (max-width: 560px) {
   #top-header { gap: 8px; padding: 0 8px; }
@@ -815,7 +818,7 @@ textarea { resize: vertical; }
       <span id="stat-words">0 kata</span>
       <span id="stat-chars">0 karakter</span>
       <span id="stat-read">0 menit baca</span>
-      <div class="goal" role="progressbar" aria-label="Progres target kata harian" aria-valuemin="0" aria-valuenow="0" aria-valuemax="100" id="goal"><div class="goal-bar"><span id="goal-fill"></span></div><span id="goal-text"></span></div>
+      <div class="goal"><progress id="goal" value="0" max="100" aria-label="Progres target kata harian"></progress><span id="goal-text"></span></div>
     </div>
   </footer>
 </div>
@@ -1093,7 +1096,7 @@ textarea { resize: vertical; }
 
   function populateFonts(fonts) {
     var sel = $('export-font');
-    sel.innerHTML = '';
+    sel.replaceChildren();
     var all = (fonts && fonts.all) || [];
     var daftar = all.length ? all : ['Liberation Serif', 'Liberation Sans', 'DejaVu Sans Mono'];
     daftar.forEach(function (n) {
@@ -1155,7 +1158,7 @@ textarea { resize: vertical; }
 
   function renderChapterList() {
     var list = $('chapter-list');
-    list.innerHTML = '';
+    list.replaceChildren();
     var bab = (state.boot && state.boot.chapters) || [];
     if (!bab.length) {
       var kosong = document.createElement('div');
@@ -1284,7 +1287,7 @@ textarea { resize: vertical; }
     $('beat-fold').setAttribute('aria-expanded', state.beatFolded ? 'false' : 'true');
     $('beat-title').textContent = s.title || ('Adegan ' + s.number);
     var dl = $('beat-fields');
-    dl.innerHTML = '';
+    dl.replaceChildren();
     dl.hidden = state.beatFolded;
     var baris = [
       ['ui.beat.pov', s.pov], ['ui.beat.goal', s.goal],
@@ -1339,7 +1342,12 @@ textarea { resize: vertical; }
     });
   }
 
+  // field-sizing: content tumbuh sendiri; fallback ukur scrollHeight untuk
+  // peramban lama (tanpa itu isi di luar 60vh terpotong oleh overflow:hidden).
+  var fieldSizing = window.CSS && CSS.supports('field-sizing', 'content');
+
   function autosize() {
+    if (fieldSizing) return;
     var ta = $('editor-textarea');
     ta.style.height = 'auto';
     ta.style.height = Math.max(ta.scrollHeight, window.innerHeight * 0.6) + 'px';
@@ -1355,11 +1363,9 @@ textarea { resize: vertical; }
     $('stat-read').textContent = menit + ' ' + t('ui.status.reading');
     var target = (state.boot && state.boot.daily_word_target) || 0;
     var pct = target > 0 ? Math.min(100, Math.round(kata * 100 / target)) : 0;
-    $('goal-fill').style.width = pct + '%';
+    $('goal').value = pct;
     $('goal-text').textContent = target > 0 ? kata + '/' + target : '';
-    var goal = $('goal');
-    goal.setAttribute('aria-valuenow', String(Math.round(pct)));
-    goal.setAttribute('aria-valuetext', target > 0 ? kata + '/' + target : '');
+    $('goal').setAttribute('aria-valuetext', target > 0 ? kata + '/' + target : '');
   }
 
   function scheduleSave() {
@@ -1514,7 +1520,7 @@ textarea { resize: vertical; }
       layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:58';
       document.body.appendChild(layer);
     }
-    layer.innerHTML = '';
+    layer.replaceChildren();
     var marks = $('editor-backdrop').querySelectorAll('mark.codex-underline');
     Array.prototype.forEach.call(marks, function (mk) {
       var rect = mk.getBoundingClientRect();
@@ -1693,7 +1699,7 @@ textarea { resize: vertical; }
 
   function renderCodex() {
     var list = $('codex-list');
-    list.innerHTML = '';
+    list.replaceChildren();
     var q = state.codexSearch.toLowerCase();
     var items = state.codex.filter(function (e) {
       if (state.codexFilter !== 'all' && e.type !== state.codexFilter) return false;
@@ -1862,7 +1868,7 @@ textarea { resize: vertical; }
     setSectionBadge('snapshots-badge', state.snapshots.length
       ? t('ui.snapshots.count', { n: state.snapshots.length }) : '');
     var box = $('snapshot-list');
-    box.innerHTML = '';
+    box.replaceChildren();
     if (!state.snapshots.length) {
       var d = document.createElement('div');
       d.className = 'muted';
@@ -1972,7 +1978,7 @@ textarea { resize: vertical; }
     $('diff-proposal').value = t('ui.ai.waiting');
     $('diff-hint').textContent = t('ui.ai.edit_hint');
     $('diff-context').hidden = true;
-    $('diff-context').innerHTML = '';
+    $('diff-context').replaceChildren();
     $('diff-variants').hidden = true;
     $('diff-insert-phrase').hidden = true;
     $('diff-replace').disabled = true;
@@ -1984,7 +1990,7 @@ textarea { resize: vertical; }
 
   function renderCodexContext(entries) {
     var box = $('diff-context');
-    box.innerHTML = '';
+    box.replaceChildren();
     entries = entries || [];
     if (!entries.length) { box.hidden = true; return; }
     var label = document.createElement('span');
@@ -2102,7 +2108,7 @@ textarea { resize: vertical; }
 
   function renderVariantTabs() {
     var box = $('diff-variants');
-    box.innerHTML = '';
+    box.replaceChildren();
     if (!state.ai || !MODE_VARIASI[state.ai.mode] ||
         !state.ai.variants.length) { box.hidden = true; return; }
     box.hidden = false;
@@ -2231,7 +2237,7 @@ textarea { resize: vertical; }
         validate: $('export-validate').checked
       }
     }).then(function (data) {
-      out.innerHTML = '';
+      out.replaceChildren();
       var judul = document.createElement('div');
       judul.textContent = t('ui.export.done') + ':';
       out.appendChild(judul);
@@ -2376,7 +2382,7 @@ textarea { resize: vertical; }
   function renderNotes() {
     var box = $('notes-list');
     if (!box) return;
-    box.innerHTML = '';
+    box.replaceChildren();
     var daftar = state.notes || [];
     $('notes-count').textContent = daftar.length
       ? t('ui.notes.count', { n: daftar.length }) : '';
@@ -2442,7 +2448,7 @@ textarea { resize: vertical; }
   function renderCrutchWords() {
     var box = $('crutch-list');
     if (!box) return;
-    box.innerHTML = '';
+    box.replaceChildren();
     var daftar = state.crutchWords || [];
     if (!daftar.length) {
       box.textContent = t('ui.diction.empty');
@@ -2589,7 +2595,7 @@ textarea { resize: vertical; }
 
   function renderRefactorPreview(data) {
     var box = $('refactor-preview');
-    box.innerHTML = '';
+    box.replaceChildren();
     if (!data || !data.total) {
       box.textContent = t('ui.refactor.no_match');
       return;
@@ -2722,7 +2728,7 @@ textarea { resize: vertical; }
   function renderPresence(data) {
     var box = $('presence-grid');
     if (!box) return;
-    box.innerHTML = '';
+    box.replaceChildren();
     var chapters = (data && data.chapters) || [];
     var tokoh = (data && data.characters) || [];
     if (!chapters.length) { box.textContent = t('ui.presence.no_chapters'); setSectionBadge('presence-badge', ''); return; }
@@ -3003,7 +3009,7 @@ textarea { resize: vertical; }
   function renderContinuityChapters() {
     var sel = $('continuity-chapter');
     var lama = state.continuity.chapter || sel.value;
-    sel.innerHTML = '';
+    sel.replaceChildren();
     var bab = (state.boot && state.boot.chapters) || [];
     bab.forEach(function (c) {
       var o = document.createElement('option');
@@ -3060,7 +3066,7 @@ textarea { resize: vertical; }
 
   function renderEstimate(data) {
     var box = $('continuity-estimate');
-    box.innerHTML = '';
+    box.replaceChildren();
     var judul = document.createElement('div');
     judul.className = 'muted';
     judul.textContent = t('ui.continuity.estimate_title');
@@ -3131,7 +3137,7 @@ textarea { resize: vertical; }
 
   function renderFindings() {
     var box = $('continuity-findings');
-    box.innerHTML = '';
+    box.replaceChildren();
     var daftar = state.continuity.findings || [];
     if (!daftar.length) {
       box.textContent = state.continuity.ran ? t('ui.continuity.clean') : t('ui.continuity.empty');
@@ -3214,7 +3220,7 @@ textarea { resize: vertical; }
     state.continuity.running = true;
     $('continuity-run').disabled = true;
     $('continuity-status').textContent = t('ui.continuity.running');
-    $('continuity-findings').innerHTML = '';
+    $('continuity-findings').replaceChildren();
     var model = ($('continuity-model').value || '').trim();
     api('/api/continuity/check', { method: 'POST', body: { chapter: bab, model: model } })
       .then(function (data) {
@@ -3324,7 +3330,9 @@ textarea { resize: vertical; }
     });
     $('crutch-add').addEventListener('click', addCrutch);
     $('crutch-input').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); addCrutch(); }
+      // keyCode 229 menutup Safari yang mengirim compositionend sebelum Enter.
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault(); addCrutch();
     });
     $('refactor-preview-btn').addEventListener('click', previewRefactor);
     $('refactor-apply-btn').addEventListener('click', applyRefactor);
