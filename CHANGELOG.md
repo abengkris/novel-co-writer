@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.40.2 — 2026-12-14
+
+`--prefix` now means what it says.
+
+- `get.sh` chose the pipx path whenever pipx was installed, so `--prefix DIR` was
+  silently ignored and the tool landed in `~/.local` anyway. A user who asks for a
+  directory gets that directory: an explicit `--prefix` (or `NCW_PREFIX`) selects the
+  deterministic venv path. Found by running the published one-liner with
+  `--prefix /tmp/…`, where `<prefix>/bin/novel` turned out not to exist.
+- `tests/get_smoke.sh` grew the case: with pipx present, `--prefix` must print
+  `method: private venv` and produce `<prefix>/bin/novel`.
+
 ## 2.40.1 — 2026-12-14
 
 `https://novelcowriter.com/get.sh` is the install line.

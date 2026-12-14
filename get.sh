@@ -9,6 +9,8 @@ set -eu
 
 VERSION="${NCW_VERSION:-}"
 PREFIX="${NCW_PREFIX:-$HOME/.local}"
+PREFIX_SET=0
+[ -n "${NCW_PREFIX:-}" ] && PREFIX_SET=1
 FROM=""
 WANT_SYNC=0
 DRY=0
@@ -21,7 +23,7 @@ Usage: get.sh [options]
 Install `novel` and `novel-web` for the current user.
 
   --version X.Y.Z   install a specific release (default: newest on PyPI)
-  --prefix DIR      venv and bin links go here (default: ~/.local)
+  --prefix DIR      install here instead of ~/.local (implies the venv path)
   --sync            also install the E2EE sync extra (cryptography)
   --from PATH|URL   install from a local path or git URL instead of PyPI
   --no-pipx         always use a private venv, even when pipx is installed
@@ -47,7 +49,7 @@ run() {
 while [ $# -gt 0 ]; do
     case "$1" in
         --version) VERSION="${2:-}"; [ -n "$VERSION" ] || die "--version needs a value"; shift 2 ;;
-        --prefix)  PREFIX="${2:-}";  [ -n "$PREFIX" ]  || die "--prefix needs a value";  shift 2 ;;
+        --prefix)  PREFIX="${2:-}";  [ -n "$PREFIX" ]  || die "--prefix needs a value";  PREFIX_SET=1; shift 2 ;;
         --from)    FROM="${2:-}";    [ -n "$FROM" ]    || die "--from needs a value";    shift 2 ;;
         --sync)    WANT_SYNC=1; shift ;;
         --no-pipx) USE_PIPX=0; shift ;;
@@ -77,7 +79,9 @@ elif [ -n "$VERSION" ]; then
 fi
 [ "$WANT_SYNC" -eq 1 ] && SPEC="$SPEC[sync]"
 
-if [ "$USE_PIPX" -eq 1 ] && command -v pipx >/dev/null 2>&1; then
+# An explicit --prefix means "put it exactly here", so the deterministic venv path
+# wins: pipx would install into its own home and silently ignore the flag.
+if [ "$USE_PIPX" -eq 1 ] && [ "$PREFIX_SET" -eq 0 ] && command -v pipx >/dev/null 2>&1; then
     say "method: pipx"
     if [ "$DRY" -eq 0 ]; then
         pipx install --force "$SPEC"

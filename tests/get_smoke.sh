@@ -30,4 +30,14 @@ echo "$VERSI" | grep -q 'novel-co-writer'
 cd "$TMP/buku"
 "$PREFIX/bin/novel" tui --plain | grep -q "Uji"
 
+# 5. an explicit --prefix is honoured even when pipx is installed: pipx would
+#    otherwise install into its own home and silently ignore the flag.
+PATH2="$(dirname "$(command -v sh)"):/usr/bin:/bin"
+if command -v pipx >/dev/null 2>&1; then
+  PREFIX2="$TMP/prefix2"
+  "$AKAR/get.sh" --prefix "$PREFIX2" --from "$AKAR" >"$TMP/out2.txt"
+  test -x "$PREFIX2/bin/novel"
+  grep -q 'method: private venv' "$TMP/out2.txt"
+fi
+
 echo "get smoke ok"
