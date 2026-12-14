@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.40.1 — 2026-12-14
+
+`https://novelcowriter.com/get.sh` is the install line.
+
+- The edge (ncw-cloud `Caddyfile`) answers `308` for `/get.sh` and `/install.sh`,
+  redirecting to `get.sh` on `main`. Before this, both paths returned the portal's
+  `index.html` with HTTP 200, so `curl … | sh` piped HTML into a shell.
+- README, `docs/install.md`, and the script's own header now use the short URL and
+  say that it redirects, so a reader can fetch the file without piping it.
+- Deploy note recorded in the ncw-cloud runbook: the Caddyfile is bind-mounted as a
+  single file, so `git pull` plus `up -d --no-deps caddy` silently keeps the old
+  config; `--force-recreate` is required.
+
 ## 2.40.0 — 2026-12-14
 
 One command to install the CLI.

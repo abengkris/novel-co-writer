@@ -15,8 +15,11 @@ Novel Co-Writer is a skill built on `SKILL.md` plus a Python CLI. An agent that 
 ## One-line install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh
+curl -fsSL https://novelcowriter.com/get.sh | sh
 ```
+
+The URL 308-redirects to `get.sh` in the `novel-co-writer` repository, so the script
+stays versioned in git and nothing is copied to the server per release.
 
 The script picks pipx if present and otherwise builds a venv under `~/.local`,
 links `novel` and `novel-web` into `~/.local/bin`, and prints the `PATH` line if

@@ -16,17 +16,21 @@ A toolkit for writing a novel consistently: a split story bible, automatic voice
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh
+curl -fsSL https://novelcowriter.com/get.sh | sh
 ```
 
 The installer prints one `export PATH="…"` line when its bin directory is not on
 your PATH yet; add it to `~/.profile` or `~/.zshrc`, open a new shell, then run
 `novel --version`.
 
+That URL is a redirect to `get.sh` in this repository, so the script you run is the
+one in git — read it without piping if you prefer:
+`curl -fsSL https://novelcowriter.com/get.sh`.
+
 That installs the `novel` and `novel-web` commands for the current user: pipx when
 it is available, otherwise a private virtual environment under `~/.local`. No sudo,
-no changes to the system Python. `--version`, `--prefix`, `--sync`, `--dry-run` are
-documented in `curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh -s -- --help`.
+no changes to the system Python. `--version`, `--prefix`, `--sync`, `--dry-run` are documented in
+`curl -fsSL https://novelcowriter.com/get.sh | sh -s -- --help`.
 
 To also install the skill bundle for an agent (OpenCode, Claude Code, Hermes), keep
 using `./install.sh <skills-dir>` from a checkout — see below.

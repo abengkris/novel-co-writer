@@ -1,7 +1,7 @@
 #!/bin/sh
 # Novel Co-Writer: install the `novel` command without touching the system Python.
 #
-#   curl -fsSL https://raw.githubusercontent.com/abengkris/novel-co-writer/main/get.sh | sh
+#   curl -fsSL https://novelcowriter.com/get.sh | sh
 #
 # Everything below is POSIX sh. No sudo, no system site-packages, no surprises:
 # pipx when it exists, otherwise a private venv under $NCW_PREFIX.
