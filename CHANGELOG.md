@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.40.3 — 2026-12-15
 
 Modern web platform instead of hand-rolled code in the Web UI.
 
