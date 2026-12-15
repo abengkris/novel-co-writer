@@ -13,5 +13,50 @@
   "output": "output",
   "css": "assets/epub.css",
   "toc_depth": 1,
-  "allowlist": "allowlist.txt"
+  "allowlist": "allowlist.txt",
+  "voice_guide": "# Voice Card — Contoh\n\n## Metrik\n- Kata per kalimat: 9 sampai 12.\n- Stdev: minimal 6.\n\n## Tiga tingkat kata\n\n### Dilarang\n\nsangat, benar-benar, merupakan, tersebut, sehingga\n\n### Dibatasi\n\nbegitu, namun\n\n### Bebas\n\naku, nggak, cuma, udah, lalu\n\n## Sidik jari\n1. Detail kecil yang tidak dipakai lagi.\n2. Humor kering lewat gestur.\n3. Penutup yang tenang, bukan kesimpulan.",
+  "codex": [
+    {
+      "id": "karim",
+      "name": "Karim",
+      "type": "character",
+      "summary": "",
+      "aliases": []
+    },
+    {
+      "id": "nur",
+      "name": "Nur",
+      "type": "character",
+      "summary": "",
+      "aliases": []
+    },
+    {
+      "id": "warung-karim",
+      "name": "Warung Karim",
+      "type": "location",
+      "summary": "- Letak: pinggir Gang Melati, menghadap jalan kecil - Fungsi: warung makan malam - Suasana: tiga meja plastik, terpal, lampu neon - Aturan: buka pukul lima sore sampai sepuluh malam - Detail tetap: rak kaca berisi botol kecap, kotak uang di",
+      "aliases": []
+    },
+    {
+      "id": "warung",
+      "name": "warung",
+      "type": "lore",
+      "summary": "warung (bukan \"warkop\")",
+      "aliases": []
+    },
+    {
+      "id": "terpal",
+      "name": "terpal",
+      "type": "lore",
+      "summary": "terpal (bukan \"terpaulin\")",
+      "aliases": []
+    },
+    {
+      "id": "pukul",
+      "name": "pukul",
+      "type": "lore",
+      "summary": "pukul untuk jam (bukan \"jam 8 malam\")",
+      "aliases": []
+    }
+  ]
 }
