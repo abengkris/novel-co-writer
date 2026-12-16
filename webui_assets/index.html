@@ -394,7 +394,7 @@ textarea { resize: vertical; }
 .goal progress::-webkit-progress-bar { background: transparent; }
 .goal progress::-webkit-progress-value { background: var(--accent-primary); border-radius: 999px; }
 .goal progress::-moz-progress-bar { background: var(--accent-primary); border-radius: 999px; }
-#codex-peek, #ai-toolbar, #ai-diff-card, #export-modal {
+#codex-peek, #ai-toolbar, #ai-diff-card, #export-modal, #ai-disclosure {
   position: fixed; z-index: 60; background: var(--bg-elevated);
   border: 1px solid var(--border-subtle); border-radius: 10px;
   box-shadow: var(--shadow-popover);
@@ -450,6 +450,8 @@ textarea { resize: vertical; }
 .variant-tabs button.active { background: var(--accent-soft); color: var(--accent-primary); }
 .diff-actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
 #export-modal { inset: 0; margin: auto; width: min(520px, 92vw); height: max-content; padding: 18px; }
+#ai-disclosure { inset: 0; margin: auto; width: min(480px, 92vw); height: max-content; padding: 18px; }
+#ai-disclosure p { margin: 6px 0 14px; font-size: 13px; line-height: 1.6; }
 #export-modal::before { content: ""; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
 #export-modal label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; }
@@ -859,6 +861,17 @@ textarea { resize: vertical; }
   </div>
 </section>
 
+<div class="modal-backdrop" id="ai-disclosure-backdrop" hidden></div>
+<div id="ai-disclosure" data-testid="ai-disclosure" role="dialog" aria-modal="true"
+     aria-labelledby="ai-disclosure-title" hidden>
+  <div class="diff-head"><strong id="ai-disclosure-title">Sebelum AI membaca naskahmu</strong></div>
+  <p class="muted" id="ai-disclosure-body"></p>
+  <div class="form-actions">
+    <button class="ghost small" id="ai-disclosure-cancel">Batal</button>
+    <button class="primary small" id="ai-disclosure-ok" data-testid="ai-disclosure-ok">Saya mengerti, lanjutkan</button>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="export-backdrop" hidden></div>
 <div id="export-modal" data-testid="export-modal" hidden>
   <div class="diff-head"><strong>Ekspor / Terbitkan</strong>
@@ -920,6 +933,7 @@ textarea { resize: vertical; }
     crutchWords: [],
     refactor: { preview: null, signature: '', running: false },
     presence: null,
+    aiPending: null,
     proseSize: 18,
     proseLeading: '1.85',
     proseMeasure: '68ch'
@@ -1962,7 +1976,38 @@ textarea { resize: vertical; }
     return bagian.filter(Boolean).slice(0, 3);
   }
 
+
+  // M4.4: the relay reads prompt plaintext, which the E2EE badge does not cover.
+  // The first AI action in a project asks once and records the answer in
+  // `.ncw/workspace.json`, so it travels with the book instead of per browser.
+  function aiDisclosed() { return !!wsValue('ai_disclosure', false); }
+
+  function showAIDisclosure(pending) {
+    state.aiPending = pending || null;
+    $('ai-disclosure-title').textContent = t('ui.ai.blocked_title');
+    $('ai-disclosure-body').textContent = t('ui.ai.blocked_body');
+    $('ai-disclosure-cancel').textContent = t('ui.ai.cancel');
+    $('ai-disclosure-ok').textContent = t('ui.ai.blocked_ok');
+    $('ai-disclosure-backdrop').hidden = false;
+    $('ai-disclosure').hidden = false;
+    $('ai-disclosure-ok').focus();
+  }
+
+  function hideAIDisclosure() {
+    $('ai-disclosure').hidden = true;
+    $('ai-disclosure-backdrop').hidden = true;
+    state.aiPending = null;
+  }
+
+  function acceptAIDisclosure() {
+    wsSet('ai_disclosure', true);
+    var pending = state.aiPending;
+    hideAIDisclosure();
+    if (pending) runAI(pending);
+  }
+
   function runAI(mode) {
+    if (!aiDisclosed()) { showAIDisclosure(mode); return; }
     var sel = state.selection || selectionOffsets();
     if (!sel || !state.chapter) { toast(t('ui.ai.error'), 4000); return; }
     var instruksi = '';
@@ -2066,6 +2111,14 @@ textarea { resize: vertical; }
       }
       return pump();
     }).catch(function (e) {
+      if (e && e.data && e.data.error && e.data.error.kode === 'disclosure_ai') {
+        // The workspace on disk does not carry the record (fresh project, edited
+        // by hand, or a different machine): ask, then let the writer retry.
+        $('ai-diff-card').hidden = true;
+        state.ai = null;
+        showAIDisclosure(mode);
+        return;
+      }
       if (!state.ai) return;
       $('diff-proposal').value = t('ui.ai.error') + ': ' + e.message;
       $('diff-replace').disabled = true;
@@ -2086,6 +2139,15 @@ textarea { resize: vertical; }
       return state.ai.variants[state.ai.active] || '';
     }
     return state.ai.text;
+  }
+
+  if ($('ai-disclosure-ok')) {
+    $('ai-disclosure-ok').addEventListener('click', acceptAIDisclosure);
+    $('ai-disclosure-cancel').addEventListener('click', hideAIDisclosure);
+    $('ai-disclosure-backdrop').addEventListener('click', hideAIDisclosure);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !$('ai-disclosure').hidden) hideAIDisclosure();
+    });
   }
 
   function finishAI() {

@@ -910,5 +910,9 @@
   "writer.reply_unreadable": "Balasan LLM tidak bisa dibaca: {galat}",
   "writer.requesting": "Meminta draf Bab {bab} dari {model} …",
   "writer.retry_empty": "Balasan tanpa naskah (percobaan {i}/{n}); mencoba lagi …",
-  "writer.url_error": "Tidak bisa menghubungi {url}: {reason}"
+  "writer.url_error": "Tidak bisa menghubungi {url}: {reason}",
+  "ui.err.disclosure_ai": "Baca dan setujui pemberitahuan AI dulu: relay AI membaca teks naskahmu.",
+  "ui.ai.blocked_title": "Sebelum AI membaca naskahmu",
+  "ui.ai.blocked_body": "Sinkronisasi dan tautan pembaca terenkripsi end-to-end — server hanya menyimpan ciphertext. Relay AI adalah pengecualian: prompt yang kamu kirim berisi teks bab, jadi penyedia model membacanya.",
+  "ui.ai.blocked_ok": "Saya mengerti, lanjutkan"
 }

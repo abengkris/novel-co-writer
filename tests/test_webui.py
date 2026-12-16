@@ -1406,6 +1406,14 @@ class DesainKomponenTest(unittest.TestCase):
         self.assertIn("e.isComposing", self.html)
 
 
+def _baca_workspace(proyek):
+    """Isi `.ncw/workspace.json` (dict kosong bila belum ada)."""
+    f = Path(proyek) / ".ncw" / "workspace.json"
+    if not f.is_file():
+        return {}
+    return json.loads(f.read_text(encoding="utf-8") or "{}")
+
+
 class KatalogBahasaTest(unittest.TestCase):
     """Label UI dua bahasa harus ada di katalog pesan, bukan hardcode."""
 
@@ -1519,6 +1527,50 @@ class ApiBaruWebTest(unittest.TestCase):
                  "selected": "# B", "mode": "show"})
         self.assertEqual(status, 400)
         self.assertEqual(data["error"]["kode"], "kunci_llm")
+
+    def test_ai_menolak_sebelum_pemberitahuan_dibaca(self):
+        """M4.4: panggilan AI pertama ditolak sampai `ai_disclosure` tercatat.
+
+        Kuncinya sengaja ada (mock), supaya yang diuji adalah gerbang
+        pemberitahuan, bukan `kunci_llm`.
+        """
+        ada_kunci = {"key": "sk-uji", "base": "http://127.0.0.1:9", "model": "m",
+                     "timeout": 1}
+        badan = {"chapter": "bab-01", "start": 0, "end": 3,
+                 "selected": "# B", "mode": "show"}
+        with mock.patch.object(webui.writer, "konfigurasi", return_value=ada_kunci):
+            status, data = self.server.kirim("POST", "/api/ai/transform", badan)
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "disclosure_ai")
+
+        # Setelah dicatat lewat PUT /api/workspace, gerbangnya terbuka: permintaan
+        # lanjut ke penyedia (yang tidak ada di sini) sehingga gagalnya bukan lagi
+        # `disclosure_ai`.
+        status, _ = self.server.kirim("PUT", "/api/workspace",
+                                      {"workspace": {"ai_disclosure": True}})
+        self.assertEqual(status, 200)
+        self.assertTrue(_baca_workspace(self.proyek).get("ai_disclosure"))
+
+        # Setelah gerbangnya terbuka, permintaan berlanjut sebagai aliran SSE
+        # (penyedianya tidak ada di sini, jadi yang dibaca hanya bingkainya).
+        with mock.patch.object(webui.writer, "konfigurasi", return_value=ada_kunci):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self.server.port}/api/ai/transform",
+                data=json.dumps(badan).encode("utf-8"), method="POST")
+            req.add_header("Content-Type", "application/json")
+            req.add_header("Authorization", "Bearer " + self.server.token)
+            with urllib.request.urlopen(req, timeout=15) as r:
+                status, isi = r.status, r.read().decode("utf-8")
+        self.assertEqual(status, 200)
+        self.assertIn("codex_context", isi)
+
+    def test_workspace_membuang_kunci_pemberitahuan_yang_tak_dikenal(self):
+        status, data = self.server.kirim(
+            "PUT", "/api/workspace",
+            {"workspace": {"ai_disclosure": True, "bukan_kunci": "x"}})
+        self.assertEqual(status, 200)
+        self.assertEqual(data["workspace"].get("ai_disclosure"), True)
+        self.assertNotIn("bukan_kunci", data["workspace"])
 
     def test_detect_bahasa_indonesia_ditolak_jelas(self):
         status, data = self.server.kirim("POST", "/api/detect",

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.40.4 — 2026-12-16
+
+The AI notice is asked once per book, before the first AI call.
+
+- `POST /api/ai/transform` refuses with `disclosure_ai` until the project records
+  that the writer has read the notice, and `ui.err.disclosure_ai` says what to do.
+  The record is `ai_disclosure` in `.ncw/workspace.json`, so it travels with the
+  folder rather than living in one browser's localStorage.
+- Configuration is checked first: a project with no `LLM_API_KEY` still answers
+  `kunci_llm`, because accepting a notice only to then be told the key is missing
+  is two refusals for one fix.
+- The Web UI shows the modal with the honest wording (`Sync & Share` stay E2EE, the
+  relay reads prompt plaintext), remembers the answer, and replays the action that
+  opened it; a server refusal from a workspace without the flag opens the same modal
+  and retries after the writer accepts.
+
 ## 2.40.3 — 2026-12-15
 
 Modern web platform instead of hand-rolled code in the Web UI.

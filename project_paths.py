@@ -69,7 +69,7 @@ def data_share_dirs():
 WORKSPACE_KEYS = (
     "theme", "font", "prose_size", "prose_leading", "prose_measure",
     "typewriter", "diction_check", "binder_collapsed", "active_chapter",
-    "active_scene", "ignored_findings",
+    "active_scene", "ignored_findings", "ai_disclosure",
 )
 
 

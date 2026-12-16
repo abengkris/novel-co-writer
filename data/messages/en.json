@@ -910,5 +910,9 @@
   "writer.reply_unreadable": "The LLM reply could not be read: {galat}",
   "writer.requesting": "Requesting a draft of Chapter {bab} from {model} …",
   "writer.retry_empty": "Empty reply (attempt {i}/{n}); retrying …",
-  "writer.url_error": "Cannot reach {url}: {reason}"
+  "writer.url_error": "Cannot reach {url}: {reason}",
+  "ui.err.disclosure_ai": "Read and accept the AI notice first: the AI relay reads your chapter text.",
+  "ui.ai.blocked_title": "Before AI reads your text",
+  "ui.ai.blocked_body": "Sync and beta-reader links are end-to-end encrypted — the server only stores ciphertext. The AI relay is the exception: the prompt you send carries chapter text, so the model provider reads it.",
+  "ui.ai.blocked_ok": "I understand, continue"
 }

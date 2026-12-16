@@ -2632,6 +2632,15 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                                             "isi": content, "words": len(content.split())})
                 if jalur == "/api/ai/transform":
                     data = self._badan()
+                    # Configuration first, then the notice: answering "accept the
+                    # notice" only to then hear "no key" is two refusals for one fix.
+                    if not writer.konfigurasi(self.akar, include_project=False)["key"]:
+                        raise GalatAPI(400, "kunci_llm")
+                    # M4.4: the first call in a project is refused until the client
+                    # has recorded that the managed relay reads prompt plaintext.
+                    # Recorded in `.ncw/workspace.json` so it travels with the book.
+                    if not _workspace_raw(self.akar).get("ai_disclosure"):
+                        raise GalatAPI(400, "disclosure_ai")
                     chat, konf, codex_ctx = _ai_chat(self.akar, data)
                     def aliran():
                         yield {"event": "codex_context", "type": "codex_context",
