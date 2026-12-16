@@ -115,7 +115,8 @@ class TataLetakBaruTest(unittest.TestCase):
         # State workspace kini persist di server, bukan hanya localStorage per
         # konteks. Reset agar tiap tes mulai dari awal (bab-01 berisi 'Arum'),
         # seperti isolasi localStorage lama.
-        (self.proyek / ".ncw" / "workspace.json").write_text("{}", encoding="utf-8")
+        (self.proyek / ".ncw" / "workspace.json").write_text(
+            '{"ai_disclosure": true}', encoding="utf-8")
 
     def buka(self, viewport, ponsel=False):
         konteks = self.browser.new_context(
@@ -312,6 +313,50 @@ class TataLetakBaruTest(unittest.TestCase):
         halaman.wait_for_function(
             "() => document.querySelector('#editor-textarea').value.includes('Kalimat baru')",
             timeout=10000)
+        self.assertEqual(galat, [])
+
+
+    def test_mobile_pemberitahuan_ai_sekali(self):
+        """M4.4: panggilan AI pertama memunculkan pemberitahuan, bukan diff card."""
+        (self.proyek / ".ncw" / "workspace.json").write_text("{}", encoding="utf-8")
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " t.focus(); t.setSelectionRange(0, 65); }")
+        halaman.dispatch_event("#editor-textarea", "mouseup")
+        halaman.wait_for_selector("#ai-toolbar", state="visible", timeout=5000)
+        halaman.click('#ai-toolbar button[data-mode="sensory"]')
+
+        halaman.wait_for_selector("#ai-disclosure", state="visible", timeout=5000)
+        self.assertIn("Relay AI", halaman.inner_text("#ai-disclosure-body"))
+        self.assertTrue(halaman.is_hidden("#ai-diff-card"))
+
+        # Batal: tidak ada panggilan, tidak ada catatan.
+        halaman.click("#ai-disclosure-cancel")
+        self.assertTrue(halaman.is_hidden("#ai-disclosure"))
+        self.assertTrue(halaman.is_hidden("#ai-diff-card"))
+        self.assertNotIn("ai_disclosure", (self.proyek / ".ncw" / "workspace.json")
+                         .read_text(encoding="utf-8"))
+
+        # Setuju: dicatat, dan aksi yang tertunda dijalankan ulang.
+        halaman.route(
+            "**/api/ai/transform",
+            lambda route: route.fulfill(
+                status=200, headers={"Content-Type": "text/event-stream"},
+                body='data: {"type":"start"}\n\n'
+                     'data: {"type":"token","text":"Pagi itu hujan."}\n\n'
+                     'data: {"type":"done"}\n\n'))
+        halaman.dispatch_event("#editor-textarea", "mouseup")
+        halaman.wait_for_selector("#ai-toolbar", state="visible", timeout=5000)
+        halaman.click('#ai-toolbar button[data-mode="sensory"]')
+        halaman.wait_for_selector("#ai-disclosure", state="visible", timeout=5000)
+        halaman.click("#ai-disclosure-ok")
+
+        halaman.wait_for_function(
+            "() => document.querySelector('#diff-proposal').value.includes('hujan')",
+            timeout=8000)
+        ws = json.loads((self.proyek / ".ncw" / "workspace.json").read_text(encoding="utf-8"))
+        self.assertTrue(ws.get("ai_disclosure"))
         self.assertEqual(galat, [])
 
     def test_desktop_codex_underline_dan_peek(self):

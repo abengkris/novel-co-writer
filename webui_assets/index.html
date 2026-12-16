@@ -999,7 +999,8 @@ textarea { resize: vertical; }
   var wsSeq = 0;            // urutan PUT terakhir yang dikirim
   var WS_KEYS = ['theme', 'font', 'prose_size', 'prose_leading', 'prose_measure',
                  'typewriter', 'diction_check', 'binder_collapsed',
-                 'active_chapter', 'active_scene', 'ignored_findings'];
+                 'active_chapter', 'active_scene', 'ignored_findings',
+                 'ai_disclosure'];
 
   function wsValue(kunci, bawaan) {
     return Object.prototype.hasOwnProperty.call(WS, kunci) ? WS[kunci] : bawaan;
@@ -1022,7 +1023,7 @@ textarea { resize: vertical; }
       if (Object.prototype.hasOwnProperty.call(WS, k)) salinan[k] = WS[k];
     });
     var seq = ++wsSeq;
-    api('/api/workspace', { method: 'PUT', body: { workspace: salinan } })
+    return api('/api/workspace', { method: 'PUT', body: { workspace: salinan } })
       .catch(function () { /* offline: localStorage sudah menyimpan salinan */ })
       .then(function () { if (seq !== wsSeq) return; });
   }
@@ -1982,7 +1983,19 @@ textarea { resize: vertical; }
   // `.ncw/workspace.json`, so it travels with the book instead of per browser.
   function aiDisclosed() { return !!wsValue('ai_disclosure', false); }
 
+  function bindAIDisclosureOnce() {
+    if (bindAIDisclosureOnce.done) return;
+    bindAIDisclosureOnce.done = true;
+    $('ai-disclosure-ok').addEventListener('click', acceptAIDisclosure);
+    $('ai-disclosure-cancel').addEventListener('click', hideAIDisclosure);
+    $('ai-disclosure-backdrop').addEventListener('click', hideAIDisclosure);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !$('ai-disclosure').hidden) hideAIDisclosure();
+    });
+  }
+
   function showAIDisclosure(pending) {
+    bindAIDisclosureOnce();
     state.aiPending = pending || null;
     $('ai-disclosure-title').textContent = t('ui.ai.blocked_title');
     $('ai-disclosure-body').textContent = t('ui.ai.blocked_body');
@@ -2003,7 +2016,9 @@ textarea { resize: vertical; }
     wsSet('ai_disclosure', true);
     var pending = state.aiPending;
     hideAIDisclosure();
-    if (pending) runAI(pending);
+    // Retrying before the PUT lands would be refused again: the gate reads the
+    // workspace from disk, not from this tab's memory.
+    Promise.resolve(wsFlush()).then(function () { if (pending) runAI(pending); });
   }
 
   function runAI(mode) {
@@ -2067,7 +2082,10 @@ textarea { resize: vertical; }
       method: 'POST', headers: headers, body: JSON.stringify(badan)
     }).then(function (res) {
       if (!res.ok) return res.json().then(function (d) {
-        throw new Error((d.error && d.error.pesan) || ('HTTP ' + res.status));
+        var err = new Error((d.error && d.error.pesan) || ('HTTP ' + res.status));
+        err.status = res.status;
+        err.kode = (d.error && d.error.kode) || '';
+        throw err;
       });
       var reader = res.body.getReader();
       var dec = new TextDecoder();
@@ -2111,7 +2129,7 @@ textarea { resize: vertical; }
       }
       return pump();
     }).catch(function (e) {
-      if (e && e.data && e.data.error && e.data.error.kode === 'disclosure_ai') {
+      if (e && e.kode === 'disclosure_ai') {
         // The workspace on disk does not carry the record (fresh project, edited
         // by hand, or a different machine): ask, then let the writer retry.
         $('ai-diff-card').hidden = true;
@@ -2139,15 +2157,6 @@ textarea { resize: vertical; }
       return state.ai.variants[state.ai.active] || '';
     }
     return state.ai.text;
-  }
-
-  if ($('ai-disclosure-ok')) {
-    $('ai-disclosure-ok').addEventListener('click', acceptAIDisclosure);
-    $('ai-disclosure-cancel').addEventListener('click', hideAIDisclosure);
-    $('ai-disclosure-backdrop').addEventListener('click', hideAIDisclosure);
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !$('ai-disclosure').hidden) hideAIDisclosure();
-    });
   }
 
   function finishAI() {

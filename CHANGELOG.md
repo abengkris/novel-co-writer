@@ -15,6 +15,9 @@ The AI notice is asked once per book, before the first AI call.
   relay reads prompt plaintext), remembers the answer, and replays the action that
   opened it; a server refusal from a workspace without the flag opens the same modal
   and retries after the writer accepts.
+- The Web UI keeps `ai_disclosure` in the workspace keys it flushes; without that
+  the answer stayed in this tab only and the gate refused the retry. `wsFlush()`
+  now returns its promise, so accepting saves before the retry.
 
 ## 2.40.3 — 2026-12-15
 
