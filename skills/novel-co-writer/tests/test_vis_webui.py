@@ -381,8 +381,11 @@ class TataLetakBaruTest(unittest.TestCase):
         }""")
         self.assertEqual(halaman.evaluate("window.NCWStorage.name()"), "uji-seam")
 
-        # Ganti tema: wsFlush mengirim PUT /api/workspace lewat adapter.
-        halaman.click('#theme-switch button[data-theme="dark"]')
+        # Ganti tema: wsFlush mengirim PUT /api/workspace lewat adapter. Temanya
+        # ada di popover yang tertutup, jadi diklik lewat DOM seperti pengguna
+        # membukanya lebih dulu — yang diuji di sini seam-nya, bukan popover.
+        halaman.evaluate(
+            '''() => document.querySelector("#theme-switch button[data-theme='dark']").click()''')
         halaman.wait_for_function(
             "() => window.__panggilan.some(function (p) "
             "{ return p.indexOf('/api/workspace') === 0; })", timeout=5000)
