@@ -1006,6 +1006,9 @@ textarea { resize: vertical; }
     return fetch(path, _initDari(opts));
   };
 
+  // An adapter may be installed by the surrounding page before this script runs
+  // (`window.__ncwAdapter`): an iframe embedding the editor has no other way in,
+  // because the context has a separate `window`. Same duck-typed contract.
   var NCWStorage = (function () {
     var adapter = new LocalServerAdapter();
     return {
@@ -1015,6 +1018,7 @@ textarea { resize: vertical; }
         }
         adapter = next;
       },
+      hasAdapter: function () { return !(adapter instanceof LocalServerAdapter); },
       getAdapter: function () { return adapter; },
       name: function () { return (adapter.name && adapter.name()) || 'custom'; },
       request: function (path, opts) { return adapter.request(path, opts); },
@@ -1027,6 +1031,14 @@ textarea { resize: vertical; }
     };
   })();
   window.NCWStorage = NCWStorage;
+  // The host page installs its adapter after this script has parsed (inline or
+  // `DOMContentLoaded`), so this is a getter rather than a one-time read: `boot()`
+  // runs on `DOMContentLoaded` and asks the getter then.
+  try {
+    if (window.__ncwAdapter) NCWStorage.setAdapter(window.__ncwAdapter);
+  } catch (e) {
+    toast(e.message, 6000);
+  }
 
   function api(path, opts) { return NCWStorage.request(path, opts); }
 

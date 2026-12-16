@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.42.0 — 2026-12-16
+
+An embedding page can install its own storage adapter.
+
+- `window.__ncwAdapter` is read when the script writes `NCWStorage`, so a page that
+  embeds the editor in an iframe — the cloud PWA — can hand in its adapter without
+  patching the editor. The editor and its host are separate `window`s; a function
+  call across them is not possible, a property set before `DOMContentLoaded` is.
+- `NCWStorage.hasAdapter()` reports whether a non-default adapter is installed, which
+  is what the PWA asserts instead of trusting a promise it cannot observe.
+- Anything wrong with the injected object surfaces as a toast from the existing
+  `setAdapter` validation, not as a silent fallback to the local server.
+
 ## 2.41.0 — 2026-12-16
 
 `window.NCWStorage`: one seam between the UI and the local server.

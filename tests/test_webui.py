@@ -1384,6 +1384,14 @@ class DesainKomponenTest(unittest.TestCase):
         # Aksi AI juga harus lewat seam, bukan fetch sendiri.
         self.assertIn("NCWStorage.stream('/api/ai/transform'", self.html)
 
+    def test_adapter_bisa_dipasang_dari_halaman_induk(self):
+        """2.42.0: iframe induk memasang adapter lewat `window.__ncwAdapter`."""
+        self.assertIn("window.__ncwAdapter", self.html)
+        self.assertIn("hasAdapter: function ()", self.html)
+        # Dipasang lewat satu titik, bukan tersebar di beberapa tempat.
+        self.assertIn("if (window.__ncwAdapter)", self.html)
+        self.assertIn("NCWStorage.setAdapter(window.__ncwAdapter)", self.html)
+
     def test_modal_ekspor(self):
         for tanda in ('id="export-modal"', 'id="export-format"', 'id="export-generate"',
                       'id="export-font"', 'id="export-validate"'):
