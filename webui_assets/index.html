@@ -961,31 +961,74 @@ textarea { resize: vertical; }
     toast._t = setTimeout(function () { el.hidden = true; }, ms || 3200);
   }
 
-  function api(path, opts) {
+  // ------------------------------------------------------------ storage seam
+  // M6.1 / BLUEPRINT §5.6: everything that leaves the UI goes through
+  // `window.NCWStorage`. The default adapter talks to the local python server over
+  // `/api/*`; the cloud PWA swaps in one backed by IndexedDB that syncs later. The
+  // contract is deliberately tiny, and nothing above it may assume a URL:
+  //   name()              -> string, shown by the desktop-features banner
+  //   request(path, opts) -> Promise<json>, rejects with {kode, status, data}
+  //   stream(path, opts)  -> Promise<Response>, for SSE bodies that must stay raw
+  function _initDari(opts) {
     opts = opts || {};
     var cfg = { method: opts.method || 'GET', headers: {} };
     if (opts.body !== undefined) {
       cfg.body = JSON.stringify(opts.body);
       cfg.headers['Content-Type'] = 'application/json';
     }
+    // A token rides on mutating calls only, same as before the seam existed.
     if (opts.method && opts.method !== 'GET') {
       var tok = LS.getItem('ncw.token');
       if (tok) cfg.headers['Authorization'] = 'Bearer ' + tok;
     }
-    return fetch(path, cfg).then(function (r) {
+    return cfg;
+  }
+
+  function LocalServerAdapter() {}
+  LocalServerAdapter.prototype.name = function () { return 'local-server'; };
+  LocalServerAdapter.prototype.request = function (path, opts) {
+    return fetch(path, _initDari(opts)).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (!r.ok) {
           var pesan = (data.error && data.error.pesan) ||
             (data.error && data.error.kode) || ('HTTP ' + r.status);
           var err = new Error(pesan);
           err.status = r.status;
+          err.kode = (data.error && data.error.kode) || '';
           err.data = data;
           throw err;
         }
         return data;
       });
     });
-  }
+  };
+  LocalServerAdapter.prototype.stream = function (path, opts) {
+    return fetch(path, _initDari(opts));
+  };
+
+  var NCWStorage = (function () {
+    var adapter = new LocalServerAdapter();
+    return {
+      setAdapter: function (next) {
+        if (!next || typeof next.request !== 'function') {
+          throw new Error('adapter must implement request()');
+        }
+        adapter = next;
+      },
+      getAdapter: function () { return adapter; },
+      name: function () { return (adapter.name && adapter.name()) || 'custom'; },
+      request: function (path, opts) { return adapter.request(path, opts); },
+      stream: function (path, opts) {
+        if (typeof adapter.stream !== 'function') {
+          return Promise.reject(new Error('adapter has no stream(): ' + NCWStorage.name()));
+        }
+        return adapter.stream(path, opts);
+      },
+    };
+  })();
+  window.NCWStorage = NCWStorage;
+
+  function api(path, opts) { return NCWStorage.request(path, opts); }
 
   function persist(k, v) { try { LS.setItem('ncw.' + k, v); } catch (e) {} }
   function restored(k, d) { try { return LS.getItem('ncw.' + k) || d; } catch (e) { return d; } }
@@ -2075,12 +2118,8 @@ textarea { resize: vertical; }
       chapter: state.chapter.id, start: sel.start, end: sel.end,
       selected: sel.text, mode: mode, instruction: instruksi
     };
-    var tok = LS.getItem('ncw.token');
-    var headers = { 'Content-Type': 'application/json' };
-    if (tok) headers['Authorization'] = 'Bearer ' + tok;
-    fetch('/api/ai/transform', {
-      method: 'POST', headers: headers, body: JSON.stringify(badan)
-    }).then(function (res) {
+    NCWStorage.stream('/api/ai/transform', { method: 'POST', body: badan })
+      .then(function (res) {
       if (!res.ok) return res.json().then(function (d) {
         var err = new Error((d.error && d.error.pesan) || ('HTTP ' + res.status));
         err.status = res.status;

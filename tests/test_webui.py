@@ -1367,6 +1367,23 @@ class DesainKomponenTest(unittest.TestCase):
         self.assertIn("codex_context", self.html)
         self.assertIn("diff-insert-phrase", self.html)
 
+    def test_seam_storage_hanya_adapter_yang_memanggil_fetch(self):
+        """M6.1: semua akses data lewat `window.NCWStorage`.
+
+        Kalau satu `fetch()` lolos di luar adapter, PWA akan memakai jalur itu
+        dan adapter cloud tidak pernah terpakai — jadi jumlahnya dikunci.
+        """
+        self.assertIn("window.NCWStorage = NCWStorage", self.html)
+        self.assertIn("LocalServerAdapter.prototype.request", self.html)
+        self.assertIn("LocalServerAdapter.prototype.stream", self.html)
+        self.assertIn("return 'local-server';", self.html)
+        self.assertEqual(self.html.count("fetch("), 2,
+                         "hanya LocalServerAdapter yang boleh memanggil fetch()")
+        self.assertIn("function api(path, opts) { return NCWStorage.request(path, opts); }",
+                      self.html)
+        # Aksi AI juga harus lewat seam, bukan fetch sendiri.
+        self.assertIn("NCWStorage.stream('/api/ai/transform'", self.html)
+
     def test_modal_ekspor(self):
         for tanda in ('id="export-modal"', 'id="export-format"', 'id="export-generate"',
                       'id="export-font"', 'id="export-validate"'):

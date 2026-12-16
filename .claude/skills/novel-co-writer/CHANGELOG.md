@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.41.0 — 2026-12-16
+
+`window.NCWStorage`: one seam between the UI and the local server.
+
+- Everything the editor sends now goes through an adapter object instead of a naked
+  `fetch()`: `request(path, opts)` for JSON, `stream(path, opts)` for the SSE body
+  that must stay unparsed, and `name()` for the banner the cloud build will show.
+  The default `LocalServerAdapter` is the old `api()` body moved, unchanged —
+  same bearer token on mutating calls, same `{kode, status, data}` error shape.
+- `fetch(` appears exactly twice in `index.html`, both inside that adapter, and a
+  test pins the count: a stray call outside the seam would silently bypass the cloud
+  adapter later.
+- The AI transform used to build its own headers and call `fetch` directly; it now
+  uses `NCWStorage.stream`, so the PWA can implement streaming without patching the
+  editor.
+- `api()` is a one-line delegation, so the 27 existing call sites are untouched.
+
+This is the seam the cloud PWA needs (M6.1 in the ncw-cloud roadmap); nothing about
+local behaviour changes, and the visual harness still passes unchanged.
+
 ## 2.40.4 — 2026-12-16
 
 The AI notice is asked once per book, before the first AI call.

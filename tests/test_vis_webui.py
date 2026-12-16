@@ -359,6 +359,47 @@ class TataLetakBaruTest(unittest.TestCase):
         self.assertTrue(ws.get("ai_disclosure"))
         self.assertEqual(galat, [])
 
+    def test_desktop_seam_storage_bisa_diganti(self):
+        """M6.1: adapter penyimpanan bisa diganti, dan UI ikut lewat adapter itu."""
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        self.assertEqual(halaman.evaluate("window.NCWStorage.name()"), "local-server")
+
+        halaman.evaluate("""() => {
+          window.__panggilan = [];
+          window.NCWStorage.setAdapter({
+            name: function () { return 'uji-seam'; },
+            request: function (path, opts) {
+              window.__panggilan.push(path + ' ' + ((opts && opts.method) || 'GET'));
+              return Promise.resolve({ ok: true });
+            },
+            stream: function (path) {
+              window.__panggilan.push('stream ' + path);
+              return Promise.resolve({ ok: false, json: function () {
+                return Promise.resolve({ error: { kode: 'uji', pesan: 'uji' } }); } });
+            }
+          });
+        }""")
+        self.assertEqual(halaman.evaluate("window.NCWStorage.name()"), "uji-seam")
+
+        # Ganti tema: wsFlush mengirim PUT /api/workspace lewat adapter.
+        halaman.click('#theme-switch button[data-theme="dark"]')
+        halaman.wait_for_function(
+            "() => window.__panggilan.some(function (p) "
+            "{ return p.indexOf('/api/workspace') === 0; })", timeout=5000)
+
+        # Aksi AI memakai stream(), bukan request(): badan SSE harus tetap mentah.
+        halaman.evaluate(
+            "() => { const t = document.querySelector('#editor-textarea');"
+            " t.focus(); t.setSelectionRange(0, 65); }")
+        halaman.dispatch_event("#editor-textarea", "mouseup")
+        halaman.wait_for_selector("#ai-toolbar", state="visible", timeout=5000)
+        halaman.click('#ai-toolbar button[data-mode="sensory"]')
+        halaman.wait_for_function(
+            "() => window.__panggilan.some(function (p) "
+            "{ return p.indexOf('stream /api/ai/transform') === 0; })", timeout=5000)
+
+        self.assertEqual(galat, [])
+
     def test_desktop_codex_underline_dan_peek(self):
         halaman, _ = self.buka({"width": 1280, "height": 900})
         jumlah = halaman.locator("#editor-backdrop mark.codex-underline").count()
