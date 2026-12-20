@@ -36,56 +36,56 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | R-006 | Remove duplicated timeline logic | P0 | S | — | done |
 | R-007 | Documentation and roadmap integrity | P0 | M | R-002…R-006 | done |
 
-### Phase 1 — Author workflow (W)
+### Phase 1 — Core writer workflow (W)
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| W-001 | Structured editorial review | P1 | L | R-007 | not started |
-| W-002 | Continuity engine and CLI | P1 | L | W-001 | not started |
-| W-003 | Guided onboarding | P1 | M | R-007 | not started |
-| W-004 | Unified story intelligence | P1 | L | W-001, W-002 | not started |
-| W-005 | Publishing workflow | P1 | M | W-001 | not started |
+| W-001 | Structured editorial review | P1 | L | R-001, R-003 | not started |
+| W-002 | Shared continuity engine and CLI | P1 | L | R-003, R-006 | not started |
+| W-003 | Guided onboarding | P1 | L | R-007 | not started |
+| W-004 | Unified story intelligence integration | P1 | XL | W-001, W-002 | not started |
+| W-005 | Publishing and finalization workflow | P2 | M | W-001, W-003 | not started |
 
-### Phase 2 — Evaluation (E)
-
-| ID | Title | Priority | Complexity | Depends on | Status |
-|---|---|---|---|---|---|
-| E-001 | Benchmark corpus | P2 | M | R-001 | not started |
-| E-002 | Metrics | P2 | M | E-001 | not started |
-| E-003 | Finding quality contract | P2 | M | E-002 | not started |
-
-### Phase 3 — Literary intelligence (L)
+### Phase 2 — Literary evaluation foundation (E)
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| L-001 | Character arc tracking | P3 | L | W-002 | not started |
-| L-002 | Theme and motif analysis | P3 | L | W-002 | not started |
-| L-003 | Pacing and tension curves | P3 | M | E-002 | not started |
-| L-004 | Dialogue attribution and voice | P3 | L | W-002 | not started |
-| L-005 | Scene goal/conflict/outcome audit | P3 | M | W-001 | not started |
-| L-006 | Revision impact analysis | P3 | L | W-002 | not started |
+| E-001 | Literary benchmark corpus | P1 | XL | R-003 | not started |
+| E-002 | Evaluation metrics | P1 | L | E-001 | not started |
+| E-003 | Finding quality and evidence contract | P1 | M | W-001, E-001 | not started |
 
-### Phase 4 — AI assistance (A)
+### Phase 3 — Literary analysis (L)
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| A-001 | Provider abstraction and budgets | P4 | L | — | not started |
-| A-002 | Grounded suggestions | P4 | L | A-001, W-001 | not started |
-| A-003 | Author-controlled revision loop | P4 | L | A-002 | not started |
-| A-004 | Prompt/context transparency | P4 | M | A-001 | not started |
-| A-005 | AI safety and refusal tests | P4 | M | A-001 | not started |
-| A-006 | Evaluation of AI output | P4 | M | E-003, A-001 | not started |
+| L-001 | Character arc engine | P1 | XL | W-004, E-001, E-003 | not started |
+| L-002 | Dialogue and subtext analyzer | P1 | XL | W-004, E-001, E-003 | not started |
+| L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | not started |
+| L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | not started |
+| L-005 | Voice profile and drift analyzer | P2 | XL | W-004, E-001, E-003 | not started |
+| L-006 | Emotional arc mapping | P2 | XL | L-001, L-003, E-001, E-003 | not started |
 
-### Phase 5 — Experience (U)
+### Phase 4 — AI editorial assistance (A)
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| U-001 | Web UI editorial workflow | P5 | L | W-001 | not started |
-| U-002 | Accessibility audit | P5 | M | U-001 | not started |
-| U-003 | Unified language behavior | P5 | M | R-007 | not started |
-| U-004 | Performance for long manuscripts | P5 | M | R-001 | not started |
-| U-005 | Import/export interoperability | P5 | M | W-005 | not started |
-| U-006 | Offline and sync honesty | P5 | M | R-005 | not started |
+| A-001 | Structured revision lifecycle | P1 | XL | W-001, W-004, E-003 | not started |
+| A-002 | Context retrieval and conflict detection | P1 | XL | W-004, A-001 | not started |
+| A-003 | Token estimation | P2 | M | A-002 | not started |
+| A-004 | Retry and provider resilience | P1 | L | A-001 | not started |
+| A-005 | Cost and usage observability | P2 | M | A-003, A-004 | not started |
+| A-006 | AI editorial quality evaluation | P1 | XL | E-002, L-001, L-002 | not started |
+
+### Phase 5 — Writer experience (U)
+
+| ID | Title | Priority | Complexity | Depends on | Status |
+|---|---|---|---|---|---|
+| U-001 | Mobile navigation | P2 | M | R-001 | not started |
+| U-002 | Accessibility | P2 | L | U-001 | not started |
+| U-003 | Unified language behavior | P2 | M | R-007 | not started |
+| U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | not started |
+| U-005 | Publishing quality improvements | P2 | M | W-005 | not started |
+| U-006 | Unified writer dashboard | P2 | XL | W-004, L-001, L-003 | not started |
 
 ## Phase 0 task detail
 

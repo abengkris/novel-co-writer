@@ -18,56 +18,56 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | R-006 Timeline dedupe | done | `TimelineUpToTest` 2 tests OK; `novel context` uses `writer.timeline_up_to` | `feat/roadmap-phase-0-reliability` |
 | R-007 Docs and roadmap | done | `test_docs.py` 3 tests OK; `test_roadmap.py`, `test_help_bahasa.py` OK | `feat/roadmap-phase-0-reliability` |
 
-## Phase 1 — Author workflow
+## Phase 1 — Core writer workflow
 
 | Task | Status |
 |---|---|
 | W-001 Structured editorial review | not started |
-| W-002 Continuity engine and CLI | not started |
+| W-002 Shared continuity engine and CLI | not started |
 | W-003 Guided onboarding | not started |
-| W-004 Unified story intelligence | not started |
-| W-005 Publishing workflow | not started |
+| W-004 Unified story intelligence integration | not started |
+| W-005 Publishing and finalization workflow | not started |
 
-## Phase 2 — Evaluation
-
-| Task | Status |
-|---|---|
-| E-001 Benchmark corpus | not started |
-| E-002 Metrics | not started |
-| E-003 Finding quality contract | not started |
-
-## Phase 3 — Literary intelligence
+## Phase 2 — Literary evaluation foundation
 
 | Task | Status |
 |---|---|
-| L-001 Character arc tracking | not started |
-| L-002 Theme and motif analysis | not started |
-| L-003 Pacing and tension curves | not started |
-| L-004 Dialogue attribution and voice | not started |
-| L-005 Scene goal/conflict/outcome audit | not started |
-| L-006 Revision impact analysis | not started |
+| E-001 Literary benchmark corpus | not started |
+| E-002 Evaluation metrics | not started |
+| E-003 Finding quality and evidence contract | not started |
 
-## Phase 4 — AI assistance
+## Phase 3 — Literary analysis
 
 | Task | Status |
 |---|---|
-| A-001 Provider abstraction and budgets | not started |
-| A-002 Grounded suggestions | not started |
-| A-003 Author-controlled revision loop | not started |
-| A-004 Prompt/context transparency | not started |
-| A-005 AI safety and refusal tests | not started |
-| A-006 Evaluation of AI output | not started |
+| L-001 Character arc engine | not started |
+| L-002 Dialogue and subtext analyzer | not started |
+| L-003 Scene effectiveness analyzer | not started |
+| L-004 Deterministic timeline and continuity | not started |
+| L-005 Voice profile and drift analyzer | not started |
+| L-006 Emotional arc mapping | not started |
 
-## Phase 5 — Experience
+## Phase 4 — AI editorial assistance
 
 | Task | Status |
 |---|---|
-| U-001 Web UI editorial workflow | not started |
-| U-002 Accessibility audit | not started |
+| A-001 Structured revision lifecycle | not started |
+| A-002 Context retrieval and conflict detection | not started |
+| A-003 Token estimation | not started |
+| A-004 Retry and provider resilience | not started |
+| A-005 Cost and usage observability | not started |
+| A-006 AI editorial quality evaluation | not started |
+
+## Phase 5 — Writer experience
+
+| Task | Status |
+|---|---|
+| U-001 Mobile navigation | not started |
+| U-002 Accessibility | not started |
 | U-003 Unified language behavior | not started |
-| U-004 Performance for long manuscripts | not started |
-| U-005 Import/export interoperability | not started |
-| U-006 Offline and sync honesty | not started |
+| U-004 Performance and progress feedback | not started |
+| U-005 Publishing quality improvements | not started |
+| U-006 Unified writer dashboard | not started |
 
 ## Test inventory (baseline + additions)
 
