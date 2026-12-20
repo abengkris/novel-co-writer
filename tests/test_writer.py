@@ -974,5 +974,25 @@ class AuditKontinuitasTest(unittest.TestCase):
             srv.shutdown(); srv.server_close()
 
 
+class TimelineUpToTest(unittest.TestCase):
+    """Shared timeline slice used by `novel context` and the audit context."""
+
+    def test_keeps_lines_up_to_the_chapter(self):
+        teks = ("Sebelum Bab 1 — awal\nBab 1 — hujan\nBab 2 — pasar\n"
+                "Bab 10 — akhir")
+        self.assertEqual(writer.timeline_up_to(teks, 2),
+                         "Sebelum Bab 1 — awal\nBab 1 — hujan\nBab 2 — pasar")
+
+    def test_boundaries_and_malformed_input(self):
+        self.assertEqual(writer.timeline_up_to(None, 3), "")
+        self.assertEqual(writer.timeline_up_to("", 1), "")
+        self.assertEqual(writer.timeline_up_to("tanpa nomor bab", 1),
+                         "tanpa nomor bab")
+        self.assertEqual(writer.timeline_up_to("Bab 9 — nanti", 1), "")
+        # A numeric string is compared as a number, not as text.
+        self.assertEqual(writer.timeline_up_to("Bab 2 — x", "3"), "Bab 2 — x")
+        self.assertEqual(writer.timeline_up_to("Bab 10 — x", "9"), "")
+
+
 if __name__ == "__main__":
     unittest.main()
