@@ -7,6 +7,7 @@ Hanya memakai standard library, jadi jalan tanpa instalasi tambahan.
 
 import ast
 import errno
+import hashlib
 import json
 import os
 import re
@@ -2423,6 +2424,77 @@ class StoryTest(unittest.TestCase):
         index = story.story_index(self.proyek)
         self.assertEqual(len(index["timeline"]), 60)
         self.assertEqual(len(index["scenes"]), 60)
+
+
+class FinalisasiTest(unittest.TestCase):
+    """novel finalize: penghalang vs peringatan, snapshot, ekspor tanpa ubah naskah."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-fin-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "Siap",
+                          "--author", "Uji"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Hujan\n\n" + ("Arum menutup warung lalu pulang. " * 20) + "\n",
+            encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _hash(self, rel):
+        return hashlib.sha256((self.proyek / rel).read_bytes()).hexdigest()
+
+    def _laporan(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "finalize",
+                                         "--no-export", "--json"])
+        return kode, json.loads(keluar), keluar + galat
+
+    def test_metadata_kosong_menghalangi_tanpa_menulis(self):
+        jalur = self.proyek / ".ncw" / "project.json"
+        data = json.loads(jalur.read_text(encoding="utf-8"))
+        data["title"] = ""
+        jalur.write_text(json.dumps(data), encoding="utf-8")
+        kode, laporan, _ = self._laporan()
+        self.assertEqual(kode, 1)
+        self.assertFalse(laporan["ready"])
+        self.assertIn("metadata", [b["code"] for b in laporan["blocking"]])
+        self.assertFalse((self.proyek / "revisions").exists())
+        self.assertFalse((self.proyek / "output" / "buku.md").exists())
+
+    def test_bab_bolong_dan_nomor_salah_menghalangi(self):
+        (self.proyek / "chapters" / "bab-03.md").write_text(
+            "# Bab 3 — Lanjut\n\nIsi bab tiga.\n", encoding="utf-8")
+        (self.proyek / "chapters" / "bab-04.md").write_text(
+            "# Bab 9 — Salah\n\nIsi bab empat.\n", encoding="utf-8")
+        kode, laporan, _ = self._laporan()
+        self.assertEqual(kode, 1)
+        kode_masalah = [b["code"] for b in laporan["blocking"]]
+        self.assertIn("chapter_gap", kode_masalah)
+        self.assertIn("finding", kode_masalah)
+        self.assertIn("bab-02", " ".join(b["detail"] for b in laporan["blocking"]
+                                         if b["code"] == "chapter_gap"))
+
+    def test_siap_lalu_ekspor_snapshot_dan_naskah_utuh(self):
+        if not shutil.which("pandoc"):
+            self.skipTest("pandoc tidak terpasang")
+        sebelum = self._hash("chapters/bab-01.md")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "finalize"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertEqual(self._hash("chapters/bab-01.md"), sebelum)
+        for nama in ("buku.md", "buku.docx", "buku.epub"):
+            self.assertTrue((self.proyek / "output" / nama).is_file(), nama)
+        cadangan = [p for p in (self.proyek / "revisions").iterdir() if p.is_dir()]
+        self.assertEqual(len(cadangan), 1)
+        self.assertIn("sebelum-terbit", cadangan[0].name)
+        novel.verifikasi_snapshot(self.proyek, cadangan[0])
+
+    def test_laporan_json_punya_skema_dan_hitungan(self):
+        kode, laporan, _ = self._laporan()
+        self.assertEqual(kode, 0)
+        self.assertEqual(laporan["schema"], novel.FINALIZE_SCHEMA)
+        self.assertEqual(laporan["chapters"], 1)
+        self.assertEqual(set(laporan["counts"]), {"error", "warning", "info"})
+        self.assertEqual(laporan["exports"], [])
 
 
 if __name__ == "__main__":

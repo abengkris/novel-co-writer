@@ -44,7 +44,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | W-002 | Shared continuity engine and CLI | P1 | L | R-003, R-006 | done |
 | W-003 | Guided onboarding | P1 | L | R-007 | done |
 | W-004 | Unified story intelligence integration | P1 | XL | W-001, W-002 | done |
-| W-005 | Publishing and finalization workflow | P2 | M | W-001, W-003 | not started |
+| W-005 | Publishing and finalization workflow | P2 | M | W-001, W-003 | done |
 
 ### Phase 2 — Literary evaluation foundation (E)
 
@@ -159,6 +159,20 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `StoryTest` (6 tests: codex+bible ids, duplicates, timeline/
   threads/scenes, finding links, legacy `novel.json` project, 60-chapter
   project), `StoryWebTest` (1), `test_novel.py`, `test_webui.py`.
+
+### W-005 — Publishing and finalization workflow
+
+- **Scope:** validation, report, snapshot, EPUB and PDF were separate commands
+  with no single readiness answer.
+- **Done:** `novel finalize` gathers metadata, chapter numbering, deterministic
+  findings, open plot threads, and tool availability into one checklist with
+  blocking problems separated from warnings. When nothing blocks it snapshots
+  the project (verified) and runs the existing `build`; `--pdf` chains `pdf`.
+  Independent commands are unchanged.
+- **Evidence:** `FinalisasiTest` (4 tests: missing metadata blocks without
+  writing, chapter gap and wrong heading number block, ready project exports
+  with a verified snapshot and an unchanged manuscript hash, JSON schema), plus
+  `smoke.sh` (which runs `build`).
 
 ## Phase 0 task detail
 

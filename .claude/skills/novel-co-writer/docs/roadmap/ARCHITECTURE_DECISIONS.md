@@ -147,3 +147,15 @@ are marked, not deleted.
   never merged. Findings gain a `refs` list computed from their own text.
 - **Cost:** the index is recomputed per call (cheap for book-sized inputs);
   entity renames change ids, so `refs` are advisory links, not foreign keys.
+
+## AD-013 — `finalize` orchestrates, it does not reimplement
+
+- **Context:** W-005 asks for one readiness answer without changing the
+  independent export commands.
+- **Decision:** `novel finalize` builds a report from existing helpers
+  (`chapter_files`, `duplicate_chapters`, `missing_chapters`, `review_findings`,
+  `story.threads`), then calls `make_snapshot` + `verifikasi_snapshot` and the
+  existing `cmd_build`/`cmd_pdf`. It never writes to `chapters/`, `bible/`, or
+  `scenes/`; the test pins the chapter hash across a full export.
+- **Cost:** the checklist is a fixed set of rules, not pluggable; new blocking
+  conditions must be added in `_finalize_report`.
