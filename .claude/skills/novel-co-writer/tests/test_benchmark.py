@@ -54,15 +54,65 @@ class BenchmarkKorpusTest(unittest.TestCase):
         self.assertEqual(json.dumps(pertama, sort_keys=True),
                          json.dumps(kedua, sort_keys=True))
         self.assertEqual(pertama["failed"], 0)
-        self.assertEqual(pertama["passed"], 6)
+        self.assertEqual(pertama["passed"], 7)
         self.assertEqual(pertama["skipped_model"], 10)
+
+    def test_metrik_konsisten_dengan_konfusinya(self):
+        m = benchmark.run(self.korpus)["metrics"]
+        self.assertEqual(m["scored_cases"], 7)
+        harapan = sum(len(c.get("expect") or []) for c in self.korpus["cases"]
+                      if c["needs"] == "deterministic")
+        self.assertEqual(m["tp"] + m["fn"], harapan)
+        self.assertAlmostEqual(m["precision"], m["tp"] / (m["tp"] + m["fp"]), 3)
+        self.assertAlmostEqual(m["recall"], m["tp"] / (m["tp"] + m["fn"]), 3)
+        self.assertLess(m["recall"], 1.0, "kasus yang belum tertangkap harus menurunkan recall")
+        self.assertTrue(0.0 <= m["localization"] <= 1.0)
+        self.assertEqual(m["actionability"], 1.0)
+        self.assertGreater(m["other_findings"], 0)
+        self.assertLessEqual(sum(v["n"] for v in m["calibration"].values()), harapan)
+
+    def test_edge_case_tanpa_temuan_dan_tanpa_kasus_terukur(self):
+        kosong = {"version": "t", "coverage": ["voice_drift"], "cases": [
+            {"id": "a", "category": "voice_drift", "polarity": "positive",
+             "behaviour": "must-not-find", "needs": "deterministic",
+             "files": {"chapters/bab-01.md": "# Bab 1 — Bersih\n\nArum menutup pintu.\n"},
+             "expect": [], "false_positives": [{"kind": "voice-ban", "reason": "kosong"}]}]}
+        laporan = benchmark.run(kosong)
+        self.assertEqual(laporan["metrics"]["tp"], 0)
+        self.assertEqual(laporan["metrics"]["precision"], 0.0)
+        self.assertEqual(laporan["metrics"]["recall"], 0.0)
+        self.assertEqual(laporan["metrics"]["f1"], 0.0)
+        hanya_model = {"version": "t", "coverage": ["voice_drift"], "cases": [
+            {"id": "b", "category": "voice_drift", "polarity": "subjective",
+             "behaviour": "may-find", "needs": "model",
+             "files": {"chapters/bab-01.md": "# Bab 1 — X\n\nArum.\n"},
+             "accept": ["a", "b"]}]}
+        laporan = benchmark.run(hanya_model)
+        self.assertEqual(laporan["metrics"]["scored_cases"], 0)
+        self.assertEqual(laporan["skipped_model"], 1)
+
+    def test_baseline_dan_regresi(self):
+        dasar = AKAR / "benchmark" / "v1" / "baseline.json"
+        self.assertTrue(dasar.is_file())
+        hasil = subprocess.run([sys.executable, str(SKRIP), "--baseline", str(dasar)],
+                               capture_output=True, text=True)
+        self.assertEqual(hasil.returncode, 0, hasil.stdout + hasil.stderr)
+        isi = json.loads(dasar.read_text(encoding="utf-8"))
+        isi["metrics"]["recall"] = 0.99
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "naik.json"
+            p.write_text(json.dumps(isi), encoding="utf-8")
+            hasil = subprocess.run([sys.executable, str(SKRIP), "--baseline", str(p)],
+                                   capture_output=True, text=True)
+        self.assertEqual(hasil.returncode, 1)
+        self.assertIn("REGRESSION", hasil.stdout)
 
     def test_cli_json_dan_skema_rusak(self):
         hasil = subprocess.run([sys.executable, str(SKRIP), "--json"],
                                capture_output=True, text=True)
         self.assertEqual(hasil.returncode, 0, hasil.stderr)
         data = json.loads(hasil.stdout)
-        self.assertEqual(data["cases"], 16)
+        self.assertEqual(data["cases"], 17)
         self.assertEqual(data["version"], self.korpus["version"])
 
         rusak = copy.deepcopy(self.korpus)

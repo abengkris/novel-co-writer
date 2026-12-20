@@ -118,41 +118,129 @@ def _findings(case):
         shutil.rmtree(tmp.parent, ignore_errors=True)
 
 
+def _ratio(part, total):
+    return round(part / total, 4) if total else 0.0
+
+
+def _bucket(confidence):
+    try:
+        value = float(confidence)
+    except (TypeError, ValueError):
+        return "unknown"
+    if value >= 0.9:
+        return "high"
+    if value >= 0.7:
+        return "medium"
+    return "low"
+
+
+def _score_case(case, found):
+    """Per-case confusion counts over the kinds the case declares."""
+    expected = case.get("expect") or []
+    expected_kinds = {e["kind"] for e in expected}
+    forbidden = {t["kind"] for t in case.get("false_positives") or []}
+    matched = [False] * len(expected)
+    tp = fp = 0
+    used = set()
+    for index, item in enumerate(expected):
+        for pos, f in enumerate(found):
+            if pos in used or f["kind"] != item["kind"]:
+                continue
+            if f["location"]["line"] != item.get("line"):
+                continue
+            if item["evidence"] not in (f.get("quote") or ""):
+                continue
+            matched[index] = True
+            used.add(pos)
+            break
+        tp += 1 if matched[index] else 0
+    by_kind = [f for f in found if f["kind"] in expected_kinds]
+    on_expected_line = 0
+    for f in by_kind:
+        if any(f["kind"] == e["kind"] and f["location"]["line"] == e.get("line")
+               for e in expected):
+            on_expected_line += 1
+    for pos, f in enumerate(found):
+        if pos in used:
+            continue
+        if f["kind"] in forbidden or f["kind"] in expected_kinds:
+            fp += 1
+    fn = sum(1 for hit in matched if not hit)
+    other = [f for f in found if f["kind"] not in expected_kinds | forbidden]
+    return {"tp": tp, "fp": fp, "fn": fn,
+            "by_kind": len(by_kind), "on_expected_line": on_expected_line,
+            "other": len(other), "findings": found,
+            "missing": [expected[i] for i, hit in enumerate(matched) if not hit],
+            "unexpected": [t for t in case.get("false_positives") or []
+                           if any(f["kind"] == t["kind"] for f in found)]}
+
+
 def run(corpus):
     """Score every deterministic case; model cases are listed, not scored."""
     results = []
+    totals = {"tp": 0, "fp": 0, "fn": 0, "by_kind": 0, "on_expected_line": 0,
+              "other": 0, "findings": 0, "with_action": 0,
+              "cases_fp": 0, "scored": 0}
+    calibration = {}
     for case in corpus.get("cases") or []:
         if case.get("needs") != "deterministic":
             results.append({"id": case["id"], "category": case["category"],
                             "status": "skipped-model"})
             continue
         found = _findings(case)
-        missing, unexpected = [], []
-        for expected in case.get("expect") or []:
-            matched = any(f["kind"] == expected["kind"]
-                          and f["location"]["line"] == expected.get("line")
-                          and expected["evidence"] in (f.get("quote") or "")
-                          for f in found)
-            if not matched:
-                missing.append(expected)
-        for trap in case.get("false_positives") or []:
-            if any(f["kind"] == trap["kind"] for f in found):
-                unexpected.append(trap)
+        scored = _score_case(case, found)
+        for key in ("tp", "fp", "fn", "by_kind", "on_expected_line", "other"):
+            totals[key] += scored[key]
+        totals["findings"] += len(found)
+        totals["with_action"] += sum(1 for f in found if str(f.get("action") or "").strip())
+        totals["cases_fp"] += 1 if scored["fp"] else 0
+        totals["scored"] += 1
+        expected_kinds = {e["kind"] for e in case.get("expect") or []}
+        for f in found:
+            if f["kind"] not in expected_kinds:
+                continue
+            bucket = _bucket(f.get("confidence"))
+            slot = calibration.setdefault(bucket, {"n": 0, "supported": 0})
+            slot["n"] += 1
+            slot["supported"] += 1 if any(
+                f["kind"] == e["kind"] and f["location"]["line"] == e.get("line")
+                for e in case.get("expect") or []) else 0
         results.append({"id": case["id"], "category": case["category"],
-                        "status": "fail" if (missing or unexpected) else "pass",
-                        "missing": missing, "unexpected": unexpected})
+                        "status": "fail" if (
+                            (scored["missing"] and case.get("behaviour") == "must-find")
+                            or scored["unexpected"]) else "pass",
+                        "tp": scored["tp"], "fp": scored["fp"], "fn": scored["fn"],
+                        "missing": scored["missing"],
+                        "unexpected": scored["unexpected"]})
     passed = sum(1 for r in results if r["status"] == "pass")
     failed = sum(1 for r in results if r["status"] == "fail")
     skipped = sum(1 for r in results if r["status"] == "skipped-model")
+    precision = _ratio(totals["tp"], totals["tp"] + totals["fp"])
+    recall = _ratio(totals["tp"], totals["tp"] + totals["fn"])
+    metrics = {
+        "scored_cases": totals["scored"],
+        "tp": totals["tp"], "fp": totals["fp"], "fn": totals["fn"],
+        "precision": precision,
+        "recall": recall,
+        "f1": round(2 * precision * recall / (precision + recall), 4)
+        if (precision + recall) else 0.0,
+        "localization": _ratio(totals["on_expected_line"], totals["by_kind"]),
+        "false_positive_rate": _ratio(totals["cases_fp"], totals["scored"]),
+        "actionability": _ratio(totals["with_action"], totals["findings"]),
+        "other_findings": totals["other"],
+        "calibration": calibration,
+    }
     return {"version": corpus.get("version"), "cases": len(results),
             "passed": passed, "failed": failed, "skipped_model": skipped,
-            "results": results}
+            "metrics": metrics, "results": results}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--corpus", default=str(DEFAULT_CORPUS))
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--baseline", help="compare metrics with a baseline file")
+    parser.add_argument("--write-baseline", help="write metrics to a baseline file")
     args = parser.parse_args(argv)
     corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
     problems = validate(corpus)
@@ -164,6 +252,23 @@ def main(argv=None):
                 print("invalid:", line)
         return 2
     report = run(corpus)
+    if args.write_baseline:
+        Path(args.write_baseline).write_text(
+            json.dumps({"version": report["version"], "metrics": report["metrics"]},
+                       ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    regresi = []
+    if args.baseline and Path(args.baseline).is_file():
+        base = json.loads(Path(args.baseline).read_text(encoding="utf-8")).get("metrics") or {}
+        for key in ("precision", "recall", "f1", "localization",
+                    "false_positive_rate", "actionability"):
+            if key not in base:
+                continue
+            now = report["metrics"][key]
+            worse = (now > base[key]) if key == "false_positive_rate" else (now < base[key])
+            if worse:
+                regresi.append({"metric": key, "baseline": base[key], "now": now})
+    if regresi:
+        report["regressions"] = regresi
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -174,7 +279,15 @@ def main(argv=None):
             if item["status"] == "fail":
                 print("FAIL", item["id"], "missing:", item["missing"],
                       "unexpected:", item["unexpected"])
-    return 1 if report["failed"] else 0
+        m = report["metrics"]
+        print("deterministic: P %.2f R %.2f F1 %.2f | localization %.2f | FPR %.2f "
+              "| actionability %.2f | other findings %d"
+              % (m["precision"], m["recall"], m["f1"], m["localization"],
+                 m["false_positive_rate"], m["actionability"], m["other_findings"]))
+        print("subjective: %d cases not scored (model required)" % report["skipped_model"])
+        for item in report.get("regressions") or []:
+            print("REGRESSION", item["metric"], "baseline", item["baseline"], "now", item["now"])
+    return 1 if (report["failed"] or report.get("regressions")) else 0
 
 
 if __name__ == "__main__":

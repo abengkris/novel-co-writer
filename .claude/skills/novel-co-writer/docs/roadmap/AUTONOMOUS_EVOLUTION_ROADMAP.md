@@ -51,7 +51,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
 | E-001 | Literary benchmark corpus | P1 | XL | R-003 | done |
-| E-002 | Evaluation metrics | P1 | L | E-001 | not started |
+| E-002 | Evaluation metrics | P1 | L | E-001 | done |
 | E-003 | Finding quality and evidence contract | P1 | M | W-001, E-001 | not started |
 
 ### Phase 3 — Literary analysis (L)
@@ -191,6 +191,24 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   README, evidence spans and interpretations, deterministic reproducible run
   6 pass / 10 skipped, CLI `--json` plus invalid corpus exit 2 and failing
   expectation exit 1). Wired into the CI "Suite lainnya" step.
+
+### E-002 — Evaluation metrics
+
+- **Scope:** the benchmark scored pass/fail per case and nothing else; no
+  precision/recall, no localization, no baseline to regress against.
+- **Done:** `scripts/benchmark.py` now micro-averages TP/FP/FN over the kinds
+  each case declares and reports precision, recall, F1, localization accuracy,
+  false-positive rate, actionability, per-confidence calibration buckets, and
+  the count of undeclared findings. `behaviour: may-find` cases count without
+  failing, which is how a known miss (spelling outside the 32-entry KBBI list)
+  lowers recall honestly. Baseline `benchmark/v1/baseline.json` plus
+  `--baseline`/`--write-baseline` give a regression gate (exit 1 on a drop).
+- **Baseline (corpus v1.0.0):** P 1.00, R 0.80, F1 0.89, localization 1.00,
+  FPR 0.00, actionability 1.00, 21 undeclared findings, 10 subjective cases
+  labeled `skipped-model`.
+- **Evidence:** `tests/test_benchmark.py` 8 tests (metric identities, no-finding
+  and all-model edge cases, reproducibility, baseline pass, inflated-baseline
+  regression exit 1).
 
 ## Phase 0 task detail
 

@@ -172,3 +172,17 @@ are marked, not deleted.
   unachievable expectation a validation error instead of a silent pass.
 - **Cost:** benchmark/ is a development asset (not shipped in the wheel); a
   new engine kind needs a `KINDS` entry and new cases in the next folder (v2).
+
+## AD-015 — Metrics count declared kinds; known misses stay in
+
+- **Context:** E-002 asks for metrics that cannot be inflated by ignoring hard
+  cases, and for a recorded baseline.
+- **Decision:** precision/recall use a hit = same kind + same line + expected
+  evidence inside the quote, computed over the kinds a case declares;
+  undeclared findings are reported separately as `other_findings` instead of
+  being scored as false positives (the engine's generic style metrics would
+  otherwise dominate). A case may declare `behaviour: may-find`, which counts
+  in the metrics but does not fail the run — that is how documented misses
+  (e.g. spelling outside the KBBI list) lower recall instead of being dropped.
+- **Cost:** the numbers describe the declared slices, not global engine
+  precision; a new finding kind must be added to a case before it is measured.
