@@ -109,3 +109,17 @@ are marked, not deleted.
 - **Cost:** ids include the line number, so editing a chapter can renumber a
   finding and bring back a dismissal; dismissal also needs the `.ncw/` layout
   (legacy projects refuse with a message instead of creating `.ncw/`).
+
+## AD-010 — One continuity engine in `writer.py`
+
+- **Context:** the continuity estimate/check lived only in `webui.py`; there was
+  no CLI path and findings had no location.
+- **Decision:** `writer.continuity_context/estimate/check` hold the shared
+  engine; the Web UI endpoints and the new `novel continuity N` both call it.
+  The engine takes `cfg`, `codex`, and `konf` from the caller: the Web UI keeps
+  its server-only config and derived codex (from `bible/` when none is stored),
+  the CLI passes `load()` config and `konfigurasi(akar)` (project files
+  included). `parse_temuan` adds `line` and `evidence` to each finding.
+- **Cost:** the two front-ends can still send slightly different context when a
+  project has no stored codex (Web UI derives one, CLI does not); this is
+  documented in `docs/commands.md`.

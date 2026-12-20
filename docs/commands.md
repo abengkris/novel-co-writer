@@ -295,6 +295,38 @@ The JSON document is `schema: "novel-co-writer/review@1"`:
 Exit codes: 0 on success (findings do not fail the command), 1 on an unknown
 `--dismiss` id, a missing chapter file, or `--ai` without an LLM key.
 
+## `continuity`
+
+```bash
+python3 novel.py continuity 13
+python3 novel.py continuity 13 --estimate
+python3 novel.py continuity 13 --estimate --json
+python3 novel.py continuity 13 --model gpt-4.1-mini --json
+```
+
+Checks one chapter against the codex, timeline, and plot threads with the
+configured LLM. It is the same engine the Web UI calls through
+`/api/continuity/check` and `/api/continuity/estimate` (`writer.continuity_*`);
+the CLI reads the project's LLM configuration too, the Web UI only the server
+configuration. `--estimate` prints the token/cost estimate without touching the
+network.
+
+| Option | Function |
+|---|---|
+| `--estimate` | Token/cost estimate only; never calls the LLM |
+| `--model NAME` | Override the configured model |
+| `--json` | Print the JSON document to stdout |
+
+Every finding carries `category`, `severity` (`high`/`medium`/`low`), `quote`,
+`issue`, `reference`, `found` (the quote appears verbatim in the chapter),
+`line` (1-based line of the quote when found), and `evidence` (the verified
+quote, empty when not found). The report is written to
+`output/continuity/bab-NN.json` with `schema: "novel-co-writer/continuity@1"`.
+
+Exit codes: 0 when no finding is verified, 1 when at least one finding is
+verified (`found: true`), 2 when the chapter is missing or empty, the chapter
+number is invalid, or no LLM key is configured.
+
 ## `cards`
 
 ```bash

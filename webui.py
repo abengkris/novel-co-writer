@@ -1468,73 +1468,30 @@ def _presence(akar):
     }
 
 
-def _continuity_bahan(akar, payload):
-    """Resolve chapter, configuration, and audit context for a continuity call."""
-    cid, p = _chapter_path(akar, payload.get("chapter"), must_exist=True)
-    bab = int(publishing.chapter_number(p) or cid.split("-")[1])
+def _continuity_call(fn, akar, payload):
+    """Run one continuity engine call with the Web UI's config and codex.
+
+    The engine lives in `writer.py` so the CLI (`novel continuity N`) and this
+    endpoint share chapter resolution, context assembly, the prompt, and quote
+    verification. The Web UI keeps its derived codex (from `bible/`) when the
+    project stores none.
+    """
     data = _novel_raw(akar)
     cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
     codex, _ = _effective_codex(akar, data)
-    teks, rincian = writer.kumpulkan_konteks_audit(akar, cfg, bab, codex)
-    naskah = p.read_text(encoding="utf-8")
-    return {"cid": cid, "bab": bab, "cfg": cfg, "ctx": teks,
-            "rincian": rincian, "naskah": naskah,
-            "judul": _chapter_title(naskah, p)}
+    try:
+        return fn(akar, payload.get("chapter"), model=payload.get("model") or "",
+                  cfg=cfg, codex=codex)
+    except writer.ContinuityError as e:
+        raise GalatAPI(e.status, e.code, message=e.message) from e
 
 
 def _continuity_estimate(akar, payload):
-    """Character/token/cost estimate. Never calls the LLM endpoint."""
-    bahan = _continuity_bahan(akar, payload)
-    if not bahan["naskah"].strip():
-        raise GalatAPI(400, "audit_kosong")
-    konf = writer.konfigurasi(akar, include_project=False)
-    model = str(payload.get("model") or "").strip() or konf["model"]
-    masuk = writer.perkiraan_token(bahan["ctx"])
-    keluar = writer.perkiraan_token(writer.instruksi_audit(bahan["bab"])) + \
-        writer.AUDIT_MAKS_TOKEN // 4
-    harga = writer.harga_model(model)
-    biaya = writer.perkiraan_biaya(masuk, keluar, harga)
-    return {
-        "chapter": bahan["cid"],
-        "title": bahan["judul"],
-        "model": model,
-        "price_known": harga is not None,
-        "chars": len(bahan["ctx"]),
-        "input_tokens": masuk,
-        "output_tokens": keluar,
-        "sections": bahan["rincian"],
-        "price": None if biaya is None else {
-            "input_usd": masuk * harga[0] / 1_000_000,
-            "output_usd": keluar * harga[1] / 1_000_000,
-            "total_usd": biaya,
-            "currency": "USD",
-        },
-    }
+    return _continuity_call(writer.continuity_estimate, akar, payload)
 
 
 def _continuity_check(akar, payload):
-    """Single-shot continuity audit returning structured findings."""
-    bahan = _continuity_bahan(akar, payload)
-    if not bahan["naskah"].strip():
-        raise GalatAPI(400, "audit_kosong")
-    konf = writer.konfigurasi(akar, include_project=False)
-    if not konf["key"]:
-        raise GalatAPI(400, "kunci_llm")
-    model = str(payload.get("model") or "").strip()
-    if model:
-        konf["model"] = model
-    prompt = bahan["ctx"] + "\n\n" + writer.instruksi_audit(bahan["bab"])
-    chat = {"model": konf["model"], "temperature": 0.2,
-            "max_tokens": writer.AUDIT_MAKS_TOKEN,
-            "messages": [{"role": "system", "content": writer.SISTEM_AUDIT},
-                         {"role": "user", "content": prompt}]}
-    try:
-        jawaban = writer.complete_safe(chat, konf)
-    except RuntimeError as e:
-        raise GalatAPI(502, "audit_gagal", message=str(e)) from e
-    return {"chapter": bahan["cid"], "title": bahan["judul"],
-            "model": konf["model"],
-            "findings": writer.parse_temuan(jawaban, bahan["naskah"])}
+    return _continuity_call(writer.continuity_check, akar, payload)
 
 
 def _ai_chat(akar, payload):
