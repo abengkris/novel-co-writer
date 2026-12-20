@@ -1699,6 +1699,122 @@ def cmd_review(args):
     return 0
 
 
+FINALIZE_SCHEMA = "novel-co-writer/finalize@1"
+_THREAD_DONE = ("tertutup", "selesai", "tutup", "closed", "done")
+
+
+def _finalize_report(cfg):
+    """Readiness report: blocking problems, warnings, and outstanding findings."""
+    akar = cfg["_akar"]
+    bab = chapter_files(cfg)
+    blocking, warnings = [], []
+    for kunci in ("title", "author", "uuid", "language"):
+        if not str(cfg.get(kunci) or "").strip():
+            blocking.append({"code": "metadata", "detail": kunci})
+    if not bab:
+        blocking.append({"code": "no_chapters", "detail": ""})
+    for _nomor, names in publishing.duplicate_chapters(bab):
+        blocking.append({"code": "duplicate_heading", "detail": ", ".join(names)})
+    bolong = publishing.missing_chapters(bab)
+    if bolong:
+        blocking.append({"code": "chapter_gap",
+                         "detail": ", ".join("bab-%02d" % n for n in bolong)})
+    if not shutil.which("pandoc"):
+        blocking.append({"code": "pandoc", "detail": ""})
+    temuan = []
+    for p in bab:
+        temuan.extend(review_findings(cfg, p, publishing.chapter_number(p)))
+    for f in temuan:
+        item = {"code": "finding", "severity": f["severity"], "kind": f["kind"],
+                "line": f["location"]["line"],
+                "detail": " ".join(str(f.get("quote") or "").split())[:60]}
+        if f["severity"] == "error":
+            blocking.append(item)
+        else:
+            warnings.append(item)
+    for benang in story.threads(akar):
+        if str(benang.get("status") or "").strip().lower() not in _THREAD_DONE:
+            warnings.append({"code": "open_thread", "severity": "warning",
+                             "detail": benang["name"]})
+    return {
+        "schema": FINALIZE_SCHEMA,
+        "ready": not blocking,
+        "chapters": len(bab),
+        "counts": {s: sum(1 for f in temuan if f["severity"] == s)
+                   for s in ("error", "warning", "info")},
+        "blocking": blocking,
+        "warnings": warnings,
+        "snapshot": None,
+        "exports": [],
+    }
+
+
+def _finalize_item(item):
+    key = "cli.finalize_code." + item["code"]
+    if item["code"] == "finding":
+        if item["line"] is None:
+            return messages.t("cli.finalize_finding_noline", severity=item["severity"],
+                              kind=item["kind"], detail=item["detail"])
+        return messages.t("cli.finalize_finding", severity=item["severity"],
+                          kind=item["kind"], line=item["line"],
+                          detail=item["detail"])
+    return messages.t(key, detail=item.get("detail") or "")
+
+
+def _show_finalize(laporan):
+    print(messages.t("cli.finalize_summary", bab=laporan["chapters"],
+                     error=laporan["counts"]["error"],
+                     warning=laporan["counts"]["warning"],
+                     info=laporan["counts"]["info"]))
+    if laporan["blocking"]:
+        print(messages.t("cli.finalize_blocking_title"))
+        for item in laporan["blocking"]:
+            print("  - " + _finalize_item(item))
+    if laporan["warnings"]:
+        print(messages.t("cli.finalize_warning_title", jumlah=len(laporan["warnings"])))
+        for item in laporan["warnings"]:
+            print("  - " + _finalize_item(item))
+    if laporan["snapshot"]:
+        print(messages.t("cli.finalize_snapshot", nama=laporan["snapshot"]))
+    if laporan["exports"]:
+        print(messages.t("cli.finalize_exports", daftar=", ".join(laporan["exports"])))
+    print(messages.t("cli.finalize_ready") if laporan["ready"]
+          else messages.t("cli.finalize_blocked", jumlah=len(laporan["blocking"])))
+
+
+def cmd_finalize(args):
+    cfg = load(args.dir)
+    akar = cfg["_akar"]
+    laporan = _finalize_report(cfg)
+    if laporan["ready"] and not args.no_export:
+        cadangan = make_snapshot(akar, args.snapshot or "sebelum-terbit")
+        verifikasi_snapshot(akar, cadangan)
+        laporan["snapshot"] = cadangan.name
+        kode = cmd_build(argparse.Namespace(dir=str(akar)))
+        if kode:
+            laporan["ready"] = False
+            laporan["blocking"].append({"code": "export_failed",
+                                        "detail": str(kode)})
+        else:
+            base = cfg.get("basename", "buku")
+            laporan["exports"] = [base + ".md", base + ".docx", base + ".epub"]
+            if args.pdf:
+                kode_pdf = publishing.cmd_pdf(argparse.Namespace(dir=str(akar)))
+                if kode_pdf:
+                    laporan["warnings"].append({"code": "pdf_skipped",
+                                                "severity": "warning",
+                                                "detail": str(kode_pdf)})
+                else:
+                    laporan["exports"].append(base + ".pdf")
+    if args.json:
+        print(json.dumps(laporan, ensure_ascii=False, indent=2))
+    else:
+        _show_finalize(laporan)
+    if laporan["blocking"]:
+        return 1
+    return 0
+
+
 def cmd_story(args):
     cfg = load(args.dir)
     index = story.story_index(cfg["_akar"], cfg)
@@ -2916,8 +3032,8 @@ PERINTAH_MENULIS = frozenset({
     # "write" writes drafts/bab-NN.md then calls context; the reentrant lock
     # makes context (which also locks on its own) safe inside it.
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
-    "continuity", "migrate-ncw", "pacing", "pdf", "pitch", "promote", "report",
-    "review", "riset", "serial", "start",
+    "continuity", "finalize", "migrate-ncw", "pacing", "pdf", "pitch", "promote",
+    "report", "review", "riset", "serial", "start",
     "sinopsis", "snapshot", "write",
 })
 
@@ -3131,6 +3247,20 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "finalize",
+        help=messages.t("help.finalize.help"),
+        description=messages.t("help.finalize.description"),
+        epilog=messages.t("help.finalize.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--json", action="store_true", help=messages.t("help.finalize.json"))
+    p.add_argument("--no-export", dest="no_export", action="store_true",
+                   help=messages.t("help.finalize.no_export"))
+    p.add_argument("--pdf", action="store_true", help=messages.t("help.finalize.pdf"))
+    p.add_argument("--snapshot", help=messages.t("help.finalize.snapshot"))
+    p.set_defaults(func=cmd_finalize)
 
     p = sub.add_parser(
         "story",

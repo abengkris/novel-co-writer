@@ -61,6 +61,35 @@ installation, so there is one copy of the code and one upgrade path. Use
 option copies `novel.py`, `publishing.py`, `detect.py`, `writer.py`,
 `messages.py`, and `data/`.
 
+## `finalize`
+
+```bash
+python3 novel.py finalize
+python3 novel.py finalize --no-export
+python3 novel.py finalize --no-export --json
+python3 novel.py finalize --pdf --snapshot sebelum-kirim
+```
+
+The publishing checklist in one command. It reports **blocking problems**
+(missing `title`/`author`/`uuid`/`language`, no chapters, duplicate chapter
+headings, chapter-number gaps, `error`-severity findings, missing `pandoc`) and
+**warnings** (remaining findings, plot threads that are still open) — warnings
+never stop the export. When nothing blocks, it snapshots the project (default
+label `sebelum-terbit`, verified byte-for-byte) and then runs the same build as
+`novel build`: `output/<basename>.md`, `.docx`, `.epub`, plus `epubcheck`
+output. The manuscript files are never modified; `--pdf` additionally tries
+`novel pdf` and reports it as skipped when LaTeX is absent.
+
+| Option | Function |
+|---|---|
+| `--no-export` | Checklist only; nothing is written (no snapshot, no output) |
+| `--json` | Print the readiness report (`schema: novel-co-writer/finalize@1`) |
+| `--pdf` | Also try the PDF export (needs a LaTeX engine) |
+| `--snapshot NAME` | Snapshot label (default `sebelum-terbit`) |
+
+Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
+returned directly — a failed export is reported as a blocking item.
+
 ## `story`
 
 ```bash

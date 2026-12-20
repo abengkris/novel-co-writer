@@ -26,7 +26,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | W-002 Shared continuity engine and CLI | done — `KontinuitasCLITest` 5, `KontinuitasAITest` 7, `test_novel` 163, `test_writer` 55, smoke ok |
 | W-003 Guided onboarding | done — `OnboardingTest` 4, `OnboardingWebTest` 5, `StartPageVisTest` 2 |
 | W-004 Unified story intelligence integration | done — `StoryTest` 6, `StoryWebTest` 1, live `refs` check on review findings |
-| W-005 Publishing and finalization workflow | not started |
+| W-005 Publishing and finalization workflow | done — `FinalisasiTest` 4 |
 
 ## Phase 2 — Literary evaluation foundation
 
