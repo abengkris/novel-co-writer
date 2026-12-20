@@ -32,7 +32,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 
 | Task | Status |
 |---|---|
-| E-001 Literary benchmark corpus | not started |
+| E-001 Literary benchmark corpus | done — `BenchmarkKorpusTest` 5, corpus v1.0.0 (16 kasus: 6 deterministik lulus, 10 model) |
 | E-002 Evaluation metrics | not started |
 | E-003 Finding quality and evidence contract | not started |
 
