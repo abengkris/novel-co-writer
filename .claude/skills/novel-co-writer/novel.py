@@ -40,6 +40,7 @@ import messages
 import project_paths
 import tui
 import onboarding
+import story
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -263,7 +264,8 @@ def cmd_init(args):
           ".novel.lock\n.novel.lock.hold\n*.novel-tmp\n")
     if args.vendored:
         for name in ("novel.py", "publishing.py", "detect.py", "writer.py",
-                     "messages.py", "project_paths.py", "tui.py", "onboarding.py"):
+                     "messages.py", "project_paths.py", "tui.py", "onboarding.py",
+                     "story.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1587,6 +1589,7 @@ def cmd_review(args):
         for f in _review_ai(cfg, teks, p.stem):
             f["disposition"] = "open"
             findings.append(f)
+    story.link_findings(findings, story.story_index(akar, cfg))
 
     floor = REVIEW_SEVERITY[getattr(args, "severity", None) or "info"]
     shown = [f for f in findings if REVIEW_SEVERITY[f["severity"]] >= floor]
@@ -1693,6 +1696,21 @@ def cmd_review(args):
                      dialog=f"{rasio:.0f}"))
     print(messages.t("cli.review_findings", total=len(shown), error=counts["error"],
                      warning=counts["warning"], info=counts["info"], dismissed=hidden))
+    return 0
+
+
+def cmd_story(args):
+    cfg = load(args.dir)
+    index = story.story_index(cfg["_akar"], cfg)
+    if args.json:
+        print(json.dumps(index, ensure_ascii=False, indent=2))
+        return 0
+    print(messages.t("cli.story_summary", entitas=len(index["entities"]),
+                     timeline=len(index["timeline"]), threads=len(index["threads"]),
+                     scenes=len(index["scenes"])))
+    for ent in index["entities"]:
+        print(messages.t("cli.story_entity", id=ent["id"], kind=ent["kind"],
+                         name=ent["name"]))
     return 0
 
 
@@ -3113,6 +3131,16 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "story",
+        help=messages.t("help.story.help"),
+        description=messages.t("help.story.description"),
+        epilog=messages.t("help.story.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--json", action="store_true", help=messages.t("help.story.json"))
+    p.set_defaults(func=cmd_story)
 
     p = sub.add_parser(
         "start",

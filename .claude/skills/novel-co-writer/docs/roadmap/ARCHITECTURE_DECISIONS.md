@@ -136,3 +136,14 @@ are marked, not deleted.
   UI.
 - **Cost:** a finished onboarding leaves a small `onboarding` block in
   `project.json` that travels with the book on sync.
+
+## AD-012 — Story index is derived, never stored
+
+- **Context:** W-004 asks for shared references between story components
+  without duplicating what Markdown already holds.
+- **Decision:** `story.py` derives the index on demand from codex, Bible
+  headings, timeline, plot threads, and scene files. Ids are `kind:slug`,
+  deterministic from names; duplicates get `-2`, `-3` in file order and are
+  never merged. Findings gain a `refs` list computed from their own text.
+- **Cost:** the index is recomputed per call (cheap for book-sized inputs);
+  entity renames change ids, so `refs` are advisory links, not foreign keys.

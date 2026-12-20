@@ -29,6 +29,7 @@ import _fixtures  # noqa: E402
 import detect  # noqa: E402
 import novel  # noqa: E402
 import project_paths  # noqa: E402
+import story  # noqa: E402
 import publishing  # noqa: E402
 
 
@@ -2305,6 +2306,123 @@ class OnboardingTest(unittest.TestCase):
             "--target", "-5"])
         self.assertEqual(kode, 2)
         self.assertIn("target_words", keluar + galat)
+
+
+class StoryTest(unittest.TestCase):
+    """story: indeks entitas/timeline/benang/adegan dan tautan temuan."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-story-"))
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "Story",
+                          "--author", "Uji"])[0] == 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _tulis(self, rel, teks):
+        p = self.proyek / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(teks, encoding="utf-8")
+
+    def test_entitas_codex_bible_dan_id_stabil(self):
+        cfg = _fixtures.baca_full(self.proyek)
+        cfg["codex"] = [
+            {"id": "a", "name": "Arum", "type": "character",
+             "summary": "penjual ayam", "aliases": ["Ru"]},
+            {"id": "b", "name": "Pasar Sari", "type": "location", "aliases": []},
+        ]
+        _fixtures.tulis_full(self.proyek, cfg)
+        self._tulis("bible/characters/arum.md", "# Arum\n\n- Peran: tokoh utama\n")
+        self._tulis("bible/characters/karim.md", "# Karim\n\n- Peran: pedagang\n")
+        self._tulis("bible/world/pasar-sari.md", "# Pasar Sari\n")
+
+        index = story.story_index(self.proyek)
+        ids = [e["id"] for e in index["entities"]]
+        self.assertIn("character:arum", ids)
+        self.assertIn("character:karim", ids)
+        self.assertIn("location:pasar-sari", ids)
+        # file bible dengan nama yang sama tidak menggandakan entitas codex
+        self.assertEqual(ids.count("character:arum"), 1)
+        arum = [e for e in index["entities"] if e["id"] == "character:arum"][0]
+        self.assertEqual(arum["aliases"], ["Ru"])
+        self.assertEqual(arum["source"], "codex")
+
+    def test_entitas_ganda_dapat_id_berbeda(self):
+        cfg = _fixtures.baca_full(self.proyek)
+        cfg["codex"] = [
+            {"id": "1", "name": "Arum", "type": "character"},
+            {"id": "2", "name": "Arum", "type": "character"},
+        ]
+        _fixtures.tulis_full(self.proyek, cfg)
+        ids = [e["id"] for e in story.story_index(self.proyek)["entities"]]
+        self.assertEqual(ids, ["character:arum", "character:arum-2"])
+
+    def test_timeline_benang_dan_adegan(self):
+        self._tulis("bible/timeline.md",
+                    "# Timeline\n\n## Sebelum Bab 1\n- Tahun 1998 — pasar terbakar.\n\n"
+                    "- Bab 1 — Senin pagi.\n- Bab 3 — Kamis sore.\n")
+        self._tulis("bible/plot-threads.md",
+                    "# Plot\n\n| Benang | Dibuka | Harus ditutup | Status |\n"
+                    "|---|---|---|---|\n| Hutang ibu | Bab 1 | Bab 5 | terbuka |\n")
+        self._tulis("scenes/bab-01.md", "# Rencana Bab 1 — Hujan\n\n- Siapa?\n")
+        index = story.story_index(self.proyek)
+        self.assertEqual([t["chapter"] for t in index["timeline"]], [1, 3])
+        self.assertTrue(all(t["text"].startswith("Bab") for t in index["timeline"]))
+        self.assertEqual(index["threads"][0]["name"], "Hutang ibu")
+        self.assertEqual(index["threads"][0]["opened"], 1)
+        self.assertEqual(index["threads"][0]["closed"], 5)
+        self.assertEqual(index["scenes"][0]["chapter"], "bab-01")
+        self.assertEqual(index["scenes"][0]["title"], "Rencana Bab 1 — Hujan")
+
+    def test_temuan_tertaut_ke_entitas(self):
+        cfg = _fixtures.baca_full(self.proyek)
+        cfg["codex"] = [{"id": "a", "name": "Arum", "type": "character",
+                         "aliases": ["Ru"]}]
+        _fixtures.tulis_full(self.proyek, cfg)
+        self._tulis("chapters/bab-01.md",
+                    "# Bab 1 — Hujan\n\nArum menutup warung di apotik lama.\n")
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "review", "1",
+                                         "--json"])
+        self.assertEqual(kode, 0, keluar + galat)
+        doc = json.loads(keluar)
+        for f in doc["findings"]:
+            self.assertIn("refs", f)
+        tertaut = [f for f in doc["findings"] if f["refs"]]
+        self.assertTrue(tertaut, "temuan yang menyebut Arum harus tertaut")
+        self.assertEqual(tertaut[0]["refs"][0]["id"], "character:arum")
+        # nama tak dikenal tidak menghasilkan tautan
+        self.assertEqual(story.link_text("Tidak ada tokoh di sini.", doc and
+                                         story.story_index(self.proyek)), [])
+
+    def test_cli_story_dan_proyek_lama(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "story", "--json"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertIn("entities", json.loads(keluar))
+
+        lama = self.tmp / "lama"
+        lama.mkdir()
+        (lama / "chapters").mkdir()
+        (lama / "chapters" / "bab-01.md").write_text("# Bab 1\n\nHujan.\n",
+                                                     encoding="utf-8")
+        (lama / "novel.json").write_text(json.dumps({
+            "title": "Lama", "author": "A",
+            "codex": [{"id": "x", "name": "Raka", "type": "character"}],
+        }), encoding="utf-8")
+        kode, keluar, galat = novel.run(["--dir", str(lama), "story", "--json"])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertEqual([e["id"] for e in json.loads(keluar)["entities"]],
+                         ["character:raka"])
+
+    def test_proyek_besar(self):
+        self._tulis("bible/timeline.md",
+                    "# Timeline\n\n" + "".join("- Bab %d — hari %d.\n" % (i, i)
+                                                for i in range(1, 61)))
+        for i in range(1, 61):
+            self._tulis("scenes/bab-%02d.md" % i, "# Rencana Bab %d\n" % i)
+        index = story.story_index(self.proyek)
+        self.assertEqual(len(index["timeline"]), 60)
+        self.assertEqual(len(index["scenes"]), 60)
 
 
 if __name__ == "__main__":
