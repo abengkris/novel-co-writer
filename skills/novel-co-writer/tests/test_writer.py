@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
 from pathlib import Path
 
 _ENV = getattr(os, "environ")
@@ -992,6 +993,81 @@ class TimelineUpToTest(unittest.TestCase):
         # A numeric string is compared as a number, not as text.
         self.assertEqual(writer.timeline_up_to("Bab 2 — x", "3"), "Bab 2 — x")
         self.assertEqual(writer.timeline_up_to("Bab 10 — x", "9"), "")
+
+
+class MockReview(MockLLM):
+    """Balasan JSON temuan review: satu kutipan nyata, satu karangan."""
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(n)
+        isi = {"findings": [
+            {"quote": "Karim membeli obat", "issue": "Kalimat terlalu datar.",
+             "severity": "high", "action": "Tambahkan detail indra."},
+            {"quote": "kalimat yang tidak ada di naskah", "issue": "Karangan.",
+             "severity": "low"},
+        ]}
+        self._kirim({"choices": [{"message": {"content": json.dumps(isi)}}]})
+
+
+class MockReviewRusak(MockLLM):
+    """Balasan bukan JSON: saran AI kosong, review tetap jalan."""
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(n)
+        self._kirim({"choices": [{"message": {"content": "Maaf, saya tidak bisa."}}]})
+
+
+class ReviewAITest(unittest.TestCase):
+    """review --ai: saran AI terpisah dan hanya kutipan yang terbukti."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-revai-"))
+        self._cfg_lama = os.environ.get("NOVEL_CONFIG_DIR")
+        os.environ["NOVEL_CONFIG_DIR"] = str(self.tmp / "cfg")
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "AI",
+                          "--author", "Uji"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Hujan\n\nKarim membeli obat di apotik dekat gang.\n",
+            encoding="utf-8")
+
+    def tearDown(self):
+        if self._cfg_lama is None:
+            os.environ.pop("NOVEL_CONFIG_DIR", None)
+        else:
+            os.environ["NOVEL_CONFIG_DIR"] = self._cfg_lama
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _jalankan(self, handler):
+        srv, base = mulai_mock(handler)
+        try:
+            with mock.patch.dict(os.environ, {"LLM_API_KEY": "uji-kunci",
+                                              "LLM_BASE_URL": base,
+                                              "LLM_MODEL": "model-a"}):
+                kode, keluar, galat = novel.run(
+                    ["--dir", str(self.proyek), "review", "1", "--ai", "--json"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertEqual(kode, 0, keluar + galat)
+        out = self.proyek / "output" / "review" / "bab-01.json"
+        return json.loads(out.read_text(encoding="utf-8"))
+
+    def test_saran_ai_terpisah_dan_kutipan_karangan_dibuang(self):
+        doc = self._jalankan(MockReview)
+        ai = [f for f in doc["findings"] if f["source"] == "ai"]
+        self.assertEqual(len(ai), 1)
+        self.assertIn("Karim membeli obat", ai[0]["quote"])
+        self.assertEqual(ai[0]["severity"], "error")
+        self.assertEqual(ai[0]["location"]["line"], 3)
+        self.assertTrue(any(f["source"] == "deterministic" for f in doc["findings"]))
+
+    def test_balasan_ai_bukan_json_tidak_menggagalkan_review(self):
+        doc = self._jalankan(MockReviewRusak)
+        self.assertEqual([f for f in doc["findings"] if f["source"] == "ai"], [])
+        self.assertTrue(doc["findings"])
 
 
 if __name__ == "__main__":

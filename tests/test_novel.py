@@ -1989,5 +1989,112 @@ class SinopsisSaranTest(unittest.TestCase):
         self.assertIn("program undangan", teks)
 
 
+class ReviewTerstrukturTest(unittest.TestCase):
+    """review 1: temuan terstruktur dengan bukti, lokasi, dan disposisi."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-revfind-"))
+        self._cfg_lama = os.environ.get("NOVEL_CONFIG_DIR")
+        os.environ["NOVEL_CONFIG_DIR"] = str(self.tmp / "cfg")
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "Review",
+                          "--author", "Uji"])[0] == 0
+        self.bab = self.proyek / "chapters" / "bab-01.md"
+        self.bab.write_text(
+            "# Bab 1 — Warung Tutup\n\n"
+            "Hujan berhenti pukul delapan. Karim membeli obat warung di apotik dekat gang.\n\n"
+            "\"Aku pulang,\" katanya.\n\n"
+            "Saya sangat lelah melihat (yang belum pasti) di pasar.\n",
+            encoding="utf-8")
+        (self.proyek / "bible" / "canon-glossary.md").write_text(
+            "# Glosarium\n\n- \"apotek\" (bukan \"obat warung\")\n", encoding="utf-8")
+        (self.proyek / "bible" / "voice-penulis.md").write_text(
+            "# Voice Card\n\n### Dilarang\n\nsangat\n\n### Dibatasi\n\nsekali\n\n"
+            "### Bebas\n\nkarim\n", encoding="utf-8")
+
+    def tearDown(self):
+        if self._cfg_lama is None:
+            os.environ.pop("NOVEL_CONFIG_DIR", None)
+        else:
+            os.environ["NOVEL_CONFIG_DIR"] = self._cfg_lama
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _json(self, *extra):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "review", "1", *extra])
+        self.assertEqual(kode, 0, keluar + galat)
+        out = self.proyek / "output" / "review" / "bab-01.json"
+        return json.loads(out.read_text(encoding="utf-8")), out
+
+    def test_temuan_punya_bukti_lokasi_dan_tingkat(self):
+        doc, _ = self._json()
+        self.assertEqual(doc["schema"], novel.REVIEW_SCHEMA)
+        self.assertEqual(doc["chapter"], "bab-01")
+        self.assertTrue(doc["findings"])
+        for f in doc["findings"]:
+            for key in ("id", "kind", "severity", "confidence", "location",
+                        "quote", "evidence", "action", "source", "disposition"):
+                self.assertIn(key, f)
+            self.assertIn(f["severity"], ("info", "warning", "error"))
+            self.assertEqual(f["source"], "deterministic")
+            self.assertTrue(f["evidence"], f)
+
+        spelling = [f for f in doc["findings"] if f["kind"] == "spelling"]
+        self.assertTrue(spelling, "ejaan 'apotik' harus tertangkap")
+        self.assertIn("apotik", spelling[0]["id"])
+        self.assertEqual(spelling[0]["location"]["line"], 3)
+        self.assertIn("apotik", spelling[0]["quote"])
+        self.assertIn("apotek", spelling[0]["evidence"])
+
+        self.assertTrue(any(f["kind"] == "glossary" and "obat warung" in f["id"]
+                            for f in doc["findings"]))
+        self.assertTrue(any(f["kind"] == "voice-ban" and "sangat" in f["id"]
+                            for f in doc["findings"]))
+
+    def test_markdown_dan_json_konsisten(self):
+        doc, out = self._json()
+        md = (self.proyek / "output" / "review" / "bab-01.md").read_text(encoding="utf-8")
+        for f in doc["findings"]:
+            self.assertIn(f["id"], md)
+        self.assertIn("## Temuan", md)
+        self.assertTrue(out.is_file())
+
+    def test_filter_severity(self):
+        doc, _ = self._json("--json", "--severity", "error")
+        self.assertTrue(doc["findings"])
+        self.assertTrue(all(f["severity"] == "error" for f in doc["findings"]))
+
+    def test_dismiss_dan_undismiss(self):
+        doc, _ = self._json()
+        fid = [f["id"] for f in doc["findings"] if f["severity"] == "error"][0]
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "review", "1",
+                                         "--dismiss", fid])
+        self.assertEqual(kode, 0, keluar + galat)
+        doc, _ = self._json()
+        self.assertEqual([f["disposition"] for f in doc["findings"] if f["id"] == fid],
+                         ["dismissed"])
+        ws = json.loads((self.proyek / ".ncw" / "workspace.json").read_text(encoding="utf-8"))
+        self.assertIn(fid, ws["ignored_findings"][f"{self.proyek.resolve()}::bab-01"])
+
+        kode, _, _ = novel.run(["--dir", str(self.proyek), "review", "1",
+                                "--undismiss", fid])
+        self.assertEqual(kode, 0)
+        doc, _ = self._json()
+        self.assertEqual([f["disposition"] for f in doc["findings"] if f["id"] == fid],
+                         ["open"])
+
+    def test_dismiss_id_tidak_dikenal(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "review", "1",
+                                         "--dismiss", "tidak-ada:9"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("tidak-ada:9", keluar + galat)
+
+    def test_ai_tanpa_kunci_gagal_jelas(self):
+        with mock.patch.dict(os.environ, {"LLM_API_KEY": ""}):
+            kode, keluar, galat = novel.run(["--lang", "en", "--dir", str(self.proyek),
+                                             "review", "1", "--ai"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("LLM key", keluar + galat)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

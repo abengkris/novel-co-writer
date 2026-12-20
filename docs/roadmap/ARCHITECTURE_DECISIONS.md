@@ -93,3 +93,19 @@ are marked, not deleted.
   F5 and F6 stay "not started": their features were never built.
 - **Cost:** the print-PDF KDP subset was not re-verified on real hardware; the
   roadmap note says so.
+
+## AD-009 — Review findings: one schema, CLI and Web UI share dismissals
+
+- **Context:** `novel review N` was a static checklist; the Web UI already
+  stores dismissed continuity findings in `.ncw/workspace.json` under
+  `ignored_findings` keyed `<akar>::<bab>`.
+- **Decision:** deterministic findings are built in `novel.review_findings()`
+  from the existing rules, with a stable id (`kind[:tag]:line`), 1-based line,
+  the line's quote, evidence and action; the JSON document carries
+  `schema: "novel-co-writer/review@1"`. `--dismiss` writes the same
+  `ignored_findings` map the Web UI reads, so a dismissed finding stays
+  dismissed in both places. AI suggestions are separate (`source: "ai"`) and a
+  quote that is not found verbatim in the chapter is dropped.
+- **Cost:** ids include the line number, so editing a chapter can renumber a
+  finding and bring back a dismissal; dismissal also needs the `.ncw/` layout
+  (legacy projects refuse with a message instead of creating `.ncw/`).

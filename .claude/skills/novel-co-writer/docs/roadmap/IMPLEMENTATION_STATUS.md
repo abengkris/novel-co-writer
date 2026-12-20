@@ -22,7 +22,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 
 | Task | Status |
 |---|---|
-| W-001 Structured editorial review | not started |
+| W-001 Structured editorial review | done — `ReviewTerstrukturTest` 6, `ReviewAITest` 2, `test_novel` 158, `test_writer` 55, smoke ok |
 | W-002 Shared continuity engine and CLI | not started |
 | W-003 Guided onboarding | not started |
 | W-004 Unified story intelligence integration | not started |
