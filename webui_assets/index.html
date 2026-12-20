@@ -62,7 +62,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #top-header {
   height: 48px; flex: 0 0 48px; display: flex; align-items: center; gap: 12px;
   padding: 0 12px; border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-elevated); position: relative; z-index: 20;
+  /* Above the fixed inspector/binder panels (30) so the Aa popover is never
+     buried under them at <=1000px; below the modal backdrop (55). */
+  background: var(--bg-elevated); position: relative; z-index: 40;
 }
 .header-left, .header-center, .header-right { display: flex; align-items: center; gap: 8px; }
 .header-left { min-width: 0; flex: 0 0 auto; max-width: 46%; }
