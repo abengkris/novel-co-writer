@@ -16,8 +16,10 @@ Run:  python3 webui.py --dir /path/to/project --port 8080
 """
 
 import argparse
+import base64
 import concurrent.futures
 import contextlib
+import hashlib
 import hmac
 import json
 import os
@@ -92,6 +94,33 @@ def _folder_aset():
 
 
 ASET = _folder_aset()
+_CSP_CACHE = {}
+
+
+def _csp_header():
+    """CSP for every response: the page's inline <style>/<script> by hash only."""
+    key = str(ASET / "index.html")
+    if key not in _CSP_CACHE:
+        raw = (ASET / "index.html").read_bytes()
+        sources = {"style": [], "script": []}
+        for tag in ("style", "script"):
+            pattern = re.compile(rb"<%s>(.*?)</%s>" % (tag.encode(), tag.encode()), re.S)
+            for m in pattern.finditer(raw):
+                b64 = base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode("ascii")
+                sources[tag].append("'sha256-" + b64 + "'")
+        _CSP_CACHE[key] = "; ".join([
+            "default-src 'self'",
+            "script-src 'self' " + " ".join(sources["script"]),
+            "style-src 'self' " + " ".join(sources["style"]),
+            "img-src 'self' data:",
+            "font-src 'self'",
+            "connect-src 'self'",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'self'",
+            "frame-ancestors 'self'",
+        ])
+    return _CSP_CACHE[key]
 BATAS_BACA = 2 * 1024 * 1024  # 2 MB, enough for the longest chapter
 EKSEKUSI = threading.RLock()   # sys.stdout is global: one command at a time.
 # RLock (not Lock) so a path that holds EKSEKUSI and then (via snapshot ->
@@ -2190,6 +2219,8 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             self.send_header("Content-Length", str(len(badan)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", _csp_header())
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
             for k, v in (tambahan or {}).items():
                 self.send_header(k, v)
             self.end_headers()
