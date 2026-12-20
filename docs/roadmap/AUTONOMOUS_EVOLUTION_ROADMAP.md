@@ -50,7 +50,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| E-001 | Literary benchmark corpus | P1 | XL | R-003 | not started |
+| E-001 | Literary benchmark corpus | P1 | XL | R-003 | done |
 | E-002 | Evaluation metrics | P1 | L | E-001 | not started |
 | E-003 | Finding quality and evidence contract | P1 | M | W-001, E-001 | not started |
 
@@ -173,6 +173,24 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   writing, chapter gap and wrong heading number block, ready project exports
   with a verified snapshot and an unchanged manuscript hash, JSON schema), plus
   `smoke.sh` (which runs `build`).
+
+### E-001 — Literary benchmark corpus
+
+- **Scope:** no shared yardstick for the evaluators, and no way to tell
+  covered territory from wishful thinking.
+- **Done:** `benchmark/v1/cases.json` holds 16 synthetic cases (Indonesian
+  prose written for the benchmark, no private manuscripts): 6 deterministic
+  cases scored now (spelling, canon name, heading number, voice-card ban, plus
+  two must-not-find controls) and 10 model cases, one per directive area, with
+  `expect` evidence spans, `false_positives` reasons, and two accepted
+  interpretations each. `scripts/benchmark.py` validates the schema, runs the
+  deterministic review engine on throwaway projects, and reports
+  `skipped-model` for the rest — no network, no paid API. `benchmark/README.md`
+  documents fields, coverage, and the version rule.
+- **Evidence:** `tests/test_benchmark.py` (5 tests: schema/coverage, version +
+  README, evidence spans and interpretations, deterministic reproducible run
+  6 pass / 10 skipped, CLI `--json` plus invalid corpus exit 2 and failing
+  expectation exit 1). Wired into the CI "Suite lainnya" step.
 
 ## Phase 0 task detail
 

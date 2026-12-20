@@ -1,0 +1,282 @@
+{
+  "version": "1.0.0",
+  "coverage": [
+    "character_inconsistency",
+    "character_growth",
+    "dialogue_quality",
+    "subtext",
+    "scene_effectiveness",
+    "timeline_contradiction",
+    "foreshadowing_payoff",
+    "plot_thread_consistency",
+    "voice_drift",
+    "emotional_progression"
+  ],
+  "cases": [
+    {
+      "id": "surface-spelling-apotik",
+      "category": "surface",
+      "polarity": "negative",
+      "behaviour": "must-find",
+      "needs": "deterministic",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Apotek\n\nArum membeli obat di apotik kecil dekat pasar.\nIa membungkus obat itu dengan kertas koran.\n"
+      },
+      "expect": [
+        {
+          "kind": "spelling",
+          "line": 3,
+          "evidence": "apotik"
+        }
+      ],
+      "notes": "KBBI: apotik -> apotek."
+    },
+    {
+      "id": "surface-glossary-karimah",
+      "category": "surface",
+      "polarity": "negative",
+      "behaviour": "must-find",
+      "needs": "deterministic",
+      "files": {
+        "bible/canon-glossary.md": "# Kanon\n\n## Nama Tokoh — Ejaan Tetap\n- Karim (bukan \"Karimah\")\n",
+        "chapters/bab-01.md": "# Bab 1 — Pasar\n\nKarimah menutup warung sebelum hujan turun.\nKarim pulang lewat gang sempit.\n"
+      },
+      "expect": [
+        {
+          "kind": "glossary",
+          "line": 3,
+          "evidence": "Karimah"
+        }
+      ],
+      "notes": "Varian nama yang dilarang kanon."
+    },
+    {
+      "id": "surface-numbering-salah",
+      "category": "surface",
+      "polarity": "negative",
+      "behaviour": "must-find",
+      "needs": "deterministic",
+      "files": {
+        "chapters/bab-02.md": "# Bab 3 — Salah Nomor\n\nArum menunggu di teras.\n"
+      },
+      "expect": [
+        {
+          "kind": "number",
+          "line": 1,
+          "evidence": "# Bab 3 — Salah Nomor"
+        }
+      ],
+      "notes": "Judul bab tidak cocok dengan nama berkas."
+    },
+    {
+      "id": "voice-drift-ban-sangat",
+      "category": "voice_drift",
+      "polarity": "negative",
+      "behaviour": "must-find",
+      "needs": "deterministic",
+      "files": {
+        "bible/voice-penulis.md": "# Voice Card — Bench\n\n### Dilarang\n\nsangat, sekali\n\n### Dibatasi\n\n\n\n### Bebas\n\n\n",
+        "chapters/bab-01.md": "# Bab 1 — Hujan\n\nHujan turun sangat deras malam itu.\nArum menutup jendela lalu menyalakan lampu.\n"
+      },
+      "expect": [
+        {
+          "kind": "voice-ban",
+          "line": 3,
+          "evidence": "sangat"
+        }
+      ],
+      "notes": "Kata terlarang di voice card muncul di narasi."
+    },
+    {
+      "id": "voice-drift-bersih",
+      "category": "voice_drift",
+      "polarity": "positive",
+      "behaviour": "must-not-find",
+      "needs": "deterministic",
+      "files": {
+        "bible/voice-penulis.md": "# Voice Card — Bench\n\n### Dilarang\n\nsangat, sekali\n\n### Dibatasi\n\n\n\n### Bebas\n\n\n",
+        "chapters/bab-01.md": "# Bab 1 — Hujan\n\nHujan turun deras malam itu.\nArum menutup jendela lalu menyalakan lampu meja.\n"
+      },
+      "expect": [],
+      "false_positives": [
+        {
+          "kind": "voice-ban",
+          "reason": "tidak ada kata terlarang di teks"
+        }
+      ],
+      "notes": "Kontrol negatif untuk voice card."
+    },
+    {
+      "id": "dialogue-quality-positif",
+      "category": "dialogue_quality",
+      "polarity": "positive",
+      "behaviour": "must-not-find",
+      "needs": "deterministic",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Percakapan\n\n\"Aku sudah menghitung uang di laci itu dua kali,\" kata Arum pelan.\nKarim mengangguk lalu mengunci pintu belakang tanpa menjawab.\n\"Kalau besok hujan turun lagi, kita buka lebih pagi saja,\" kata Karim.\n"
+      },
+      "expect": [],
+      "false_positives": [
+        {
+          "kind": "dialogue",
+          "reason": "rata-rata kata per baris dialog di atas empat"
+        }
+      ],
+      "notes": "Kontrol negatif untuk metrik dialog pendek."
+    },
+    {
+      "id": "dialogue-quality-exposition",
+      "category": "dialogue_quality",
+      "polarity": "subjective",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Percakapan\n\n\"Seperti yang sudah kamu tahu, warung ini warisan dari kakek kita,\" kata Arum.\n\"Dan seperti yang kita sepakati kemarin, kita buka setiap hari kecuali Minggu,\" kata Karim.\n"
+      },
+      "accept": [
+        "dialog eksposisi yang terasa dibuat-buat",
+        "wajar bila tokoh memang sedang mengulang kesepakatan"
+      ],
+      "notes": "Dialog informatif tanpa beban subteks."
+    },
+    {
+      "id": "subtext-percakapan",
+      "category": "subtext",
+      "polarity": "subjective",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Percakapan\n\n\"Kunci cadangan masih di tempat biasa?\" tanya Arum.\n\"Sudah tidak,\" kata Karim tanpa menoleh.\nArum meletakkan gelasnya lebih keras dari yang perlu.\n"
+      },
+      "accept": [
+        "ketegangan tersirat lewat jawaban pendek",
+        "bisa dibaca sebagai percakapan biasa tanpa subteks kuat"
+      ],
+      "notes": "Subteks lewat gestur dan jawaban pendek."
+    },
+    {
+      "id": "scene-effectiveness-tenang",
+      "category": "scene_effectiveness",
+      "polarity": "ambiguous",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Pagi\n\nArum duduk di bangku depan warung sambil mengupas bawang.\nAngin membawa bau tanah basah dari sawah di belakang pasar.\nIa menghitung uang receh di kaleng bekas tanpa terburu-buru.\n"
+      },
+      "accept": [
+        "adegan tenang yang berfungsi membangun suasana",
+        "adegan tanpa perubahan situasi yang terasa datar"
+      ],
+      "notes": "Adegan lambat yang disengaja; bukan otomatis tidak berguna."
+    },
+    {
+      "id": "scene-effectiveness-payoff",
+      "category": "scene_effectiveness",
+      "polarity": "positive",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Payoff\n\nArum membuka kaleng bekas dan menemukan kunci cadangan yang lama hilang.\nTangannya berhenti di bibir kaleng, lalu ia menutup warung lebih awal.\nKarim menunggu di ujung gang dengan payung terbuka.\n"
+      },
+      "accept": [
+        "adegan dengan perubahan situasi nyata",
+        "payoff terasa terlalu cepat bila pembaca belum melihat penanamannya"
+      ],
+      "notes": "Adegan payoff singkat."
+    },
+    {
+      "id": "timeline-contradiction-hari",
+      "category": "timeline_contradiction",
+      "polarity": "negative",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "bible/timeline.md": "# Timeline\n\n- Bab 1 — Senin pagi, pasar buka.\n- Bab 2 — Selasa malam, hujan deras.\n",
+        "chapters/bab-02.md": "# Bab 1 — Malam\n\nMalam Rabu Arum kembali ke pasar yang sudah kosong.\nIa menyalakan lampu minyak di meja dagangan.\n"
+      },
+      "accept": [
+        "kontradiksi hari antara timeline dan bab",
+        "boleh dianggap hari berbeda bila ada jeda waktu tersirat"
+      ],
+      "notes": "Timeline mencatat Selasa, bab menyebut Rabu."
+    },
+    {
+      "id": "character-inconsistency-mata",
+      "category": "character_inconsistency",
+      "polarity": "negative",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "bible/characters/arum.md": "# Arum\n\n- Penampilan: mata cokelat, rambut diikat.\n",
+        "chapters/bab-01.md": "# Bab 1 — Pasar\n\nArum menatap pembeli dengan mata biru yang tajam.\nIa mengikat ulang rambutnya sebelum membuka warung.\n"
+      },
+      "accept": [
+        "warna mata bertentangan dengan kartu tokoh",
+        "bisa diterima bila dijelaskan lensa atau cahaya"
+      ],
+      "notes": "Detail fisik bertentangan dengan bible."
+    },
+    {
+      "id": "character-growth-terlihat",
+      "category": "character_growth",
+      "polarity": "positive",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "bible/characters/arum.md": "# Arum\n\n- Keinginan: membuka cabang warung.\n- Ketakutan: gagal seperti ayahnya.\n",
+        "chapters/bab-01.md": "# Bab 1 — Keputusan\n\nArum menolak pinjaman tetangga lalu menghitung ulang modalnya sendiri.\nIa menulis angka di papan kecil dan menempelkannya di depan kasir.\n"
+      },
+      "accept": [
+        "perubahan sikap tercermin dari keputusan",
+        "terlalu dini untuk menilai pertumbuhan dari satu adegan"
+      ],
+      "notes": "Keputusan kecil yang menunjukkan arah pertumbuhan."
+    },
+    {
+      "id": "foreshadowing-payoff-tertutup",
+      "category": "foreshadowing_payoff",
+      "polarity": "positive",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Kunci\n\nDi rak paling atas ada kaleng bekas yang belum pernah dibuka Arum.\nKaleng itu bergetar setiap kali angin masuk lewat celah atap.\n"
+      },
+      "accept": [
+        "penanaman yang wajar untuk payoff nanti",
+        "bisa dibaca sebagai detail suasana belaka"
+      ],
+      "notes": "Penanaman objek untuk pembayaran di bab berikutnya."
+    },
+    {
+      "id": "plot-thread-terbuka",
+      "category": "plot_thread_consistency",
+      "polarity": "negative",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "bible/plot-threads.md": "# Plot\n\n| Benang | Dibuka | Harus ditutup | Status |\n|---|---|---|---|\n| Utang ayah | Bab 1 | Bab 3 | terbuka |\n",
+        "chapters/bab-03.md": "# Bab 1 — Tiga\n\nArum menggulung terpal dan mengunci warung seperti biasa.\nTidak ada yang menyebut utang ayah malam itu.\n"
+      },
+      "accept": [
+        "benang yang seharusnya ditutup di bab 3 masih terbuka",
+        "penutupan bisa sengaja ditunda ke bab berikutnya"
+      ],
+      "notes": "Benang plot lewat dari tenggat."
+    },
+    {
+      "id": "emotional-progression-naik",
+      "category": "emotional_progression",
+      "polarity": "positive",
+      "behaviour": "may-find",
+      "needs": "model",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Tunggu\n\nPagi itu Arum masih tersenyum saat membuka warung.\nMenjelang sore ia berhenti menyapa pembeli.\nSaat lampu jalan menyala, ia duduk di bangku dan menutup wajahnya.\n"
+      },
+      "accept": [
+        "tekanan emosi meningkat dari pagi ke malam",
+        "perubahan bisa dibaca sebagai kelelahan biasa"
+      ],
+      "notes": "Busur emosi dalam satu bab."
+    }
+  ]
+}

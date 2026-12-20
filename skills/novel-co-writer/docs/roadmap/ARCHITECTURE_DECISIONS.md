@@ -159,3 +159,16 @@ are marked, not deleted.
   `scenes/`; the test pins the chapter hash across a full export.
 - **Cost:** the checklist is a fixed set of rules, not pluggable; new blocking
   conditions must be added in `_finalize_report`.
+
+## AD-014 — Benchmark corpus is synthetic and versioned by folder
+
+- **Context:** E-001 needs a stable yardstick without private manuscripts and
+  without requiring paid APIs.
+- **Decision:** `benchmark/v1/cases.json` stores whole mini-projects per case;
+  the runner (`scripts/benchmark.py`) builds a throwaway project per case and
+  runs the deterministic engine, scoring only `needs: deterministic`. Cases
+  needing a model stay listed as `skipped-model` so the next engines have a
+  target without pretending coverage. The closed `KINDS` list makes an
+  unachievable expectation a validation error instead of a silent pass.
+- **Cost:** benchmark/ is a development asset (not shipped in the wheel); a
+  new engine kind needs a `KINDS` entry and new cases in the next folder (v2).
