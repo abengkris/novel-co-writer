@@ -441,7 +441,7 @@ not appear at all** in the UI, rather than appearing and then failing.
 | F3 — Shipping to serial platforms | 2.33.0 | in progress | — |
 | F4 — A book that passes an editor | 2.34.0 | done | — |
 | F5 — AI that actually helps | 2.35.0 | not started | — |
-| F6 — Onboarding for non-technical writers | 2.36.0 | not started | — |
+| F6 — Onboarding for non-technical writers | 2.36.0 | in progress | 6.1–6.2 done (`novel start` + Web UI Start page); 6.3–6.4 not started |
 | F7 — Internationalization and language cleanup | 3.0.0 | in progress | F7.7 done in 2.38.0 (English code, comments, names, docs); flags and default language at 3.0 |
 
 The status is updated in this table as each phase starts and finishes. The

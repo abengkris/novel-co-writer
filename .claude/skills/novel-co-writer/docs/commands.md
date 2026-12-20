@@ -61,6 +61,41 @@ installation, so there is one copy of the code and one upgrade path. Use
 option copies `novel.py`, `publishing.py`, `detect.py`, `writer.py`,
 `messages.py`, and `data/`.
 
+## `start`
+
+Guided setup for a new book: it creates the project when the folder has none,
+then walks through four optional steps — book basics, main character, core
+conflict, and the first chapter. Run it again to resume; `--skip` finishes
+without writing anything else. `novel init` keeps working as before, and a
+project whose onboarding is finished (or absent, for older projects) is not
+modified.
+
+```bash
+novel start ./buku --title "Hujan" --author "Nama" --genre misteri --target 1500
+novel start ./buku --character Arum --desire "menemukan surat" --conflict "Harga naik"
+novel start ./buku --chapter-title "Warung Tutup" --opening "Hujan berhenti."
+novel start ./buku --skip
+```
+
+| Option | Function |
+|---|---|
+| `folder` | Project folder (default: current directory) |
+| `--title`, `--author` | Book title and author; required only when the folder has no project yet |
+| `--lang`, `--date` | Book language and start date for a new project |
+| `--genre` | Genre (optional) |
+| `--target` | Target words per chapter (optional) |
+| `--premise` | One-paragraph premise (optional), written as `## Premis` in `bible/index.md` |
+| `--character`, `--desire`, `--flaw` | Main character card under `bible/characters/` (optional) |
+| `--conflict` | Core conflict line (optional), written as `## Konflik inti` in `bible/index.md` |
+| `--chapter-title`, `--opening` | Chapter 1 heading and first line; also fills `scenes/bab-01.md` with three questions |
+| `--skip` | Finish onboarding without writing anything else |
+
+Progress lives in `.ncw/project.json` under `onboarding` (`step`, `done`,
+`skipped`, `answers`), so the CLI and the Web UI Start page share the same
+state; the Web UI uses `GET/POST /api/onboarding`. Exit codes: 0 success
+(including "already finished"), 2 on an invalid answer or a missing project
+without `--title`/`--author`.
+
 ## `doctor`
 
 Checks prerequisites and required files.

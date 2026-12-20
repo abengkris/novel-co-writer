@@ -39,6 +39,7 @@ import writer
 import messages
 import project_paths
 import tui
+import onboarding
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -240,6 +241,8 @@ def cmd_init(args):
         "language": args.lang,
         "date": args.date,
         "uuid": f"urn:uuid:{uuid.uuid4()}",
+        # Fresh projects offer the guided Start flow until it is finished or skipped.
+        "onboarding": {"step": "basics", "done": False, "skipped": False, "answers": {}},
     })
     # New projects use `.ncw/` from the start. An empty codex is written as `[]`
     # so its location is clear and need not be guessed on first fill.
@@ -260,7 +263,7 @@ def cmd_init(args):
           ".novel.lock\n.novel.lock.hold\n*.novel-tmp\n")
     if args.vendored:
         for name in ("novel.py", "publishing.py", "detect.py", "writer.py",
-                     "messages.py", "project_paths.py", "tui.py"):
+                     "messages.py", "project_paths.py", "tui.py", "onboarding.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -274,6 +277,47 @@ def cmd_init(args):
         print(messages.t(f"init.step{i}"))
     for i in (3, 4):
         print(messages.t(f"init.step{i}", perintah=perintah))
+
+
+def cmd_start(args):
+    folder = Path(args.folder).resolve()
+    jalur = project_paths.resolve_paths(folder)
+    if not jalur.project_file.is_file():
+        if not (args.title and args.author):
+            sys.exit(messages.t("cli.start_needs_project", path=folder))
+        cmd_init(argparse.Namespace(
+            folder=str(folder), title=args.title, author=args.author,
+            lang=args.lang or "id", date=args.date or "2026-01-01",
+            vendored=False))
+    st = onboarding.state(folder)
+    if args.skip:
+        onboarding.skip(folder)
+        print(messages.t("cli.start_skipped"))
+        return 0
+    if st["done"]:
+        print(messages.t("cli.start_already"))
+        return 0
+    answers = {
+        "title": args.title, "author": args.author, "genre": args.genre,
+        "target_words": args.target, "premise": args.premise,
+        "character_name": args.character, "character_desire": args.desire,
+        "character_flaw": args.flaw, "conflict": args.conflict,
+        "chapter_title": args.chapter_title, "opening_line": args.opening,
+    }
+    try:
+        st, written = onboarding.run(folder, answers)
+    except onboarding.OnboardingError as e:
+        print(messages.t("cli.start_invalid", galat=e.code))
+        return 2
+    if written:
+        print(messages.t("cli.start_written", daftar=", ".join(written)))
+    if st["done"]:
+        print(messages.t("cli.start_done"))
+    else:
+        print(messages.t("cli.start_step",
+                         step=messages.t("onboard.step." + st["step"])))
+        print(messages.t("cli.start_next", path=folder))
+    return 0
 
 
 def _deteksi_metadata(akar):
@@ -1474,8 +1518,10 @@ def _review_ai(cfg, teks, chapter):
         '"action": "..."}]}. Quote the chapter verbatim; at most 8 findings.\n\n'
         + teks
     )
+    chat = {"model": konf["model"], "temperature": 0.2,
+            "messages": [{"role": "user", "content": prompt}]}
     try:
-        reply = writer.complete({"messages": [{"role": "user", "content": prompt}]}, konf)
+        reply = writer.complete(chat, konf)
     except Exception as e:
         sys.exit(messages.t("cli.review_ai_failed", galat=e))
     found = []
@@ -2853,7 +2899,7 @@ PERINTAH_MENULIS = frozenset({
     # makes context (which also locks on its own) safe inside it.
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
     "continuity", "migrate-ncw", "pacing", "pdf", "pitch", "promote", "report",
-    "review", "riset", "serial",
+    "review", "riset", "serial", "start",
     "sinopsis", "snapshot", "write",
 })
 
@@ -3067,6 +3113,32 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "start",
+        help=messages.t("help.start.help"),
+        description=messages.t("help.start.description"),
+        epilog=messages.t("help.start.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("folder", nargs="?", default=".",
+                   help=messages.t("help.start.folder"))
+    p.add_argument("--title", help=messages.t("help.start.title"))
+    p.add_argument("--author", help=messages.t("help.start.author"))
+    p.add_argument("--lang", help=messages.t("help.start.lang"))
+    p.add_argument("--date", help=messages.t("help.start.date"))
+    p.add_argument("--genre", help=messages.t("help.start.genre"))
+    p.add_argument("--target", type=int, help=messages.t("help.start.target"))
+    p.add_argument("--premise", help=messages.t("help.start.premise"))
+    p.add_argument("--character", help=messages.t("help.start.character"))
+    p.add_argument("--desire", help=messages.t("help.start.desire"))
+    p.add_argument("--flaw", help=messages.t("help.start.flaw"))
+    p.add_argument("--conflict", help=messages.t("help.start.conflict"))
+    p.add_argument("--chapter-title", dest="chapter_title",
+                   help=messages.t("help.start.chapter-title"))
+    p.add_argument("--opening", help=messages.t("help.start.opening"))
+    p.add_argument("--skip", action="store_true", help=messages.t("help.start.skip"))
+    p.set_defaults(func=cmd_start)
 
     p = sub.add_parser(
         "continuity",

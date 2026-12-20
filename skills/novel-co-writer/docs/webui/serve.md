@@ -80,6 +80,8 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/api/preview?path=` | HTML from pandoc (or text mode when pandoc is missing) |
 | GET | `/api/unduh?path=&unduh=1` | send an `output/` file (pdf, epub, docx, html, json, md, txt, css) |
 | GET | `/api/notes` | inline revision notes (HTML comments) per chapter |
+| GET | `/api/onboarding` | guided onboarding state: `eligible`, `step`, `done`, `skipped`, `answers` |
+| POST | `/api/onboarding` | apply the answers for the current step, or `{skip: true}` to finish |
 | GET | `/api/analytics/presence` | character presence per chapter from the codex |
 | GET | `/api/check` | check output + `rinci.bab[].masalah[]` |
 | GET | `/api/context?bab=&maks_kata=` | output of `novel context N --cetak` |
