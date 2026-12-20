@@ -1100,6 +1100,85 @@ def make_snapshot(akar, label=None):
     return dest
 
 
+RESTORE_JOURNAL = ".restore-journal.json"
+
+
+def _restore_journal(akar):
+    return akar / "revisions" / RESTORE_JOURNAL
+
+
+def restore_snapshot(akar, src, backup):
+    """Restore ``src`` into ``akar`` through a staged, verified swap.
+
+    The snapshot is copied into a hidden staging folder and verified byte for
+    byte first. Each restored directory is then swapped by rename (live ->
+    ``.restore-old-*``, staged -> live) and each project file is written
+    atomically; if any step fails, the previous directories and files are put
+    back. This is recoverable per directory, not one filesystem transaction:
+    the ``.restore-journal.json`` marker records the swap so an interrupted
+    run blocks the next restore instead of stacking on a half-swapped project.
+    """
+    akar = Path(akar)
+    src = Path(src)
+    revisions = akar / "revisions"
+    stage = revisions / f".restore-tmp-{uuid.uuid4().hex[:8]}"
+    old = revisions / f".restore-old-{uuid.uuid4().hex[:8]}"
+    journal = _restore_journal(akar)
+    swapped = []
+    old_config = {}
+    try:
+        stage.mkdir(parents=True)
+        for sub in SNAPSHOT_FOLDER:
+            if (src / sub).is_dir():
+                shutil.copytree(src / sub, stage / sub)
+        for rel, _ in _snapshot_config_files(src):
+            target = stage / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src / rel, target)
+        verifikasi_snapshot(src, stage)
+
+        journal.write_text(json.dumps({
+            "source": src.name, "backup": backup.name, "old": old.name,
+        }), encoding="utf-8")
+        old.mkdir(parents=True)
+        for sub in SNAPSHOT_FOLDER:
+            if not (stage / sub).is_dir():
+                continue
+            target = akar / sub
+            if target.exists():
+                os.replace(target, old / sub)
+            swapped.append(sub)
+            os.replace(stage / sub, target)
+        for rel, _ in _snapshot_config_files(src):
+            target = akar / rel
+            old_config[rel] = target.read_bytes() if target.is_file() else None
+            target.parent.mkdir(parents=True, exist_ok=True)
+            publishing.write_atomic(target, (stage / rel).read_text(encoding="utf-8"))
+        journal.unlink()
+    except Exception:
+        for sub in reversed(swapped):
+            target = akar / sub
+            if target.exists():
+                shutil.rmtree(target)
+            if (old / sub).exists():
+                os.replace(old / sub, target)
+        for rel, body in old_config.items():
+            target = akar / rel
+            if body is None:
+                if target.exists():
+                    target.unlink()
+            else:
+                publishing.write_atomic(target, body.decode("utf-8"))
+        try:
+            journal.unlink()
+        except OSError:
+            pass
+        raise
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+        shutil.rmtree(old, ignore_errors=True)
+
+
 def cmd_snapshot(args):
     cfg = load(args.dir)
     akar = cfg["_akar"]
@@ -1121,6 +1200,16 @@ def cmd_snapshot(args):
             sys.exit(messages.t("cli.snapshot_missing", src=src))
         if not args.force:
             sys.exit(messages.t("cli.restore_needs_force"))
+        journal = _restore_journal(akar)
+        if journal.exists():
+            try:
+                data = json.loads(journal.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                data = {}
+            sys.exit(messages.t(
+                "cli.restore_interrupted",
+                cadangan=data.get("backup", "?"),
+                jurnal=journal.relative_to(akar).as_posix()))
         try:
             _validasi_sumber_restore(src)
         except Exception as e:
@@ -1130,13 +1219,10 @@ def cmd_snapshot(args):
             verifikasi_snapshot(akar, cadangan)
         except Exception as e:
             sys.exit(messages.t("cli.restore_backup_failed", galat=e))
-        for sub in SNAPSHOT_FOLDER:
-            if (src / sub).exists():
-                shutil.copytree(src / sub, akar / sub, dirs_exist_ok=True)
-        for rel, _ in _snapshot_config_files(src):
-            tujuan = akar / rel
-            tujuan.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src / rel, tujuan)
+        try:
+            restore_snapshot(akar, src, cadangan)
+        except Exception as e:
+            sys.exit(messages.t("cli.restore_failed", galat=e))
         print(messages.t("cli.restore_done", sumber=src.name, cadangan=cadangan.name))
         return 0
 
@@ -2182,17 +2268,6 @@ def _text_parts(teks, name, berikut):
     return m.group(1).strip() if m else ""
 
 
-def _timeline_sampai(teks, bab):
-    """Timeline lines for chapters <= bab, plus the 'Sebelum Bab 1' section."""
-    result = []
-    for line in teks.splitlines():
-        m = re.search(r"\bBab\s+(\d+)\b", line)
-        if m and int(m.group(1)) > bab:
-            continue
-        result.append(line)
-    return "\n".join(result).strip()
-
-
 def _benang_terbuka(teks):
     result = []
     for line in teks.splitlines():
@@ -2262,7 +2337,7 @@ def cmd_context(args):
         ("Kanon — ejaan, istilah, dan angka tetap",
          glos or "_bible/canon-glossary.md belum ada._", 340),
         ("Timeline sampai bab ini",
-         _timeline_sampai(tim, bab) or "_bible/timeline.md belum ada._", 220),
+         writer.timeline_up_to(tim, bab) or "_bible/timeline.md belum ada._", 220),
         ("Voice Card — larangan dan batasan",
          "\n".join(x for x in (
              ("Kata dilarang, jangan dipakai sama sekali:\n"

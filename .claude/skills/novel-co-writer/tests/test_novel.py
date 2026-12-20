@@ -1034,6 +1034,73 @@ class SnapshotIntegrityTest(unittest.TestCase):
         self.assertIn("Gagal memverifikasi snapshot sumber", keluar + galat)
         self.assertEqual(bab.read_text(encoding="utf-8"), isi_asli)
 
+    def test_restore_mengganti_isi_dan_membuat_cadangan(self):
+        snap_awal = novel.make_snapshot(self.proyek, "versi-1")
+        bab = self.proyek / "chapters" / "bab-01.md"
+        bab.write_text("# Bab 1 — Baru\n\nIsi baru.\n", encoding="utf-8")
+        (self.proyek / "chapters" / "bab-02.md").write_text(
+            "# Bab 2\n\nTambahan setelah snapshot.\n", encoding="utf-8")
+
+        kode, keluar, galat = novel.run([
+            "--dir", str(self.proyek), "snapshot",
+            "--restore", snap_awal.name, "--force",
+        ])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertEqual(bab.read_text(encoding="utf-8"),
+                         "# Bab 1 — Awal\n\nHujan turun di warung.\n")
+        self.assertFalse((self.proyek / "chapters" / "bab-02.md").exists(),
+                         "restore harus mengembalikan chapters/ persis seperti snapshot")
+        cadangan = [p for p in (self.proyek / "revisions").iterdir()
+                    if p.name.endswith("sebelum-restore")]
+        self.assertEqual(len(cadangan), 1)
+        self.assertIn("Isi baru.", (cadangan[0] / "chapters" / "bab-01.md")
+                      .read_text(encoding="utf-8"))
+        self.assertFalse((self.proyek / "revisions" / novel.RESTORE_JOURNAL).exists())
+
+    def test_restore_gagal_di_tengah_mengembalikan_keadaan(self):
+        snap_awal = novel.make_snapshot(self.proyek, "versi-1")
+        bab = self.proyek / "chapters" / "bab-01.md"
+        isi_baru = "# Bab 1 — Revisi Baru\n\nTidak boleh hilang saat restore gagal.\n"
+        bab.write_text(isi_baru, encoding="utf-8")
+        asli = novel.publishing.write_atomic
+        panggilan = {"n": 0}
+
+        def gagal_sekali(path, teks):
+            panggilan["n"] += 1
+            if panggilan["n"] == 1:
+                raise OSError("disk penuh")
+            return asli(path, teks)
+
+        with mock.patch.object(novel.publishing, "write_atomic", side_effect=gagal_sekali):
+            kode, keluar, galat = novel.run([
+                "--dir", str(self.proyek), "snapshot",
+                "--restore", snap_awal.name, "--force",
+            ])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("Restore gagal", keluar + galat)
+        self.assertEqual(bab.read_text(encoding="utf-8"), isi_baru)
+        rev = self.proyek / "revisions"
+        self.assertFalse((rev / novel.RESTORE_JOURNAL).exists())
+        self.assertEqual([p.name for p in rev.iterdir()
+                          if p.name.startswith(".restore-")], [])
+
+    def test_restore_ditolak_bila_jurnal_tertinggal(self):
+        snap_awal = novel.make_snapshot(self.proyek, "versi-1")
+        jurnal = self.proyek / "revisions" / novel.RESTORE_JOURNAL
+        jurnal.write_text(json.dumps({"backup": "20261202-000000-sebelum-restore"}),
+                          encoding="utf-8")
+        bab = self.proyek / "chapters" / "bab-01.md"
+        isi = bab.read_text(encoding="utf-8")
+
+        kode, keluar, galat = novel.run([
+            "--dir", str(self.proyek), "snapshot",
+            "--restore", snap_awal.name, "--force",
+        ])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("sebelum-restore", keluar + galat)
+        self.assertEqual(bab.read_text(encoding="utf-8"), isi)
+        self.assertTrue(jurnal.exists())
+
 
 TEKS_BAB_BERSIH = (
     "# Bab 1 — Warung Tutup Pukul Sepuluh\n\n"

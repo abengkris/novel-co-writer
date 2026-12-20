@@ -44,6 +44,13 @@ Rules the server enforces:
 - A token under 16 characters → rejected.
 - Every `/api/*` needs `Authorization: Bearer <token>`; static pages stay open.
 - The `Host` header is validated (anti DNS-rebinding); a strange host gets 421.
+- Every response carries `Content-Security-Policy`: script and style only from
+  `'self'` plus the sha256 hash of the page's single inline `<script>` and
+  `<style>` (no `unsafe-inline`, no `unsafe-eval`), `frame-ancestors 'self'`,
+  `object-src 'none'`, `base-uri 'none'`. `X-Frame-Options: SAMEORIGIN` covers
+  older browsers and `X-Content-Type-Options: nosniff` is always set. The cloud
+  PWA frames its own copy of the editor, not this server, so no extra origin is
+  allowlisted.
 - The token belongs in `~/.config/novel-co-writer/env` with `chmod 600`, not in
   the project `.env`.
 - Without TLS, the token travels in clear text. Put the server behind a reverse
@@ -59,22 +66,43 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 |---|---|---|
 | GET | `/` | the UI page |
 | GET | `/api/project` | title, author, language, chapter count, root, `target_kata`, word threshold |
+| GET | `/api/bootstrap` | one-call boot payload: project, chapters, bible, workspace, settings, snapshots, fonts, message catalogs |
+| GET | `/api/chapters/{id}` | one chapter: `isi`, hash, mtime, words, scene markers |
+| PUT | `/api/chapters/{id}` | `{isi, if_match}` → 200 or 409; snapshots the old text first |
+| POST | `/api/chapters` | create the next chapter file (`bab-NN.md`) |
 | GET | `/api/tree` | files per group + word count |
 | GET | `/api/bible` | character, place, and term cards for the Bible panel |
 | GET | `/api/file?path=` | file content + sha256 + mtime (read allowlist) |
 | PUT | `/api/file` | `{path, isi, if_match}` → 200 or 409 |
+| PUT | `/api/codex` | save the derived codex (novel metadata + codex) |
+| POST | `/api/codex/import` | import a derived codex; `replace: true` when one exists |
+| PUT | `/api/workspace` | save the portable UI state (theme, font, active chapter, AI disclosure) |
 | GET | `/api/preview?path=` | HTML from pandoc (or text mode when pandoc is missing) |
 | GET | `/api/unduh?path=&unduh=1` | send an `output/` file (pdf, epub, docx, html, json, md, txt, css) |
+| GET | `/api/notes` | inline revision notes (HTML comments) per chapter |
+| GET | `/api/analytics/presence` | character presence per chapter from the codex |
 | GET | `/api/check` | check output + `rinci.bab[].masalah[]` |
 | GET | `/api/context?bab=&maks_kata=` | output of `novel context N --cetak` |
 | GET | `/api/history?path=` | list of history versions |
 | GET | `/api/history?path=&versi=` | the content of one version |
 | POST | `/api/history/restore` | `{path, versi, if_match}`; snapshot first |
+| POST | `/api/snapshots` | `{chapter, text}`: save one chapter snapshot |
+| POST | `/api/snapshots/restore` | `{name, source, if_match}`: restore a chapter snapshot |
 | POST | `/api/snapshot` | `{label}` |
 | GET | `/api/settings` | LLM/Pangram key status (no values) |
 | POST | `/api/settings/llm` | save base URL, model, API key to the server config |
 | POST | `/api/settings/test` | connection test (`/models`) |
+| GET | `/api/pdf/engine` | available PDF engine and its install command |
+| GET | `/api/projects` | project folders under the allowed roots |
+| POST | `/api/open` | switch the active project folder (must be inside the roots) |
 | POST | `/api/promote` | `{bab, if_match}`: drafts/bab-NN.md → chapters/ |
+| POST | `/api/publish` | `{format, scope, chapter, validate, font}` → export under `output/` |
+| POST | `/api/detect` | AI detection via Pangram (experimental) |
+| POST | `/api/ai/transform` | SSE stream of an AI rewrite (needs an LLM key and `ai_disclosure`) |
+| POST | `/api/continuity/estimate` | token/cost estimate for the continuity audit (never calls the LLM) |
+| POST | `/api/continuity/check` | continuity audit findings (needs an LLM key) |
+| POST | `/api/refactor/preview` | preview a rename/replace across the project files |
+| POST | `/api/refactor/apply` | apply the rename/replace |
 | POST | `/api/run` | `{cmd, args[]}` → 202 `{id}` |
 | GET | `/api/jobs` | the last 10 jobs |
 | GET | `/api/jobs/{id}` | status + incremental log |
