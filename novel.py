@@ -1272,9 +1272,241 @@ Kutip teks untuk setiap poin. Jangan menulis ulang atau menyarankan perbaikan. S
     return 0
 
 
+REVIEW_SCHEMA = "novel-co-writer/review@1"
+REVIEW_SEVERITY = {"info": 0, "warning": 1, "error": 2}
+
+
+def _finding_id(kind, line, seen, tag=None):
+    parts = [kind] + ([tag] if tag else []) + ([str(line)] if line else [])
+    base = ":".join(parts)
+    n = seen.get(base, 0) + 1
+    seen[base] = n
+    return base if n == 1 else "%s#%d" % (base, n)
+
+
+def review_findings(cfg, path, chapter_number=None):
+    """Deterministic findings for one chapter: evidence, location, severity.
+
+    Reads only; the manuscript is never modified. ``line`` is 1-based and
+    ``quote`` is that line of the original file.
+    """
+    lang = cfg.get("language") or messages.DEFAULT
+
+    def say(key, **kw):
+        return messages.render(lang, key, **kw)
+
+    path = Path(path)
+    teks = baca(path)
+    _, nar, dia = split_text(teks)
+    src_lines = teks.splitlines()
+    found = []
+    seen = {}
+
+    def add(kind, severity, confidence, start, evidence, action, tag=None):
+        line = nar.count("\n", 0, start) + 1 if start is not None else None
+        quote = src_lines[line - 1].strip() if line and line <= len(src_lines) else ""
+        found.append({
+            "id": _finding_id(kind, line or 0, seen, tag),
+            "kind": kind,
+            "severity": severity,
+            "confidence": confidence,
+            "location": {"chapter": path.stem, "line": line},
+            "quote": quote,
+            "evidence": evidence,
+            "action": action,
+            "source": "deterministic",
+        })
+
+    title = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
+    if not title:
+        add("heading", "error", 1.0, None, say("review.evidence.heading"),
+            say("review.action.heading", bab=chapter_number or "N"))
+    elif chapter_number is not None and int(title.group(1)) != int(chapter_number):
+        add("number", "error", 1.0, title.start(),
+            say("review.evidence.number", judul=title.group(1), berkas=chapter_number),
+            say("review.action.number"))
+
+    glos = cfg["_akar"] / cfg["glossary"]
+    if glos.exists():
+        for m in re.finditer(r'bukan\s+"([^"]+)"', baca(glos), re.I):
+            variant = m.group(1).strip()
+            for hit in re.finditer(r"\b" + re.escape(variant) + r"\b", nar, re.I):
+                add("glossary", "error", 0.9, hit.start(),
+                    say("review.evidence.glossary", varian=variant),
+                    say("review.action.glossary"), tag=variant.lower())
+
+    allow = set()
+    p_allow = cfg["_akar"] / cfg.get("allowlist", "allowlist.txt")
+    if p_allow.exists():
+        for row in p_allow.read_text(encoding="utf-8").splitlines():
+            row = row.strip()
+            if row and not row.startswith("#"):
+                allow.add(row.split("|")[0].strip().lower())
+    kbbi = {}
+    if DATA.exists():
+        try:
+            kbbi = json.loads(DATA.read_text(encoding="utf-8"))
+        except ValueError:
+            kbbi = {}
+    for wrong, right in kbbi.items():
+        if wrong in allow:
+            continue
+        for hit in re.finditer(r"\b" + re.escape(wrong) + r"\b", nar, re.I):
+            add("spelling", "error", 0.95, hit.start(),
+                say("review.evidence.spelling", salah=wrong, benar=right),
+                say("review.action.spelling", salah=wrong, benar=right), tag=wrong)
+
+    cards = cfg["_akar"] / cfg["voice_card"]
+    banned, limited = [], []
+    if cards.exists():
+        card_text = cards.read_text(encoding="utf-8")
+        banned = card_section(card_text, "Dilarang", "Dibatasi")
+        limited = card_section(card_text, "Dibatasi", "Bebas")
+    total = len(teks.split())
+    v = cfg["voice"]
+    for word in banned:
+        hits = list(re.finditer(r"\b" + re.escape(word) + r"\b", nar, re.I))
+        for hit in hits:
+            add("voice-ban", "warning", 0.8, hit.start(),
+                say("review.evidence.voice_ban", kata=word, n=len(hits)),
+                say("review.action.voice_ban", kata=word), tag=word.lower())
+    for word in limited:
+        hits = list(re.finditer(r"\b" + re.escape(word) + r"\b", nar, re.I))
+        if hits and total and len(hits) / total * 1000 > v["kata_batas"]:
+            add("voice-limit", "warning", 0.7, hits[0].start(),
+                say("review.evidence.voice_limit", kata=word, batas=v["kata_batas"],
+                    n=len(hits)),
+                say("review.action.voice_limit", kata=word), tag=word.lower())
+
+    for kind, pattern, key in (
+            ("saya", r"\bsaya\b", "review.evidence.saya"),
+            ("em-dash", r"—", "review.evidence.em_dash"),
+            ("brackets", r"[()]", "review.evidence.brackets")):
+        m = re.search(pattern, nar, re.I)
+        if m:
+            add(kind, "info", 0.6, m.start(), say(key), say("review.action.style"))
+    m = CAPITAL_TAG.search(teks)
+    if m:
+        add("capital-tag", "info", 0.6, m.start(), say("review.evidence.capital_tag"),
+            say("review.action.style"))
+
+    S = kalimat(nar)
+    if S:
+        W = [len(s.split()) for s in S]
+        rata = st.mean(W)
+        sd = st.pstdev(W) if len(W) > 1 else 0.0
+        p30 = 100 * sum(1 for x in W if x >= 30) / len(W)
+        opener = [re.findall(r"[A-Za-zÀ-ÿ']+", s)[0] for s in S
+                  if re.findall(r"[A-Za-zÀ-ÿ']+", s)]
+        variety = 100 * len(set(opener)) / len(opener) if opener else 0
+        if not (v["rata_min"] <= rata <= v["rata_maks"]):
+            add("rhythm", "info", 0.5, None,
+                say("review.evidence.avg", rata="%.1f" % rata,
+                    min=v["rata_min"], maks=v["rata_maks"]),
+                say("review.action.metric"))
+        if sd < v["sd_min"]:
+            add("rhythm", "info", 0.5, None,
+                say("review.evidence.sd", sd="%.1f" % sd, min=v["sd_min"]),
+                say("review.action.metric"))
+        if p30 < v["p30_min"]:
+            add("rhythm", "info", 0.5, None,
+                say("review.evidence.p30_low", p30="%.1f" % p30, min=v["p30_min"]),
+                say("review.action.metric"))
+        elif p30 > v["p30_maks"]:
+            add("rhythm", "info", 0.5, None,
+                say("review.evidence.p30_high", p30="%.1f" % p30, maks=v["p30_maks"]),
+                say("review.action.metric"))
+        if variety < v["pembuka_min"]:
+            add("openers", "info", 0.5, None,
+                say("review.evidence.opener", persen="%.0f" % variety,
+                    min=v["pembuka_min"]),
+                say("review.action.metric"))
+        if dia and st.mean([len(d.split()) for d in dia]) < 4:
+            add("dialogue", "info", 0.5, None,
+                say("review.evidence.short_dialogue",
+                    rata="%.1f" % st.mean([len(d.split()) for d in dia])),
+                say("review.action.metric"))
+
+    return found
+
+
+def _review_dispositions(akar, chapter):
+    """Finding ids the author dismissed, keyed like the Web UI map."""
+    jalur = project_paths.resolve_paths(akar)
+    data = project_paths.read_json(jalur.workspace_file, {})
+    peta = data.get("ignored_findings") if isinstance(data, dict) else None
+    if not isinstance(peta, dict):
+        return set()
+    listed = peta.get("%s::%s" % (akar, chapter))
+    return set(str(x) for x in listed) if isinstance(listed, list) else set()
+
+
+def _review_dismiss(akar, chapter, finding_id, dismissed):
+    """Record or clear one dismissal; False when the project has no .ncw/."""
+    jalur = project_paths.resolve_paths(akar)
+    if not jalur.has_ncw:
+        return False
+    data = project_paths.read_json(jalur.workspace_file, {})
+    data = data if isinstance(data, dict) else {}
+    peta = data.get("ignored_findings")
+    peta = dict(peta) if isinstance(peta, dict) else {}
+    key = "%s::%s" % (akar, chapter)
+    listed = peta.get(key)
+    listed = [str(x) for x in listed] if isinstance(listed, list) else []
+    if dismissed and finding_id not in listed:
+        listed.append(finding_id)
+    elif not dismissed:
+        listed = [x for x in listed if x != finding_id]
+    peta[key] = listed
+    data["ignored_findings"] = peta
+    project_paths.write_json(jalur.workspace_file, data)
+    return True
+
+
+def _review_ai(cfg, teks, chapter):
+    """Optional LLM suggestions, kept apart from the deterministic findings."""
+    konf = writer.konfigurasi(cfg["_akar"], include_project=False)
+    if not konf["key"]:
+        sys.exit(messages.t("cli.review_ai_unavailable"))
+    prompt = (
+        "Read this chapter and return JSON only: "
+        '{"findings": [{"quote": "...", "issue": "...", "severity": "high|medium|low", '
+        '"action": "..."}]}. Quote the chapter verbatim; at most 8 findings.\n\n'
+        + teks
+    )
+    try:
+        reply = writer.complete({"messages": [{"role": "user", "content": prompt}]}, konf)
+    except Exception as e:
+        sys.exit(messages.t("cli.review_ai_failed", galat=e))
+    found = []
+    seen = {}
+    for item in writer.parse_temuan(reply, teks):
+        if not item.get("found"):
+            continue
+        quote = item.get("quote") or ""
+        idx = teks.find(quote)
+        line = teks.count("\n", 0, idx) + 1 if idx >= 0 else None
+        sev = {"high": "error", "medium": "warning", "low": "info"}.get(
+            item.get("severity"), "info")
+        found.append({
+            "id": _finding_id("ai:" + (item.get("category") or "note"), line or 0, seen),
+            "kind": "ai",
+            "severity": sev,
+            "confidence": 0.5,
+            "location": {"chapter": chapter, "line": line},
+            "quote": quote,
+            "evidence": item.get("issue") or "",
+            "action": item.get("reference") or "",
+            "source": "ai",
+        })
+    return found
+
+
 def cmd_review(args):
     cfg = load(args.dir)
-    p = cfg["_akar"] / cfg["chapters"] / f"bab-{int(args.bab):02d}.md"
+    akar = cfg["_akar"]
+    bab = int(args.bab)
+    p = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
     if not p.exists():
         sys.exit(messages.t("cli.no_file", path=p))
     teks = p.read_text(encoding="utf-8")
@@ -1287,8 +1519,48 @@ def cmd_review(args):
     words = len(teks.split())
     rasio = 100 * sum(len(x.split()) for x in dia) / words if words else 0
 
+    findings = review_findings(cfg, p, chapter_number=bab)
+    known = {f["id"] for f in findings}
+    for fid in (args.dismiss or []):
+        if fid not in known:
+            sys.exit(messages.t("cli.review_unknown_finding", id=fid))
+        if not _review_dismiss(akar, p.stem, fid, True):
+            sys.exit(messages.t("cli.review_dismiss_no_ncw"))
+        print(messages.t("cli.review_dismissed", id=fid))
+    for fid in (args.undismiss or []):
+        if fid not in known:
+            sys.exit(messages.t("cli.review_unknown_finding", id=fid))
+        if not _review_dismiss(akar, p.stem, fid, False):
+            sys.exit(messages.t("cli.review_dismiss_no_ncw"))
+        print(messages.t("cli.review_undismissed", id=fid))
+
+    dismissed = _review_dispositions(akar, p.stem)
+    for f in findings:
+        f["disposition"] = "dismissed" if f["id"] in dismissed else "open"
+    if getattr(args, "ai", False):
+        for f in _review_ai(cfg, teks, p.stem):
+            f["disposition"] = "open"
+            findings.append(f)
+
+    floor = REVIEW_SEVERITY[getattr(args, "severity", None) or "info"]
+    shown = [f for f in findings if REVIEW_SEVERITY[f["severity"]] >= floor]
+    counts = {s: sum(1 for f in shown if f["severity"] == s) for s in REVIEW_SEVERITY}
+    hidden = sum(1 for f in shown if f["disposition"] == "dismissed")
+
+    def cell(text):
+        return str(text or "").replace("|", "\\|").replace("\n", " ")
+
+    rows = []
+    for f in shown:
+        at = f["location"].get("line")
+        rows.append("| %s | %s | %s | %s | %s | %s | %s |" % (
+            f["id"], f["severity"], at if at else "—", cell(f["quote"]),
+            cell(f["evidence"]), cell(f["action"]), f["disposition"]))
+    if not rows:
+        rows = ["| — | — | — | — | — | — | — |"]
+
     line = [
-        f"# Review Bab {int(args.bab)} — {title}", "",
+        f"# Review Bab {bab} — {title}", "",
         "## Metrik", "",
         "| Item | Nilai |", "|---|---:|",
         f"| Kata | {words} |",
@@ -1298,6 +1570,10 @@ def cmd_review(args):
         f"| Dialog | {len(dia)} baris ({rasio:.0f}% kata) |",
         f"| Paragraf | {len(par)} |",
         f"| Adegan (pemisah ***) | {adegan} |",
+        "", "## Temuan", "",
+        "| ID | Tingkat | Baris | Kutipan | Bukti | Saran | Status |",
+        "|---|---|---:|---|---|---|---|",
+        *rows,
         "", "## Checklist struktur", "",
         "- [ ] Bab punya pembuka yang mengikat dalam satu paragraf.",
         "- [ ] Bab punya akhir yang menutup satu beat atau membuka loop.",
@@ -1325,7 +1601,7 @@ def cmd_review(args):
         "Skor harus bergelombang, misalnya 3, 8, 4, 9. Jangan tiga adegan 8+ berturut-turut.",
         "",
     ]
-    if int(args.bab) == 1:
+    if bab == 1:
         line += [
             "## Checklist bab pembuka", "",
             "- [ ] Genre dan nada terbangun di halaman pertama.",
@@ -1337,11 +1613,40 @@ def cmd_review(args):
             "- [ ] Keinginan atau luka tokoh terasa, bukan dikatakan.",
             "",
         ]
-    out = cfg["_akar"] / "output" / "review" / f"bab-{int(args.bab):02d}.md"
+    out = akar / "output" / "review" / f"bab-{bab:02d}.md"
     write(out, "\n".join(line))
+    doc = {
+        "schema": REVIEW_SCHEMA,
+        "chapter": p.stem,
+        "chapter_number": bab,
+        "title": title,
+        "language": cfg.get("language") or messages.DEFAULT,
+        "metrics": {
+            "words": words,
+            "sentences": m.get("kalimat", 0),
+            "average": round(m.get("rata", 0), 1),
+            "stdev": round(m.get("sd", 0), 1),
+            "dialogue_lines": len(dia),
+            "dialogue_words_percent": round(rasio),
+            "paragraphs": len(par),
+            "scenes": adegan,
+        },
+        "findings": shown,
+        "summary": {"total": len(shown), "error": counts["error"],
+                    "warning": counts["warning"], "info": counts["info"],
+                    "dismissed": hidden},
+    }
+    out_json = akar / "output" / "review" / f"bab-{bab:02d}.json"
+    project_paths.write_json(out_json, doc)
+    if getattr(args, "json", False):
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+        return 0
     print(messages.t("cli.review_written", path=out))
+    print(messages.t("cli.review_json", path=out_json))
     print(messages.t("cli.review_summary", kata=words, rata=f"{m.get('rata', 0):.1f}",
                      dialog=f"{rasio:.0f}"))
+    print(messages.t("cli.review_findings", total=len(shown), error=counts["error"],
+                     warning=counts["warning"], info=counts["info"], dismissed=hidden))
     return 0
 
 
@@ -2697,6 +3002,14 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("bab", type=int, help=messages.t("help.review.bab"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.review.json"))
+    p.add_argument("--severity", choices=("info", "warning", "error"), default="info",
+                   help=messages.t("help.review.severity"))
+    p.add_argument("--dismiss", action="append", default=[], metavar="ID",
+                   help=messages.t("help.review.dismiss"))
+    p.add_argument("--undismiss", action="append", default=[], metavar="ID",
+                   help=messages.t("help.review.undismiss"))
+    p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
 
     p = sub.add_parser(

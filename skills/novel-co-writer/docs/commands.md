@@ -244,10 +244,56 @@ new reader. Give that file to an agent or a reader without the outline and bible
 
 ```bash
 python3 novel.py review 13
+python3 novel.py review 13 --severity error --json
+python3 novel.py review 13 --dismiss spelling:apotik:3
+python3 novel.py review 13 --ai
 ```
 
-Produces `output/review/bab-13.md` with metrics, a structure checklist, prose,
-continuity, a tension map, and an opening-chapter checklist for chapter 1.
+Produces `output/review/bab-13.md` (metrics, the findings table, the structure,
+prose, continuity, and tension-map checklists, plus an opening-chapter checklist
+for chapter 1) and `output/review/bab-13.json` (the same findings, machine
+readable). The manuscript is never modified.
+
+| Option | Function |
+|---|---|
+| `--json` | Print the JSON document to stdout instead of the summary lines |
+| `--severity LEVEL` | Minimum severity shown: `info` (default), `warning`, `error` |
+| `--dismiss ID` | Mark one finding dismissed (repeatable); stored in `.ncw/workspace.json` under `ignored_findings` |
+| `--undismiss ID` | Show a dismissed finding again (repeatable) |
+| `--ai` | Ask the configured LLM for suggestions (needs a key); kept apart with `source: "ai"` |
+
+Every finding carries an `id`, `kind`, `severity` (`info`/`warning`/`error`),
+`confidence`, `location` (`chapter`, 1-based `line`), `quote` (that line of the
+file), `evidence` (the rule that fired), `action`, `source`
+(`deterministic` or `ai`), and `disposition` (`open` or `dismissed`). AI
+suggestions whose quote is not found verbatim in the chapter are dropped, so an
+unsupported claim is never shown as a finding.
+
+The JSON document is `schema: "novel-co-writer/review@1"`:
+
+```json
+{
+  "schema": "novel-co-writer/review@1",
+  "chapter": "bab-13",
+  "chapter_number": 13,
+  "title": "Hujan",
+  "language": "id",
+  "metrics": {"words": 1200, "sentences": 80, "average": 15.0, "stdev": 6.1,
+              "dialogue_lines": 12, "dialogue_words_percent": 18,
+              "paragraphs": 22, "scenes": 2},
+  "findings": [
+    {"id": "spelling:apotik:3", "kind": "spelling", "severity": "error",
+     "confidence": 0.95, "location": {"chapter": "bab-13", "line": 3},
+     "quote": "...", "evidence": "KBBI: 'apotik' -> 'apotek'",
+     "action": "Replace 'apotik' with 'apotek'.", "source": "deterministic",
+     "disposition": "open"}
+  ],
+  "summary": {"total": 1, "error": 1, "warning": 0, "info": 0, "dismissed": 0}
+}
+```
+
+Exit codes: 0 on success (findings do not fail the command), 1 on an unknown
+`--dismiss` id, a missing chapter file, or `--ai` without an LLM key.
 
 ## `cards`
 

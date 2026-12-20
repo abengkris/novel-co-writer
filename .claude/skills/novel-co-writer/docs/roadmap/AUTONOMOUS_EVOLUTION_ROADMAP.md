@@ -40,7 +40,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| W-001 | Structured editorial review | P1 | L | R-001, R-003 | not started |
+| W-001 | Structured editorial review | P1 | L | R-001, R-003 | done |
 | W-002 | Shared continuity engine and CLI | P1 | L | R-003, R-006 | not started |
 | W-003 | Guided onboarding | P1 | L | R-007 | not started |
 | W-004 | Unified story intelligence integration | P1 | XL | W-001, W-002 | not started |
@@ -86,6 +86,27 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | not started |
 | U-005 | Publishing quality improvements | P2 | M | W-005 | not started |
 | U-006 | Unified writer dashboard | P2 | XL | W-004, L-001, L-003 | not started |
+
+## Phase 1 task detail
+
+### W-001 — Structured editorial review
+
+- **Scope:** `novel review N` produced a static checklist only.
+- **Done:** `review_findings()` in `novel.py` builds deterministic findings from
+  the existing rules (heading/number, canon glossary, KBBI spelling, voice card
+  bans and limits, style notes, rhythm metrics); every finding has id, kind,
+  severity, confidence, 1-based line, the quote of that line, the rule that
+  fired as evidence, and an action. `review N` writes
+  `output/review/bab-NN.json` (`schema: novel-co-writer/review@1`) next to the
+  existing Markdown, whose findings table is added above the checklists.
+  `--severity` filters, `--json` prints the document, `--dismiss`/`--undismiss`
+  record dispositions in `.ncw/workspace.json` (`ignored_findings`, the same
+  map the Web UI uses), and `--ai` adds LLM suggestions with `source: "ai"`
+  whose quote must appear verbatim in the chapter or it is dropped.
+- **Evidence:** `ReviewTerstrukturTest` (6 tests), `ReviewAITest` (2 tests,
+  mocked LLM incl. malformed reply and fabricated quote), `test_novel.py`
+  158 tests, `test_writer.py` 55 tests, `smoke.sh` ok.
+- **Not verified:** live LLM review (no key in this environment).
 
 ## Phase 0 task detail
 
