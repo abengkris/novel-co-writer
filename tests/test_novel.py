@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -2094,6 +2095,124 @@ class ReviewTerstrukturTest(unittest.TestCase):
                                              "review", "1", "--ai"])
         self.assertNotEqual(kode, 0)
         self.assertIn("LLM key", keluar + galat)
+
+
+class KontinuitasCLITest(unittest.TestCase):
+    """novel continuity N: mesin bersama dengan Web UI, JSON, dan kode keluar."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-cont-"))
+        self._cfg_lama = os.environ.get("NOVEL_CONFIG_DIR")
+        os.environ["NOVEL_CONFIG_DIR"] = str(self.tmp / "cfg")
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "Kontinuitas",
+                          "--author", "Uji"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Hujan\n\nHujan turun tipis sepanjang pagi. "
+            "Arum menutup warung lalu pulang.\n", encoding="utf-8")
+        (self.proyek / "bible" / "timeline.md").write_text(
+            "# Timeline\n\n- Bab 1 — Senin pagi.\n", encoding="utf-8")
+        (self.proyek / "bible" / "plot-threads.md").write_text(
+            "# Plot\n\n| Benang | Dibuka | Harus ditutup | Status |\n"
+            "|---|---|---|---|\n| Hutang | Bab 1 | Bab 3 | terbuka |\n",
+            encoding="utf-8")
+
+    def tearDown(self):
+        if self._cfg_lama is None:
+            os.environ.pop("NOVEL_CONFIG_DIR", None)
+        else:
+            os.environ["NOVEL_CONFIG_DIR"] = self._cfg_lama
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _mock(self, jawaban):
+        class MockAudit(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(n)
+                b = json.dumps({"choices": [{"message": {
+                    "role": "assistant", "content": jawaban}}]}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+        srv = HTTPServer(("127.0.0.1", 0), MockAudit)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return "http://127.0.0.1:%d/v1" % srv.server_address[1]
+
+    def test_estimasi_json_tanpa_panggilan_api(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "continuity", "1",
+                                         "--estimate", "--json"])
+        self.assertEqual(kode, 0, keluar + galat)
+        data = json.loads(keluar)
+        self.assertEqual(data["chapter"], "bab-01")
+        self.assertGreater(data["chars"], 0)
+        self.assertGreater(data["input_tokens"], 0)
+        self.assertEqual(set(data["sections"]),
+                         {"naskah", "codex", "timeline", "threads", "summary"})
+
+    def test_estimasi_bab_tidak_ada(self):
+        kode, keluar, galat = novel.run(["--dir", str(self.proyek), "continuity", "9",
+                                         "--estimate"])
+        self.assertEqual(kode, 2)
+        self.assertIn("bab-09", keluar + galat)
+
+    def test_tanpa_kunci_menolak(self):
+        kode, keluar, galat = novel.run(["--lang", "en", "--dir", str(self.proyek),
+                                         "continuity", "1"])
+        self.assertEqual(kode, 2)
+        self.assertIn("LLM key", keluar + galat)
+
+    def test_check_menstrukturkan_dan_menulis_laporan(self):
+        jawaban = json.dumps({"findings": [
+            {"category": "plot", "severity": "high",
+             "quote": "Hujan turun tipis sepanjang pagi.",
+             "issue": "Benang 'Hutang' masih terbuka.", "reference": "plot-threads.md"},
+            {"category": "detail", "severity": "low",
+             "quote": "Kalimat yang tidak ada.", "issue": "Kutipan karangan."}]})
+        with mock.patch.dict(os.environ, {
+                "LLM_API_KEY": "uji-kunci",
+                "LLM_BASE_URL": self._mock(jawaban),
+                "LLM_MODEL": "model-a"}):
+            kode, keluar, galat = novel.run(["--dir", str(self.proyek), "continuity",
+                                             "1", "--json"])
+        self.assertEqual(kode, 1, keluar + galat)
+        doc = json.loads(keluar)
+        self.assertEqual(doc["schema"], novel.CONTINUITY_SCHEMA)
+        self.assertEqual(doc["chapter"], "bab-01")
+        self.assertEqual(len(doc["findings"]), 2)
+        pertama = doc["findings"][0]
+        self.assertTrue(pertama["found"])
+        self.assertEqual(pertama["line"], 3)
+        self.assertEqual(pertama["evidence"], "Hujan turun tipis sepanjang pagi.")
+        kedua = doc["findings"][1]
+        self.assertFalse(kedua["found"])
+        self.assertIsNone(kedua["line"])
+        self.assertEqual(kedua["evidence"], "")
+        laporan = self.proyek / "output" / "continuity" / "bab-01.json"
+        self.assertTrue(laporan.is_file())
+        self.assertEqual(json.loads(laporan.read_text(encoding="utf-8"))["schema"],
+                         novel.CONTINUITY_SCHEMA)
+
+    def test_check_tanpa_temuan_terbukti_exit_nol(self):
+        jawaban = json.dumps({"findings": [
+            {"category": "detail", "severity": "low",
+             "quote": "Kalimat yang tidak ada.", "issue": "Kutipan karangan."}]})
+        with mock.patch.dict(os.environ, {
+                "LLM_API_KEY": "uji-kunci",
+                "LLM_BASE_URL": self._mock(jawaban),
+                "LLM_MODEL": "model-a"}):
+            kode, keluar, galat = novel.run(["--dir", str(self.proyek), "continuity",
+                                             "1", "--json"])
+        self.assertEqual(kode, 0, keluar + galat)
+        doc = json.loads(keluar)
+        self.assertFalse(any(f["found"] for f in doc["findings"]))
 
 
 if __name__ == "__main__":

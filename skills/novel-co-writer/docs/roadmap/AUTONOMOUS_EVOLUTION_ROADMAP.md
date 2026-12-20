@@ -41,7 +41,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
 | W-001 | Structured editorial review | P1 | L | R-001, R-003 | done |
-| W-002 | Shared continuity engine and CLI | P1 | L | R-003, R-006 | not started |
+| W-002 | Shared continuity engine and CLI | P1 | L | R-003, R-006 | done |
 | W-003 | Guided onboarding | P1 | L | R-007 | not started |
 | W-004 | Unified story intelligence integration | P1 | XL | W-001, W-002 | not started |
 | W-005 | Publishing and finalization workflow | P2 | M | W-001, W-003 | not started |
@@ -107,6 +107,25 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   mocked LLM incl. malformed reply and fabricated quote), `test_novel.py`
   158 tests, `test_writer.py` 55 tests, `smoke.sh` ok.
 - **Not verified:** live LLM review (no key in this environment).
+
+### W-002 — Shared continuity engine and CLI
+
+- **Scope:** continuity logic lived only in `webui.py` (`_continuity_bahan`,
+  `_continuity_estimate`, `_continuity_check`); there was no CLI command.
+- **Done:** `writer.continuity_context/estimate/check` plus `ContinuityError`
+  now own chapter resolution, audit context, prompt, call, and quote
+  verification. The Web UI endpoints are thin wrappers over the same engine
+  (they still pass the codex derived from `bible/` when none is stored); the
+  new `novel continuity N` command uses the project's LLM configuration and
+  adds `--estimate`, `--model`, and `--json`, writing
+  `output/continuity/bab-NN.json` (`schema: novel-co-writer/continuity@1`).
+  Findings gain `line` (1-based) and `evidence` (the verified quote) in
+  `writer.parse_temuan`.
+- **Evidence:** `KontinuitasCLITest` (5 tests: estimate JSON, missing chapter,
+  no key, mocked audit with verified and fabricated quotes, no-verified exit
+  0), `KontinuitasAITest` (7 tests incl. line/evidence), `test_novel.py`,
+  `test_writer.py`, `smoke.sh`.
+- **Not verified:** live LLM call (no key here).
 
 ## Phase 0 task detail
 

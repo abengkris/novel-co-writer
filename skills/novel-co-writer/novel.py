@@ -1650,6 +1650,62 @@ def cmd_review(args):
     return 0
 
 
+CONTINUITY_SCHEMA = "novel-co-writer/continuity@1"
+_CONTINUITY_ERRORS = {
+    "bab_tidak_valid": "cli.continuity_bab_invalid",
+    "path_di_luar_proyek": "cli.continuity_bab_invalid",
+    "bab_tidak_ada": "cli.continuity_bab_missing",
+    "audit_kosong": "cli.continuity_empty",
+    "kunci_llm": "cli.continuity_no_key",
+    "audit_gagal": "cli.continuity_failed",
+}
+
+
+def cmd_continuity(args):
+    cfg = load(args.dir)
+    akar = cfg["_akar"]
+    konf = writer.konfigurasi(akar)
+    try:
+        if args.estimate:
+            data = writer.continuity_estimate(akar, args.bab, model=args.model or "",
+                                              cfg=cfg, konf=konf)
+            if args.json:
+                print(json.dumps(data, ensure_ascii=False, indent=2))
+            else:
+                print(messages.t("cli.continuity_estimate", chapter=data["chapter"],
+                                 chars=data["chars"], masuk=data["input_tokens"],
+                                 keluar=data["output_tokens"], model=data["model"]))
+                if data["price"] is not None:
+                    print(messages.t("cli.continuity_price",
+                                     total="%.4f" % data["price"]["total_usd"]))
+            return 0
+        data = writer.continuity_check(akar, args.bab, model=args.model or "",
+                                       cfg=cfg, konf=konf)
+    except writer.ContinuityError as e:
+        key = _CONTINUITY_ERRORS.get(e.code, "cli.continuity_failed")
+        print(messages.t(key, cid=e.detail or "", galat=e.message or e.code))
+        return 2
+    doc = dict(data)
+    doc["schema"] = CONTINUITY_SCHEMA
+    out = akar / "output" / "continuity" / (data["chapter"] + ".json")
+    project_paths.write_json(out, doc)
+    found = sum(1 for f in data["findings"] if f.get("found"))
+    if args.json:
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+    else:
+        print(messages.t("cli.continuity_written", path=out))
+        print(messages.t("cli.continuity_found", total=len(data["findings"]),
+                         found=found))
+        for f in data["findings"]:
+            line = f.get("line")
+            print(messages.t("cli.continuity_item", severity=f.get("severity"),
+                             category=f.get("category") or "-",
+                             baris=messages.t("cli.continuity_line", line=line)
+                             if line else "",
+                             issue=f.get("issue")))
+    return 1 if found else 0
+
+
 # ---------------------------------------------------------------- scene cards
 
 PEMISAH = re.compile(r"^\s*(?:\*\s*){3,}\s*$|^\s*-{3,}\s*$", re.M)
@@ -2796,8 +2852,8 @@ PERINTAH_MENULIS = frozenset({
     # "write" writes drafts/bab-NN.md then calls context; the reentrant lock
     # makes context (which also locks on its own) safe inside it.
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
-    "migrate-ncw", "pacing", "pdf", "pitch", "promote", "report", "review",
-    "riset", "serial",
+    "continuity", "migrate-ncw", "pacing", "pdf", "pitch", "promote", "report",
+    "review", "riset", "serial",
     "sinopsis", "snapshot", "write",
 })
 
@@ -3011,6 +3067,20 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "continuity",
+        help=messages.t("help.continuity.help"),
+        description=messages.t("help.continuity.description"),
+        epilog=messages.t("help.continuity.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help=messages.t("help.continuity.bab"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.continuity.json"))
+    p.add_argument("--model", help=messages.t("help.continuity.model"))
+    p.add_argument("--estimate", action="store_true",
+                   help=messages.t("help.continuity.estimate"))
+    p.set_defaults(func=cmd_continuity)
 
     p = sub.add_parser(
         "cards",

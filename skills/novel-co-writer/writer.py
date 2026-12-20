@@ -1049,6 +1049,7 @@ def parse_temuan(jawaban, naskah):
         if not isu:
             continue
         sev = str(item.get("severity") or item.get("tingkat") or "").strip().lower()
+        found = bool(kutip) and kutip in naskah
         result.append({
             "category": _potong(item.get("category") or item.get("kategori") or "", 60),
             "severity": _SEVERITY.get(sev, "medium"),
@@ -1056,7 +1057,9 @@ def parse_temuan(jawaban, naskah):
             "issue": isu,
             "reference": _potong(item.get("reference") or item.get("rujukan") or "",
                                  AUDIT_MAKS_RUJUKAN),
-            "found": bool(kutip) and kutip in naskah,
+            "found": found,
+            "line": naskah.count("\n", 0, naskah.find(kutip)) + 1 if found else None,
+            "evidence": kutip if found else "",
         })
     return result
 
@@ -1087,6 +1090,127 @@ def complete_safe(chat, konf, timeout=None):
     if isinstance(content, str) and content.strip():
         return content
     raise RuntimeError(_sensor(_empty_reply_message(data, message, konf), konf))
+
+
+class ContinuityError(RuntimeError):
+    """Refusal from the continuity engine; ``code`` names the catalog entry."""
+
+    def __init__(self, code, status=400, message=None, detail=None):
+        super().__init__(message or code)
+        self.code = code
+        self.status = status
+        self.message = message
+        self.detail = detail
+
+
+def continuity_chapter_id(raw):
+    """Normalise a chapter number or id to ``bab-NN``; refuse anything else."""
+    teks = str(raw or "").strip()
+    if teks.isdigit():
+        nomor = int(teks)
+    else:
+        m = re.match(r"^bab-(\d{1,3})$", teks, re.I)
+        nomor = int(m.group(1)) if m else 0
+    if not (1 <= nomor <= 999):
+        raise ContinuityError("bab_tidak_valid", 400)
+    return "bab-%02d" % nomor
+
+
+def chapter_title(text, path):
+    """First Markdown H1 of the chapter, or the file stem as a title."""
+    for line in str(text or "").splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return Path(path).stem.replace("-", " ").title()
+
+
+def continuity_context(akar, chapter, cfg=None, codex=None):
+    """Resolve one chapter and its audit context — shared by CLI and Web UI.
+
+    ``chapter`` is a chapter id (``bab-01``) or a number. ``codex`` defaults to
+    the stored codex (``cfg["codex"]``); the Web UI passes the codex it derives
+    from the Bible when the project has none. Raises ``ContinuityError`` with
+    code ``bab_tidak_valid`` (400), ``bab_tidak_ada`` (404), or
+    ``path_di_luar_proyek`` (400).
+    """
+    akar = Path(akar).resolve()
+    if cfg is None:
+        cfg = publishing.load_config(akar)
+    cid = continuity_chapter_id(chapter)
+    folder = akar / cfg.get("chapters", "chapters")
+    p = (folder / (cid + ".md")).resolve()
+    if not p.is_relative_to(akar):
+        raise ContinuityError("path_di_luar_proyek", 400)
+    if not p.is_file():
+        raise ContinuityError("bab_tidak_ada", 404, detail=cid)
+    number = publishing.chapter_number(p) or int(cid.split("-")[1])
+    if codex is None:
+        codex = cfg.get("codex") or []
+    context, sections = kumpulkan_konteks_audit(akar, cfg, number, codex)
+    text = p.read_text(encoding="utf-8")
+    return {"chapter": cid, "number": number, "path": p, "cfg": cfg,
+            "context": context, "sections": sections, "text": text,
+            "title": chapter_title(text, p)}
+
+
+def continuity_estimate(akar, chapter, model="", cfg=None, codex=None, konf=None):
+    """Character/token/cost estimate for the audit. Never calls the LLM."""
+    bahan = continuity_context(akar, chapter, cfg=cfg, codex=codex)
+    if not bahan["text"].strip():
+        raise ContinuityError("audit_kosong", 400, detail=bahan["chapter"])
+    konf = konf or konfigurasi(akar, include_project=False)
+    model = str(model or "").strip() or konf["model"]
+    masuk = perkiraan_token(bahan["context"])
+    keluar = perkiraan_token(instruksi_audit(bahan["number"])) + AUDIT_MAKS_TOKEN // 4
+    harga = harga_model(model)
+    biaya = perkiraan_biaya(masuk, keluar, harga)
+    return {
+        "chapter": bahan["chapter"],
+        "title": bahan["title"],
+        "model": model,
+        "price_known": harga is not None,
+        "chars": len(bahan["context"]),
+        "input_tokens": masuk,
+        "output_tokens": keluar,
+        "sections": bahan["sections"],
+        "price": None if biaya is None else {
+            "input_usd": masuk * harga[0] / 1_000_000,
+            "output_usd": keluar * harga[1] / 1_000_000,
+            "total_usd": biaya,
+            "currency": "USD",
+        },
+    }
+
+
+def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None):
+    """One-shot continuity audit returning verified findings.
+
+    ``konf`` defaults to the server configuration (no project files), which is
+    what the Web UI has always used; the CLI passes ``konfigurasi(akar)`` so a
+    project ``.env`` key works there. Raises ``ContinuityError`` with code
+    ``audit_kosong`` (400), ``kunci_llm`` (400), or ``audit_gagal`` (502).
+    """
+    bahan = continuity_context(akar, chapter, cfg=cfg, codex=codex)
+    if not bahan["text"].strip():
+        raise ContinuityError("audit_kosong", 400, detail=bahan["chapter"])
+    konf = dict(konf or konfigurasi(akar, include_project=False))
+    if not konf.get("key"):
+        raise ContinuityError("kunci_llm", 400)
+    model = str(model or "").strip()
+    if model:
+        konf["model"] = model
+    prompt = bahan["context"] + "\n\n" + instruksi_audit(bahan["number"])
+    chat = {"model": konf["model"], "temperature": 0.2,
+            "max_tokens": AUDIT_MAKS_TOKEN,
+            "messages": [{"role": "system", "content": SISTEM_AUDIT},
+                         {"role": "user", "content": prompt}]}
+    try:
+        jawaban = complete_safe(chat, konf)
+    except RuntimeError as e:
+        raise ContinuityError("audit_gagal", 502, message=str(e)) from e
+    return {"chapter": bahan["chapter"], "title": bahan["title"],
+            "model": konf["model"],
+            "findings": parse_temuan(jawaban, bahan["text"])}
 
 
 def register(sub):

@@ -3859,6 +3859,11 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertEqual(temuan[0]["severity"], "high")
         self.assertTrue(temuan[0]["found"])
         self.assertFalse(temuan[1]["found"])
+        # Shared engine (`writer.parse_temuan`): verified quote carries its line.
+        self.assertEqual(temuan[0]["line"], 3)
+        self.assertEqual(temuan[0]["evidence"], "Hujan turun tipis sepanjang pagi.")
+        self.assertIsNone(temuan[1]["line"])
+        self.assertEqual(temuan[1]["evidence"], "")
 
     def test_html_kontinuitas_ada(self):
         html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
