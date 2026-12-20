@@ -37,6 +37,7 @@ BERKAS = [
     "messages.py",
     "tui.py",
     "onboarding.py",
+    "story.py",
 ]
 
 FOLDER = [

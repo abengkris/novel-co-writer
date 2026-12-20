@@ -61,6 +61,29 @@ installation, so there is one copy of the code and one upgrade path. Use
 option copies `novel.py`, `publishing.py`, `detect.py`, `writer.py`,
 `messages.py`, and `data/`.
 
+## `story`
+
+```bash
+python3 novel.py story
+python3 novel.py story --json
+```
+
+Reads the stored codex, `bible/characters`, `bible/world`, `bible/timeline.md`,
+`bible/plot-threads.md`, and `scenes/` into one read-only index. Nothing is
+written or migrated; the Markdown stays the source of truth. The Web UI exposes
+the same index at `GET /api/story`.
+
+Every entity gets a stable id `kind:slug` (`character:arum`,
+`location:pasar-sari`). A duplicate name keeps both entries with `-2`, `-3`
+suffixes in file order instead of silently merging. Review and continuity
+findings carry `refs` — the entities whose name or alias appears in the
+finding's quote, evidence, or issue — so a finding can be traced back to the
+codex and Bible. A name that matches nothing yields an empty `refs` list.
+
+| Option | Function |
+|---|---|
+| `--json` | Print the full index (`entities`, `timeline`, `threads`, `scenes`) |
+
 ## `start`
 
 Guided setup for a new book: it creates the project when the folder has none,
@@ -354,8 +377,9 @@ network.
 
 Every finding carries `category`, `severity` (`high`/`medium`/`low`), `quote`,
 `issue`, `reference`, `found` (the quote appears verbatim in the chapter),
-`line` (1-based line of the quote when found), and `evidence` (the verified
-quote, empty when not found). The report is written to
+`line` (1-based line of the quote when found), `evidence` (the verified quote,
+empty when not found), and `refs` (codex/Bible entities mentioned by the
+finding). The report is written to
 `output/continuity/bab-NN.json` with `schema: "novel-co-writer/continuity@1"`.
 
 Exit codes: 0 when no finding is verified, 1 when at least one finding is

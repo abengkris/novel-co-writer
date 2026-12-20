@@ -43,6 +43,7 @@ import detect
 import messages
 import novel
 import onboarding
+import story
 import project_paths
 import publishing
 import writer
@@ -2413,6 +2414,11 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/story":
+                data = _novel_raw(self.akar)
+                cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
+                return self._json(200, story.story_index(self.akar, cfg))
 
             if jalur == "/api/onboarding":
                 return self._json(200, _onboarding_payload(self.akar))

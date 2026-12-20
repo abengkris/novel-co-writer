@@ -3876,6 +3876,31 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class StoryWebTest(unittest.TestCase):
+    """GET /api/story: indeks cerita yang sama dengan `novel story`."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-storyweb-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "S",
+                          "--author", "A"])[0] == 0
+        cfg = _fixtures.baca_full(self.proyek)
+        cfg["codex"] = [{"id": "a", "name": "Arum", "type": "character",
+                         "aliases": ["Ru"]}]
+        _fixtures.tulis_full(self.proyek, cfg)
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_indeks_cerita(self):
+        status, data, _ = self.server.get_json("/api/story")
+        self.assertEqual(status, 200, data)
+        self.assertEqual([e["id"] for e in data["entities"]], ["character:arum"])
+        self.assertIn("timeline", data)
+        self.assertIn("threads", data)
+        self.assertIn("scenes", data)
+
+
 class OnboardingWebTest(unittest.TestCase):
     """Start page: /api/onboarding, langkah, lewati, dan penanda HTML."""
 

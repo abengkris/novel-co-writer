@@ -37,6 +37,7 @@ from pathlib import Path
 import publishing
 import project_paths
 import messages
+import story
 
 BASE_BAWAAN = "https://api.openai.com/v1"
 MODEL_BAWAAN = "gpt-4.1-mini"
@@ -1208,9 +1209,10 @@ def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None):
         jawaban = complete_safe(chat, konf)
     except RuntimeError as e:
         raise ContinuityError("audit_gagal", 502, message=str(e)) from e
+    findings = parse_temuan(jawaban, bahan["text"])
+    story.link_findings(findings, story.story_index(akar, bahan["cfg"]))
     return {"chapter": bahan["chapter"], "title": bahan["title"],
-            "model": konf["model"],
-            "findings": parse_temuan(jawaban, bahan["text"])}
+            "model": konf["model"], "findings": findings}
 
 
 def register(sub):

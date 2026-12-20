@@ -25,7 +25,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | W-001 Structured editorial review | done — `ReviewTerstrukturTest` 6, `ReviewAITest` 2, `test_novel` 158, `test_writer` 55, smoke ok |
 | W-002 Shared continuity engine and CLI | done — `KontinuitasCLITest` 5, `KontinuitasAITest` 7, `test_novel` 163, `test_writer` 55, smoke ok |
 | W-003 Guided onboarding | done — `OnboardingTest` 4, `OnboardingWebTest` 5, `StartPageVisTest` 2 |
-| W-004 Unified story intelligence integration | not started |
+| W-004 Unified story intelligence integration | done — `StoryTest` 6, `StoryWebTest` 1, live `refs` check on review findings |
 | W-005 Publishing and finalization workflow | not started |
 
 ## Phase 2 — Literary evaluation foundation

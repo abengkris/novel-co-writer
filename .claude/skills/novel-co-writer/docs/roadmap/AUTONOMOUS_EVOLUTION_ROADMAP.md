@@ -43,7 +43,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | W-001 | Structured editorial review | P1 | L | R-001, R-003 | done |
 | W-002 | Shared continuity engine and CLI | P1 | L | R-003, R-006 | done |
 | W-003 | Guided onboarding | P1 | L | R-007 | done |
-| W-004 | Unified story intelligence integration | P1 | XL | W-001, W-002 | not started |
+| W-004 | Unified story intelligence integration | P1 | XL | W-001, W-002 | done |
 | W-005 | Publishing and finalization workflow | P2 | M | W-001, W-003 | not started |
 
 ### Phase 2 — Literary evaluation foundation (E)
@@ -144,6 +144,21 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `OnboardingTest` (4 tests), `OnboardingWebTest` (5 tests),
   `StartPageVisTest` (2 Chromium tests incl. 390px), `test_novel.py`,
   `test_webui.py`, `smoke.sh`.
+
+### W-004 — Unified story intelligence
+
+- **Scope:** the codex, Bible characters/places, timeline, plot threads,
+  scenes, and findings were separate views with no shared references.
+- **Done:** `story.py` builds a read-only index (`entities`, `timeline`,
+  `threads`, `scenes`) from the data that already exists — no new files, no
+  migration. Ids are `kind:slug` with `-2`/`-3` suffixes for duplicates.
+  `story.link_findings` adds `refs` (entities named in a finding's quote,
+  evidence, or issue) to `novel review` and `novel continuity` output.
+  `novel story [--json]` prints the index; `GET /api/story` serves the same
+  data. Markdown remains portable and readable.
+- **Evidence:** `StoryTest` (6 tests: codex+bible ids, duplicates, timeline/
+  threads/scenes, finding links, legacy `novel.json` project, 60-chapter
+  project), `StoryWebTest` (1), `test_novel.py`, `test_webui.py`.
 
 ## Phase 0 task detail
 
