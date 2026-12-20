@@ -123,3 +123,16 @@ are marked, not deleted.
 - **Cost:** the two front-ends can still send slightly different context when a
   project has no stored codex (Web UI derives one, CLI does not); this is
   documented in `docs/commands.md`.
+
+## AD-011 — Onboarding state lives in `project.json`
+
+- **Context:** the Start page needs resumable progress shared by the CLI and
+  the Web UI; `.ncw/workspace.json` is overwritten by UI flushes of known keys
+  and is machine-local.
+- **Decision:** `onboarding.py` stores `{"step", "done", "skipped", "answers"}`
+  in `.ncw/project.json`. `novel init` seeds it, so older projects (no key) are
+  not eligible and the flow never touches an existing book. `novel start`
+  drives the same state from the CLI; `GET/POST /api/onboarding` from the Web
+  UI.
+- **Cost:** a finished onboarding leaves a small `onboarding` block in
+  `project.json` that travels with the book on sync.

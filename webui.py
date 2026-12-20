@@ -42,6 +42,7 @@ if _HERE not in sys.path:
 import detect
 import messages
 import novel
+import onboarding
 import project_paths
 import publishing
 import writer
@@ -1052,6 +1053,24 @@ def _workspace_save(akar, value):
     project_paths.ensure_ncw_gitignore(jalur.ncw_dir)
     project_paths.write_json(jalur.workspace_file, data)
     return data
+
+
+def _onboarding_payload(akar):
+    st = onboarding.state(akar)
+    return {"eligible": not st["done"], "step": st["step"], "done": st["done"],
+            "skipped": st["skipped"], "answers": st["answers"],
+            "steps": list(onboarding.STEPS)}
+
+
+def _onboarding_apply(akar, payload):
+    if payload.get("skip"):
+        onboarding.skip(akar)
+    else:
+        try:
+            onboarding.run(akar, payload)
+        except onboarding.OnboardingError as e:
+            raise GalatAPI(400, "onboarding_tidak_valid", galat=str(e)) from e
+    return _onboarding_payload(akar)
 
 
 def _bootstrap(akar):
@@ -2395,6 +2414,9 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
 
+            if jalur == "/api/onboarding":
+                return self._json(200, _onboarding_payload(self.akar))
+
             if jalur == "/api/notes":
                 return self._json(200, {"notes": _notes_for(self.akar)})
 
@@ -2557,6 +2579,11 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                         publishing.write_atomic(p, content)
                     return self._json(201, {"id": cid, "title": _chapter_title(content, p),
                                           "isi": content, "words": len(content.split())})
+                if jalur == "/api/onboarding":
+                    data = self._badan()
+                    with _write_lock(self.akar):
+                        state = _onboarding_apply(self.akar, data)
+                    return self._json(200, state)
                 if jalur == "/api/snapshots":
                     data = self._badan()
                     cid, p = _chapter_path(self.akar, data.get("chapter"), must_exist=True)

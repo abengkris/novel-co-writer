@@ -3876,6 +3876,75 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class OnboardingWebTest(unittest.TestCase):
+    """Start page: /api/onboarding, langkah, lewati, dan penanda HTML."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-startweb-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "U",
+                          "--author", "A"])[0] == 0
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def _state(self):
+        data = json.loads((self.proyek / ".ncw" / "project.json")
+                          .read_text(encoding="utf-8"))
+        return data.get("onboarding") or {}
+
+    def test_status_awal_dan_kemajuan(self):
+        status, data, _ = self.server.get_json("/api/onboarding")
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data["eligible"])
+        self.assertEqual(data["step"], "basics")
+        status, data = self.server.kirim("POST", "/api/onboarding",
+                                         {"genre": "misteri",
+                                          "premise": "Surat hilang."})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["step"], "character")
+        self.assertEqual(self._state()["step"], "character")
+        proyek = json.loads((self.proyek / ".ncw" / "project.json")
+                            .read_text(encoding="utf-8"))
+        self.assertEqual(proyek["genre"], "misteri")
+
+    def test_lewati_onboarding(self):
+        status, data = self.server.kirim("POST", "/api/onboarding", {"skip": True})
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data["done"])
+        self.assertTrue(data["skipped"])
+        self.assertFalse(data["eligible"])
+
+    def test_jawaban_tidak_valid(self):
+        status, data = self.server.kirim("POST", "/api/onboarding",
+                                         {"target_words": "bukan-angka"})
+        self.assertEqual(status, 400, data)
+        self.assertEqual(data["error"]["kode"], "onboarding_tidak_valid")
+        self.assertEqual(self._state()["step"], "basics")
+
+    def test_proyek_lama_tidak_ditawari(self):
+        jalur = self.proyek / ".ncw" / "project.json"
+        data = json.loads(jalur.read_text(encoding="utf-8"))
+        data.pop("onboarding", None)
+        jalur.write_text(json.dumps(data), encoding="utf-8")
+        status, state, _ = self.server.get_json("/api/onboarding")
+        self.assertEqual(status, 200)
+        self.assertFalse(state["eligible"])
+        status, _ = self.server.kirim("POST", "/api/onboarding",
+                                      {"character_name": "Arum"})
+        self.assertEqual(status, 200)
+        self.assertEqual([p.name for p in (self.proyek / "bible" / "characters").iterdir()],
+                         ["_template.md"])
+        self.assertNotIn("onboarding", json.loads(jalur.read_text(encoding="utf-8")))
+
+    def test_html_start_page_ada(self):
+        html = (AKAR / "webui_assets" / "index.html").read_text(encoding="utf-8")
+        for tanda in ("start-page", "start-next", "start-skip", "start-fields",
+                      "renderStart", "loadOnboarding", "/api/onboarding",
+                      "ui.start.title"):
+            self.assertIn(tanda, html)
+
+
 class CatatanRevisiTest(unittest.TestCase):
     """Catatan revisi (komentar HTML) dan kata tongkat Kelompok D1."""
 

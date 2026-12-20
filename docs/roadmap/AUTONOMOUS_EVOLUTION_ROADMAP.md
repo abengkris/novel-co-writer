@@ -42,7 +42,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 |---|---|---|---|---|---|
 | W-001 | Structured editorial review | P1 | L | R-001, R-003 | done |
 | W-002 | Shared continuity engine and CLI | P1 | L | R-003, R-006 | done |
-| W-003 | Guided onboarding | P1 | L | R-007 | not started |
+| W-003 | Guided onboarding | P1 | L | R-007 | done |
 | W-004 | Unified story intelligence integration | P1 | XL | W-001, W-002 | not started |
 | W-005 | Publishing and finalization workflow | P2 | M | W-001, W-003 | not started |
 
@@ -106,7 +106,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `ReviewTerstrukturTest` (6 tests), `ReviewAITest` (2 tests,
   mocked LLM incl. malformed reply and fabricated quote), `test_novel.py`
   158 tests, `test_writer.py` 55 tests, `smoke.sh` ok.
-- **Not verified:** live LLM review (no key in this environment).
+- **Live check (2026-12-20, deepseek-v4.1-flash):** `review 1 --ai` returned 5 suggestions, all with verified quotes and line numbers; model name is sent on the request.
 
 ### W-002 — Shared continuity engine and CLI
 
@@ -125,7 +125,25 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   no key, mocked audit with verified and fabricated quotes, no-verified exit
   0), `KontinuitasAITest` (7 tests incl. line/evidence), `test_novel.py`,
   `test_writer.py`, `smoke.sh`.
-- **Not verified:** live LLM call (no key here).
+- **Live check (2026-12-20, deepseek-v4.1-flash):** `continuity 1 --json` returned 1 verified finding (`found: true`, line 3, evidence = the quote).
+
+### W-003 — Guided onboarding
+
+- **Scope:** a new writer had to know `novel init` flags and the file layout.
+- **Done:** `onboarding.py` holds the step machine (basics → character →
+  conflict → chapter → done) with state in `.ncw/project.json` under
+  `onboarding`. `novel start [folder]` creates the project when the folder has
+  none (title/author required only then), applies every step the flags cover,
+  resumes where it stopped, and `--skip` finishes without writing. The Web UI
+  has a Start page (`#start-page`) driven by `GET/POST /api/onboarding`; it
+  appears only while onboarding is pending. `novel init` writes the pending
+  state, so projects created before this feature (no `onboarding` key) are
+  never touched. Premise and conflict go to `bible/index.md`, the character
+  card to `bible/characters/`, chapter 1 to `chapters/bab-01.md` and the three
+  scene questions to `scenes/bab-01.md`.
+- **Evidence:** `OnboardingTest` (4 tests), `OnboardingWebTest` (5 tests),
+  `StartPageVisTest` (2 Chromium tests incl. 390px), `test_novel.py`,
+  `test_webui.py`, `smoke.sh`.
 
 ## Phase 0 task detail
 

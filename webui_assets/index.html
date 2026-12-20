@@ -396,7 +396,7 @@ textarea { resize: vertical; }
 .goal progress::-webkit-progress-bar { background: transparent; }
 .goal progress::-webkit-progress-value { background: var(--accent-primary); border-radius: 999px; }
 .goal progress::-moz-progress-bar { background: var(--accent-primary); border-radius: 999px; }
-#codex-peek, #ai-toolbar, #ai-diff-card, #export-modal, #ai-disclosure {
+#codex-peek, #ai-toolbar, #ai-diff-card, #export-modal, #ai-disclosure, #start-page {
   position: fixed; z-index: 60; background: var(--bg-elevated);
   border: 1px solid var(--border-subtle); border-radius: 10px;
   box-shadow: var(--shadow-popover);
@@ -454,6 +454,9 @@ textarea { resize: vertical; }
 #export-modal { inset: 0; margin: auto; width: min(520px, 92vw); height: max-content; padding: 18px; }
 #ai-disclosure { inset: 0; margin: auto; width: min(480px, 92vw); height: max-content; padding: 18px; }
 #ai-disclosure p { margin: 6px 0 14px; font-size: 13px; line-height: 1.6; }
+#start-page { inset: 0; margin: auto; width: min(460px, 92vw); height: max-content; max-height: 88vh; overflow: auto; padding: 18px; z-index: 62; }
+#start-page label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; }
+#start-page .start-step { font-size: 12px; font-weight: 600; margin-bottom: 8px; }
 #export-modal::before { content: ""; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
 #export-modal label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; }
@@ -874,6 +877,19 @@ textarea { resize: vertical; }
   </div>
 </div>
 
+<div class="modal-backdrop" id="start-backdrop" hidden></div>
+<div id="start-page" data-testid="start-page" role="dialog" aria-modal="true"
+     aria-labelledby="start-title" hidden>
+  <div class="diff-head"><strong id="start-title"></strong></div>
+  <p class="muted" id="start-hint"></p>
+  <div class="start-step" id="start-step-label"></div>
+  <div id="start-fields"></div>
+  <div class="form-actions">
+    <button class="ghost small" id="start-skip" data-testid="start-skip"></button>
+    <button class="primary small" id="start-next" data-testid="start-next"></button>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="export-backdrop" hidden></div>
 <div id="export-modal" data-testid="export-modal" hidden>
   <div class="diff-head"><strong>Ekspor / Terbitkan</strong>
@@ -928,6 +944,7 @@ textarea { resize: vertical; }
     scene: '',
     beatFolded: false,
     continuity: { chapter: '', model: '', estimate: null, findings: [], running: false },
+    onboarding: null,
     notes: [],
     typewriter: false,
     diction: false,
@@ -1138,6 +1155,7 @@ textarea { resize: vertical; }
       renderCrutchWords();
       loadNotes();
       loadPresence();
+      loadOnboarding();
       renderCodex();
       renderSnapshots(data.snapshots || []);
       $('novel-title').textContent = data.title || t('ui.app.title');
@@ -2491,6 +2509,75 @@ textarea { resize: vertical; }
   // ------------------------------------------------------ revision notes
   var notesTimer = null;
 
+  // ------------------------------------------------------------ onboarding
+  var START_FIELDS = {
+    basics: [['title', 'text'], ['author', 'text'], ['genre', 'text'],
+             ['target_words', 'number'], ['premise', 'textarea']],
+    character: [['character_name', 'text'], ['character_desire', 'text'],
+                ['character_flaw', 'text']],
+    conflict: [['conflict', 'textarea']],
+    chapter: [['chapter_title', 'text'], ['opening_line', 'textarea']]
+  };
+  var START_STEPS = {
+    basics: 'ui.start.basics', character: 'ui.start.character',
+    conflict: 'ui.start.conflict', chapter: 'ui.start.chapter',
+    done: 'ui.start.done'
+  };
+  var START_LABELS = {
+    title: 'ui.start.f_title', author: 'ui.start.f_author', genre: 'ui.start.f_genre',
+    target_words: 'ui.start.f_target', premise: 'ui.start.f_premise',
+    character_name: 'ui.start.f_character', character_desire: 'ui.start.f_desire',
+    character_flaw: 'ui.start.f_flaw', conflict: 'ui.start.f_conflict',
+    chapter_title: 'ui.start.f_chapter', opening_line: 'ui.start.f_opening'
+  };
+
+  function renderStart(st) {
+    var page = $('start-page');
+    var tampil = !!(st && st.eligible);
+    page.hidden = !tampil;
+    $('start-backdrop').hidden = !tampil;
+    if (!tampil) return;
+    $('start-title').textContent = t('ui.start.title');
+    $('start-hint').textContent = t('ui.start.hint');
+    $('start-step-label').textContent = t(START_STEPS[st.step] || 'ui.start.basics');
+    $('start-next').textContent = t('ui.start.next');
+    $('start-skip').textContent = t('ui.start.skip');
+    var box = $('start-fields');
+    box.replaceChildren();
+    (START_FIELDS[st.step] || []).forEach(function (f) {
+      var key = f[0];
+      var label = document.createElement('label');
+      var span = document.createElement('span');
+      span.textContent = t(START_LABELS[key]);
+      label.appendChild(span);
+      var el = f[1] === 'textarea'
+        ? document.createElement('textarea')
+        : document.createElement('input');
+      if (f[1] !== 'textarea') el.type = f[1] === 'number' ? 'number' : 'text';
+      el.id = 'start-f-' + key;
+      el.setAttribute('data-testid', 'start-field-' + key);
+      el.value = (st.answers && st.answers[key]) || '';
+      label.appendChild(el);
+      box.appendChild(label);
+    });
+  }
+
+  function startAnswers() {
+    var out = {};
+    Array.prototype.forEach.call(
+      $('start-fields').querySelectorAll('input,textarea'), function (el) {
+        out[el.id.replace('start-f-', '')] = el.value;
+      });
+    return out;
+  }
+
+  function loadOnboarding() {
+    api('/api/onboarding').then(function (st) {
+      state.onboarding = st;
+      renderStart(st);
+    }).catch(function () { /* server without the Start endpoint */ });
+  }
+
   function loadNotes() {
     return api('/api/notes').then(function (data) {
       state.notes = data.notes || [];
@@ -3424,6 +3511,21 @@ textarea { resize: vertical; }
     });
     $('btn-zen').addEventListener('click', function () { setZen(!state.zen); });
     $('btn-zen-exit').addEventListener('click', function () { setZen(false); });
+    $('start-next').addEventListener('click', function () {
+      api('/api/onboarding', {method: 'POST', body: startAnswers()})
+        .then(function (st) {
+          state.onboarding = st;
+          if (st.done) { location.reload(); return; }
+          renderStart(st);
+          toast(t('ui.start.saved', {step: t(START_STEPS[st.step] || 'ui.start.basics')}), 3000);
+        })
+        .catch(function (e) { toast(e.message, 5000); });
+    });
+    $('start-skip').addEventListener('click', function () {
+      api('/api/onboarding', {method: 'POST', body: {skip: true}})
+        .then(function (st) { state.onboarding = st; renderStart(st); })
+        .catch(function (e) { toast(e.message, 5000); });
+    });
 
     $('theme-switch').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;

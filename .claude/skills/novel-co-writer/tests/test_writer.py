@@ -998,9 +998,11 @@ class TimelineUpToTest(unittest.TestCase):
 class MockReview(MockLLM):
     """Balasan JSON temuan review: satu kutipan nyata, satu karangan."""
 
+    terakhir = {}
+
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
-        self.rfile.read(n)
+        MockReview.terakhir = json.loads(self.rfile.read(n) or b"{}")
         isi = {"findings": [
             {"quote": "Karim membeli obat", "issue": "Kalimat terlalu datar.",
              "severity": "high", "action": "Tambahkan detail indra."},
@@ -1057,6 +1059,7 @@ class ReviewAITest(unittest.TestCase):
 
     def test_saran_ai_terpisah_dan_kutipan_karangan_dibuang(self):
         doc = self._jalankan(MockReview)
+        self.assertEqual(MockReview.terakhir.get("model"), "model-a")
         ai = [f for f in doc["findings"] if f["source"] == "ai"]
         self.assertEqual(len(ai), 1)
         self.assertIn("Karim membeli obat", ai[0]["quote"])

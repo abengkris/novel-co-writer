@@ -2215,5 +2215,97 @@ class KontinuitasCLITest(unittest.TestCase):
         self.assertFalse(any(f["found"] for f in doc["findings"]))
 
 
+class OnboardingTest(unittest.TestCase):
+    """novel start: proyek baru, lanjut, lewati, dan proyek lama tak tersentuh."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-start-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _state(self, proyek):
+        return json.loads((proyek / ".ncw" / "project.json")
+                          .read_text(encoding="utf-8"))["onboarding"]
+
+    def test_proyek_baru_lalu_lanjut_sampai_selesai(self):
+        proyek = self.tmp / "buku"
+        kode, keluar, galat = novel.run([
+            "start", str(proyek), "--title", "Hujan", "--author", "Abeng",
+            "--genre", "misteri", "--target", "1500",
+            "--premise", "Surat hilang di pasar."])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertEqual(self._state(proyek)["step"], "character")
+        data = json.loads((proyek / ".ncw" / "project.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["genre"], "misteri")
+        self.assertEqual(data["target_kata"], 1500)
+        self.assertEqual(data["premise"], "Surat hilang di pasar.")
+        index = (proyek / "bible" / "index.md").read_text(encoding="utf-8")
+        self.assertIn("## Premis", index)
+        self.assertIn("Surat hilang di pasar.", index)
+
+        kode, keluar, galat = novel.run([
+            "start", str(proyek), "--character", "Arum",
+            "--desire", "menemukan surat", "--flaw", "takut gagal",
+            "--conflict", "Harga bahan naik",
+            "--chapter-title", "Warung Tutup",
+            "--opening", "Hujan berhenti pukul delapan."])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertTrue(self._state(proyek)["done"])
+        tokoh = (proyek / "bible" / "characters" / "arum.md").read_text(encoding="utf-8")
+        self.assertIn("# Arum", tokoh)
+        self.assertIn("- Keinginan: menemukan surat", tokoh)
+        self.assertIn("## Konflik inti", (proyek / "bible" / "index.md")
+                      .read_text(encoding="utf-8"))
+        bab = (proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8")
+        self.assertIn("# Bab 1 — Warung Tutup", bab)
+        self.assertIn("Hujan berhenti pukul delapan.", bab)
+        self.assertTrue((proyek / "scenes" / "bab-01.md").is_file())
+
+        kode, keluar, galat = novel.run(["--lang", "en", "start", str(proyek),
+                                         "--genre", "lain"])
+        self.assertEqual(kode, 0)
+        self.assertIn("already finished", keluar.lower())
+
+    def test_lewati_tidak_menulis_apa_apa(self):
+        proyek = self.tmp / "buku"
+        assert novel.run(["init", str(proyek), "--title", "X", "--author", "Y"])[0] == 0
+        bab = (proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8")
+        kode, keluar, galat = novel.run(["start", str(proyek), "--skip"])
+        self.assertEqual(kode, 0, keluar + galat)
+        st = self._state(proyek)
+        self.assertTrue(st["done"])
+        self.assertTrue(st["skipped"])
+        self.assertEqual((proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8"), bab)
+
+    def test_proyek_lama_tanpa_kunci_onboarding_tidak_tersentuh(self):
+        proyek = self.tmp / "lama"
+        assert novel.run(["init", str(proyek), "--title", "Lama", "--author", "A"])[0] == 0
+        jalur = proyek / ".ncw" / "project.json"
+        data = json.loads(jalur.read_text(encoding="utf-8"))
+        data.pop("onboarding", None)
+        jalur.write_text(json.dumps(data), encoding="utf-8")
+        bab = (proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8")
+        kode, keluar, galat = novel.run([
+            "start", str(proyek), "--character", "Arum", "--conflict", "X",
+            "--chapter-title", "Baru", "--opening", "Kalimat."])
+        self.assertEqual(kode, 0, keluar + galat)
+        self.assertEqual((proyek / "chapters" / "bab-01.md").read_text(encoding="utf-8"), bab)
+        self.assertEqual([p.name for p in (proyek / "bible" / "characters").iterdir()],
+                         ["_template.md"])
+        self.assertNotIn("onboarding", json.loads(jalur.read_text(encoding="utf-8")))
+
+    def test_input_tidak_valid_ditolak(self):
+        proyek = self.tmp / "buku"
+        kode, keluar, galat = novel.run(["start", str(proyek), "--title", "T"])
+        self.assertNotEqual(kode, 0)
+        self.assertIn("--title", keluar + galat)
+        kode, keluar, galat = novel.run([
+            "start", str(proyek), "--title", "T", "--author", "A",
+            "--target", "-5"])
+        self.assertEqual(kode, 2)
+        self.assertIn("target_words", keluar + galat)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

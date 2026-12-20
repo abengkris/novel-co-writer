@@ -24,7 +24,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 |---|---|
 | W-001 Structured editorial review | done — `ReviewTerstrukturTest` 6, `ReviewAITest` 2, `test_novel` 158, `test_writer` 55, smoke ok |
 | W-002 Shared continuity engine and CLI | done — `KontinuitasCLITest` 5, `KontinuitasAITest` 7, `test_novel` 163, `test_writer` 55, smoke ok |
-| W-003 Guided onboarding | not started |
+| W-003 Guided onboarding | done — `OnboardingTest` 4, `OnboardingWebTest` 5, `StartPageVisTest` 2 |
 | W-004 Unified story intelligence integration | not started |
 | W-005 Publishing and finalization workflow | not started |
 
@@ -98,7 +98,9 @@ device-recovery suites run instead of skipping.
 
 ## Pending / not verified
 
-- Live LLM calls (write, AI transform, continuity check) are not exercised:
-  no API key is configured here. Deterministic and mock-based paths are tested.
+- Live LLM calls validated 2026-12-20 against the configured provider
+  (deepseek-v4.1-flash): `novel continuity 1 --json` returned one verified
+  finding, `novel review 1 --ai` returned five verified suggestions. The Web UI
+  AI transform and `write` were not re-run live; their mock tests pass.
 - Windows/macOS/Android hosts were not run; only Linux aarch64 with Python 3.14.
 - Phase 1–5 tasks are not started.

@@ -21,7 +21,16 @@ sys.path.insert(0, str(TESTS))
 
 import _fixtures  # noqa: E402
 import novel  # noqa: E402
+import onboarding  # noqa: E402
 from test_webui import ServerUji  # noqa: E402
+
+
+def _init(proyek, *args):
+    """Create a test project with onboarding already skipped (no Start page)."""
+    kode, keluar, galat = novel.run(["init", str(proyek), *args])
+    if kode == 0:
+        onboarding.skip(proyek)
+    return kode, keluar, galat
 
 try:
     from playwright.sync_api import sync_playwright
@@ -84,8 +93,8 @@ class TataLetakBaruTest(unittest.TestCase):
             raise unittest.SkipTest("chromium untuk playwright belum terpasang")
         cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis2-"))
         cls.proyek = cls.tmp / "buku"
-        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Visual",
-                                "--author", "Uji"])
+        kode, _, _ = _init(cls.proyek, "--title", "Uji Visual",
+                                "--author", "Uji")
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
         (cls.proyek / "chapters" / "bab-02.md").write_text(ISIBAB2, encoding="utf-8")
@@ -812,8 +821,8 @@ class CodexBibleVisTest(unittest.TestCase):
             raise unittest.SkipTest("chromium untuk playwright belum terpasang")
         cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-visbible-"))
         cls.proyek = cls.tmp / "buku"
-        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Bible",
-                                "--author", "Uji"])
+        kode, _, _ = _init(cls.proyek, "--title", "Uji Bible",
+                                "--author", "Uji")
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(
             ISIBAB.replace("Arum", "Sari"), encoding="utf-8")
@@ -904,8 +913,8 @@ class PohonAdeganKontinuitasTest(unittest.TestCase):
             raise unittest.SkipTest("chromium untuk playwright belum terpasang")
         cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis3-"))
         cls.proyek = cls.tmp / "buku"
-        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Pohon",
-                                "--author", "Uji"])
+        kode, _, _ = _init(cls.proyek, "--title", "Uji Pohon",
+                                "--author", "Uji")
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
         (cls.proyek / "chapters" / "bab-02.md").write_text(ISIBAB2, encoding="utf-8")
@@ -1082,8 +1091,8 @@ class WorkspacePersistVisTest(unittest.TestCase):
             raise unittest.SkipTest("chromium untuk playwright belum terpasang")
         cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-ws-"))
         cls.proyek = cls.tmp / "buku"
-        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Workspace",
-                                "--author", "Uji"])
+        kode, _, _ = _init(cls.proyek, "--title", "Uji Workspace",
+                                "--author", "Uji")
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(ISIBAB, encoding="utf-8")
         cfg = _fixtures.baca_full(cls.proyek)
@@ -1228,8 +1237,8 @@ class ErgonomiD1Test(unittest.TestCase):
             raise unittest.SkipTest("chromium untuk playwright belum terpasang")
         cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-d1-"))
         cls.proyek = cls.tmp / "buku"
-        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji D1",
-                                "--author", "Uji"])
+        kode, _, _ = _init(cls.proyek, "--title", "Uji D1",
+                                "--author", "Uji")
         assert kode == 0, kode
         (cls.proyek / "chapters" / "bab-01.md").write_text(
             _manuskrip_d1(), encoding="utf-8")
@@ -1348,8 +1357,8 @@ class RefactorPresenceD2Test(unittest.TestCase):
             raise unittest.SkipTest("chromium untuk playwright belum terpasang")
         cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-d2-"))
         cls.proyek = cls.tmp / "buku"
-        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji D2",
-                                "--author", "Uji"])
+        kode, _, _ = _init(cls.proyek, "--title", "Uji D2",
+                                "--author", "Uji")
         assert kode == 0, kode
         isi = {
             "bab-01": "# Bab 1 — Hujan\n\nArum pergi ke pasar.\n",
@@ -1466,9 +1475,9 @@ class HeaderShellTest(unittest.TestCase):
             raise unittest.SkipTest("chromium untuk playwright belum terpasang")
         cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-vis-header-"))
         cls.proyek = cls.tmp / "buku"
-        kode, _, _ = novel.run(["init", str(cls.proyek), "--title",
+        kode, _, _ = _init(cls.proyek, "--title",
                                 "Diagnosa Judul Panjang Sekali Untuk Uji Header",
-                                "--author", "Uji"])
+                                "--author", "Uji")
         assert kode == 0, kode
         cls.server = ServerUji(cls.proyek, token=TOKEN)
         cls.pw = sync_playwright().start()
@@ -1640,6 +1649,82 @@ class HeaderShellTest(unittest.TestCase):
         halaman.click("#btn-export")
         halaman.wait_for_selector('[data-testid="export-modal"]', state="visible",
                                   timeout=4000)
+
+
+@unittest.skipUnless(ADA_PLAYWRIGHT, "playwright belum terpasang")
+class StartPageVisTest(unittest.TestCase):
+    """Start page: tampil untuk proyek baru, muat di ponsel, bisa dilewati."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not ada_chromium():
+            raise unittest.SkipTest("chromium untuk playwright belum terpasang")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ncw-startvis-"))
+        cls.proyek = cls.tmp / "buku"
+        kode, _, _ = novel.run(["init", str(cls.proyek), "--title", "Uji Start",
+                                "--author", "Uji"])
+        assert kode == 0, kode
+        cls.server = ServerUji(cls.proyek, token=TOKEN)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.tutup()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        jalur = self.proyek / ".ncw" / "project.json"
+        data = json.loads(jalur.read_text(encoding="utf-8"))
+        data["onboarding"] = {"step": "basics", "done": False, "skipped": False,
+                              "answers": {}}
+        jalur.write_text(json.dumps(data), encoding="utf-8")
+        (self.proyek / ".ncw" / "workspace.json").write_text("{}", encoding="utf-8")
+
+    def _buka(self, lebar):
+        konteks = self.browser.new_context(viewport={"width": lebar, "height": 760})
+        konteks.set_extra_http_headers({"Authorization": "Bearer " + TOKEN})
+        halaman = konteks.new_page()
+        self.addCleanup(konteks.close)
+        halaman.goto("http://127.0.0.1:%d/" % self.server.port,
+                     wait_until="networkidle")
+        halaman.wait_for_selector('[data-testid="start-page"]', state="visible",
+                                  timeout=8000)
+        return halaman
+
+    def test_muat_di_lebar_sempit(self):
+        for lebar in (1280, 390):
+            with self.subTest(lebar=lebar):
+                halaman = self._buka(lebar)
+                ukuran = halaman.evaluate("""() => {
+                  const k = document.querySelector('#start-page').getBoundingClientRect();
+                  return {kiri: k.left, kanan: k.right, lebar: k.width,
+                          tinggi: k.height};
+                }""")
+                self.assertGreaterEqual(ukuran["kiri"], 0)
+                self.assertLessEqual(ukuran["kanan"], lebar + 1)
+                for sel in ('[data-testid="start-next"]',
+                            '[data-testid="start-skip"]'):
+                    self.assertGreater(
+                        halaman.evaluate(
+                            "(s) => document.querySelector(s).getBoundingClientRect().width",
+                            sel), 0)
+
+    def test_langkah_lalu_lewati(self):
+        halaman = self._buka(1280)
+        halaman.fill('[data-testid="start-field-genre"]', "misteri")
+        halaman.click('[data-testid="start-next"]')
+        halaman.wait_for_selector('[data-testid="start-field-character_name"]',
+                                  timeout=5000)
+        halaman.click('[data-testid="start-skip"]')
+        halaman.wait_for_function(
+            "() => document.querySelector('#start-page').hidden === true",
+            timeout=5000)
+        state = json.loads((self.proyek / ".ncw" / "project.json")
+                           .read_text(encoding="utf-8"))["onboarding"]
+        self.assertTrue(state["done"])
 
 
 if __name__ == "__main__":
