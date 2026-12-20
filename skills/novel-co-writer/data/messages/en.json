@@ -96,6 +96,8 @@
   "cli.ready": "Ready.",
   "cli.restore_backup_failed": "Could not create a backup snapshot before restore: {galat}",
   "cli.restore_done": "Restored from {sumber}. Previous backup: {cadangan}",
+  "cli.restore_failed": "Restore failed and the previous state was put back: {galat}",
+  "cli.restore_interrupted": "A previous restore was interrupted. Restore the backup {cadangan} (or delete {jurnal}) before restoring again.",
   "cli.restore_needs_force": "Restore overwrites chapters/ and bible/. Use --force if you are sure.",
   "cli.restore_verify_failed": "Could not verify the source snapshot: {galat}",
   "cli.review_summary": "{kata} words | {rata} words/sentence | dialogue {dialog}%",

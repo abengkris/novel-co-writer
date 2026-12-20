@@ -1,0 +1,95 @@
+# Architecture and Process Decisions
+
+Short records for choices made during the autonomous evolution program. Each
+entry states the context, the decision, and what it costs. Superseded entries
+are marked, not deleted.
+
+## AD-001 — Roadmap documents live under `docs/roadmap/`
+
+- **Context:** the program needs a task register, a status file, and a decision
+  log, while `docs/roadmap.md` already holds the product roadmap (F1–F7).
+- **Decision:** add `docs/roadmap/AUTONOMOUS_EVOLUTION_ROADMAP.md`,
+  `IMPLEMENTATION_STATUS.md`, and this file; leave `docs/roadmap.md` as the
+  product roadmap and only correct its status table.
+- **Cost:** two roadmap locations to keep in sync; `tests/test_roadmap.py`
+  continues to guard `docs/roadmap.md` alone.
+
+## AD-002 — Header stacking and boot wait for the flaky visual test
+
+- **Context:** at ≤1000px `#inspector` is a fixed panel (`z-index: 30`). The
+  header created a stacking context at `z-index: 20`, so the Aa popover
+  (`z-index: 40` inside it) was painted under the inspector whenever the right
+  panel was open. The test also clicked before `applyPreferences()` ran.
+- **Decision:** raise `#top-header` to `z-index: 40` (above the panels at 30,
+  below the modal backdrop at 55) and make the test wait for the boot marker
+  (`#novel-title` carrying the project title) instead of `networkidle`.
+- **Cost:** the header now stacks above the fixed panels; nothing else overlaps
+  its 48px band.
+
+## AD-003 — CI runs every suite in the smoke job
+
+- **Context:** 13 test files (127 tests) were never executed by CI; the sync
+  suites skip without `cryptography`.
+- **Decision:** install the `sync` extra (`cryptography`) in the smoke job and
+  run the remaining suites there on every supported Python version.
+- **Cost:** about 85 s extra per Python version in the smoke matrix. No new job
+  to maintain; slow suites (`test_webui`, `test_vis_webui`) stay where they are.
+
+## AD-004 — CSP with hashes, no inline allowance
+
+- **Context:** the UI is one HTML file with a single inline `<style>` and
+  `<script>`, no inline event handlers, no `eval`, and no `style=` attributes.
+  The cloud PWA frames its own copy of the editor, not this server.
+- **Decision:** every response carries `Content-Security-Policy` built from the
+  sha256 hashes of those two inline blocks, `default-src 'self'`,
+  `frame-ancestors 'self'`, `object-src 'none'`, `base-uri 'none'`, plus
+  `X-Frame-Options: SAMEORIGIN` for older browsers. Hashes are computed once
+  from the file, so editing the page changes them automatically.
+- **Cost:** any future inline script or style must keep working through the
+  same hash path (a new inline block is covered, an inline event handler is
+  not). Cross-origin framing of this server is refused by design.
+
+## AD-005 — Staged snapshot restore with a journal
+
+- **Context:** `snapshot --restore` copied directories over the live ones with
+  `copytree(dirs_exist_ok=True)`, so a failure midway left a mixed project.
+- **Decision:** `novel.restore_snapshot()` stages the snapshot under
+  `revisions/`, verifies it byte for byte, swaps each directory by rename
+  (live → `.restore-old-*`, staged → live), writes project files atomically,
+  and rolls back on failure. A `revisions/.restore-journal.json` marker makes an
+  interrupted run block the next restore. Restore now replaces directory
+  content instead of merging, matching "restore" and `docs/revision.md`.
+- **Cost:** the swap is per directory, not one filesystem transaction; a crash
+  between renames leaves the marker and the `sebelum-restore` backup for a
+  manual recovery. Files added after the snapshot are removed by a restore
+  (they stay in the backup).
+
+## AD-006 — One timeline slice in `writer.py`
+
+- **Context:** `_timeline_sampai` existed in `novel.py` and `writer.py` with
+  slightly different input handling.
+- **Decision:** keep the defensive version in `writer.py` as the public
+  `timeline_up_to(text, bab)`; `novel context` calls it and the copy in
+  `novel.py` is deleted.
+- **Cost:** `novel.py` already imports `writer`, so no new dependency; the
+  function name is English per K-1.
+
+## AD-007 — Book-language artifacts vs terminal language
+
+- **Context:** `--lang en report` still produced an Indonesian document; the
+  code does that on purpose (`messages.render(cfg["language"], …)`).
+- **Decision:** keep the behaviour and document it: terminal messages follow
+  `--lang`/`NOVEL_LANG`/project; `report`, `review`, and `context` documents
+  follow the book language from the project file. Unifying them is U-003.
+- **Cost:** a writer working in a different interface language sees mixed
+  languages between the terminal and the generated document until U-003.
+
+## AD-008 — F4 marked done on evidence
+
+- **Context:** `docs/roadmap.md` still said F4 "not started" although the work
+  shipped across 2.33–2.34.
+- **Decision:** mark F4 done after checking the code and running `novel build`
+  on `examples/demo-novel` (`epubcheck: valid`, per-chapter EPUB files, nav TOC).
+  F5 and F6 stay "not started": their features were never built.
+- **Cost:** the print-PDF KDP subset was not re-verified on real hardware; the
+  roadmap note says so.

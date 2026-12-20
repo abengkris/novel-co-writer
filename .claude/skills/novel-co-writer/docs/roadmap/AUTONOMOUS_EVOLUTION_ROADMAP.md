@@ -1,0 +1,187 @@
+# Autonomous Evolution Roadmap
+
+Working register for the reliability-first evolution of Novel Co-Writer. It sits
+next to the product roadmap (`docs/roadmap.md`, phases F1–F7) and does not
+replace it: the product roadmap owns features, this document owns the tasks that
+make the product trustworthy, testable, and measurable.
+
+Every task has an ID, a scope, acceptance criteria, a test plan, and a status.
+A task is `done` only when its acceptance criteria were checked against real
+tool output; otherwise it stays `in progress` or `not started`. Commit and PR
+references are added when the work lands.
+
+Baseline at the start of this program (2026-12-20, branch `main`):
+
+- Commit `9109162` (`webui: let the embedding page install a storage adapter`),
+  version 2.42.0, last release tag `v2.41.0`.
+- CI on `9109162` green: `smoke` and `install` on Python 3.9–3.14, `build`,
+  `visual`.
+- 18 test files, 585 `def test_`, 11,186 lines of Python plus one 3,589-line
+  `webui_assets/index.html`.
+- Known gaps from the audit (`/root/audit-novel-co-writer-report.md`):
+  one flaky visual subtest, 13 test files (127 tests) never run in CI, no CSP,
+  in-place snapshot restore, duplicated timeline slicing, documentation drift.
+
+## Task register
+
+### Phase 0 — Reliability and trust
+
+| ID | Title | Priority | Complexity | Depends on | Status |
+|---|---|---|---|---|---|
+| R-001 | Baseline and regression inventory | P0 | S | — | done |
+| R-002 | Stabilize flaky visual test | P0 | M | R-001 | done |
+| R-003 | Complete CI test coverage | P0 | S | R-001 | done |
+| R-004 | Secure browser response headers | P0 | M | — | done |
+| R-005 | Atomic and recoverable snapshot restore | P0 | L | — | done |
+| R-006 | Remove duplicated timeline logic | P0 | S | — | done |
+| R-007 | Documentation and roadmap integrity | P0 | M | R-002…R-006 | done |
+
+### Phase 1 — Author workflow (W)
+
+| ID | Title | Priority | Complexity | Depends on | Status |
+|---|---|---|---|---|---|
+| W-001 | Structured editorial review | P1 | L | R-007 | not started |
+| W-002 | Continuity engine and CLI | P1 | L | W-001 | not started |
+| W-003 | Guided onboarding | P1 | M | R-007 | not started |
+| W-004 | Unified story intelligence | P1 | L | W-001, W-002 | not started |
+| W-005 | Publishing workflow | P1 | M | W-001 | not started |
+
+### Phase 2 — Evaluation (E)
+
+| ID | Title | Priority | Complexity | Depends on | Status |
+|---|---|---|---|---|---|
+| E-001 | Benchmark corpus | P2 | M | R-001 | not started |
+| E-002 | Metrics | P2 | M | E-001 | not started |
+| E-003 | Finding quality contract | P2 | M | E-002 | not started |
+
+### Phase 3 — Literary intelligence (L)
+
+| ID | Title | Priority | Complexity | Depends on | Status |
+|---|---|---|---|---|---|
+| L-001 | Character arc tracking | P3 | L | W-002 | not started |
+| L-002 | Theme and motif analysis | P3 | L | W-002 | not started |
+| L-003 | Pacing and tension curves | P3 | M | E-002 | not started |
+| L-004 | Dialogue attribution and voice | P3 | L | W-002 | not started |
+| L-005 | Scene goal/conflict/outcome audit | P3 | M | W-001 | not started |
+| L-006 | Revision impact analysis | P3 | L | W-002 | not started |
+
+### Phase 4 — AI assistance (A)
+
+| ID | Title | Priority | Complexity | Depends on | Status |
+|---|---|---|---|---|---|
+| A-001 | Provider abstraction and budgets | P4 | L | — | not started |
+| A-002 | Grounded suggestions | P4 | L | A-001, W-001 | not started |
+| A-003 | Author-controlled revision loop | P4 | L | A-002 | not started |
+| A-004 | Prompt/context transparency | P4 | M | A-001 | not started |
+| A-005 | AI safety and refusal tests | P4 | M | A-001 | not started |
+| A-006 | Evaluation of AI output | P4 | M | E-003, A-001 | not started |
+
+### Phase 5 — Experience (U)
+
+| ID | Title | Priority | Complexity | Depends on | Status |
+|---|---|---|---|---|---|
+| U-001 | Web UI editorial workflow | P5 | L | W-001 | not started |
+| U-002 | Accessibility audit | P5 | M | U-001 | not started |
+| U-003 | Unified language behavior | P5 | M | R-007 | not started |
+| U-004 | Performance for long manuscripts | P5 | M | R-001 | not started |
+| U-005 | Import/export interoperability | P5 | M | W-005 | not started |
+| U-006 | Offline and sync honesty | P5 | M | R-005 | not started |
+
+## Phase 0 task detail
+
+### R-001 — Baseline and regression inventory
+
+- **Scope:** record commit, environment, test inventory, CI coverage, and the
+  audit findings that are still true; create this roadmap, the status file, and
+  the decision log.
+- **Acceptance:** baseline numbers reproducible from the repo; every audit
+  finding re-checked against the code; no task claimed without evidence.
+- **Evidence:** `git rev-parse HEAD`, `python3 --version`, per-file test counts,
+  `docs/roadmap/IMPLEMENTATION_STATUS.md`.
+
+### R-002 — Stabilize flaky visual test
+
+- **Scope:** `HeaderShellTest.test_header_utuh_di_semua_lebar` failed at width
+  900 in one full run and passed in isolation.
+- **Root cause:** at ≤1000px `#inspector` becomes a fixed panel at `z-index: 30`,
+  while `#top-header` created a stacking context at `z-index: 20`; the Aa popover
+  (`z-index: 40` inside the header) was painted under the inspector. The test
+  also relied on `networkidle` instead of waiting for boot to finish
+  (`applyPreferences()` sets `data-hide-right`).
+- **Fix:** header `z-index: 40` (above the panels at 30, below the modal backdrop
+  at 55); `_buka()` waits for `#novel-title` to carry the project title; new
+  regression test `test_popover_aa_tetap_di_atas_inspector` opens the right panel
+  at 900px and checks the popover controls are hit-testable.
+- **Acceptance / test plan:** probe returns the control itself for
+  `elementFromPoint`; `HeaderShellTest` (4 tests) green; full visual suite green.
+
+### R-003 — Complete CI test coverage
+
+- **Scope:** 13 test files with 127 tests were never run by CI.
+- **Fix:** `.github/workflows/test.yml` installs the `sync` extra
+  (`cryptography`, otherwise the sync suites skip) and runs the 13 suites in the
+  smoke job on every supported Python version.
+- **Acceptance / test plan:** each of the 13 files runs green locally
+  (≈85 s total) and appears in the CI run of the PR.
+
+### R-004 — Secure browser response headers
+
+- **Scope:** `webui.py` sent no CSP or frame protection.
+- **Fix:** every response carries `Content-Security-Policy` with the sha256
+  hashes of the page's single inline `<style>` and `<script>` (no
+  `unsafe-inline`, no `unsafe-eval`), `frame-ancestors 'self'`, `object-src
+  'none'`, `base-uri 'none'`, plus `X-Frame-Options: SAMEORIGIN` for older
+  browsers. The cloud PWA frames its own copy of the editor, so no origin needs
+  to be allowlisted.
+- **Acceptance / test plan:** `HeaderKeamananTest` checks the headers on `/` and
+  `/api/project` and that the hashes match the file; a Chromium probe confirms
+  the page boots and the popover works with the policy active and no console
+  errors.
+
+### R-005 — Atomic and recoverable snapshot restore
+
+- **Scope:** `novel snapshot --restore` copied directories over the live ones
+  with `copytree(dirs_exist_ok=True)`, so a failure midway left a mixed project.
+- **Fix:** `novel.restore_snapshot()` stages a copy under `revisions/`, verifies
+  it byte for byte, swaps each directory by rename (live → `.restore-old-*`,
+  staged → live), writes project files atomically, and rolls back on failure. A
+  `revisions/.restore-journal.json` marker makes an interrupted run block the
+  next restore instead of stacking on a half-swapped project. Restore now
+  replaces the directory content (files added after the snapshot are removed;
+  they remain in the `sebelum-restore` backup).
+- **Acceptance / test plan:** `SnapshotIntegrityTest` adds success, failure
+  mid-swap (rollback), and leftover-journal cases; documented in
+  `docs/revision.md` and `docs/commands.md`.
+
+### R-006 — Remove duplicated timeline logic
+
+- **Scope:** `_timeline_sampai` existed twice (`novel.py` and `writer.py`) with
+  different edge handling.
+- **Fix:** one public `writer.timeline_up_to(text, bab)`; `novel context` calls
+  it; the `novel.py` copy is deleted.
+- **Acceptance / test plan:** `TimelineUpToTest` covers chapter boundaries,
+  empty input, lines without a chapter number, and string `bab`.
+
+### R-007 — Documentation and roadmap integrity
+
+- **Scope:** roadmap statuses, `docs/commands.md` language note and missing
+  `migrate-ncw`, `CONTRIBUTING.md` default language, `docs/webui/serve.md`
+  endpoint table, restore guarantees.
+- **Fix:** status table marks F4 done with evidence (verified `epubcheck: valid`
+  on `examples/demo-novel`); language note says terminal messages are bilingual
+  while `report`/`review`/`context` follow the book language; `migrate-ncw` is
+  documented; `CONTRIBUTING.md` says default `id`; `serve.md` lists every
+  `/api/` route and the security headers.
+- **Acceptance / test plan:** `tests/test_roadmap.py` and
+  `tests/test_help_bahasa.py` stay green; a doc link/inventory check lives in
+  `tests/test_docs.py` (see IMPLEMENTATION_STATUS.md for its status).
+
+## Delivery rules
+
+- One branch per coherent batch (`feat/roadmap-phase-0-reliability`), small
+  commits with English imperative messages.
+- A task does not advance to `done` without real test output in the PR.
+- Live LLM paths stay labelled "live validation pending" while no API key is
+  available; deterministic and mock-based checks are still required.
+- Mirrored files (`docs/`, tests, modules) are re-synced with
+  `python3 scripts/sync_skill.py` before every commit that touches them.

@@ -21,8 +21,11 @@ NOVEL_LANG=en novel check
 
 `--lang` on `init` and `adopsi` sets the **book** language, not the message
 language, so a `--lang` after the subcommand does not change terminal messages.
-Dictionary support currently covers `init`, `adopsi`, `check`, `promote`,
-`package`, and `serial`; the other commands stay in Indonesian until F7.
+
+Terminal messages for every command come from the `data/messages/` catalog
+(`id` and `en`). The documents a command writes follow the **book** language
+from the project file instead: `report`, `review`, and `context` stay in the
+manuscript language even when `--lang en` is active.
 
 ## Exit codes
 
@@ -225,7 +228,8 @@ python3 novel.py snapshot --restore 20261129-083234-sebelum-revisi --force
 
 A restore overwrites `chapters/`, `bible/`, and `scenes/`. Without `--force`, the
 command refuses. Before restoring, the tool makes a backup snapshot named
-`sebelum-restore`.
+`sebelum-restore`. The swap is staged and verified first, and a failed restore
+puts the previous files back; see `docs/revision.md` for the exact guarantee.
 
 ## `cold-read`
 
@@ -584,6 +588,22 @@ With no arguments, the title is read from the H1 in `outline.md`
 (`# Outline — Judul`), the author and uuid from the `*.sh` script
 (`penulis="..."`, `urn:uuid:...`), then the folder name.
 Values given via options always win.
+
+## `migrate-ncw`
+
+Moves a legacy project (root files `novel.json`, `publishing.json`, `history/`)
+into the `.ncw/` layout so the configuration travels with the book folder.
+
+```bash
+novel migrate-ncw
+novel migrate-ncw ~/novel/book --dry-run
+```
+
+The command writes `.ncw/` next to the old files, verifies the result, and only
+then removes `novel.json`, `publishing.json`, and `history/`. If anything fails
+midway, the legacy project is left untouched. The manuscript, bible, and codex
+content are not changed. A project that already uses `.ncw/` is rejected, and
+`--dry-run` prints the plan without writing.
 
 ## `write`
 

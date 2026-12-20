@@ -4,7 +4,9 @@
 Jalankan dari akar repo:  python3 tests/test_webui.py
 """
 
+import base64
 import contextlib
+import hashlib
 import http.client
 import io
 import json
@@ -1334,6 +1336,54 @@ class DesainShellTest(unittest.TestCase):
         self.assertIn('#app-shell[data-zen="true"]#binder', self.padat)
         self.assertIn('#app-shell[data-zen="true"]#inspector', self.padat)
         self.assertIn("data-zen", self.html)
+
+
+class HeaderKeamananTest(unittest.TestCase):
+    """CSP: inline <style>/<script> lewat hash, tanpa unsafe-inline/unsafe-eval."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-csp-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "U",
+                          "--author", "A"])[0] == 0
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def _ambil(self, jalur):
+        url = f"http://127.0.0.1:{self.server.port}{jalur}"
+        req = urllib.request.Request(url)
+        pakai = self.server.token
+        if pakai:
+            req.add_header("Authorization", f"Bearer {pakai}")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, dict(r.headers)
+
+    def test_halaman_membawa_csp_dan_frame_ancestors(self):
+        status, kepala = self._ambil("/")
+        self.assertEqual(status, 200)
+        csp = kepala.get("Content-Security-Policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("frame-ancestors 'self'", csp)
+        self.assertIn("object-src 'none'", csp)
+        self.assertNotIn("unsafe-inline", csp)
+        self.assertNotIn("unsafe-eval", csp)
+        self.assertEqual(kepala.get("X-Frame-Options"), "SAMEORIGIN")
+
+    def test_hash_script_dan_style_cocok_dengan_halaman(self):
+        _, kepala = self._ambil("/")
+        csp = kepala.get("Content-Security-Policy", "")
+        html = (AKAR / "webui_assets" / "index.html").read_bytes()
+        for nama in (b"style", b"script"):
+            isi = re.search(rb"<%s>(.*?)</%s>" % (nama, nama), html, re.S).group(1)
+            harap = "'sha256-" + base64.b64encode(
+                hashlib.sha256(isi).digest()).decode("ascii") + "'"
+            self.assertIn(harap, csp, "hash %s tidak ada di CSP" % nama.decode())
+
+    def test_api_juga_membawa_csp(self):
+        status, kepala = self._ambil("/api/project")
+        self.assertEqual(status, 200)
+        self.assertIn("Content-Security-Policy", kepala)
 
 
 class DesainKomponenTest(unittest.TestCase):

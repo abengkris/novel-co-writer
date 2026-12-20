@@ -912,14 +912,15 @@ def _format_tabel(kepala, lines):
     return "\n".join(keluar)
 
 
-def _timeline_sampai(teks, bab):
+def timeline_up_to(text, bab):
     """Timeline lines for chapters <= bab, keeping the 'Sebelum Bab 1' section."""
+    bab = int(bab)
     result = []
-    for lines in str(teks or "").splitlines():
-        m = re.search(r"\bBab\s+(\d+)\b", lines)
-        if m and int(m.group(1)) > int(bab):
+    for line in str(text or "").splitlines():
+        m = re.search(r"\bBab\s+(\d+)\b", line)
+        if m and int(m.group(1)) > bab:
             continue
-        result.append(lines)
+        result.append(line)
     return "\n".join(result).strip()
 
 
@@ -944,7 +945,7 @@ def kumpulkan_konteks_audit(akar, cfg, bab, codex):
 
     tim = _baca_aman(akar / "bible" / "timeline.md")
     parts.append(("timeline", "TIMELINE SAMPAI BAB %d:\n%s"
-                   % (bab, _timeline_sampai(tim, bab) or "(tidak ada catatan)")))
+                   % (bab, timeline_up_to(tim, bab) or "(tidak ada catatan)")))
 
     threads = _baca_aman(akar / "bible" / "plot-threads.md")
     kls = klasifikasi_benang(threads, bab)

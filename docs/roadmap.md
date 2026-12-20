@@ -439,7 +439,7 @@ not appear at all** in the UI, rather than appearing and then failing.
 | F1 — Honest and non-destructive | 2.31.0 | done | — |
 | F2 — An editor you can live in | 2.32.0 | done | — |
 | F3 — Shipping to serial platforms | 2.33.0 | in progress | — |
-| F4 — A book that passes an editor | 2.34.0 | not started | — |
+| F4 — A book that passes an editor | 2.34.0 | done | — |
 | F5 — AI that actually helps | 2.35.0 | not started | — |
 | F6 — Onboarding for non-technical writers | 2.36.0 | not started | — |
 | F7 — Internationalization and language cleanup | 3.0.0 | in progress | F7.7 done in 2.38.0 (English code, comments, names, docs); flags and default language at 3.0 |
@@ -448,3 +448,9 @@ The status is updated in this table as each phase starts and finishes. The
 "Partners" column lists the writers who tested that phase on a real project; empty
 means "nobody outside the repo has tested it yet", and that is honest, not a sign
 of completion.
+
+F4's work landed across 2.33–2.34 (per-chapter EPUB via `--split-level=1`, OPF
+metadata parsed in `publishing.add_epub_metadata`, `build` running `epubcheck`
+when present, image checks, print-PDF crop marks); on 2026-12-20 `novel build`
+on `examples/demo-novel` printed `epubcheck: valid`. F5 and F6 were never
+started — their planned version numbers went to sync work in 2.35–2.36.

@@ -96,6 +96,8 @@
   "cli.ready": "Siap.",
   "cli.restore_backup_failed": "Gagal membuat snapshot cadangan sebelum restore: {galat}",
   "cli.restore_done": "Dipulihkan dari {sumber}. Cadangan sebelumnya: {cadangan}",
+  "cli.restore_failed": "Restore gagal dan keadaan sebelumnya sudah dikembalikan: {galat}",
+  "cli.restore_interrupted": "Restore sebelumnya terputus. Pulihkan cadangan {cadangan} (atau hapus {jurnal}) sebelum restore lagi.",
   "cli.restore_needs_force": "Restore menimpa chapters/ dan bible/. Pakai --force bila yakin.",
   "cli.restore_verify_failed": "Gagal memverifikasi snapshot sumber: {galat}",
   "cli.review_summary": "{kata} kata | {rata} kata/kalimat | dialog {dialog}%",

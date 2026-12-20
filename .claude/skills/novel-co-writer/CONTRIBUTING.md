@@ -69,7 +69,7 @@ optional — without them, the related steps are skipped automatically.
 ## Code style
 
 - Only the Python standard library.
-- Code, comments, and docstrings in English. Terminal and UI text is bilingual (`id`/`en`) and **must go through `messages.t()`** — there is no hardcoded terminal text. Default `en`; `novel init` offers a language choice. See the owner decision 2026-12-12 in `docs/roadmap.md` (K-1).
+- Code, comments, and docstrings in English. Terminal and UI text is bilingual (`id`/`en`) and **must go through `messages.t()`** — there is no hardcoded terminal text. Default `id` (the flip to `en` is planned for 3.0); `novel init` offers a language choice. See the owner decision 2026-12-12 in `docs/roadmap.md` (K-1).
 - Function, class, and variable names in English. Contract names are frozen: CLI commands, JSON keys, `/api/` paths, CSS classes, DOM ids, `localStorage` keys, project file names.
 - Do not put absolute paths.
 - Do not add dependencies without a strong reason.

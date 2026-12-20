@@ -1488,7 +1488,12 @@ class HeaderShellTest(unittest.TestCase):
         self.addCleanup(konteks.close)
         halaman.goto("http://127.0.0.1:%d/" % self.server.port,
                      wait_until="networkidle")
-        halaman.wait_for_selector("#top-header", state="visible", timeout=15000)
+        # Tunggu boot selesai: applyPreferences() mengatur data-hide-right dan
+        # baru sesudahnya #novel-title terisi. Tanpa ini, di lebar <= 1000px
+        # inspector bisa masih terbuka saat tes mengklik tombol Aa.
+        halaman.wait_for_function(
+            "() => document.querySelector('#novel-title').textContent === "
+            "'Diagnosa Judul Panjang Sekali Untuk Uji Header'", timeout=15000)
         return halaman
 
     def test_header_utuh_di_semua_lebar(self):
@@ -1603,6 +1608,28 @@ class HeaderShellTest(unittest.TestCase):
                                      "celah kontrol tengah ke kontrol kanan di %dpx" % lebar)
                 self.assertLessEqual(data["jarakKanan"], 24,
                                      "kontrol kanan tidak menempel ke tepi header di %dpx" % lebar)
+
+    def test_popover_aa_tetap_di_atas_inspector(self):
+        # Regresi: di lebar <=1000px inspector menjadi panel fixed (z-index 30);
+        # popover Aa harus tetap di atasnya walau panel kanan sedang dibuka.
+        halaman = self._buka(900)
+        halaman.click('[data-testid="toggle-right"]')
+        halaman.click('[data-testid="typography-button"]')
+        halaman.wait_for_selector('[data-testid="typography-popover"]',
+                                  state="visible", timeout=4000)
+        data = halaman.evaluate("""() => {
+          const pop = document.querySelector('#typography-popover');
+          const tertutup = (sel) => {
+            const el = pop.querySelector(sel);
+            const b = el.getBoundingClientRect();
+            const hit = document.elementFromPoint((b.left + b.right) / 2,
+                                                  (b.top + b.bottom) / 2);
+            return !hit || !(el === hit || el.contains(hit) || hit.contains(el));
+          };
+          return ['#font-switch', '#theme-switch', '#locale-switch',
+                  '#toggle-typewriter'].filter(tertutup);
+        }""")
+        self.assertEqual(data, [], "popover Aa tertutup panel kanan di 900px")
 
     def test_tombol_tipografi_dan_ekspor_bisa_diklik(self):
         halaman = self._buka(1280)
