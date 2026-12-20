@@ -6,9 +6,13 @@ dokumen, dan metadata paket.
 """
 
 import re
-import tomllib
 import unittest
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.9/3.10: read the one field with a regex
+    tomllib = None
 
 AKAR = Path(__file__).resolve().parent.parent
 WORKFLOW = AKAR / ".github" / "workflows" / "publish.yml"
@@ -49,7 +53,13 @@ class PublikasiTest(unittest.TestCase):
                         f"{rujukan} harus dipaten ke SHA atau tag versi penuh")
 
     def test_nama_proyek_cocok_dengan_metadata(self):
-        nama = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["name"]
+        teks = PYPROJECT.read_text(encoding="utf-8")
+        if tomllib is not None:
+            nama = tomllib.loads(teks)["project"]["name"]
+        else:
+            m = re.search(r'(?ms)^\[project\].*?^name\s*=\s*"([^"]+)"', teks)
+            self.assertIsNotNone(m, "nama proyek tidak ditemukan di pyproject.toml")
+            nama = m.group(1)
         self.assertIn(f"https://pypi.org/p/{nama}", self.teks)
         docs = (AKAR / "docs" / "publish.md").read_text(encoding="utf-8")
         self.assertIn(nama, docs)
