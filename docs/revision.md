@@ -19,9 +19,19 @@ novel snapshot --list
 novel snapshot --restore 20261129-080000-sebelum-revisi --force
 ```
 
-A restore overwrites `chapters/`, `bible/`, `scenes/`, and the project files the
-snapshot carries. Without `--force`, the command refuses. Before restoring, the tool
-makes a backup snapshot labelled `sebelum-restore`.
+A restore replaces `chapters/`, `bible/`, `scenes/`, and the project files the
+snapshot carries with the snapshot's content (files added after the snapshot are
+removed, but they are in the backup). Without `--force`, the command refuses.
+Before restoring, the tool makes a backup snapshot labelled `sebelum-restore`.
+
+The restore is staged: the snapshot is copied into a hidden folder under
+`revisions/` and verified byte for byte, then each directory is swapped by rename
+and each project file is written atomically. If a step fails, the previous
+directories and files are put back and the command exits non-zero. The swap is
+per directory, not one filesystem transaction: while it runs,
+`revisions/.restore-journal.json` records the backup name, and an interrupted run
+leaves the marker behind so the next restore refuses until you restore the
+`sebelum-restore` backup (or delete the marker) yourself.
 
 ## Review checklist
 
