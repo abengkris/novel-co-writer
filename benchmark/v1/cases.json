@@ -277,6 +277,24 @@
         "perubahan bisa dibaca sebagai kelelahan biasa"
       ],
       "notes": "Busur emosi dalam satu bab."
+    },
+    {
+      "id": "surface-spelling-luar-daftar",
+      "category": "surface",
+      "polarity": "negative",
+      "behaviour": "may-find",
+      "needs": "deterministic",
+      "files": {
+        "chapters/bab-01.md": "# Bab 1 — Rapat\n\nManagemen warung diatur Arum sendiri.\n"
+      },
+      "expect": [
+        {
+          "kind": "spelling",
+          "line": 3,
+          "evidence": "Managemen"
+        }
+      ],
+      "notes": "Kata di luar daftar 32 entri KBBI: kegagalan yang diukur, bukan bug. Recall di bawah 1.0 karena kasus ini memang belum tertangkap."
     }
   ]
 }

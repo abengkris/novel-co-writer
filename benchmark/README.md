@@ -40,6 +40,36 @@ kinds the review engine can emit today (`heading`, `number`, `glossary`,
 outside that list fails validation on purpose: it would otherwise look covered
 while nothing could ever match it.
 
+## Metrics
+
+`scripts/benchmark.py` scores every `needs: deterministic` case against the
+case's declared kinds (the kinds in `expect` plus `false_positives`) and prints:
+
+| metric | meaning |
+|---|---|
+| `precision`, `recall`, `f1` | micro-averaged over all scored cases; a hit needs the same kind, the same 1-based line, and the expected evidence span inside the engine's quote |
+| `localization` | of the findings whose kind a case expects, how many landed on the expected line |
+| `false_positive_rate` | share of scored cases where a forbidden kind fired or an unexpected finding of an expected kind appeared |
+| `actionability` | share of emitted findings that carry a non-empty `action` string |
+| `calibration` | per confidence bucket (`high` ≥ 0.9, `medium` ≥ 0.7, `low`), how many findings of expected kinds were supported by the case |
+| `other_findings` | findings of kinds the case does not declare (the engine's generic style metrics); not counted as false positives, reported so the noise is visible |
+
+`behaviour: may-find` cases count in the metrics without failing the run — that
+is how a known miss (a defect the current engine cannot detect) is recorded:
+it lowers recall instead of being quietly dropped. `subjective` cases are never
+scored; the report labels them `skipped-model`.
+
+The baseline lives in `benchmark/v1/baseline.json`:
+
+```bash
+python3 scripts/benchmark.py --write-baseline benchmark/v1/baseline.json  # after a deliberate improvement
+python3 scripts/benchmark.py --baseline benchmark/v1/baseline.json        # regression gate, exit 1 on a drop
+```
+
+`precision`, `recall`, `f1`, `localization`, `actionability` must not fall and
+`false_positive_rate` must not rise. Raise the baseline only together with a
+case that proves the improvement.
+
 ## Coverage
 
 `coverage` lists the ten areas the directive names: character inconsistency,

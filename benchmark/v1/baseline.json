@@ -1,0 +1,26 @@
+{
+  "version": "1.0.0",
+  "metrics": {
+    "scored_cases": 7,
+    "tp": 4,
+    "fp": 0,
+    "fn": 1,
+    "precision": 1.0,
+    "recall": 0.8,
+    "f1": 0.8889,
+    "localization": 1.0,
+    "false_positive_rate": 0.0,
+    "actionability": 1.0,
+    "other_findings": 21,
+    "calibration": {
+      "high": {
+        "n": 3,
+        "supported": 3
+      },
+      "medium": {
+        "n": 1,
+        "supported": 1
+      }
+    }
+  }
+}
