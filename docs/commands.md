@@ -90,6 +90,41 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `revision`
+
+```bash
+python3 novel.py revision draft --bab 3 --instruction "tighten the opening"
+python3 novel.py revision list
+python3 novel.py revision show r-20261221-150636-de6acc
+python3 novel.py revision critique r-...
+python3 novel.py revision approve r-...
+python3 novel.py revision reject r-...
+```
+
+The structured revision lifecycle — `draft → critique → compare → approve`:
+
+- `draft` asks the model for a new chapter text and stores it in
+  `revisions/proposals/<id>.md` plus `<id>.json` (`schema:
+  novel-co-writer/revision@1`, state, model, instruction, `base_hash`,
+  `draft_hash`, `history`). **`chapters/` is not touched.**
+- `show` prints a unified diff against the current chapter; `critique` records
+  `review_findings` on the draft text.
+- `approve` is the only way to change the chapter: it refuses when the chapter
+  changed since the draft (`base_hash` mismatch → state `rejected`), takes a
+  verified `sebelum-revisi` snapshot, then writes the draft atomically and
+  records the snapshot name. `reject` marks the revision and keeps its record
+  and text for reference.
+- A failed generation is recorded as `failed` with its error; the manuscript
+  stays untouched.
+
+| Option | Function |
+|---|---|
+| `draft --bab N --instruction TEXT [--model NAME]` | Draft a revision (needs an LLM key) |
+| `list` | All proposals with state and model |
+| `show ID` | Unified diff of a proposal |
+| `critique ID` | Deterministic review findings on the draft |
+| `approve ID` / `reject ID` | The author's explicit decision |
+
 ## `emotion`
 
 ```bash

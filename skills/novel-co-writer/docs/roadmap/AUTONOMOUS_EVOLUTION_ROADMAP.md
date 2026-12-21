@@ -70,7 +70,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| A-001 | Structured revision lifecycle | P1 | XL | W-001, W-004, E-003 | not started |
+| A-001 | Structured revision lifecycle | P1 | XL | W-001, W-004, E-003 | done |
 | A-002 | Context retrieval and conflict detection | P1 | XL | W-004, A-001 | not started |
 | A-003 | Token estimation | P2 | M | A-002 | not started |
 | A-004 | Retry and provider resilience | P1 | L | A-001 | not started |
@@ -326,6 +326,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   unsupported transition, stagnation, gradual progression clean, multiple
   characters, intentionally flat section, no annotation + CLI JSON, level is a
   label) and `EmotionWebTest`.
+
+### A-001 — Structured revision lifecycle
+
+- **Scope:** revisions had no lifecycle: `draft`/`promote` only moved a file
+  the author wrote by hand.
+- **Done:** `revision.py` + `novel revision draft|list|show|critique|approve|reject`.
+  A draft lives in `revisions/proposals/<id>.{json,md}` with provenance
+  (`model`, `instruction`, `base_hash`, `draft_hash`, `history`, `state`) and
+  never touches `chapters/`. `show` is a unified diff, `critique` records
+  deterministic review findings on the draft, `approve` is the only write:
+  it refuses when the chapter changed since the draft, takes a verified
+  `sebelum-revisi` snapshot, then writes atomically. `reject` keeps the record.
+  A failed generation is recorded as `failed` with the error.
+- **Evidence:** `tests/test_revision.py` 8 tests (draft separate, diff,
+  approve with snapshot, reject kept, failed draft, stale base hash refused,
+  critique recorded, list + unknown id).
 
 ## Phase 0 task detail
 

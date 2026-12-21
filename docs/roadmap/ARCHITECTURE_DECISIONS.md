@@ -278,3 +278,16 @@ are marked, not deleted.
   is not in the chapter is `uncertain`, and no annotation is not a defect.
 - **Cost:** the map only exists where the author annotates; nothing infers an
   emotion from prose (that would be a claim, not evidence).
+
+## AD-023 — A revision is a proposal file; only `approve` writes the chapter
+
+- **Context:** A-001 requires the original manuscript untouched during
+  drafting, separate drafts, provenance, and an explicit writer action to
+  apply.
+- **Decision:** proposals live in `revisions/proposals/<id>.json` + `.md`
+  (outside `chapters/`, ignored by sync). The record carries `base_hash` and
+  `draft_hash`; `approve` refuses when either no longer matches, takes a
+  verified `sebelum-revisi` snapshot, then `write_atomic`. `reject` keeps the
+  record (retention: nothing is deleted).
+- **Cost:** no Web UI surface yet — the lifecycle is CLI only; the existing
+  `drafts/` + `novel promote` flow is unchanged and independent.

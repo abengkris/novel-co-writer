@@ -48,6 +48,7 @@ import scene as scenes_mod
 import timeline as timeline_mod
 import voice as voice_mod
 import emotion as emotion_mod
+import revision as revision_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -275,7 +276,8 @@ def cmd_init(args):
                      "story.py", "findings.py",
                      "arc.py", "dialogue.py",
                      "scene.py", "timeline.py",
-                     "voice.py", "emotion.py"):
+                     "voice.py", "emotion.py",
+                     "revision.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1825,6 +1827,63 @@ def cmd_finalize(args):
     if laporan["blocking"]:
         return 1
     return 0
+
+
+def cmd_revision(args):
+    cfg = load(args.dir)
+    akar = cfg["_akar"]
+    aksi = args.action
+    if aksi == "list":
+        records = revision_mod.list_records(akar)
+        if not records:
+            print(messages.t("cli.revision_empty"))
+            return 0
+        for r in records:
+            print(messages.t("cli.revision_item", id=r["id"], chapter=r["chapter"],
+                             state=r["state"], model=r.get("model") or "-"))
+        return 0
+    if aksi == "draft":
+        bab = int(args.bab)
+        konf = writer.konfigurasi(akar)
+        if not konf.get("key"):
+            sys.exit(messages.t("cli.revision_no_key"))
+        rec = revision_mod.draft(akar, cfg, "bab-%02d" % bab,
+                                 instruction=args.instruction or "",
+                                 konf=konf, model=args.model or "")
+        if rec["state"] == "failed":
+            print(messages.t("cli.revision_failed", galat=rec.get("error") or ""))
+            return 1
+        print(messages.t("cli.revision_drafted", id=rec["id"], chapter=rec["chapter"]))
+        return 0
+    rec = revision_mod.load(akar, args.id or "")
+    if rec is None:
+        sys.exit(messages.t("cli.revision_unknown", id=args.id or ""))
+    if aksi == "show":
+        print("\n".join(revision_mod.diff_lines(
+            (akar / cfg["chapters"] / (rec["chapter"] + ".md")).read_text(encoding="utf-8"),
+            revision_mod.text_of(akar, rec["id"]))))
+        return 0
+    if aksi == "critique":
+        p = akar / "chapters" / (rec["chapter"] + ".md")
+        draft_path = akar / "revisions" / "proposals" / (rec["id"] + ".md")
+        crit = review_findings(cfg, draft_path, chapter_number=int(rec["chapter"].split("-")[1]))
+        revision_mod.record_critique(akar, rec, crit)
+        print(messages.t("cli.revision_critique", jumlah=len(crit)))
+        return 0
+    if aksi == "approve":
+        try:
+            revision_mod.approve(akar, rec, snapshot_fn=make_snapshot,
+                                 verify_fn=verifikasi_snapshot)
+        except RuntimeError as e:
+            print(messages.t("cli.revision_refused", galat=e))
+            return 1
+        print(messages.t("cli.revision_applied", id=rec["id"], chapter=rec["chapter"]))
+        return 0
+    if aksi == "reject":
+        revision_mod.mark(akar, rec, "rejected")
+        print(messages.t("cli.revision_rejected", id=rec["id"]))
+        return 0
+    return 1
 
 
 def cmd_emotion(args):
@@ -3443,6 +3502,21 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "revision",
+        help=messages.t("help.revision.help"),
+        description=messages.t("help.revision.description"),
+        epilog=messages.t("help.revision.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("action", choices=("draft", "list", "show", "critique",
+                                      "approve", "reject"))
+    p.add_argument("id", nargs="?", help=messages.t("help.revision.id"))
+    p.add_argument("--bab", type=int, help=messages.t("help.revision.bab"))
+    p.add_argument("--instruction", help=messages.t("help.revision.instruction"))
+    p.add_argument("--model", help=messages.t("help.revision.model"))
+    p.set_defaults(func=cmd_revision)
 
     p = sub.add_parser(
         "emotion",
