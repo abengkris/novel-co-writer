@@ -476,6 +476,10 @@ textarea { resize: vertical; }
 #app-shell[data-zen="true"] #top-header:hover { opacity: 1; background: var(--bg-elevated); }
 #app-shell[data-zen="true"] #editor-column { padding-top: 12vh; }
 #zen-exit { display: none; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; }
+/* U-002: skip link — visible only while focused, first tab stop in the page. */
+.skip-link { position: absolute; left: -9999px; top: 0; z-index: 100; background: var(--bg-elevated);
+  color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 12px; }
+.skip-link:focus { left: 8px; top: 8px; }
 /* Latar gelap di belakang drawer ponsel (binder <=760px, inspector <=1000px). */
 #drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 29; }
 #app-shell[data-zen="true"] #top-header:hover #zen-exit { display: block; }
@@ -515,6 +519,7 @@ textarea { resize: vertical; }
 </style>
 </head>
 <body>
+<a id="skip-link" class="skip-link" href="#editor-textarea" data-testid="skip-link">Lewati ke editor</a>
 <div id="app-shell" data-zen="false" data-hide-left="false" data-hide-right="false">
   <header id="top-header">
     <div class="header-left">
@@ -629,11 +634,11 @@ textarea { resize: vertical; }
 
     <aside id="inspector">
       <div class="seg tabs" role="tablist">
-        <button id="tab-codex" class="active" data-tab="codex" role="tab">Codex</button>
-        <button id="tab-assistant" data-tab="assistant" role="tab">Asisten &amp; Periksa</button>
+        <button id="tab-codex" class="active" data-tab="codex" role="tab" aria-selected="true" aria-controls="panel-codex">Codex</button>
+        <button id="tab-assistant" data-tab="assistant" role="tab" aria-selected="false" aria-controls="panel-assistant">Asisten &amp; Periksa</button>
       </div>
 
-      <div class="panel" id="panel-codex">
+      <div class="panel" id="panel-codex" role="tabpanel" aria-labelledby="tab-codex">
         <div class="bible-note" id="codex-source" hidden>
           <span id="codex-source-text"></span>
           <button class="primary small" id="btn-import-bible" data-testid="import-bible"></button>
@@ -670,7 +675,7 @@ textarea { resize: vertical; }
         </form>
       </div>
 
-      <div class="panel" id="panel-assistant" hidden>
+      <div class="panel" id="panel-assistant" role="tabpanel" aria-labelledby="tab-assistant" hidden>
         <div class="assist-group">
           <div class="assist-eyebrow" id="assist-group-work">Kerja</div>
 
@@ -689,7 +694,7 @@ textarea { resize: vertical; }
               <div class="form-actions">
                 <button class="primary small" id="continuity-run" data-testid="continuity-run">Periksa Kontinuitas</button>
               </div>
-              <div class="muted" id="continuity-status"></div>
+              <div class="muted" id="continuity-status" role="status" aria-live="polite"></div>
               <div id="continuity-findings" data-testid="continuity-findings"></div>
             </div>
           </details>
@@ -824,7 +829,7 @@ textarea { resize: vertical; }
   </main>
 
   <footer id="status-bar">
-    <span id="save-status" class="save-status">Tersimpan</span>
+    <span id="save-status" class="save-status" aria-live="polite">Tersimpan</span>
     <span id="offline-note" class="muted" hidden>Mode offline: perubahan hanya tersimpan di peramban ini.</span>
     <div class="status-right">
       <span id="stat-words">0 kata</span>
@@ -897,7 +902,7 @@ textarea { resize: vertical; }
 </div>
 
 <div class="modal-backdrop" id="export-backdrop" hidden></div>
-<div id="export-modal" data-testid="export-modal" hidden>
+<div id="export-modal" data-testid="export-modal" role="dialog" aria-modal="true" aria-label="Ekspor / Terbitkan" hidden>
   <div class="diff-head"><strong>Ekspor / Terbitkan</strong>
     <button class="icon-btn" id="export-close" aria-label="Tutup">×</button></div>
   <label><span id="export-format-label">Format</span>
@@ -922,7 +927,7 @@ textarea { resize: vertical; }
   <div id="export-result"></div>
 </div>
 
-<div id="toast" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 (function () {
@@ -3077,6 +3082,7 @@ textarea { resize: vertical; }
 
   function applyTranslations() {
     document.documentElement.lang = state.locale;
+    $('skip-link').textContent = t('ui.a11y.skip');
     $('binder-title').textContent = t('ui.binder.title');
     var gw = $('assist-group-work'), gs = $('assist-group-settings');
     if (gw) gw.textContent = t('ui.group.work');
@@ -3214,6 +3220,8 @@ textarea { resize: vertical; }
     var codex = name === 'codex';
     $('tab-codex').classList.toggle('active', codex);
     $('tab-assistant').classList.toggle('active', !codex);
+    $('tab-codex').setAttribute('aria-selected', codex ? 'true' : 'false');
+    $('tab-assistant').setAttribute('aria-selected', codex ? 'false' : 'true');
     $('panel-codex').hidden = !codex;
     $('panel-assistant').hidden = codex;
   }
@@ -3680,6 +3688,15 @@ textarea { resize: vertical; }
     });
     $('tab-codex').addEventListener('click', function () { switchTab('codex'); });
     $('tab-assistant').addEventListener('click', function () { switchTab('assistant'); });
+    ['tab-codex', 'tab-assistant'].forEach(function (id) {
+      $(id).addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        var next = id === 'tab-codex' ? 'tab-assistant' : 'tab-codex';
+        switchTab(next === 'tab-codex' ? 'codex' : 'assistant');
+        $(next).focus();
+      });
+    });
     $('btn-save-voice').addEventListener('click', saveVoice);
     $('btn-snapshot').addEventListener('click', createSnapshot);
     $('btn-detect').addEventListener('click', runDetect);

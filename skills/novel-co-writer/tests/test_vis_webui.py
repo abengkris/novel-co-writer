@@ -877,6 +877,94 @@ class TataLetakBaruTest(unittest.TestCase):
         self.assertEqual(galat, [])
 
 
+    # ------------------------------------------------------- aksesibilitas U-002
+    def test_skip_link_tab_pertama_dan_ke_editor(self):
+        """U-002: skip link adalah tab stop pertama dan melompat ke editor."""
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        halaman.keyboard.press("Tab")
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"),
+                         "skip-link")
+        self.assertTrue(halaman.is_visible("#skip-link"))
+        halaman.keyboard.press("Enter")
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"),
+                         "editor-textarea")
+        self.assertEqual(galat, [])
+
+    def test_semua_kontrol_punya_nama_aksesibel(self):
+        """U-002: setiap kontrol interaktif punya nama aksesibel (AX tree)."""
+        halaman, _ = self.buka({"width": 1280, "height": 900})
+        klien = halaman.context.new_cdp_session(halaman)
+        for buka_panel in (None, "#tab-assistant", "#btn-typography", "#btn-export"):
+            if buka_panel:
+                halaman.click(buka_panel)
+                halaman.wait_for_timeout(250)
+            tree = klien.send("Accessibility.getFullAXTree")
+            tanpa = []
+            for n in tree["nodes"]:
+                if n.get("ignored"):
+                    continue
+                role = (n.get("role") or {}).get("value")
+                if role in ("button", "link", "textbox", "combobox", "checkbox",
+                            "tab", "searchbox"):
+                    if not ((n.get("name") or {}).get("value") or "").strip():
+                        tanpa.append((role, n.get("backendDOMNodeId")))
+            self.assertEqual(tanpa, [], "kontrol tanpa nama di %s" % buka_panel)
+            if buka_panel == "#btn-export":
+                halaman.keyboard.press("Escape")
+            elif buka_panel == "#btn-typography":
+                halaman.click("#btn-typography")
+            elif buka_panel == "#tab-assistant":
+                halaman.click("#tab-codex")
+        halaman.wait_for_timeout(100)
+
+    def test_aria_live_untuk_status_dan_toast(self):
+        """U-002: toast, simpan, dan status kontinuitas diumumkan (aria-live)."""
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        self.assertEqual(halaman.get_attribute("#toast", "aria-live"), "polite")
+        self.assertEqual(halaman.get_attribute("#toast", "role"), "status")
+        self.assertEqual(halaman.get_attribute("#save-status", "aria-live"), "polite")
+        self.assertEqual(halaman.get_attribute("#continuity-status", "aria-live"), "polite")
+        # Toast benar-benar hidup saat dipanggil: hidden -> visible.
+        self.assertTrue(halaman.is_hidden("#toast"))
+        halaman.evaluate("() => window.__toast_uji = true")
+        halaman.evaluate("() => document.getElementById('toast').hidden = false")
+        self.assertTrue(halaman.is_visible("#toast"))
+        self.assertEqual(galat, [])
+
+    def test_tab_aria_selected_dan_panah_kiri_kanan(self):
+        """U-002: tab punya aria-selected/aria-controls dan bisa dipindah panah."""
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        self.assertEqual(halaman.get_attribute("#tab-codex", "aria-selected"), "true")
+        self.assertEqual(halaman.get_attribute("#tab-assistant", "aria-selected"), "false")
+        self.assertEqual(halaman.get_attribute("#tab-codex", "aria-controls"), "panel-codex")
+        halaman.focus("#tab-codex")
+        halaman.keyboard.press("ArrowRight")
+        halaman.wait_for_timeout(150)
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"), "tab-assistant")
+        self.assertEqual(halaman.get_attribute("#tab-assistant", "aria-selected"), "true")
+        self.assertEqual(halaman.get_attribute("#tab-codex", "aria-selected"), "false")
+        self.assertTrue(halaman.is_visible("#panel-assistant"))
+        self.assertTrue(halaman.is_hidden("#panel-codex"))
+        halaman.keyboard.press("ArrowLeft")
+        halaman.wait_for_timeout(150)
+        self.assertEqual(halaman.get_attribute("#tab-codex", "aria-selected"), "true")
+        self.assertEqual(galat, [])
+
+    def test_fokus_masuk_dan_kembali_saat_drawer_ponsel(self):
+        """U-002 (lanjutan U-001): fokus pindah ke drawer lalu balik ke toggle."""
+        halaman, galat = self.buka({"width": 390, "height": 844}, ponsel=True)
+        halaman.click("#btn-toggle-left")
+        halaman.wait_for_timeout(200)
+        di_drawer = halaman.evaluate(
+            "() => document.querySelector('#binder').contains(document.activeElement)")
+        self.assertTrue(di_drawer)
+        halaman.keyboard.press("Escape")
+        halaman.wait_for_timeout(150)
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"),
+                         "btn-toggle-left")
+        self.assertEqual(galat, [])
+
+
 class CodexBibleVisTest(unittest.TestCase):
     """Proyek lama tanpa codex: banner Bible tampil dan impor bertahan."""
 

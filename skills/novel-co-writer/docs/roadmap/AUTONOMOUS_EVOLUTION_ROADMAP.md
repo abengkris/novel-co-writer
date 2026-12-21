@@ -82,7 +82,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
 | U-001 | Mobile navigation | P2 | M | R-001 | done |
-| U-002 | Accessibility | P2 | L | U-001 | not started |
+| U-002 | Accessibility | P2 | L | U-001 | done |
 | U-003 | Unified language behavior | P2 | M | R-007 | not started |
 | U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | not started |
 | U-005 | Publishing quality improvements | P2 | M | W-005 | not started |
@@ -440,6 +440,21 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** 4 new `tests/test_vis_webui.py` tests (390px backdrop + tap
   close + focus restore, 320px + Escape, 768px inspector drawer, 1280px no
   backdrop) plus the existing mobile tests still pass.
+
+### U-002 — Accessibility
+
+- **Scope:** 0 `aria-live`, no skip link, tabs without `aria-selected`, an
+  export modal without a dialog role, and an audit of button names.
+- **Done:** skip link (`#skip-link`, first tab stop, jumps to the editor);
+  `aria-live="polite"` + `role="status"` on `#toast` and `#continuity-status`
+  and `aria-live` on `#save-status`; tabs get `aria-selected`/`aria-controls`,
+  `role="tabpanel"` on both panels and Left/Right arrow navigation;
+  `#export-modal` is a `role="dialog" aria-modal="true"`; the AX tree audit
+  found every control already has an accessible name (labels wrap inputs).
+- **Evidence:** 5 new `tests/test_vis_webui.py` tests (skip link first tab
+  stop + Enter, AX-tree nameless-control audit across four panels, aria-live
+  attributes, tab aria-selected + arrow keys, focus in/out of the mobile
+  drawer); vis suite 49 OK.
 
 ## Phase 0 task detail
 
