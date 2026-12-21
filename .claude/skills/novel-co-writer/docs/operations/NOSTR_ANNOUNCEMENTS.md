@@ -28,3 +28,5 @@ evidence, and are published with `nostr-post "<text>"` (local signer at
 - A failed or uncertain publish is recorded as `Failed` / `Pending` with the
   reason; never mark it published without an event id.
 - No secrets, keys, private manuscript text, or unverified claims in the text.
+| 8 | Pull request opened | PR #12 (L-002) | 2026-12-21T05:13Z | `ca377a0468abfbdc5316639583210f303a0b1e79c077320c9b99e7e563cacd0c` | Published |
+| 9 | Pull request merged | PR #12 (`6f8a296`) | 2026-12-21T05:13Z | `f7c2e434504e4c2aaf8a7b3287577dacab65b4db4af643d1c02012fec30b5c4b` | Published |
