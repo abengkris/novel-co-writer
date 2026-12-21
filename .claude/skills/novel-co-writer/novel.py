@@ -41,6 +41,7 @@ import project_paths
 import tui
 import onboarding
 import story
+import findings as contract
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -265,7 +266,7 @@ def cmd_init(args):
     if args.vendored:
         for name in ("novel.py", "publishing.py", "detect.py", "writer.py",
                      "messages.py", "project_paths.py", "tui.py", "onboarding.py",
-                     "story.py"):
+                     "story.py", "findings.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1529,24 +1530,23 @@ def _review_ai(cfg, teks, chapter):
     found = []
     seen = {}
     for item in writer.parse_temuan(reply, teks):
-        if not item.get("found"):
+        quote = str(item.get("quote") or "").strip()
+        if not quote:
             continue
-        quote = item.get("quote") or ""
-        idx = teks.find(quote)
-        line = teks.count("\n", 0, idx) + 1 if idx >= 0 else None
-        sev = {"high": "error", "medium": "warning", "low": "info"}.get(
-            item.get("severity"), "info")
-        found.append({
-            "id": _finding_id("ai:" + (item.get("category") or "note"), line or 0, seen),
+        # A fabricated quote is kept but marked uncertain: hiding it would hide
+        # the model's mistakes.
+        found.append(contract.normalise({
+            "id": _finding_id("ai:" + (item.get("category") or "note"),
+                              item.get("line") or 0, seen),
             "kind": "ai",
-            "severity": sev,
-            "confidence": 0.5,
-            "location": {"chapter": chapter, "line": line},
+            "severity": item.get("severity"),
+            "confidence": 0.5 if item.get("found") else 0.25,
+            "location": {"chapter": chapter, "line": item.get("line")},
             "quote": quote,
             "evidence": item.get("issue") or "",
             "action": item.get("reference") or "",
             "source": "ai",
-        })
+        }, teks, chapter, source="ai"))
     return found
 
 
@@ -1590,6 +1590,9 @@ def cmd_review(args):
             f["disposition"] = "open"
             findings.append(f)
     story.link_findings(findings, story.story_index(akar, cfg))
+    findings = sorted(contract.dedupe([contract.normalise(f, teks, p.stem)
+                                      for f in findings]),
+                      key=contract.sort_key)
 
     floor = REVIEW_SEVERITY[getattr(args, "severity", None) or "info"]
     shown = [f for f in findings if REVIEW_SEVERITY[f["severity"]] >= floor]
@@ -1860,7 +1863,8 @@ def cmd_continuity(args):
                                      total="%.4f" % data["price"]["total_usd"]))
             return 0
         data = writer.continuity_check(akar, args.bab, model=args.model or "",
-                                       cfg=cfg, konf=konf)
+                                       cfg=cfg, konf=konf,
+                                       max_tokens=args.max_tokens)
     except writer.ContinuityError as e:
         key = _CONTINUITY_ERRORS.get(e.code, "cli.continuity_failed")
         print(messages.t(key, cid=e.detail or "", galat=e.message or e.code))
@@ -3310,6 +3314,8 @@ def main(argv=None):
     p.add_argument("--model", help=messages.t("help.continuity.model"))
     p.add_argument("--estimate", action="store_true",
                    help=messages.t("help.continuity.estimate"))
+    p.add_argument("--max-tokens", dest="max_tokens", type=int,
+                   help=messages.t("help.continuity.max_tokens"))
     p.set_defaults(func=cmd_continuity)
 
     p = sub.add_parser(

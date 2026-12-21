@@ -38,6 +38,7 @@ BERKAS = [
     "tui.py",
     "onboarding.py",
     "story.py",
+    "findings.py",
 ]
 
 FOLDER = [

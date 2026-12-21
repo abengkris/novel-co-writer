@@ -52,7 +52,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 |---|---|---|---|---|---|
 | E-001 | Literary benchmark corpus | P1 | XL | R-003 | done |
 | E-002 | Evaluation metrics | P1 | L | E-001 | done |
-| E-003 | Finding quality and evidence contract | P1 | M | W-001, E-001 | not started |
+| E-003 | Finding quality and evidence contract | P1 | M | W-001, E-001 | done |
 
 ### Phase 3 — Literary analysis (L)
 
@@ -209,6 +209,24 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `tests/test_benchmark.py` 8 tests (metric identities, no-finding
   and all-model edge cases, reproducibility, baseline pass, inflated-baseline
   regression exit 1).
+
+### E-003 — Finding quality and evidence contract
+
+- **Scope:** three engines returned three shapes (review used
+  `error/warning/info` with `location`, continuity used `high/medium/low` with a
+  flat `line`, AI findings were dropped when the quote was not verbatim).
+- **Done:** `findings.py` defines the canonical keys, maps foreign severity
+  vocabularies, locates every quote by exact substring, marks an unverifiable
+  quote `uncertain` with `line: null` instead of dropping it, clamps
+  confidence, and dedupes by kind+line+quote. `novel review` (deterministic and
+  AI) and the continuity engine both pass through it; the Web UI renders
+  canonical severity and the canonical kind. `docs/findings.md` is the public
+  contract.
+- **Evidence:** `tests/test_findings.py` (6 tests: canonical keys, quote
+  verification, invalid location normalisation, severity mapping and rank,
+  duplicate dedupe, review + continuity same shape); `ReviewAITest` (fabricated
+  quote now `uncertain`), `KontinuitasAITest` (severity `error`, `uncertain`),
+  benchmark unchanged at 7/7 with the v1 baseline.
 
 ## Phase 0 task detail
 

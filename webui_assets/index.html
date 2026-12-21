@@ -3205,7 +3205,7 @@ textarea { resize: vertical; }
   }
 
   function findingId(f) {
-    return [f.category, f.severity, f.quote, f.issue].join('\u0001');
+    return [f.kind || f.category, f.severity, f.quote, f.evidence || f.issue].join('\u0001');
   }
 
   function ignoreFinding(f) {
@@ -3341,9 +3341,15 @@ textarea { resize: vertical; }
   }
 
   function severityLabel(s) {
-    if (s === 'high' || s === 'tinggi') return t('ui.continuity.severity_high');
-    if (s === 'low' || s === 'rendah') return t('ui.continuity.severity_low');
+    if (s === 'high' || s === 'tinggi' || s === 'error') return t('ui.continuity.severity_high');
+    if (s === 'low' || s === 'rendah' || s === 'info') return t('ui.continuity.severity_low');
     return t('ui.continuity.severity_medium');
+  }
+
+  function severityAttr(s) {
+    if (s === 'error' || s === 'high' || s === 'tinggi') return 'high';
+    if (s === 'info' || s === 'low' || s === 'rendah') return 'low';
+    return 'medium';
   }
 
   function renderFindings() {
@@ -3362,7 +3368,7 @@ textarea { resize: vertical; }
       var kartu = document.createElement('article');
       kartu.className = 'finding-card';
       kartu.setAttribute('data-testid', 'finding-card');
-      kartu.setAttribute('data-severity', f.severity || 'medium');
+      kartu.setAttribute('data-severity', severityAttr(f.severity));
 
       var kepala = document.createElement('div');
       kepala.className = 'finding-head';

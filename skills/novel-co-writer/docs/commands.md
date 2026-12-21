@@ -402,9 +402,10 @@ network.
 |---|---|
 | `--estimate` | Token/cost estimate only; never calls the LLM |
 | `--model NAME` | Override the configured model |
+| `--max-tokens N` | Answer budget for the audit; reasoning models need a larger one |
 | `--json` | Print the JSON document to stdout |
 
-Every finding carries `category`, `severity` (`high`/`medium`/`low`), `quote`,
+Every finding follows the shared contract (`docs/findings.md`) and carries `kind`, `severity` (`error`/`warning`/`info`), `confidence`, `uncertain`, `location`, `quote`,
 `issue`, `reference`, `found` (the quote appears verbatim in the chapter),
 `line` (1-based line of the quote when found), `evidence` (the verified quote,
 empty when not found), and `refs` (codex/Bible entities mentioned by the

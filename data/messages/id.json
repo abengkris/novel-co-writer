@@ -311,6 +311,7 @@
   "help.continuity.estimate": "perkirakan token dan biaya tanpa memanggil LLM",
   "help.continuity.help": "audit kontinuitas AI dengan kutipan terverifikasi",
   "help.continuity.json": "cetak dokumen JSON ke stdout",
+  "help.continuity.max_tokens": "anggaran jawaban audit (model penalaran butuh lebih besar)",
   "help.continuity.model": "timpa nama model",
   "help.detect.all": "semua bab lewat Bulk API",
   "help.detect.balance": "tampilkan saldo kredit API",

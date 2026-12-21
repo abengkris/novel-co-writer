@@ -38,6 +38,7 @@ import publishing
 import project_paths
 import messages
 import story
+import findings as contract
 
 BASE_BAWAAN = "https://api.openai.com/v1"
 MODEL_BAWAAN = "gpt-4.1-mini"
@@ -1183,7 +1184,8 @@ def continuity_estimate(akar, chapter, model="", cfg=None, codex=None, konf=None
     }
 
 
-def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None):
+def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None,
+                     max_tokens=None):
     """One-shot continuity audit returning verified findings.
 
     ``konf`` defaults to the server configuration (no project files), which is
@@ -1202,14 +1204,16 @@ def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None):
         konf["model"] = model
     prompt = bahan["context"] + "\n\n" + instruksi_audit(bahan["number"])
     chat = {"model": konf["model"], "temperature": 0.2,
-            "max_tokens": AUDIT_MAKS_TOKEN,
+            "max_tokens": int(max_tokens or AUDIT_MAKS_TOKEN),
             "messages": [{"role": "system", "content": SISTEM_AUDIT},
                          {"role": "user", "content": prompt}]}
     try:
         jawaban = complete_safe(chat, konf)
     except RuntimeError as e:
         raise ContinuityError("audit_gagal", 502, message=str(e)) from e
-    findings = parse_temuan(jawaban, bahan["text"])
+    findings = [contract.normalise(item, bahan["text"], bahan["chapter"],
+                                   source="continuity")
+                for item in parse_temuan(jawaban, bahan["text"])]
     story.link_findings(findings, story.story_index(akar, bahan["cfg"]))
     return {"chapter": bahan["chapter"], "title": bahan["title"],
             "model": konf["model"], "findings": findings}
