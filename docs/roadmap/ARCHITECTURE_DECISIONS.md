@@ -186,3 +186,17 @@ are marked, not deleted.
   (e.g. spelling outside the KBBI list) lower recall instead of being dropped.
 - **Cost:** the numbers describe the declared slices, not global engine
   precision; a new finding kind must be added to a case before it is measured.
+
+## AD-016 — One canonical finding shape, verified quotes, nothing dropped
+
+- **Context:** E-003 requires compatible findings from every engine, no
+  fabricated quotations, and consistent serialisation.
+- **Decision:** `findings.normalise()` is the single entry point: canonical
+  keys, `error/warning/info` severity (foreign vocabularies mapped),
+  `location.line` recomputed by exact substring search, `uncertain: true` when
+  the quote is absent (kept, not dropped), confidence clamped, `dedupe()` by
+  kind+line+quote. Deterministic review, `review --ai`, and continuity all pass
+  through it; the engine's own extra keys (e.g. `found`, `issue`) survive.
+- **Cost:** an uncertain finding still reaches the author (by design); the Web
+  UI shows severity labels mapped back to high/medium/low so the panel colours
+  did not change.

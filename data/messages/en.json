@@ -311,6 +311,7 @@
   "help.continuity.estimate": "estimate tokens and cost without calling the LLM",
   "help.continuity.help": "AI continuity audit with verified quotes",
   "help.continuity.json": "print the JSON document to stdout",
+  "help.continuity.max_tokens": "answer budget for the audit (reasoning models need more)",
   "help.continuity.model": "override the model name",
   "help.detect.all": "all chapters via the Bulk API",
   "help.detect.balance": "show the API credit balance",

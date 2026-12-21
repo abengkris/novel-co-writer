@@ -2127,13 +2127,16 @@ class KontinuitasCLITest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _mock(self, jawaban):
+        self.terakhir = {}
+        catatan = self.terakhir
+
         class MockAudit(BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
 
             def do_POST(self):
                 n = int(self.headers.get("Content-Length", 0))
-                self.rfile.read(n)
+                catatan.update(json.loads(self.rfile.read(n) or b"{}") or {})
                 b = json.dumps({"choices": [{"message": {
                     "role": "assistant", "content": jawaban}}]}).encode("utf-8")
                 self.send_response(200)
@@ -2183,8 +2186,9 @@ class KontinuitasCLITest(unittest.TestCase):
                 "LLM_BASE_URL": self._mock(jawaban),
                 "LLM_MODEL": "model-a"}):
             kode, keluar, galat = novel.run(["--dir", str(self.proyek), "continuity",
-                                             "1", "--json"])
+                                             "1", "--json", "--max-tokens", "6000"])
         self.assertEqual(kode, 1, keluar + galat)
+        self.assertEqual(self.terakhir.get("max_tokens"), 6000)
         doc = json.loads(keluar)
         self.assertEqual(doc["schema"], novel.CONTINUITY_SCHEMA)
         self.assertEqual(doc["chapter"], "bab-01")
@@ -2196,7 +2200,8 @@ class KontinuitasCLITest(unittest.TestCase):
         kedua = doc["findings"][1]
         self.assertFalse(kedua["found"])
         self.assertIsNone(kedua["line"])
-        self.assertEqual(kedua["evidence"], "")
+        self.assertEqual(kedua["evidence"], "Kutipan karangan.")
+        self.assertTrue(kedua["uncertain"])
         laporan = self.proyek / "output" / "continuity" / "bab-01.json"
         self.assertTrue(laporan.is_file())
         self.assertEqual(json.loads(laporan.read_text(encoding="utf-8"))["schema"],

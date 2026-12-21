@@ -1057,19 +1057,24 @@ class ReviewAITest(unittest.TestCase):
         out = self.proyek / "output" / "review" / "bab-01.json"
         return json.loads(out.read_text(encoding="utf-8"))
 
-    def test_saran_ai_terpisah_dan_kutipan_karangan_dibuang(self):
+    def test_saran_ai_terpisah_dan_kutipan_karangan_ditandai(self):
         doc = self._jalankan(MockReview)
         self.assertEqual(MockReview.terakhir.get("model"), "model-a")
         ai = [f for f in doc["findings"] if f["source"] == "ai"]
-        self.assertEqual(len(ai), 1)
-        self.assertIn("Karim membeli obat", ai[0]["quote"])
-        self.assertEqual(ai[0]["severity"], "error")
-        self.assertEqual(ai[0]["location"]["line"], 3)
+        self.assertEqual(len(ai), 2)
+        terbukti = [f for f in ai if not f["uncertain"]]
+        self.assertEqual(len(terbukti), 1)
+        self.assertIn("Karim membeli obat", terbukti[0]["quote"])
+        self.assertEqual(terbukti[0]["severity"], "error")
+        self.assertEqual(terbukti[0]["location"]["line"], 3)
+        karangan = [f for f in ai if f["uncertain"]][0]
+        self.assertIsNone(karangan["location"]["line"])
+        self.assertLess(karangan["confidence"], terbukti[0]["confidence"])
         self.assertTrue(any(f["source"] == "deterministic" for f in doc["findings"]))
 
     def test_balasan_ai_bukan_json_tidak_menggagalkan_review(self):
         doc = self._jalankan(MockReviewRusak)
-        self.assertEqual([f for f in doc["findings"] if f["source"] == "ai"], [])
+        self.assertFalse([f for f in doc["findings"] if f["source"] == "ai" and not f["uncertain"]])
         self.assertTrue(doc["findings"])
 
 
