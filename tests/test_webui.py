@@ -3880,6 +3880,30 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class SceneWebTest(unittest.TestCase):
+    """GET /api/scene: kandidat efektivitas adegan lewat HTTP."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-sceneweb-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "S",
+                          "--author", "A"])[0] == 0
+        (self.proyek / "scenes").mkdir(exist_ok=True)
+        (self.proyek / "scenes" / "bab-01.md").write_text(
+            "# Rencana Adegan — Bab 1 — Hujan\n\n## Adegan 1\n\n- POV: Arum\n",
+            encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_kandidat_adegan_lewat_http(self):
+        status, data, _ = self.server.get_json("/api/scene?chapter=bab-01")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["schema"], "novel-co-writer/scene@1")
+        self.assertTrue(any(f["kind"] == "scene-goal-missing"
+                            for f in data["findings"]))
+
+
 class DialogueWebTest(unittest.TestCase):
     """GET /api/dialogue: kandidat dialog per bab lewat HTTP."""
 

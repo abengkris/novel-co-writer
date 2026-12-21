@@ -60,7 +60,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 |---|---|---|---|---|---|
 | L-001 | Character arc engine | P1 | XL | W-004, E-001, E-003 | done |
 | L-002 | Dialogue and subtext analyzer | P1 | XL | W-004, E-001, E-003 | done |
-| L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | not started |
+| L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | done |
 | L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | not started |
 | L-005 | Voice profile and drift analyzer | P2 | XL | W-004, E-001, E-003 | not started |
 | L-006 | Emotional arc mapping | P2 | XL | L-001, L-003, E-001, E-003 | not started |
@@ -260,6 +260,21 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `tests/test_dialogue.py` 7 tests (clean dialogue, exposition,
   long speech + unattributed, repetition + flat voices, speaker numbers,
   dismiss/undismiss via CLI, missing chapter + unknown id) and `DialogueWebTest`.
+
+### L-003 — Scene effectiveness analyzer
+
+- **Scope:** scene plans existed as cards in the binder but nothing asked
+  whether a scene has a goal, resistance, or a change.
+- **Done:** the scene-card parser moved from `webui.py` into `scene.py` (one
+  parser for CLI and UI). `scene.analyse()` reports labelled candidates:
+  `scene-goal-missing`, `scene-conflict-missing`, `scene-no-change`,
+  `scene-repetition` (consecutive cards share goal or conflict). All `info`,
+  `subjective: true`, `source: "scene"`, dismissible via the review map
+  (`scene:<tag>:<number>`). `novel scene [N] [--json]`; `GET /api/scene`.
+- **Evidence:** `tests/test_scene.py` 8 tests (high-impact scene, quiet
+  reflective scene, missing goal/conflict/change, repetition, setup+payoff,
+  deliberate slowdown stays info, CLI JSON + dismiss, parser identity with the
+  Web UI) and `SceneWebTest`.
 
 ## Phase 0 task detail
 

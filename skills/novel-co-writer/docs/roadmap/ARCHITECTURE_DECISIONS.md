@@ -228,3 +228,14 @@ are marked, not deleted.
 - **Cost:** the heuristics will misfire on stylised dialogue (a 40-word speech
   is not automatically bad) — which is why they are `info` + dismissible and
   the wording says "may", not "is".
+
+## AD-019 — Scene cards are parsed once, in `scene.py`
+
+- **Context:** L-003 needs the scene plan, and `webui.py` already had a parser
+  for the binder — a second parser would drift.
+- **Decision:** `scene.parse_cards` is the single parser (`webui.parse_scene_cards`
+  is the same function); `scene.analyse` adds labelled candidates on top of the
+  parsed cards. A quiet scene is never called unnecessary: a missing change is
+  a question, not a verdict, and everything is `info` + dismissible.
+- **Cost:** findings only exist where a scene plan exists — a chapter without
+  `scenes/bab-NN.md` is not analysed (no plan, no claim).

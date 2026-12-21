@@ -90,6 +90,34 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `scene`
+
+```bash
+python3 novel.py scene 3
+python3 novel.py scene --json
+python3 novel.py scene 3 --dismiss scene:goal-missing:1
+```
+
+Reads the scene plan in `scenes/bab-NN.md` (the `## Adegan N` cards the Web UI
+binder already renders — the parser now lives in `scene.py` and is shared) and
+asks **what the scene is for**: a goal, conflict or resistance, and a recorded
+change (knowledge, relationship, stakes, situation). Candidates are `info`,
+`subjective: true`, `source: "scene"`: `scene-goal-missing`,
+`scene-conflict-missing`, `scene-no-change`, and `scene-repetition` (two
+consecutive scenes share the same goal or conflict). A quiet reflective scene
+is never called unnecessary — a missing change is phrased as a question, not a
+verdict.
+
+`--json` returns `schema: novel-co-writer/scene@1` with the parsed cards per
+chapter; `GET /api/scene?chapter=bab-01` serves the same document. Dismissals
+use the review `ignored_findings` map; ids are `scene:<tag>:<number>`.
+
+| Option | Function |
+|---|---|
+| `bab` | Chapter number (default: every chapter with a plan) |
+| `--json` | Print the JSON document to stdout |
+| `--dismiss ID` / `--undismiss ID` | Author decision on one finding |
+
 ## `dialogue`
 
 ```bash
