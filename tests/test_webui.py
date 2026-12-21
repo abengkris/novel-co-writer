@@ -3880,6 +3880,29 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class TimelineWebTest(unittest.TestCase):
+    """GET /api/timeline: pemeriksaan timeline deterministik lewat HTTP."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-tlweb-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "T",
+                          "--author", "A"])[0] == 0
+        (self.proyek / "bible" / "timeline.md").write_text(
+            "# Timeline\n\n- Bab 1 — Senin pagi.\n", encoding="utf-8")
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Uji\n\nRabu malam Arum pulang.\n", encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_kontradiksi_timeline_lewat_http(self):
+        status, data, _ = self.server.get_json("/api/timeline?chapter=bab-01")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["schema"], "novel-co-writer/timeline@1")
+        self.assertTrue(any(f["kind"] == "timeline-date" for f in data["findings"]))
+
+
 class SceneWebTest(unittest.TestCase):
     """GET /api/scene: kandidat efektivitas adegan lewat HTTP."""
 

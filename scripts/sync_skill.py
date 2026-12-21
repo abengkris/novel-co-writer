@@ -42,6 +42,7 @@ BERKAS = [
     "arc.py",
     "dialogue.py",
     "scene.py",
+    "timeline.py",
 ]
 
 FOLDER = [
