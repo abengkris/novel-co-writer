@@ -45,6 +45,7 @@ import novel
 import onboarding
 import story
 import scene
+import timeline as timeline_module
 import arc as arcs_module
 import dialogue as dialogue_module
 import project_paths
@@ -2347,6 +2348,12 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/timeline":
+                chapter_tl = str((q.get("chapter") or [""])[0]) or None
+                data_tl = _novel_raw(self.akar)
+                cfg_tl = publishing.merge(publishing.PROJECT_DEFAULTS, data_tl)
+                return self._json(200, timeline_module.analyse(self.akar, cfg_tl, chapter_tl))
 
             if jalur == "/api/scene":
                 chapter_name = str((q.get("chapter") or [""])[0]) or None

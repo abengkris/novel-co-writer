@@ -61,7 +61,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | L-001 | Character arc engine | P1 | XL | W-004, E-001, E-003 | done |
 | L-002 | Dialogue and subtext analyzer | P1 | XL | W-004, E-001, E-003 | done |
 | L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | done |
-| L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | not started |
+| L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | done |
 | L-005 | Voice profile and drift analyzer | P2 | XL | W-004, E-001, E-003 | not started |
 | L-006 | Emotional arc mapping | P2 | XL | L-001, L-003, E-001, E-003 | not started |
 
@@ -275,6 +275,23 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   reflective scene, missing goal/conflict/change, repetition, setup+payoff,
   deliberate slowdown stays info, CLI JSON + dismiss, parser identity with the
   Web UI) and `SceneWebTest`.
+
+### L-004 — Deterministic timeline and continuity
+
+- **Scope:** the timeline existed as a Bible file; nothing checked a chapter
+  against it.
+- **Done:** `timeline.py` reports reproducible contradictions: `timeline-date`
+  (weekday vs `bible/timeline.md`), `timeline-age` (text vs the card's `Usia:`),
+  `timeline-order` (a chapter dated before the previous one),
+  `timeline-knowledge` (a plot thread mentioned before it opens),
+  `timeline-location` (a scene card's `Lokasi:` never named in the chapter).
+  Missing or ambiguous data goes to `unknowns` (no entry, no date, relative
+  time, two weekdays) and never becomes a contradiction. `novel timeline
+  [N] [--json]`; `GET /api/timeline`; both call `timeline.analyse()`.
+- **Evidence:** `tests/test_timeline.py` 9 tests (date contradiction, age
+  contradiction, event ordering, character knowledge, missing date, relative
+  time, ambiguous weekday, location, CLI JSON without data) and
+  `TimelineWebTest`.
 
 ## Phase 0 task detail
 

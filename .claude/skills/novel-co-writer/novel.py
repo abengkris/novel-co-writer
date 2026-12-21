@@ -45,6 +45,7 @@ import findings as contract
 import arc as arcs
 import dialogue as dialogs
 import scene as scenes_mod
+import timeline as timeline_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -271,7 +272,7 @@ def cmd_init(args):
                      "messages.py", "project_paths.py", "tui.py", "onboarding.py",
                      "story.py", "findings.py",
                      "arc.py", "dialogue.py",
-                     "scene.py"):
+                     "scene.py", "timeline.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1823,6 +1824,27 @@ def cmd_finalize(args):
     return 0
 
 
+def cmd_timeline(args):
+    cfg = load(args.dir)
+    akar = cfg["_akar"]
+    bab = int(args.bab) if args.bab else None
+    laporan = timeline_mod.analyse(akar, cfg, "bab-%02d" % bab if bab else None)
+    if args.json:
+        print(json.dumps(laporan, ensure_ascii=False, indent=2))
+    else:
+        print(messages.t("cli.timeline_summary", entri=len(laporan["entries"]),
+                         temuan=len(laporan["findings"]),
+                         ragu=len(laporan["unknowns"])))
+        for f in laporan["findings"]:
+            print(messages.t("cli.timeline_finding", severity=f["severity"],
+                             kind=f["kind"], chapter=f["location"]["chapter"],
+                             detail=f["evidence"]))
+        for u in laporan["unknowns"]:
+            print(messages.t("cli.timeline_unknown", chapter=u["chapter"],
+                             reason=u["reason"]))
+    return 0
+
+
 def cmd_scene(args):
     cfg = load(args.dir)
     akar = cfg["_akar"]
@@ -3349,6 +3371,17 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "timeline",
+        help=messages.t("help.timeline.help"),
+        description=messages.t("help.timeline.description"),
+        epilog=messages.t("help.timeline.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", nargs="?", type=int, help=messages.t("help.timeline.bab"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.timeline.json"))
+    p.set_defaults(func=cmd_timeline)
 
     p = sub.add_parser(
         "scene",

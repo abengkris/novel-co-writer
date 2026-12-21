@@ -90,6 +90,34 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `timeline`
+
+```bash
+python3 novel.py timeline
+python3 novel.py timeline 3 --json
+```
+
+Deterministic timeline and continuity checks over what the files already say:
+
+- `timeline-date` — the weekday in a chapter disagrees with the weekday in
+  `bible/timeline.md` for that chapter;
+- `timeline-age` — an age in the text disagrees with `Usia:` in a character card;
+- `timeline-order` — a chapter is dated before the previous dated chapter;
+- `timeline-knowledge` — a plot thread is mentioned in a chapter before the one
+  that opens it (`bible/plot-threads.md`);
+- `timeline-location` — a scene card's `Lokasi:` is never named in the chapter.
+
+Missing or ambiguous data is reported under `unknowns` (no timeline entry, no
+date, a relative-time word, more than one weekday) and is never turned into a
+contradiction. `--json` emits `schema: novel-co-writer/timeline@1` with
+`entries`, `findings`, `unknowns`; `GET /api/timeline?chapter=bab-01` serves
+the same document (same `timeline.analyse()`).
+
+| Option | Function |
+|---|---|
+| `bab` | Chapter number (default: whole book) |
+| `--json` | Print the JSON document to stdout |
+
 ## `scene`
 
 ```bash

@@ -239,3 +239,16 @@ are marked, not deleted.
   a question, not a verdict, and everything is `info` + dismissible.
 - **Cost:** findings only exist where a scene plan exists — a chapter without
   `scenes/bab-NN.md` is not analysed (no plan, no claim).
+
+## AD-020 — Timeline checks report unknowns, not guesses
+
+- **Context:** L-004 asks for reproducible contradictions with explicit
+  uncertainty and one implementation for CLI and Web UI.
+- **Decision:** `timeline.py` reads only what the files state — timeline
+  weekday/date, chapter weekday words, card ages, plot-thread openings, scene
+  `Lokasi:` — and turns any gap into an `unknowns` entry instead of a finding.
+  `timeline.analyse()` is the single entry point for `novel timeline` and
+  `GET /api/timeline`.
+- **Cost:** weekday comparison only works when both sides name the day (an
+  Indonesian day word); dates without a year cannot be ordered (year 0 sorts
+  first) so `timeline-order` stays quiet for them.
