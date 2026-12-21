@@ -355,3 +355,16 @@ are marked, not deleted.
   regression visible.
 - **Cost:** the mock baseline is canned, so it only proves the scorer works;
   the live number is a single observation, not a benchmark.
+
+## AD-029 — A mobile drawer gets a backdrop, Escape and focus return
+
+- **Context:** U-001 asks that the mobile drawer not obscure interaction
+  unpredictably, that the backdrop behave correctly, and that keyboard and
+  touch work.
+- **Decision:** one `#drawer-backdrop` element plus `drawerTerbuka()` /
+  `syncDrawer()` / `tutupDrawer()` in the page script: shown only while a
+  mobile drawer (binder <=760px, inspector <=1000px) is open; tap closes it;
+  Escape closes it before anything else; focus moves into the drawer and
+  returns to its toggle; `aria-expanded`/`aria-controls` are set.
+- **Cost:** a JS-measured breakpoint (window.innerWidth) mirrors the CSS media
+  queries; a CSS-only drawer would need :has() and cannot move focus.
