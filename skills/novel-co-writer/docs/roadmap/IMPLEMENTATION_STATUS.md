@@ -40,7 +40,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 
 | Task | Status |
 |---|---|
-| L-001 Character arc engine | not started |
+| L-001 Character arc engine | done — `BusurTokohTest` 9, `GET /api/arc` |
 | L-002 Dialogue and subtext analyzer | not started |
 | L-003 Scene effectiveness analyzer | not started |
 | L-004 Deterministic timeline and continuity | not started |
