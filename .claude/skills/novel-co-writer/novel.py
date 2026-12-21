@@ -47,6 +47,7 @@ import dialogue as dialogs
 import scene as scenes_mod
 import timeline as timeline_mod
 import voice as voice_mod
+import emotion as emotion_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -274,7 +275,7 @@ def cmd_init(args):
                      "story.py", "findings.py",
                      "arc.py", "dialogue.py",
                      "scene.py", "timeline.py",
-                     "voice.py"):
+                     "voice.py", "emotion.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1823,6 +1824,24 @@ def cmd_finalize(args):
         _show_finalize(laporan)
     if laporan["blocking"]:
         return 1
+    return 0
+
+
+def cmd_emotion(args):
+    cfg = load(args.dir)
+    laporan = emotion_mod.analyse(cfg["_akar"], cfg)
+    if args.json:
+        print(json.dumps(laporan, ensure_ascii=False, indent=2))
+        return 0
+    if not laporan["characters"]:
+        print(messages.t("cli.emotion_empty"))
+        return 0
+    for name, items in laporan["characters"].items():
+        print(messages.t("cli.emotion_line", nama=name,
+                         garis=emotion_mod.sparkline(items)))
+    for f in laporan["findings"]:
+        print(messages.t("cli.emotion_finding", kind=f["kind"],
+                         chapter=f["location"]["chapter"], detail=f["evidence"]))
     return 0
 
 
@@ -3424,6 +3443,16 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "emotion",
+        help=messages.t("help.emotion.help"),
+        description=messages.t("help.emotion.description"),
+        epilog=messages.t("help.emotion.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--json", action="store_true", help=messages.t("help.emotion.json"))
+    p.set_defaults(func=cmd_emotion)
 
     p = sub.add_parser(
         "voice",

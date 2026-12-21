@@ -90,6 +90,40 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `emotion`
+
+```bash
+python3 novel.py emotion
+python3 novel.py emotion --json
+```
+
+An emotional arc map from the author's own annotations in
+`bible/emotional-arc.md`:
+
+```markdown
+| Bab | Tokoh | Emosi | Tingkat | Peristiwa |
+|---|---|---|---|---|
+| 1 | Arum | cemas | rendah | membuka warung |
+| 2 | Arum | marah | tinggi | penawaran pembeli |
+```
+
+`Tingkat` is the author's label (`rendah`/`sedang`/`tinggi`, or low/medium/high)
+— never a measurement, and no ideal curve is imposed. The report gives each
+character's trajectory, the story-level line per chapter, and two labelled
+candidates (`subjective: true`, `source: "emotion"`): `emotion-transition-unsupported`
+(the emotion changes with no `Peristiwa` recorded) and `emotion-stagnation`
+(the same emotion for three or more consecutive annotated chapters — "may be
+intentional"). Rows whose `Peristiwa` is not found in the chapter text are
+marked `uncertain`. No annotations means an empty report, not a defect.
+
+`--json` emits `schema: novel-co-writer/emotion@1` with `characters`, `story`,
+`findings`; `GET /api/emotion` serves the same document. The terminal view
+prints a text sparkline from the author's own levels.
+
+| Option | Function |
+|---|---|
+| `--json` | Print the JSON document to stdout |
+
 ## `voice`
 
 ```bash

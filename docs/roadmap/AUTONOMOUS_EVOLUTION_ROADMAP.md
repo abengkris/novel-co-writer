@@ -64,7 +64,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | done |
 | L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | done |
 | L-005 | Voice profile and drift analyzer | P2 | XL | W-004, E-001, E-003 | done |
-| L-006 | Emotional arc mapping | P2 | XL | L-001, L-003, E-001, E-003 | not started |
+| L-006 | Emotional arc mapping | P2 | XL | L-001, L-003, E-001, E-003 | done |
 
 ### Phase 4 — AI editorial assistance (A)
 
@@ -309,6 +309,23 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `tests/test_voice.py` 7 tests (profile + no drift, rhythm and
   POV drift, allow/unallow, short sample uncertain, no profile/missing sample,
   third-person consistent, dialogue not narration) and `VoiceWebTest`.
+
+### L-006 — Emotional arc mapping
+
+- **Scope:** no representation of emotional progression, no link from an
+  emotion change to an event or decision.
+- **Done:** `emotion.py` reads the optional `bible/emotional-arc.md` table
+  (Bab, Tokoh, Emosi, Tingkat, Peristiwa) and returns per-character
+  trajectories plus the story line per chapter. Candidates: `emotion-transition-unsupported`
+  (emotion changes with no event recorded), `emotion-stagnation` (same emotion
+  3+ consecutive chapters — "may be intentional"). `Tingkat` is the author's
+  label, never a measurement; a `Peristiwa` not in the chapter text marks the
+  row `uncertain`. No annotations → empty report. `novel emotion [--json]`
+  (text sparkline in the terminal); `GET /api/emotion`.
+- **Evidence:** `tests/test_emotion.py` 8 tests (table parse + trajectory,
+  unsupported transition, stagnation, gradual progression clean, multiple
+  characters, intentionally flat section, no annotation + CLI JSON, level is a
+  label) and `EmotionWebTest`.
 
 ## Phase 0 task detail
 

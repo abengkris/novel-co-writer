@@ -3881,6 +3881,31 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class EmotionWebTest(unittest.TestCase):
+    """GET /api/emotion: peta busur emosi lewat HTTP."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-emoweb-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "E",
+                          "--author", "A"])[0] == 0
+        (self.proyek / "bible" / "emotional-arc.md").write_text(
+            "# Busur Emosi\n\n| Bab | Tokoh | Emosi | Tingkat | Peristiwa |\n"
+            "|---|---|---|---|---|\n| 1 | Arum | cemas | rendah | membuka warung |\n",
+            encoding="utf-8")
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Uji\n\nArum membuka warung.\n", encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_peta_emosi_lewat_http(self):
+        status, data, _ = self.server.get_json("/api/emotion")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["schema"], "novel-co-writer/emotion@1")
+        self.assertEqual(data["characters"]["Arum"][0]["emotion"], "cemas")
+
+
 class VoiceWebTest(unittest.TestCase):
     """GET /api/voice: profil suara dan drift lewat HTTP."""
 

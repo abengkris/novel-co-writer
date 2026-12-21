@@ -266,3 +266,15 @@ are marked, not deleted.
 - **Cost:** the thresholds (rhythm 30%, dialogue share 25 pts, overlap 0.15)
   are heuristics calibrated on a handful of samples; treat the candidates as
   questions, not verdicts.
+
+## AD-022 — Emotional maps come from author labels, not measurements
+
+- **Context:** L-006 forbids presenting emotional intensity as objective fact
+  and imposes no single ideal curve.
+- **Decision:** the map reads an optional Markdown table in
+  `bible/emotional-arc.md`; `Tingkat` is the author's word (low/medium/high
+  just for sorting the text sparkline). Findings are labelled candidates
+  (`subjective: true`, `source: "emotion"`), an annotation whose `Peristiwa`
+  is not in the chapter is `uncertain`, and no annotation is not a defect.
+- **Cost:** the map only exists where the author annotates; nothing infers an
+  emotion from prose (that would be a claim, not evidence).
