@@ -812,6 +812,71 @@ class TataLetakBaruTest(unittest.TestCase):
             "() => document.querySelector('#editor-textarea').value.includes('Daftar Dapur')")
         self.assertEqual(halaman.get_attribute("#app-shell", "data-hide-left"), "true")
 
+    def test_ponsel_drawer_backdrop_dan_tutup_di_luar(self):
+        """U-001: drawer ponsel punya backdrop, tutup dengan tap, fokus kembali."""
+        halaman, galat = self.buka({"width": 390, "height": 844}, ponsel=True)
+        self.assertTrue(halaman.is_hidden("#drawer-backdrop"))
+        halaman.click("#btn-toggle-left")
+        halaman.wait_for_timeout(150)
+        self.assertTrue(halaman.is_visible("#binder"))
+        self.assertTrue(halaman.is_visible("#drawer-backdrop"))
+        self.assertEqual(halaman.get_attribute("#btn-toggle-left", "aria-expanded"), "true")
+        # Klik di backdrop (bukan drawer) menutup drawer.
+        halaman.click("#drawer-backdrop", position={"x": 380, "y": 400})
+        halaman.wait_for_timeout(150)
+        self.assertFalse(halaman.is_visible("#binder"))
+        self.assertTrue(halaman.is_hidden("#drawer-backdrop"))
+        self.assertEqual(halaman.get_attribute("#app-shell", "data-hide-left"), "true")
+        self.assertEqual(halaman.get_attribute("#btn-toggle-left", "aria-expanded"), "false")
+        # Fokus kembali ke tombol pembuka.
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"),
+                         "btn-toggle-left")
+        self.assertEqual(galat, [])
+
+    def test_ponsel_drawer_escape_dan_lebar_320(self):
+        """U-001: Escape menutup drawer; di 320px drawer tetap dalam layar."""
+        halaman, galat = self.buka({"width": 320, "height": 700}, ponsel=True)
+        halaman.click("#btn-toggle-left")
+        halaman.wait_for_timeout(150)
+        kotak = halaman.evaluate("""() => {
+          const b = document.querySelector('#binder').getBoundingClientRect();
+          return {left: b.left, right: b.right, vw: innerWidth};
+        }""")
+        self.assertGreaterEqual(kotak["left"], -0.5)
+        self.assertLessEqual(kotak["right"], kotak["vw"] + 0.5)
+        halaman.keyboard.press("Escape")
+        halaman.wait_for_timeout(150)
+        self.assertFalse(halaman.is_visible("#binder"))
+        self.assertTrue(halaman.is_hidden("#drawer-backdrop"))
+        self.assertEqual(halaman.evaluate("() => document.activeElement.id"),
+                         "btn-toggle-left")
+        self.assertEqual(galat, [])
+
+    def test_768_inspector_drawer_dengan_backdrop(self):
+        """U-001: di 768px inspector adalah drawer yang sama dengan backdrop."""
+        halaman, galat = self.buka({"width": 768, "height": 900})
+        halaman.click("#btn-toggle-right")
+        halaman.wait_for_timeout(150)
+        self.assertTrue(halaman.is_visible("#inspector"))
+        self.assertTrue(halaman.is_visible("#drawer-backdrop"))
+        halaman.click("#drawer-backdrop", position={"x": 20, "y": 400})
+        halaman.wait_for_timeout(150)
+        self.assertFalse(halaman.is_visible("#inspector"))
+        self.assertTrue(halaman.is_hidden("#drawer-backdrop"))
+        self.assertEqual(galat, [])
+
+    def test_desktop_toggle_tanpa_backdrop(self):
+        """U-001: di desktop binder/inspector adalah kolom biasa, bukan drawer."""
+        halaman, galat = self.buka({"width": 1280, "height": 900})
+        halaman.click("#btn-toggle-left")
+        halaman.wait_for_timeout(100)
+        self.assertTrue(halaman.is_hidden("#drawer-backdrop"))
+        halaman.click("#btn-toggle-left")
+        halaman.wait_for_timeout(100)
+        self.assertTrue(halaman.is_hidden("#drawer-backdrop"))
+        self.assertEqual(galat, [])
+
+
 class CodexBibleVisTest(unittest.TestCase):
     """Proyek lama tanpa codex: banner Bible tampil dan impor bertahan."""
 

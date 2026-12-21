@@ -81,7 +81,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| U-001 | Mobile navigation | P2 | M | R-001 | not started |
+| U-001 | Mobile navigation | P2 | M | R-001 | done |
 | U-002 | Accessibility | P2 | L | U-001 | not started |
 | U-003 | Unified language behavior | P2 | M | R-007 | not started |
 | U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | not started |
@@ -425,6 +425,21 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `tests/test_ai_eval.py` 8 tests; live check 2026-12-21
   (deepseek-v4.1-flash, --max-usd 0.05): evidence 0.89, hallucination 0.11,
   actionability 1.00 — one observation, not a validated benchmark.
+
+### U-001 — Mobile navigation
+
+- **Scope:** at <=760px the binder opened as a 256px overlay with no backdrop
+  and no focus handling; at <=1000px the inspector was the same kind of
+  overlay.
+- **Done:** `#drawer-backdrop` (z-index 29, below the panels) shows while a
+  mobile drawer is open and closes it on tap; `Escape` closes the drawer
+  first; focus moves into the drawer on open and returns to the toggle on
+  close; `aria-expanded`/`aria-controls` on both toggle buttons; the drawer
+  closes after a chapter is picked; `resize` re-syncs the state. On desktop
+  neither panel is a drawer, so no backdrop appears.
+- **Evidence:** 4 new `tests/test_vis_webui.py` tests (390px backdrop + tap
+  close + focus restore, 320px + Escape, 768px inspector drawer, 1280px no
+  backdrop) plus the existing mobile tests still pass.
 
 ## Phase 0 task detail
 

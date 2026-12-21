@@ -476,6 +476,8 @@ textarea { resize: vertical; }
 #app-shell[data-zen="true"] #top-header:hover { opacity: 1; background: var(--bg-elevated); }
 #app-shell[data-zen="true"] #editor-column { padding-top: 12vh; }
 #zen-exit { display: none; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; }
+/* Latar gelap di belakang drawer ponsel (binder <=760px, inspector <=1000px). */
+#drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 29; }
 #app-shell[data-zen="true"] #top-header:hover #zen-exit { display: block; }
 
 @media (max-width: 1000px) {
@@ -517,6 +519,7 @@ textarea { resize: vertical; }
   <header id="top-header">
     <div class="header-left">
       <button class="icon-btn" id="btn-toggle-left" data-testid="toggle-left"
+              aria-expanded="false" aria-controls="binder"
               title="Sembunyikan panel kiri" aria-label="Sembunyikan panel kiri">☰</button>
       <span class="brand"><img src="/assets/ncw-logo-reverse.svg" alt="" width="18" height="18" decoding="async"></span>
       <div class="title-wrap">
@@ -589,10 +592,12 @@ textarea { resize: vertical; }
       <button class="icon-btn" id="btn-zen" data-testid="toggle-zen"
               title="Mode Zen" aria-label="Mode Zen">⛶</button>
       <button class="icon-btn" id="btn-toggle-right" data-testid="toggle-right"
+              aria-expanded="false" aria-controls="inspector"
               title="Sembunyikan inspector" aria-label="Sembunyikan inspector">⚙</button>
     </div>
   </header>
   <div id="zen-exit"><button class="ghost" id="btn-zen-exit">Keluar Mode Zen (Esc)</button></div>
+  <div id="drawer-backdrop" data-testid="drawer-backdrop" hidden></div>
 
   <main id="workspace" data-font="serif">
     <aside id="binder">
@@ -1425,7 +1430,11 @@ textarea { resize: vertical; }
       autosize();
       updateStats();
       setStatus('saved');
-      if (window.innerWidth <= 760) $('app-shell').setAttribute('data-hide-left', 'true');
+      if (window.innerWidth <= 760) {
+        $('app-shell').setAttribute('data-hide-left', 'true');
+        $('binder').hidden = true;
+        syncDrawer();
+      }
       $('editor-textarea').scrollTop = 0;
       $('editor-scroll-container').scrollTop = 0;
     }).catch(function (e) {
@@ -2424,6 +2433,7 @@ textarea { resize: vertical; }
     var sedang = window.innerWidth <= 1000;
     sh.setAttribute('data-hide-left', sempit ? 'true' : 'false');
     sh.setAttribute('data-hide-right', sedang ? 'true' : 'false');
+    if (typeof syncDrawer === 'function') syncDrawer();
     markActive('theme-switch', 'theme', tema);
     markActive('font-switch', 'font', font);
     markActive('locale-switch', 'locale', state.locale);
@@ -3016,6 +3026,39 @@ textarea { resize: vertical; }
     $('btn-typography').setAttribute('aria-expanded', buka ? 'true' : 'false');
   }
 
+  // Drawer ponsel: binder (<=760px) dan inspector (<=1000px) menimpa editor,
+  // jadi beri backdrop dan aria-expanded yang jujur. Di desktop keduanya kolom
+  // biasa sehingga backdrop tidak pernah tampil.
+  function drawerTerbuka() {
+    var sh = $('app-shell');
+    var kiri = window.innerWidth <= 760 && sh.getAttribute('data-hide-left') === 'false'
+      && !$('binder').hidden;
+    var kanan = window.innerWidth <= 1000 && sh.getAttribute('data-hide-right') === 'false'
+      && !$('inspector').hidden;
+    return {kiri: kiri, kanan: kanan};
+  }
+
+  function syncDrawer() {
+    var d = drawerTerbuka();
+    $('drawer-backdrop').hidden = !(d.kiri || d.kanan);
+    $('btn-toggle-left').setAttribute('aria-expanded', d.kiri ? 'true' : 'false');
+    $('btn-toggle-right').setAttribute('aria-expanded', d.kanan ? 'true' : 'false');
+    return d;
+  }
+
+  function tutupDrawer() {
+    var sh = $('app-shell');
+    var d = drawerTerbuka();
+    if (d.kiri) { sh.setAttribute('data-hide-left', 'true'); $('binder').hidden = true; }
+    if (d.kanan) { sh.setAttribute('data-hide-right', 'true'); $('inspector').hidden = true; }
+    if (d.kiri || d.kanan) {
+      syncDrawer();
+      $('btn-toggle-left').focus();
+      return true;
+    }
+    return false;
+  }
+
   function markActive(groupId, attr, value) {
     var group = $(groupId);
     if (!group) return;
@@ -3509,7 +3552,7 @@ textarea { resize: vertical; }
     ta.addEventListener('blur', function () { saveChapter(true); });
 
     $('editor-scroll-container').addEventListener('scroll', function () { syncPeekTargets(); });
-    window.addEventListener('resize', function () { syncPeekTargets(); positionToolbar(); });
+    window.addEventListener('resize', function () { syncPeekTargets(); positionToolbar(); syncDrawer(); });
 
     $('btn-toggle-left').addEventListener('click', function () {
       // Panel kiri terbuka lewat atribut; aturan media query memakai display:none,
@@ -3518,13 +3561,22 @@ textarea { resize: vertical; }
       var tampil = sh.getAttribute('data-hide-left') === 'true';
       sh.setAttribute('data-hide-left', tampil ? 'false' : 'true');
       $('binder').hidden = !tampil;
+      if (syncDrawer().kiri) {
+        var f = $('binder').querySelector('button, a, [tabindex]');
+        if (f) f.focus();
+      }
     });
     $('btn-toggle-right').addEventListener('click', function () {
       var sh = $('app-shell');
       var tampil = sh.getAttribute('data-hide-right') === 'true';
       sh.setAttribute('data-hide-right', tampil ? 'false' : 'true');
       $('inspector').hidden = !tampil;
+      if (syncDrawer().kanan) {
+        var f = $('inspector').querySelector('button, a, [tabindex]');
+        if (f) f.focus();
+      }
     });
+    $('drawer-backdrop').addEventListener('click', function () { tutupDrawer(); });
     $('btn-zen').addEventListener('click', function () { setZen(!state.zen); });
     $('btn-zen-exit').addEventListener('click', function () { setZen(false); });
     $('start-next').addEventListener('click', function () {
@@ -3687,6 +3739,7 @@ textarea { resize: vertical; }
         $('btn-toggle-left').click();
       }
       if (e.key === 'Escape') {
+        if (tutupDrawer()) { return; }
         if (!$('ai-diff-card').hidden) { closeAICard(); }
         else if (!$('typography-popover').hidden) { toggleTypography(false); }
         else if (!$('export-modal').hidden) { closeExport(); }

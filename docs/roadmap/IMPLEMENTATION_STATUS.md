@@ -63,7 +63,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 
 | Task | Status |
 |---|---|
-| U-001 Mobile navigation | not started |
+| U-001 Mobile navigation | done — 4 new vis tests (drawer backdrop, Escape, focus, 320/768/1280) |
 | U-002 Accessibility | not started |
 | U-003 Unified language behavior | not started |
 | U-004 Performance and progress feedback | not started |
