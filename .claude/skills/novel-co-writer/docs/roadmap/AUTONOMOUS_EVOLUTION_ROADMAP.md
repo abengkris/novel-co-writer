@@ -59,7 +59,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
 | L-001 | Character arc engine | P1 | XL | W-004, E-001, E-003 | done |
-| L-002 | Dialogue and subtext analyzer | P1 | XL | W-004, E-001, E-003 | not started |
+| L-002 | Dialogue and subtext analyzer | P1 | XL | W-004, E-001, E-003 | done |
 | L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | not started |
 | L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | not started |
 | L-005 | Voice profile and drift analyzer | P2 | XL | W-004, E-001, E-003 | not started |
@@ -246,6 +246,20 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   transformation, static character, turning point without evidence, missing
   chapter, no section, multiple characters, CLI JSON + unknown name exit 1,
   legacy `novel.json` project).
+
+### L-002 — Dialogue and subtext analyzer
+
+- **Scope:** no way to look at dialogue in context; only a raw word-count metric.
+- **Done:** `dialogue.py` parses dialogue lines with speaker attribution and
+  proposes labelled candidates: `dialogue-exposition`, `dialogue-long-speech`,
+  `dialogue-unattributed`, `dialogue-repetition`, `dialogue-voice-flat`. All
+  are `subjective: true`, `source: "dialogue"`, confidence ≤ 0.4, quote the
+  line, and reuse the review dismiss map (`dialogue:<tag>:<line>`).
+  `novel dialogue N [--json] [--dismiss ID]`; `GET /api/dialogue?chapter=`
+  serves the same document with numeric per-speaker statistics.
+- **Evidence:** `tests/test_dialogue.py` 7 tests (clean dialogue, exposition,
+  long speech + unattributed, repetition + flat voices, speaker numbers,
+  dismiss/undismiss via CLI, missing chapter + unknown id) and `DialogueWebTest`.
 
 ## Phase 0 task detail
 

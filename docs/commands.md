@@ -90,6 +90,35 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `dialogue`
+
+```bash
+python3 novel.py dialogue 3
+python3 novel.py dialogue 3 --json
+python3 novel.py dialogue 3 --dismiss dialogue:exposition:12
+```
+
+Heuristic **candidates** for dialogue problems in one chapter — never a
+literary verdict. Every finding is `subjective: true`, low confidence, quotes
+the line, and uses `source: "dialogue"`: `dialogue-exposition` (long line with
+an explanatory marker), `dialogue-long-speech` (a single speech of 40+ words),
+`dialogue-unattributed` (quote with no speaker tag on its line),
+`dialogue-repetition` (the same line three or more times), and
+`dialogue-voice-flat` (two speakers with three or more lines whose average
+line length differs by less than one word).
+
+`--json` returns `schema: novel-co-writer/dialogue@1` plus `speakers` —
+numeric per-speaker facts (`lines`, `words`, `avg_words`, `questions`,
+`exclamations`, `longest`). These are counts, not a judgment about the prose.
+Dismissals use the same `ignored_findings` map as `novel review`; finding ids
+are `dialogue:<tag>:<line>`. `GET /api/dialogue?chapter=bab-01` serves the same
+document.
+
+| Option | Function |
+|---|---|
+| `--json` | Print the JSON document to stdout |
+| `--dismiss ID` / `--undismiss ID` | Author decision on one finding |
+
 ## `arc`
 
 ```bash

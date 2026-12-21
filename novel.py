@@ -43,6 +43,7 @@ import onboarding
 import story
 import findings as contract
 import arc as arcs
+import dialogue as dialogs
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -268,7 +269,7 @@ def cmd_init(args):
         for name in ("novel.py", "publishing.py", "detect.py", "writer.py",
                      "messages.py", "project_paths.py", "tui.py", "onboarding.py",
                      "story.py", "findings.py",
-                     "arc.py"):
+                     "arc.py", "dialogue.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1820,6 +1821,41 @@ def cmd_finalize(args):
     return 0
 
 
+def cmd_dialogue(args):
+    cfg = load(args.dir)
+    akar = cfg["_akar"]
+    bab = int(args.bab)
+    p = akar / cfg["chapters"] / f"bab-{bab:02d}.md"
+    if not p.exists():
+        sys.exit(messages.t("cli.no_file", path=p))
+    laporan = dialogs.analyse(akar, cfg, p.stem)
+    known = {f["id"] for f in laporan["findings"]}
+    for fid in (args.dismiss or []):
+        if fid not in known:
+            sys.exit(messages.t("cli.review_unknown_finding", id=fid))
+        _review_dismiss(akar, p.stem, fid, True)
+        print(messages.t("cli.review_dismissed", id=fid))
+    for fid in (args.undismiss or []):
+        if fid not in known:
+            sys.exit(messages.t("cli.review_unknown_finding", id=fid))
+        _review_dismiss(akar, p.stem, fid, False)
+        print(messages.t("cli.review_undismissed", id=fid))
+    dismissed = _review_dispositions(akar, p.stem)
+    for f in laporan["findings"]:
+        f["disposition"] = "dismissed" if f["id"] in dismissed else "open"
+    if args.json:
+        print(json.dumps(laporan, ensure_ascii=False, indent=2))
+    else:
+        print(messages.t("cli.dialogue_summary", bab=p.stem,
+                         baris=laporan["chapters"][0]["lines"] if laporan["chapters"] else 0,
+                         temuan=len(laporan["findings"])))
+        for f in laporan["findings"]:
+            print(messages.t("cli.dialogue_finding", severity=f["severity"],
+                             kind=f["kind"], line=f["location"].get("line") or 0,
+                             quote=f["quote"], evidence=f["evidence"]))
+    return 0
+
+
 def cmd_arc(args):
     cfg = load(args.dir)
     data = arcs.summary(arcs.analyse(cfg["_akar"], cfg), args.character)
@@ -3277,6 +3313,21 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "dialogue",
+        help=messages.t("help.dialogue.help"),
+        description=messages.t("help.dialogue.description"),
+        epilog=messages.t("help.dialogue.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help=messages.t("help.dialogue.bab"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.dialogue.json"))
+    p.add_argument("--dismiss", action="append", default=[], metavar="ID",
+                   help=messages.t("help.review.dismiss"))
+    p.add_argument("--undismiss", action="append", default=[], metavar="ID",
+                   help=messages.t("help.review.undismiss"))
+    p.set_defaults(func=cmd_dialogue)
 
     p = sub.add_parser(
         "arc",

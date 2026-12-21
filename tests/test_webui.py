@@ -3880,6 +3880,31 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class DialogueWebTest(unittest.TestCase):
+    """GET /api/dialogue: kandidat dialog per bab lewat HTTP."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-dlgweb-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "D",
+                          "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            '# Bab 1 — Uji\n\n"Seperti yang sudah kamu tahu, warung ini warisan '
+            'kakek kita, dan seperti yang kita sepakati kemarin kita buka tiap hari," '
+            'kata Arum.\n', encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_kandidat_dialog_lewat_http(self):
+        status, data, _ = self.server.get_json("/api/dialogue?chapter=bab-01")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["schema"], "novel-co-writer/dialogue@1")
+        self.assertTrue(any(f["kind"] == "dialogue-exposition"
+                            for f in data["findings"]))
+        self.assertTrue(data["findings"][0]["subjective"])
+
+
 class StoryWebTest(unittest.TestCase):
     """GET /api/story: indeks cerita yang sama dengan `novel story`."""
 
