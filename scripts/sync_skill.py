@@ -45,6 +45,7 @@ BERKAS = [
     "timeline.py",
     "voice.py",
     "emotion.py",
+    "revision.py",
 ]
 
 FOLDER = [
