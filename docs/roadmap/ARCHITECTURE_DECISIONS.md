@@ -215,3 +215,16 @@ are marked, not deleted.
 - **Cost:** field labels are Indonesian (`Keinginan`, `Titik balik`, …) because
   the Bible is Indonesian; an English-only card can use `## Arc` plus the same
   labels only.
+
+## AD-018 — Dialogue candidates are labelled subjective, never verdicts
+
+- **Context:** L-002 asks for dialogue and subtext analysis where heuristics
+  only propose candidates and interpretation stays contextual.
+- **Decision:** `dialogue.py` is deterministic heuristics only — exposition
+  markers, speech length, missing speaker tag, repetition, near-identical
+  average line length. Every finding carries `subjective: true`, confidence
+  ≤ 0.4 and quotes its line; speaker stats are plain counts. No LLM call, no
+  hidden rewriting; dismissals reuse the review `ignored_findings` map.
+- **Cost:** the heuristics will misfire on stylised dialogue (a 40-word speech
+  is not automatically bad) — which is why they are `info` + dismissible and
+  the wording says "may", not "is".

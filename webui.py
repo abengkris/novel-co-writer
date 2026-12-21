@@ -45,6 +45,7 @@ import novel
 import onboarding
 import story
 import arc as arcs_module
+import dialogue as dialogue_module
 import project_paths
 import publishing
 import writer
@@ -2424,6 +2425,12 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/dialogue":
+                bab = str((q.get("chapter") or [""])[0]) or None
+                data_dlg = _novel_raw(self.akar)
+                cfg_dlg = publishing.merge(publishing.PROJECT_DEFAULTS, data_dlg)
+                return self._json(200, dialogue_module.analyse(self.akar, cfg_dlg, bab))
 
             if jalur == "/api/arc":
                 data_arc = _novel_raw(self.akar)

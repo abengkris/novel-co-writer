@@ -40,6 +40,7 @@ BERKAS = [
     "story.py",
     "findings.py",
     "arc.py",
+    "dialogue.py",
 ]
 
 FOLDER = [
