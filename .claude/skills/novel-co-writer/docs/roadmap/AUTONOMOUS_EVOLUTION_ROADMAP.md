@@ -71,7 +71,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
 | A-001 | Structured revision lifecycle | P1 | XL | W-001, W-004, E-003 | done |
-| A-002 | Context retrieval and conflict detection | P1 | XL | W-004, A-001 | not started |
+| A-002 | Context retrieval and conflict detection | P1 | XL | W-004, A-001 | done |
 | A-003 | Token estimation | P2 | M | A-002 | not started |
 | A-004 | Retry and provider resilience | P1 | L | A-001 | not started |
 | A-005 | Cost and usage observability | P2 | M | A-003, A-004 | not started |
@@ -342,6 +342,23 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `tests/test_revision.py` 8 tests (draft separate, diff,
   approve with snapshot, reject kept, failed draft, stale base hash refused,
   critique recorded, list + unknown id).
+
+### A-002 — Context retrieval and conflict detection
+
+- **Scope:** the writer pack (`novel context N`) was a fixed set of sections
+  with no source labels, no conflict report, and no token budget.
+- **Done:** `context.py` builds a relevance-first pack: scene plan and the
+  chapter first, codex entities named in them (`direct`), timeline up to the
+  chapter and open plot threads (`supporting`), rest of the codex
+  (`background`). Every section has a `source` file; `conflicts` carries the
+  deterministic timeline contradictions (never merged away); `dropped` /
+  `truncated` show exactly what the token budget cut. `novel retrieve N
+  [--budget N] [--json]`; `GET /api/retrieve?chapter=`. The existing writer
+  pack is untouched.
+- **Evidence:** `tests/test_context.py` 7 tests (relevance order, source
+  tracing + timeline cut-off, conflict reported, budget cut transparent,
+  long novel small budget, no context no error, CLI JSON + render) and
+  `RetrieveWebTest` 2.
 
 ## Phase 0 task detail
 

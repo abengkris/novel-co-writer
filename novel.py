@@ -49,6 +49,7 @@ import timeline as timeline_mod
 import voice as voice_mod
 import emotion as emotion_mod
 import revision as revision_mod
+import context as context_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -277,7 +278,7 @@ def cmd_init(args):
                      "arc.py", "dialogue.py",
                      "scene.py", "timeline.py",
                      "voice.py", "emotion.py",
-                     "revision.py"):
+                     "revision.py", "context.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1826,6 +1827,18 @@ def cmd_finalize(args):
         _show_finalize(laporan)
     if laporan["blocking"]:
         return 1
+    return 0
+
+
+def cmd_retrieve(args):
+    cfg = load(args.dir)
+    doc = context_mod.build(cfg["_akar"], cfg, "bab-%02d" % args.bab, args.budget)
+    if args.json:
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+        return 0
+    print(context_mod.render(doc), end="")
+    for c in doc["conflicts"]:
+        print(messages.t("cli.retrieve_conflict", kind=c["kind"], detail=c["detail"]))
     return 0
 
 
@@ -3502,6 +3515,19 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "retrieve",
+        help=messages.t("help.retrieve.help"),
+        description=messages.t("help.retrieve.description"),
+        epilog=messages.t("help.retrieve.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", type=int, help=messages.t("help.retrieve.bab"))
+    p.add_argument("--budget", type=int, default=context_mod.DEFAULT_BUDGET,
+                   help=messages.t("help.retrieve.budget"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.retrieve.json"))
+    p.set_defaults(func=cmd_retrieve)
 
     p = sub.add_parser(
         "revision",

@@ -291,3 +291,16 @@ are marked, not deleted.
   record (retention: nothing is deleted).
 - **Cost:** no Web UI surface yet — the lifecycle is CLI only; the existing
   `drafts/` + `novel promote` flow is unchanged and independent.
+
+## AD-024 — A separate relevance-first context pack, sources on every section
+
+- **Context:** A-002 asks for measurable relevance, traceable sources,
+  transparent truncation and no silent conflict merge — without breaking the
+  existing `novel context N` writer pack.
+- **Decision:** `context.build` returns a new `novel-co-writer/context@1`
+  document: ordered pieces with `relevance` (direct/supporting/background),
+  a `source` per section, `conflicts` from `timeline.analyse`, and `dropped` /
+  `truncated` for the budget. It never replaces the old pack.
+- **Cost:** relevance is a simple ordering (named entities first), not a
+  scored retrieval model; a conflict list is only as complete as the
+  deterministic timeline checks.

@@ -90,6 +90,32 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `retrieve`
+
+```bash
+python3 novel.py retrieve 3
+python3 novel.py retrieve 3 --json --budget 1500
+```
+
+A relevance-first context pack for one chapter: the scene plan
+(`scenes/bab-NN.md`), the chapter, the codex entities named in them
+(`relevance: "direct"`), the timeline up to the chapter and the open plot
+threads (`supporting`), then the rest of the codex (`background`). Every
+section carries the file it came from (`source`), and `sources` lists them all.
+Conflicts between sources (the deterministic timeline checks) are reported in
+`conflicts` — never merged away. When the token budget runs out, `dropped` lists
+exactly what was cut and `truncated` is true.
+
+`--json` emits `schema: novel-co-writer/context@1`; `GET /api/retrieve?chapter=3`
+serves the same document. This is a separate, opt-in pack: the existing
+`novel context N` writer pack is unchanged.
+
+| Option | Function |
+|---|---|
+| `bab` | Chapter number |
+| `--budget N` | Token budget (default 3000) |
+| `--json` | Print the JSON document to stdout |
+
 ## `revision`
 
 ```bash
