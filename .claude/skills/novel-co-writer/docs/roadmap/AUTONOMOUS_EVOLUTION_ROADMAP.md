@@ -73,7 +73,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | A-001 | Structured revision lifecycle | P1 | XL | W-001, W-004, E-003 | done |
 | A-002 | Context retrieval and conflict detection | P1 | XL | W-004, A-001 | done |
 | A-003 | Token estimation | P2 | M | A-002 | done |
-| A-004 | Retry and provider resilience | P1 | L | A-001 | not started |
+| A-004 | Retry and provider resilience | P1 | L | A-001 | done |
 | A-005 | Cost and usage observability | P2 | M | A-003, A-004 | not started |
 | A-006 | AI editorial quality evaluation | P1 | XL | E-002, L-001, L-002 | not started |
 
@@ -377,6 +377,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   unicode/CJK, id/en parity, long context, tokenizer unavailable, actual
   usage, provider detection, CLI JSON, budget by upper bound, per-section
   range).
+
+### A-004 — Retry and provider resilience
+
+- **Scope:** a transient provider failure (429, 5xx, timeout) failed the call
+  at once; only an empty reply was retried (`novel write --coba`).
+- **Done:** `retry.py` — `retryable()` (429/5xx/timeout/connection/malformed
+  JSON transient; 400/401/403/404 and `KeyboardInterrupt` permanent),
+  `delay_for()` (exponential, capped, jittered), `call()` (bounded attempts,
+  last error re-raised as-is). `writer.complete`, `complete_safe`/
+  `chat_with_usage` and `stream_chat` use it. `revision.approve` refuses a
+  second apply of an already-`applied` record; `revision` is in
+  `PERINTAH_MENULIS` (project lock).
+- **Evidence:** `tests/test_retry.py` 13 tests (jittered growth, classification,
+  attempt bound, permanent not retried, cancellation not retried, first-try
+  no sleep; 503/429/500 recovered with usage kept, 401 not retried, malformed
+  body retried, usage returned; approve twice refused).
 
 ## Phase 0 task detail
 

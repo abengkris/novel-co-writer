@@ -316,3 +316,16 @@ are marked, not deleted.
   The context budget uses the upper bound so the budget is respected.
 - **Cost:** the heuristic is approximate by design; a range wider than the
   truth is acceptable, a point that looks exact is not.
+
+## AD-026 — Retry only transient failures, bounded, and never twice-apply a revision
+
+- **Context:** A-004 asks for bounded retries with backoff and jitter, actionable
+  errors, no duplicate manuscript mutation, and no state corruption on provider
+  failure.
+- **Decision:** one `retry.call` helper wraps the provider POSTs; classification
+  lives in `retry.retryable` (HTTP 408/425/429/5xx, timeouts, connection
+  errors, malformed JSON). Permanent errors and `KeyboardInterrupt` are not
+  retried. `revision.approve` refuses an already-`applied` record and the
+  `revision` command takes the project lock.
+- **Cost:** the default 3 attempts add up to ~1.5s of sleep on a hard outage;
+  a retried streaming connection re-opens from the start (no resume).

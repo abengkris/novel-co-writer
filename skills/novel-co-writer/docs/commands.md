@@ -90,6 +90,19 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## Retry policy
+
+Provider calls (`writer.complete`, `writer.complete_safe`, `writer.stream_chat`)
+retry **transient** failures with bounded exponential backoff and jitter
+(`retry.py`): HTTP 408/425/429/500/502/503/504, timeouts, connection errors and
+malformed JSON get at most `retry.MAX_ATTEMPTS` (3) attempts, delay
+`0.5s × 2^(n-1)` capped at 8s, jittered 50–100%. Permanent failures (400, 401,
+403, 404) and a cancelled call (`KeyboardInterrupt`) fail on the first attempt.
+`novel write --coba N` still retries an empty reply separately.
+
+A revision is applied at most once: `novel revision approve` refuses a record
+whose state is already `applied`, and `revision` takes the project lock.
+
 ## `tokens`
 
 ```bash

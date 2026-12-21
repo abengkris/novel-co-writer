@@ -38,6 +38,7 @@ import publishing
 import project_paths
 import messages
 import tokens as token_mod
+import retry as retry_mod
 import story
 import findings as contract
 
@@ -255,14 +256,24 @@ class TanpaNaskah(Exception):
     """The provider replied without manuscript content: `content` null or empty."""
 
 
+def _post_json(url, konf, badan, timeout):
+    """One POST to /chat/completions returning parsed JSON (no retry here)."""
+    with urllib.request.urlopen(_permintaan(url, konf, badan), timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
 def complete(chat, konf, timeout=None):
-    """POST /chat/completions and return the assistant message content."""
+    """POST /chat/completions and return the assistant message content.
+
+    Transient provider failures (429, 5xx, timeout, connection error, malformed
+    JSON) are retried by :mod:`retry` with bounded exponential backoff; 400/401/
+    403/404 fail on the first attempt.
+    """
     url = konf["base"] + "/chat/completions"
     badan = json.dumps(chat).encode("utf-8")
     try:
-        with urllib.request.urlopen(_permintaan(url, konf, badan),
-                                    timeout=timeout or konf["timeout"]) as r:
-            data = json.loads(r.read().decode("utf-8"))
+        data = retry_mod.call(lambda: _post_json(url, konf, badan,
+                                                 timeout or konf["timeout"]))
     except urllib.error.HTTPError as e:
         sys.exit(messages.t("writer.reply_rejected", detail=_http_error_message(e, url, konf=konf)))
     except urllib.error.URLError as e:
@@ -311,8 +322,8 @@ def stream_chat(chat, konf, timeout=None):
     url = konf["base"] + "/chat/completions"
     badan = json.dumps(chat).encode("utf-8")
     try:
-        resp = urllib.request.urlopen(_permintaan(url, konf, badan),
-                                      timeout=timeout or konf["timeout"])
+        resp = retry_mod.call(lambda: urllib.request.urlopen(
+            _permintaan(url, konf, badan), timeout=timeout or konf["timeout"]))
     except urllib.error.HTTPError as e:
         raise RuntimeError(_http_error_message(e, url, konf=konf)) from e
     except urllib.error.URLError as e:
@@ -1076,9 +1087,8 @@ def chat_with_usage(chat, konf, timeout=None):
     url = konf["base"] + "/chat/completions"
     badan = json.dumps(chat).encode("utf-8")
     try:
-        with urllib.request.urlopen(_permintaan(url, konf, badan),
-                                    timeout=timeout or konf["timeout"]) as r:
-            data = json.loads(r.read().decode("utf-8"))
+        data = retry_mod.call(lambda: _post_json(url, konf, badan,
+                                                 timeout or konf["timeout"]))
     except urllib.error.HTTPError as e:
         raise RuntimeError(_http_error_message(e, url, konf=konf)) from e
     except urllib.error.URLError as e:
