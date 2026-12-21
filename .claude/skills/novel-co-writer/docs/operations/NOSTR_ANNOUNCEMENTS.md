@@ -14,7 +14,7 @@ evidence, and are published with `nostr-post "<text>"` (local signer at
 | 2 | Phase 1 milestone | PR #3–#7 | 2026-12-21T03:28Z | `adff84b9deaccefd5a43141a247bb84d233bdf187ae67bc80e011356c80b7e03` | Published |
 | 3 | Phase 2 evaluation foundation | PR #8, #9 | 2026-12-21T03:28Z | `a6c7d669a6c78315137a00721d509dc2092333859b764199981ae74327e93dec` | Published |
 | 4 | Pull request opened | PR #10 | 2026-12-21T03:28Z | `5b48f06163d772861c65e7713c8ad29e0ee9d302b8b5fb912347c479b00a5532` | Published |
-| 5 | Pull request merged | PR #10 | — | — | Pending |
+| 5 | Pull request merged | PR #10 (`3c0f66e`) | 2026-12-21T03:41Z | `d27b390122cdd1f31ec2a824040aab70ead378d42eafa5cf5fcac95dd96320b5` | Published |
 
 ## Rules
 

@@ -71,6 +71,14 @@ reused, so a wrong upload means bumping again. See `docs/publish.md`.
 - Tests are plain `unittest` run as scripts (`python3 tests/x.py`), no pytest, no deps;
   `tests/_fixtures.py` handles `.ncw/` vs legacy paths.
 
+## Announcements
+
+Every meaningful GitHub event for this repo is announced on Nostr with
+`nostr-post "<English text>"` (local signer; the text is the only argument, so
+flags like `--help` get published literally). Log each one in
+`docs/operations/NOSTR_ANNOUNCEMENTS.md` with the event id before considering it
+done; check that file first to avoid duplicates.
+
 ## Pitfalls
 
 - Never hand-edit `skills/novel-co-writer/` or `.claude/skills/novel-co-writer/`; they are
