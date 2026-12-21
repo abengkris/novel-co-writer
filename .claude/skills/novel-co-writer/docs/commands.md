@@ -90,6 +90,27 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `tokens`
+
+```bash
+python3 novel.py tokens "Hujan turun."
+python3 novel.py tokens --file chapters/bab-01.md --model gpt-4.1-mini --json
+```
+
+A labelled token estimate: a tokenizer when one is installed (`tiktoken`),
+otherwise a provider-aware character heuristic (CJK one token per char, Latin
+by provider family). The answer is always a range (`low`..`high`) with
+`label: "estimated"` and `method` — never a point pretending to be exact.
+Provider-reported `usage` is kept separate with `label: "actual"`
+(`tokens.actual`).
+
+| Option | Function |
+|---|---|
+| `text...` | Text to count (joined with spaces) |
+| `--file PATH` | Read the text from a file |
+| `--model NAME` | Sets the provider family |
+| `--json` | Print the JSON document |
+
 ## `retrieve`
 
 ```bash

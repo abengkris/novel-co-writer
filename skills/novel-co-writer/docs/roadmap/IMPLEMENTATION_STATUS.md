@@ -54,7 +54,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 |---|---|
 | A-001 Structured revision lifecycle | done — `SiklusRevisiTest` 8 |
 | A-002 Context retrieval and conflict detection | done — `KonteksRetrievalTest` 7, `RetrieveWebTest` 2 |
-| A-003 Token estimation | not started |
+| A-003 Token estimation | done — `TokenEstimateTest` 9, `TokenBudgetTest` 2 |
 | A-004 Retry and provider resilience | not started |
 | A-005 Cost and usage observability | not started |
 | A-006 AI editorial quality evaluation | not started |

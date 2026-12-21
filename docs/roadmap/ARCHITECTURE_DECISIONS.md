@@ -304,3 +304,15 @@ are marked, not deleted.
 - **Cost:** relevance is a simple ordering (named entities first), not a
   scored retrieval model; a conflict list is only as complete as the
   deterministic timeline checks.
+
+## AD-025 — Token numbers are estimates with a range; provider usage is actual
+
+- **Context:** A-003 asks for provider-appropriate estimation, a safe fallback
+  when no tokenizer exists, and a distinction between estimated and actual
+  usage — with no false precision.
+- **Decision:** `tokens.detail` returns `tokens` plus `low`/`high`, `label:
+  "estimated"`, `method` (tokenizer or heuristic) and `provider`. Provider
+  `usage` is returned separately by `tokens.actual` with `label: "actual"`.
+  The context budget uses the upper bound so the budget is respected.
+- **Cost:** the heuristic is approximate by design; a range wider than the
+  truth is acceptable, a point that looks exact is not.
