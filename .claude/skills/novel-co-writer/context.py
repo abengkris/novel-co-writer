@@ -15,6 +15,7 @@ import findings as contract
 import publishing
 import story
 import timeline as timeline_module
+import tokens as token_mod
 
 SCHEMA = "novel-co-writer/context@1"
 DEFAULT_BUDGET = 3000
@@ -34,10 +35,6 @@ def _read(p):
         return Path(p).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return ""
-
-
-def _tokens(text):
-    return max(1, (len(str(text or "")) + 3) // 4)
 
 
 def _name_hits(text, entities):
@@ -114,26 +111,34 @@ def conflicts(akar, cfg, chapter):
     return out
 
 
-def build(akar, cfg, chapter, budget=DEFAULT_BUDGET):
+def build(akar, cfg, chapter, budget=DEFAULT_BUDGET, model=""):
     """The context pack: sections with sources, token use, conflicts, cuts."""
     pieces = collect(akar, cfg, chapter)
     used = 0
     sections, dropped = [], []
     for piece in pieces:
-        tokens = _tokens(piece["text"])
-        if used + tokens > budget:
+        detail = token_mod.detail(piece["text"], model)
+        if used + detail["high"] > budget:
             dropped.append({"name": piece["name"], "source": piece["source"],
-                            "tokens": tokens})
+                            "tokens": detail["tokens"]})
             continue
-        used += tokens
+        used += detail["tokens"]
         sections.append({"name": piece["name"], "source": piece["source"],
-                         "relevance": piece["relevance"], "tokens": tokens,
+                         "relevance": piece["relevance"], "tokens": detail["tokens"],
+                         "token_low": detail["low"], "token_high": detail["high"],
                          "chars": len(piece["text"]), "text": piece["text"]})
     return {"schema": SCHEMA, "chapter": str(chapter), "budget_tokens": budget,
             "used_tokens": used, "sections": sections,
             "dropped": dropped, "truncated": bool(dropped),
             "conflicts": conflicts(akar, cfg, chapter),
+            "token_label": "estimated", "token_method": "heuristic"
+            if not _has_tokenizer() else "tokenizer",
+            "token_provider": token_mod.provider_of(model),
             "sources": sorted({s["source"] for s in sections})}
+
+
+def _has_tokenizer():
+    return token_mod._tokenizer("a", "") is not None
 
 
 def render(doc):

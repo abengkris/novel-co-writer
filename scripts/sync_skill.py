@@ -47,6 +47,7 @@ BERKAS = [
     "emotion.py",
     "revision.py",
     "context.py",
+    "tokens.py",
 ]
 
 FOLDER = [

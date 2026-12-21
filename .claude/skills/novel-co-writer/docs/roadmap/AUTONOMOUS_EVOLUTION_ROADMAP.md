@@ -72,7 +72,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 |---|---|---|---|---|---|
 | A-001 | Structured revision lifecycle | P1 | XL | W-001, W-004, E-003 | done |
 | A-002 | Context retrieval and conflict detection | P1 | XL | W-004, A-001 | done |
-| A-003 | Token estimation | P2 | M | A-002 | not started |
+| A-003 | Token estimation | P2 | M | A-002 | done |
 | A-004 | Retry and provider resilience | P1 | L | A-001 | not started |
 | A-005 | Cost and usage observability | P2 | M | A-003, A-004 | not started |
 | A-006 | AI editorial quality evaluation | P1 | XL | E-002, L-001, L-002 | not started |
@@ -359,6 +359,24 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   tracing + timeline cut-off, conflict reported, budget cut transparent,
   long novel small budget, no context no error, CLI JSON + render) and
   `RetrieveWebTest` 2.
+
+### A-003 — Token estimation
+
+- **Scope:** token counts were one flat `chars / 4` guess (`writer.perkiraan_token`),
+  never labelled, and the context budget used a single number with no range.
+- **Done:** `tokens.py` — provider family from the model name, CJK-aware
+  character heuristic, optional `tiktoken` when installed, `detail()` returns
+  `tokens` + `low`/`high` + `label: "estimated"` + `method`; `actual(usage)`
+  labels provider numbers separately (`label: "actual"`). `novel tokens TEXT
+  [--file] [--model] [--json]`. `context.build` now budgets by the upper bound
+  and carries `token_low`/`token_high` per section plus `token_label` /
+  `token_method` / `token_provider`; `continuity_estimate` adds `token_label`,
+  `input_tokens_low/high`, `token_method`; `continuity_check` returns the
+  provider `usage` when present.
+- **Evidence:** `tests/test_tokens.py` 11 tests (empty, label + range,
+  unicode/CJK, id/en parity, long context, tokenizer unavailable, actual
+  usage, provider detection, CLI JSON, budget by upper bound, per-section
+  range).
 
 ## Phase 0 task detail
 

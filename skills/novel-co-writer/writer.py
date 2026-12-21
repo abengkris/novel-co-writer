@@ -37,6 +37,7 @@ from pathlib import Path
 import publishing
 import project_paths
 import messages
+import tokens as token_mod
 import story
 import findings as contract
 
@@ -1066,11 +1067,11 @@ def parse_temuan(jawaban, naskah):
     return result
 
 
-def complete_safe(chat, konf, timeout=None):
-    """Like :func:`complete` but raises RuntimeError instead of exiting.
+def chat_with_usage(chat, konf, timeout=None):
+    """Like :func:`complete_safe`, but returns ``(content, usage_or_None)``.
 
-    ``sys.exit`` inside a request handler would tear down the server thread,
-    so the Web UI needs an exception it can turn into an HTTP error.
+    ``usage`` is the provider's own token accounting (``tokens.actual``) when
+    the provider sent one — kept apart from our estimate.
     """
     url = konf["base"] + "/chat/completions"
     badan = json.dumps(chat).encode("utf-8")
@@ -1090,8 +1091,17 @@ def complete_safe(chat, konf, timeout=None):
         raise RuntimeError(messages.t("writer.reply_no_content"))
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, str) and content.strip():
-        return content
+        return content, token_mod.actual(data.get("usage"))
     raise RuntimeError(_sensor(_empty_reply_message(data, message, konf), konf))
+
+
+def complete_safe(chat, konf, timeout=None):
+    """Like :func:`complete` but raises RuntimeError instead of exiting.
+
+    ``sys.exit`` inside a request handler would tear down the server thread,
+    so the Web UI needs an exception it can turn into an HTTP error.
+    """
+    return chat_with_usage(chat, konf, timeout)[0]
 
 
 class ContinuityError(RuntimeError):
@@ -1164,6 +1174,7 @@ def continuity_estimate(akar, chapter, model="", cfg=None, codex=None, konf=None
     model = str(model or "").strip() or konf["model"]
     masuk = perkiraan_token(bahan["context"])
     keluar = perkiraan_token(instruksi_audit(bahan["number"])) + AUDIT_MAKS_TOKEN // 4
+    rinci = token_mod.detail(bahan["context"], model)
     harga = harga_model(model)
     biaya = perkiraan_biaya(masuk, keluar, harga)
     return {
@@ -1174,6 +1185,10 @@ def continuity_estimate(akar, chapter, model="", cfg=None, codex=None, konf=None
         "chars": len(bahan["context"]),
         "input_tokens": masuk,
         "output_tokens": keluar,
+        "token_label": "estimated",
+        "input_tokens_low": rinci["low"],
+        "input_tokens_high": rinci["high"],
+        "token_method": rinci["method"],
         "sections": bahan["sections"],
         "price": None if biaya is None else {
             "input_usd": masuk * harga[0] / 1_000_000,
@@ -1208,7 +1223,7 @@ def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None,
             "messages": [{"role": "system", "content": SISTEM_AUDIT},
                          {"role": "user", "content": prompt}]}
     try:
-        jawaban = complete_safe(chat, konf)
+        jawaban, usage = chat_with_usage(chat, konf)
     except RuntimeError as e:
         raise ContinuityError("audit_gagal", 502, message=str(e)) from e
     findings = [contract.normalise(item, bahan["text"], bahan["chapter"],
@@ -1216,7 +1231,8 @@ def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None,
                 for item in parse_temuan(jawaban, bahan["text"])]
     story.link_findings(findings, story.story_index(akar, bahan["cfg"]))
     return {"chapter": bahan["chapter"], "title": bahan["title"],
-            "model": konf["model"], "findings": findings}
+            "model": konf["model"], "findings": findings,
+            "usage": usage, "token_label": "estimated"}
 
 
 def register(sub):

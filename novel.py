@@ -50,6 +50,7 @@ import voice as voice_mod
 import emotion as emotion_mod
 import revision as revision_mod
 import context as context_mod
+import tokens as tokens_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -278,7 +279,8 @@ def cmd_init(args):
                      "arc.py", "dialogue.py",
                      "scene.py", "timeline.py",
                      "voice.py", "emotion.py",
-                     "revision.py", "context.py"):
+                     "revision.py", "context.py",
+                     "tokens.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1827,6 +1829,24 @@ def cmd_finalize(args):
         _show_finalize(laporan)
     if laporan["blocking"]:
         return 1
+    return 0
+
+
+def cmd_tokens(args):
+    if args.file:
+        try:
+            teks = Path(args.file).read_text(encoding="utf-8")
+        except OSError as e:
+            print(messages.t("cli.tokens_file_error", galat=e))
+            return 2
+    else:
+        teks = " ".join(args.text or [])
+    d = tokens_mod.detail(teks, args.model or "")
+    if args.json:
+        print(json.dumps(d, ensure_ascii=False))
+        return 0
+    print(messages.t("cli.tokens_line", tokens=d["tokens"], low=d["low"],
+                     high=d["high"], method=d["method"], provider=d["provider"]))
     return 0
 
 
@@ -3515,6 +3535,19 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "tokens",
+        help=messages.t("help.tokens.help"),
+        description=messages.t("help.tokens.description"),
+        epilog=messages.t("help.tokens.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("text", nargs="*", help=messages.t("help.tokens.text"))
+    p.add_argument("--file", help=messages.t("help.tokens.file"))
+    p.add_argument("--model", default="", help=messages.t("help.tokens.model"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.tokens.json"))
+    p.set_defaults(func=cmd_tokens)
 
     p = sub.add_parser(
         "retrieve",
