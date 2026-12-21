@@ -329,3 +329,16 @@ are marked, not deleted.
   `revision` command takes the project lock.
 - **Cost:** the default 3 attempts add up to ~1.5s of sleep on a hard outage;
   a retried streaming connection re-opens from the start (no resume).
+
+## AD-027 — A local usage ledger without prompt text or credentials
+
+- **Context:** A-005 asks for transparent cost records, unknown cost marked
+  unknown, no sensitive content logged by default, and no paid API call in
+  tests.
+- **Decision:** `.ncw/usage.jsonl` (git-ignored) holds one line per call:
+  kind, model, provider, chapter, ok/error, provider `usage` (actual) or
+  estimated counts, `cost_usd` from `writer.harga_model` or `None` with
+  `cost_source: "unknown"`. Error text is redacted of the API key. No prompt
+  or manuscript text is written. Tests use the local mock provider only.
+- **Cost:** the ledger grows by one line per call and is never pruned; a
+  missing `usage` block falls back to our estimate, labelled `estimated`.

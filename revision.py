@@ -17,6 +17,7 @@ from pathlib import Path
 import publishing
 import project_paths
 import writer
+import usage as usage_mod
 
 SCHEMA = "novel-co-writer/revision@1"
 STATES = ("drafted", "critiqued", "applied", "rejected", "failed")
@@ -124,15 +125,21 @@ def draft(akar, cfg, chapter, instruction="", konf=None, model=None):
     chat = {"model": konf.get("model"), "temperature": 0.2,
             "messages": [{"role": "user", "content": prompt}]}
     try:
-        text = _clean(writer.complete(chat, konf))
+        text, usage = writer.chat_with_usage(chat, konf)
+        text = _clean(text)
         if not text.strip():
             raise RuntimeError("empty reply")
     except (Exception, SystemExit) as e:  # writer.complete exits on HTTP errors
         rec["state"] = "failed"
         rec["error"] = str(getattr(e, "code", None) or e)[:500]
+        usage_mod.record(akar, "revision-draft", rec["model"], ok=False,
+                         error=rec["error"], chapter=chapter,
+                         secret=konf.get("key") or "")
         rec["history"].append({"at": _stamp(), "action": "failed"})
         _save(akar, rec)
         return rec
+    usage_mod.record(akar, "revision-draft", rec["model"], usage=usage,
+                     chapter=chapter, secret=konf.get("key") or "")
     rec["draft_hash"] = hash_text(text)
     _save(akar, rec, text)
     return rec

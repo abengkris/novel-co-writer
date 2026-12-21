@@ -39,6 +39,7 @@ import project_paths
 import messages
 import tokens as token_mod
 import retry as retry_mod
+import usage as usage_mod
 import story
 import findings as contract
 
@@ -252,7 +253,7 @@ def _empty_reply_message(data, message, konf):
     return "\n".join(lines)
 
 
-class TanpaNaskah(Exception):
+class TanpaNaskah(RuntimeError):
     """The provider replied without manuscript content: `content` null or empty."""
 
 
@@ -783,16 +784,26 @@ def cmd_write(args):
     jawaban = ""
     for i in range(1, percobaan + 1):
         try:
-            jawaban = complete(
+            jawaban, usage = chat_with_usage(
                 {"model": konf["model"], "messages": message, "temperature": 0.7,
                  "max_tokens": maks_token},
                 konf,
             )
+            usage_mod.record(akar, "write", konf["model"], usage=usage,
+                             estimated={"input": int(perkiraan),
+                                        "output": maks_token},
+                             chapter="bab-%02d" % bab,
+                             secret=konf.get("key") or "")
             break
         except TanpaNaskah as e:
             if i == percobaan:
                 sys.exit(str(e))
             print(messages.t("writer.retry_empty", i=i, n=percobaan))
+        except SystemExit as e:
+            usage_mod.record(akar, "write", konf["model"], ok=False, error=str(e),
+                             chapter="bab-%02d" % bab,
+                             secret=konf.get("key") or "")
+            raise
     teks = _bersihkan(jawaban, bab, title)
     out = akar / "drafts" / f"bab-{bab:02d}.md"
     publishing.write_atomic(out, teks)
@@ -1102,7 +1113,7 @@ def chat_with_usage(chat, konf, timeout=None):
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, str) and content.strip():
         return content, token_mod.actual(data.get("usage"))
-    raise RuntimeError(_sensor(_empty_reply_message(data, message, konf), konf))
+    raise TanpaNaskah(_sensor(_empty_reply_message(data, message, konf), konf))
 
 
 def complete_safe(chat, konf, timeout=None):
@@ -1235,7 +1246,12 @@ def continuity_check(akar, chapter, model="", cfg=None, codex=None, konf=None,
     try:
         jawaban, usage = chat_with_usage(chat, konf)
     except RuntimeError as e:
+        usage_mod.record(akar, "continuity", konf["model"], ok=False,
+                         error=str(e), chapter=bahan["chapter"],
+                         secret=konf.get("key") or "")
         raise ContinuityError("audit_gagal", 502, message=str(e)) from e
+    usage_mod.record(akar, "continuity", konf["model"], usage=usage,
+                     chapter=bahan["chapter"], secret=konf.get("key") or "")
     findings = [contract.normalise(item, bahan["text"], bahan["chapter"],
                                    source="continuity")
                 for item in parse_temuan(jawaban, bahan["text"])]

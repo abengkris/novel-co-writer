@@ -74,7 +74,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | A-002 | Context retrieval and conflict detection | P1 | XL | W-004, A-001 | done |
 | A-003 | Token estimation | P2 | M | A-002 | done |
 | A-004 | Retry and provider resilience | P1 | L | A-001 | done |
-| A-005 | Cost and usage observability | P2 | M | A-003, A-004 | not started |
+| A-005 | Cost and usage observability | P2 | M | A-003, A-004 | done |
 | A-006 | AI editorial quality evaluation | P1 | XL | E-002, L-001, L-002 | not started |
 
 ### Phase 5 — Writer experience (U)
@@ -393,6 +393,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   attempt bound, permanent not retried, cancellation not retried, first-try
   no sleep; 503/429/500 recovered with usage kept, 401 not retried, malformed
   body retried, usage returned; approve twice refused).
+
+### A-005 — Cost and usage observability
+
+- **Scope:** token usage was returned by the provider (A-003/A-004) but never
+  recorded; there was no usage summary and no cost view.
+- **Done:** `usage.py` appends one line per LLM call to `.ncw/usage.jsonl`
+  (git-ignored): kind, model, provider, chapter, ok/error, provider `usage`
+  (actual) or our `estimated` numbers, `cost_usd` or `None` +
+  `cost_source: "unknown"` when the price is unknown. Calls recorded from
+  `writer.continuity_check` (success and failure), `revision.draft` and
+  `novel write`. `novel usage [--json]` prints calls, tokens, cost, unknown
+  price count, errors and per-model totals. No prompt text, manuscript text
+  or credential is stored; the API key is redacted from errors.
+- **Evidence:** `tests/test_usage.py` 8 tests (empty, actual usage accounting,
+  missing usage metadata, unknown price, provider error + redaction, no
+  manuscript/prompt text stored, continuity check records, CLI JSON).
 
 ## Phase 0 task detail
 

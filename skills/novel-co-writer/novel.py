@@ -51,6 +51,7 @@ import emotion as emotion_mod
 import revision as revision_mod
 import context as context_mod
 import tokens as tokens_mod
+import usage as usage_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -280,7 +281,8 @@ def cmd_init(args):
                      "scene.py", "timeline.py",
                      "voice.py", "emotion.py",
                      "revision.py", "context.py",
-                     "tokens.py", "retry.py"):
+                     "tokens.py", "retry.py",
+                     "usage.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1829,6 +1831,22 @@ def cmd_finalize(args):
         _show_finalize(laporan)
     if laporan["blocking"]:
         return 1
+    return 0
+
+
+def cmd_usage(args):
+    cfg = load(args.dir)
+    data = usage_mod.summary(cfg["_akar"])
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    print(messages.t("cli.usage_summary", calls=data["calls"],
+                     masuk=data["tokens"]["input"], keluar=data["tokens"]["output"],
+                     biaya="%.4f" % data["cost_usd"],
+                     unknown=data["unknown_cost_calls"], errors=data["errors"]))
+    for model, row in sorted(data["by_model"].items()):
+        print(messages.t("cli.usage_model", model=model, calls=row["calls"],
+                         biaya="%.4f" % row["cost_usd"]))
     return 0
 
 
@@ -3535,6 +3553,16 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "usage",
+        help=messages.t("help.usage.help"),
+        description=messages.t("help.usage.description"),
+        epilog=messages.t("help.usage.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--json", action="store_true", help=messages.t("help.usage.json"))
+    p.set_defaults(func=cmd_usage)
 
     p = sub.add_parser(
         "tokens",
