@@ -280,7 +280,7 @@ def cmd_init(args):
                      "scene.py", "timeline.py",
                      "voice.py", "emotion.py",
                      "revision.py", "context.py",
-                     "tokens.py"):
+                     "tokens.py", "retry.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -3322,7 +3322,7 @@ PERINTAH_MENULIS = frozenset({
     "build", "cards", "cold-read", "context", "kit", "outline", "package",
     "continuity", "finalize", "migrate-ncw", "pacing", "pdf", "pitch", "promote",
     "report", "review", "riset", "serial", "start",
-    "sinopsis", "snapshot", "write",
+    "sinopsis", "snapshot", "write", "revision",
 })
 
 

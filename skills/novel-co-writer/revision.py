@@ -157,6 +157,8 @@ def approve(akar, rec, snapshot_fn=None, verify_fn=None):
     Refuses when the chapter changed since the draft (``base_hash`` mismatch)
     or the draft text no longer matches its recorded hash.
     """
+    if rec.get("state") == "applied":
+        raise RuntimeError("revision already applied")
     chapter = rec["chapter"]
     path = Path(akar) / "chapters" / (chapter + ".md")
     if not path.is_file():
