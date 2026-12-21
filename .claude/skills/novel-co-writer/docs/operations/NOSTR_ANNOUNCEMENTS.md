@@ -30,3 +30,5 @@ evidence, and are published with `nostr-post "<text>"` (local signer at
 - No secrets, keys, private manuscript text, or unverified claims in the text.
 | 8 | Pull request opened | PR #12 (L-002) | 2026-12-21T05:13Z | `ca377a0468abfbdc5316639583210f303a0b1e79c077320c9b99e7e563cacd0c` | Published |
 | 9 | Pull request merged | PR #12 (`6f8a296`) | 2026-12-21T05:13Z | `f7c2e434504e4c2aaf8a7b3287577dacab65b4db4af643d1c02012fec30b5c4b` | Published |
+| 10 | Pull request opened | PR #13 (L-003) | 2026-12-21T05:46Z | `d264cc33edc8ce84455b39e633bf55c2a28fdf7c7db469d93c4a6e10e9ed16e5` | Published |
+| 11 | Pull request merged | PR #13 (`8e489d9`) | 2026-12-21T05:46Z | `31b3f82979050ac9ec6b70e08e92ca20bddbfac84750210f04d685caab05bbde` | Published |
