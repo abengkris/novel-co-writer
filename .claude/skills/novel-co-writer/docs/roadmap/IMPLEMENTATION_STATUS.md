@@ -44,7 +44,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | L-002 Dialogue and subtext analyzer | done — `DialogSubteksTest` 7, `DialogueWebTest` 1 |
 | L-003 Scene effectiveness analyzer | done — `EfektivitasAdeganTest` 8, `SceneWebTest` 1 |
 | L-004 Deterministic timeline and continuity | done — `TimelineKontinuitasTest` 9, `TimelineWebTest` 1 |
-| L-005 Voice profile and drift analyzer | not started |
+| L-005 Voice profile and drift analyzer | done — `ProfilSuaraTest` 7, `VoiceWebTest` 1 |
 | L-006 Emotional arc mapping | not started |
 
 ## Phase 4 — AI editorial assistance

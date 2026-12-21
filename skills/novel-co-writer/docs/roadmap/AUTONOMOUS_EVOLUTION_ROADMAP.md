@@ -62,7 +62,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | L-002 | Dialogue and subtext analyzer | P1 | XL | W-004, E-001, E-003 | done |
 | L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | done |
 | L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | done |
-| L-005 | Voice profile and drift analyzer | P2 | XL | W-004, E-001, E-003 | not started |
+| L-005 | Voice profile and drift analyzer | P2 | XL | W-004, E-001, E-003 | done |
 | L-006 | Emotional arc mapping | P2 | XL | L-001, L-003, E-001, E-003 | not started |
 
 ### Phase 4 — AI editorial assistance (A)
@@ -292,6 +292,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   contradiction, event ordering, character knowledge, missing date, relative
   time, ambiguous weekday, location, CLI JSON without data) and
   `TimelineWebTest`.
+
+### L-005 — Voice profile and drift analyzer
+
+- **Scope:** the voice card existed as prose rules; there was no optional
+  author voice profile to compare a chapter against.
+- **Done:** `voice.py` builds a profile from author-approved `--sample` files
+  (`bible/voice-profile.json`), compares narration only (sentence rhythm,
+  dialogue share, POV, diction overlap) and reports labelled candidates:
+  `voice-drift-rhythm`, `voice-drift-dialogue`, `voice-drift-pov`,
+  `voice-drift-diction`. `--allow bab-03` records an intentional change and
+  silences that chapter; a profile under 300 words is `uncertain` and raises
+  nothing. `novel voice --build ...`, `novel voice [N] [--json]`; `GET
+  /api/voice`. No manuscript text is ever modified.
+- **Evidence:** `tests/test_voice.py` 7 tests (profile + no drift, rhythm and
+  POV drift, allow/unallow, short sample uncertain, no profile/missing sample,
+  third-person consistent, dialogue not narration) and `VoiceWebTest`.
 
 ## Phase 0 task detail
 

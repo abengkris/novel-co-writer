@@ -252,3 +252,17 @@ are marked, not deleted.
 - **Cost:** weekday comparison only works when both sides name the day (an
   Indonesian day word); dates without a year cannot be ordered (year 0 sorts
   first) so `timeline-order` stays quiet for them.
+
+## AD-021 — A voice profile is opt-in and built only from author samples
+
+- **Context:** L-005 forbids generic style normalisation and needs
+  author-approved baselines.
+- **Decision:** `voice.py` stores `bible/voice-profile.json` built only from
+  `--sample` files; comparison is narration-only metrics plus a top-word
+  overlap; all findings are `subjective: true` warnings that say "may be
+  intentional", and `--allow bab-NN` records a deliberate change. A profile
+  under 300 words is marked `uncertain` and produces no findings. Nothing is
+  rewritten.
+- **Cost:** the thresholds (rhythm 30%, dialogue share 25 pts, overlap 0.15)
+  are heuristics calibrated on a handful of samples; treat the candidates as
+  questions, not verdicts.

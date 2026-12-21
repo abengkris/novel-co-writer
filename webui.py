@@ -46,6 +46,7 @@ import onboarding
 import story
 import scene
 import timeline as timeline_module
+import voice as voice_module
 import arc as arcs_module
 import dialogue as dialogue_module
 import project_paths
@@ -2348,6 +2349,29 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/voice":
+                chapter_vc = str((q.get("chapter") or [""])[0]) or None
+                profile = voice_module.load_profile(self.akar)
+                if not profile:
+                    return self._json(200, {"schema": voice_module.SCHEMA,
+                                            "profile": None, "chapters": []})
+                data_vc = _novel_raw(self.akar)
+                cfg_vc = publishing.merge(publishing.PROJECT_DEFAULTS, data_vc)
+                folder = self.akar / cfg_vc.get("chapters", "chapters")
+                paths = sorted(folder.glob("bab-*.md")) if folder.is_dir() else []
+                if chapter_vc:
+                    paths = [p for p in paths if p.stem == chapter_vc]
+                out = []
+                for p in paths:
+                    try:
+                        text = p.read_text(encoding="utf-8")
+                    except (OSError, UnicodeDecodeError):
+                        continue
+                    drift, items = voice_module.compare(profile, text, p.stem)
+                    out.append({"chapter": p.stem, "drift": drift, "findings": items})
+                return self._json(200, {"schema": voice_module.SCHEMA,
+                                        "profile": profile, "chapters": out})
 
             if jalur == "/api/timeline":
                 chapter_tl = str((q.get("chapter") or [""])[0]) or None
