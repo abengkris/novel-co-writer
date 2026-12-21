@@ -730,6 +730,7 @@
   "tui.meta": "chapters: {bab} · words: {kata} · target: {target} words/chapter · language: {bahasa}",
   "tui.no_chapters": "No chapters yet. Run `novel init` or create chapters/bab-01.md.",
   "tui.output_empty": "Pick an action, then press Enter.",
+  "ui.a11y.skip": "Skip to editor",
   "ui.ai.blocked_body": "Sync and beta-reader links are end-to-end encrypted — the server only stores ciphertext. The AI relay is the exception: the prompt you send carries chapter text, so the model provider reads it.",
   "ui.ai.blocked_ok": "I understand, continue",
   "ui.ai.blocked_title": "Before AI reads your text",

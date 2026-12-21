@@ -368,3 +368,17 @@ are marked, not deleted.
   returns to its toggle; `aria-expanded`/`aria-controls` are set.
 - **Cost:** a JS-measured breakpoint (window.innerWidth) mirrors the CSS media
   queries; a CSS-only drawer would need :has() and cannot move focus.
+
+## AD-030 — Accessibility: skip link, honest live regions, tab semantics
+
+- **Context:** U-002 asks that controls have accessible names, important
+  status updates are announced, focus order is logical, and there are no
+  unnecessary live announcements.
+- **Decision:** one skip link as the first tab stop; `aria-live="polite"` on
+  toast, save status and continuity status only (no live region on every
+  counter); tabs get `aria-selected`/`aria-controls` + arrow keys;
+  `role="dialog" aria-modal="true"` on the export modal (the other two modals
+  already had it). Control names come from wrapping labels — the AX tree
+  audit confirmed zero nameless controls.
+- **Cost:** the AX-tree audit is a Playwright test only (no axe-core
+  dependency); a screen-reader pass is still the real proof.
