@@ -38,7 +38,7 @@ HISTORY_DIR = "history"
 
 #: Lines that must exist in ``.ncw/.gitignore``. UI state and secrets must not
 #: be committed: scroll/fold diffs are noisy and keys leak.
-GITIGNORE_LINES = ("workspace.json", "history/", "secrets.env")
+GITIGNORE_LINES = ("workspace.json", "history/", "secrets.env", "usage.jsonl")
 
 
 def data_share_dirs():

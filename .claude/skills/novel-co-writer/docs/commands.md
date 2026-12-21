@@ -103,6 +103,24 @@ malformed JSON get at most `retry.MAX_ATTEMPTS` (3) attempts, delay
 A revision is applied at most once: `novel revision approve` refuses a record
 whose state is already `applied`, and `revision` takes the project lock.
 
+## `usage`
+
+```bash
+python3 novel.py usage
+python3 novel.py usage --json
+```
+
+Summarises the local LLM usage ledger, `.ncw/usage.jsonl` (git-ignored):
+one JSON line per LLM call with `kind` (write, continuity, revision-draft),
+`model`, `provider`, `chapter`, `ok`/`error`, the provider `usage` when it was
+sent, our `estimated` numbers otherwise, and `cost_usd` (or `None` with
+`cost_source: "unknown"` when the model price is not in the table).
+`novel usage` prints calls, tokens, cost, unknown-price calls, errors, and a
+per-model breakdown.
+
+The ledger never stores prompt text, manuscript text, or a credential: error
+messages are redacted of the API key.
+
 ## `tokens`
 
 ```bash
