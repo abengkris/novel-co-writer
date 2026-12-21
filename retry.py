@@ -20,10 +20,11 @@ MAX_DELAY = 8.0
 
 
 def retryable(exc):
-    """True when the failure is transient and another attempt may help."""
-    flag = getattr(exc, "retryable", None)
-    if flag is not None:
-        return bool(flag)
+    """True when the failure is transient and another attempt may help.
+
+    No getattr on the exception: on Python 3.9 ``HTTPError.__getattr__``
+    delegates to a closed temp file and raises KeyError for unknown names.
+    """
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code in RETRYABLE_STATUS
     if isinstance(exc, (urllib.error.URLError, socket.timeout, TimeoutError,
