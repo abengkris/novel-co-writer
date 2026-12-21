@@ -1,0 +1,12 @@
+{
+  "schema": "novel-co-writer/ai-eval@1",
+  "mode": "mock",
+  "metrics": {
+    "cases": 10,
+    "evidence_accuracy": 0.5,
+    "hallucination_rate": 0.5,
+    "actionability": 0.5,
+    "voice_preservation": null,
+    "cases_with_findings": 10
+  }
+}

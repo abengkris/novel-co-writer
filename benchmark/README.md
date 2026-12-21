@@ -78,3 +78,30 @@ contradiction, foreshadowing and payoff, plot thread consistency, voice drift,
 emotional progression. `validate()` fails if an area has no case. `surface`
 cases keep the deterministic checks (spelling, canon names, heading numbering,
 voice-card bans, dialogue length) measured.
+
+## AI editorial quality evaluation (A-006)
+
+`scripts/ai_eval.py` scores the ten `needs: model` cases through the same
+`novel.review_ai_findings` code path a real review uses:
+
+```bash
+python3 scripts/ai_eval.py                 # mock run: canned replies, no network
+python3 scripts/ai_eval.py --json
+python3 scripts/ai_eval.py --baseline      # exit 1 on a drop vs the mock baseline
+python3 scripts/ai_eval.py --live --max-usd 0.05   # real provider, explicit budget
+```
+
+| metric | meaning |
+|---|---|
+| `evidence_accuracy` | share of AI findings whose quote is verbatim in the chapter |
+| `hallucination_rate` | 1 − evidence_accuracy |
+| `actionability` | share of AI findings that carry an action |
+| `voice_preservation` | narration metrics unchanged by the reply (chapter replies only; `null` otherwise) |
+
+A **mock** run is never `validated`; only a live run is. A live run needs an
+explicit `--max-usd` budget (without it the script exits 2 — no silent paid
+calls). The mock baseline is `benchmark/v1/ai_eval_baseline.json`.
+
+Live check (2026-12-21, deepseek-v4.1-flash, `--max-usd 0.05`): 10 cases,
+evidence 0.89, hallucination 0.11, actionability 1.00. That is one observation,
+not a validated benchmark.

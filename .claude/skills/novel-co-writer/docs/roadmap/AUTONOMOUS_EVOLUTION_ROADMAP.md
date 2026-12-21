@@ -75,7 +75,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | A-003 | Token estimation | P2 | M | A-002 | done |
 | A-004 | Retry and provider resilience | P1 | L | A-001 | done |
 | A-005 | Cost and usage observability | P2 | M | A-003, A-004 | done |
-| A-006 | AI editorial quality evaluation | P1 | XL | E-002, L-001, L-002 | not started |
+| A-006 | AI editorial quality evaluation | P1 | XL | E-002, L-001, L-002 | done |
 
 ### Phase 5 — Writer experience (U)
 
@@ -409,6 +409,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 - **Evidence:** `tests/test_usage.py` 8 tests (empty, actual usage accounting,
   missing usage metadata, unknown price, provider error + redaction, no
   manuscript/prompt text stored, continuity check records, CLI JSON).
+
+### A-006 — AI editorial quality evaluation
+
+- **Scope:** no way to measure whether AI editorial output is any good; no
+  evidence-accuracy, hallucination or voice-preservation measure.
+- **Done:** `ai_eval.py` + `scripts/ai_eval.py` score the ten `needs: model`
+  benchmark cases through the same `novel.review_ai_findings` path: evidence
+  accuracy (quote verbatim), hallucination rate, actionability, voice
+  preservation (chapter replies only). Mock runs (canned replies, no network)
+  are never `validated`; a live run needs an explicit `--max-usd` budget.
+  `--baseline` / `--write-baseline` with `benchmark/v1/ai_eval_baseline.json`
+  make a regression visible. `review_ai_prompt` / `review_ai_findings` were
+  split out of `_review_ai` so evaluation uses the real code path.
+- **Evidence:** `tests/test_ai_eval.py` 8 tests; live check 2026-12-21
+  (deepseek-v4.1-flash, --max-usd 0.05): evidence 0.89, hallucination 0.11,
+  actionability 1.00 — one observation, not a validated benchmark.
 
 ## Phase 0 task detail
 

@@ -1080,8 +1080,8 @@ def parse_temuan(jawaban, naskah):
             "severity": _SEVERITY.get(sev, "medium"),
             "quote": kutip,
             "issue": isu,
-            "reference": _potong(item.get("reference") or item.get("rujukan") or "",
-                                 AUDIT_MAKS_RUJUKAN),
+            "reference": _potong(item.get("action") or item.get("reference")
+                                 or item.get("rujukan") or "", AUDIT_MAKS_RUJUKAN),
             "found": found,
             "line": naskah.count("\n", 0, naskah.find(kutip)) + 1 if found else None,
             "evidence": kutip if found else "",

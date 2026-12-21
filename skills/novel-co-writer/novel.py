@@ -1526,23 +1526,18 @@ def _review_dismiss(akar, chapter, finding_id, dismissed):
     return True
 
 
-def _review_ai(cfg, teks, chapter):
-    """Optional LLM suggestions, kept apart from the deterministic findings."""
-    konf = writer.konfigurasi(cfg["_akar"], include_project=False)
-    if not konf["key"]:
-        sys.exit(messages.t("cli.review_ai_unavailable"))
-    prompt = (
+def review_ai_prompt(teks):
+    """The prompt used by the optional AI review (shared with ai_eval)."""
+    return (
         "Read this chapter and return JSON only: "
         '{"findings": [{"quote": "...", "issue": "...", "severity": "high|medium|low", '
         '"action": "..."}]}. Quote the chapter verbatim; at most 8 findings.\n\n'
         + teks
     )
-    chat = {"model": konf["model"], "temperature": 0.2,
-            "messages": [{"role": "user", "content": prompt}]}
-    try:
-        reply = writer.complete(chat, konf)
-    except Exception as e:
-        sys.exit(messages.t("cli.review_ai_failed", galat=e))
+
+
+def review_ai_findings(reply, teks, chapter):
+    """Canonical AI findings from a model reply (quote-verified, kept apart)."""
     found = []
     seen = {}
     for item in writer.parse_temuan(reply, teks):
@@ -1564,6 +1559,20 @@ def _review_ai(cfg, teks, chapter):
             "source": "ai",
         }, teks, chapter, source="ai"))
     return found
+
+
+def _review_ai(cfg, teks, chapter):
+    """Optional LLM suggestions, kept apart from the deterministic findings."""
+    konf = writer.konfigurasi(cfg["_akar"], include_project=False)
+    if not konf["key"]:
+        sys.exit(messages.t("cli.review_ai_unavailable"))
+    chat = {"model": konf["model"], "temperature": 0.2,
+            "messages": [{"role": "user", "content": review_ai_prompt(teks)}]}
+    try:
+        reply = writer.complete(chat, konf)
+    except Exception as e:
+        sys.exit(messages.t("cli.review_ai_failed", galat=e))
+    return review_ai_findings(reply, teks, chapter)
 
 
 def cmd_review(args):

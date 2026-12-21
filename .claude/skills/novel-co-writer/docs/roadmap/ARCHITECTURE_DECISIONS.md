@@ -342,3 +342,16 @@ are marked, not deleted.
   or manuscript text is written. Tests use the local mock provider only.
 - **Cost:** the ledger grows by one line per call and is never pruned; a
   missing `usage` block falls back to our estimate, labelled `estimated`.
+
+## AD-028 — AI quality claims come from a scored run; mock is never validated
+
+- **Context:** A-006 forbids claiming validated AI quality without actual test
+  evidence, requires mock and live runs clearly separated, and requires paid
+  tests to need an existing approved budget.
+- **Decision:** `ai_eval.evaluate` returns `mode` (mock/live) and `validated`
+  (true only for live). A live run needs `--max-usd > 0` or exits 2. The same
+  `novel.review_ai_findings` path scores evidence accuracy, hallucination
+  rate, actionability and voice preservation. A mock baseline makes a
+  regression visible.
+- **Cost:** the mock baseline is canned, so it only proves the scorer works;
+  the live number is a single observation, not a benchmark.
