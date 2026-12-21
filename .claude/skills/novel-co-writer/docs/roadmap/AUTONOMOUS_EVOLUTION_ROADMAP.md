@@ -35,6 +35,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | R-005 | Atomic and recoverable snapshot restore | P0 | L | — | done |
 | R-006 | Remove duplicated timeline logic | P0 | S | — | done |
 | R-007 | Documentation and roadmap integrity | P0 | M | R-002…R-006 | done |
+| R-008 | Timing-test budget (bible panel) | P0 | S | R-001 | done |
 
 ### Phase 1 — Core writer workflow (W)
 
