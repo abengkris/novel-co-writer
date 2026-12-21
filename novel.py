@@ -44,6 +44,7 @@ import story
 import findings as contract
 import arc as arcs
 import dialogue as dialogs
+import scene as scenes_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -269,7 +270,8 @@ def cmd_init(args):
         for name in ("novel.py", "publishing.py", "detect.py", "writer.py",
                      "messages.py", "project_paths.py", "tui.py", "onboarding.py",
                      "story.py", "findings.py",
-                     "arc.py", "dialogue.py"):
+                     "arc.py", "dialogue.py",
+                     "scene.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1821,6 +1823,40 @@ def cmd_finalize(args):
     return 0
 
 
+def cmd_scene(args):
+    cfg = load(args.dir)
+    akar = cfg["_akar"]
+    bab = int(args.bab) if args.bab else None
+    laporan = scenes_mod.analyse(akar, cfg, "bab-%02d" % bab if bab else None)
+    known = {f["id"] for f in laporan["findings"]}
+    for fid in (args.dismiss or []):
+        if fid not in known:
+            sys.exit(messages.t("cli.review_unknown_finding", id=fid))
+        _review_dismiss(akar, "bab-%02d" % bab if bab else "", fid, True)
+        print(messages.t("cli.review_dismissed", id=fid))
+    for fid in (args.undismiss or []):
+        if fid not in known:
+            sys.exit(messages.t("cli.review_unknown_finding", id=fid))
+        _review_dismiss(akar, "bab-%02d" % bab if bab else "", fid, False)
+        print(messages.t("cli.review_undismissed", id=fid))
+    dismissed = _review_dispositions(akar, "bab-%02d" % bab if bab else "")
+    for f in laporan["findings"]:
+        f["disposition"] = "dismissed" if f["id"] in dismissed else "open"
+    if args.json:
+        print(json.dumps(laporan, ensure_ascii=False, indent=2))
+    else:
+        print(messages.t("cli.scene_summary", jumlah=len(laporan["chapters"]),
+                         temuan=len(laporan["findings"])))
+        for ch in laporan["chapters"]:
+            print(messages.t("cli.scene_chapter", bab=ch["chapter"],
+                             adegan=len(ch["scenes"]), judul=ch["title"] or "-"))
+        for f in laporan["findings"]:
+            print(messages.t("cli.scene_finding", severity=f["severity"],
+                             kind=f["kind"], chapter=f["location"]["chapter"],
+                             detail=f["evidence"]))
+    return 0
+
+
 def cmd_dialogue(args):
     cfg = load(args.dir)
     akar = cfg["_akar"]
@@ -3313,6 +3349,21 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "scene",
+        help=messages.t("help.scene.help"),
+        description=messages.t("help.scene.description"),
+        epilog=messages.t("help.scene.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("bab", nargs="?", type=int, help=messages.t("help.scene.bab"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.scene.json"))
+    p.add_argument("--dismiss", action="append", default=[], metavar="ID",
+                   help=messages.t("help.review.dismiss"))
+    p.add_argument("--undismiss", action="append", default=[], metavar="ID",
+                   help=messages.t("help.review.undismiss"))
+    p.set_defaults(func=cmd_scene)
 
     p = sub.add_parser(
         "dialogue",

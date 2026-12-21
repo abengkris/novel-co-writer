@@ -44,6 +44,7 @@ import messages
 import novel
 import onboarding
 import story
+import scene
 import arc as arcs_module
 import dialogue as dialogue_module
 import project_paths
@@ -1145,90 +1146,11 @@ SISTEM_AI = ("Kamu editor novel berbahasa Indonesia. Kamu hanya mengembalikan te
              "Jangan menambah penjelasan, judul, atau pagar kode.")
 
 # Scene cards (scenes/bab-NN.md) feed the 3-tier binder and the beat card.
+# Scene cards (scenes/bab-NN.md) feed the 3-tier binder and the beat card.
+# Parsing lives in scene.py so the CLI and the Web UI read one format.
 SCENE_MAX_CARDS = 60
 SCENE_MAX_VALUE = 400
-_SCENE_FIELDS = (
-    ("pov", ("pov",)),
-    ("goal", ("keinginan", "tujuan", "goal")),
-    ("conflict", ("konflik", "conflict")),
-    ("outcome", ("hasil", "outcome")),
-    ("hook", ("hook",)),
-)
-_SCENE_PREFIX_FIELDS = (
-    ("location", "lokasi"),
-    ("opening", "pembuka"),
-    ("tension", "tension"),
-    ("target_words", "target"),
-)
-
-
-def _scene_value(value):
-    value = " ".join(str(value or "").split())
-    if len(value) > SCENE_MAX_VALUE:
-        return value[:SCENE_MAX_VALUE - 1].rstrip() + "…"
-    return value
-
-
-def _scene_number(value):
-    """Last number in the value: "sekitar 1.200 kata" -> 1200 (about 1,200 words)."""
-    angka = re.findall(r"\d+", str(value or "").replace(".", "").replace(",", ""))
-    return int(angka[-1]) if angka else 0
-
-
-def parse_scene_cards(teks, bab):
-    """Parse ``scenes/bab-NN.md`` into the scene list the binder renders.
-
-    Returns ``{"ada", "number", "judul", "status", "scenes"}``. A heading pair
-    with no fields still becomes a row so an unfinished plan keeps its shape.
-    """
-    teks = teks or ""
-    result = {"ada": bool(teks.strip()), "number": int(bab or 0), "judul": "",
-             "status": "", "scenes": []}
-    m = re.search(r"^#\s*Rencana Adegan\s*—\s*Bab\s+\d+\s*—\s*(.+)$", teks, re.M)
-    if m:
-        result["judul"] = m.group(1).strip()
-    m = re.search(r"^Status:[ \t]*(.*)$", teks, re.M)
-    if m:
-        result["status"] = m.group(1).strip()
-    potongan = re.split(r"^##\s*Adegan\s+(\d+)\s*$", teks, flags=re.M)
-    for i in range(1, len(potongan), 2):
-        if len(result["scenes"]) >= SCENE_MAX_CARDS:
-            break
-        nomor = int(potongan[i])
-        content = re.split(r"^##\s", potongan[i + 1], maxsplit=1, flags=re.M)[0]
-        card = {"number": nomor, "title": "Adegan %d" % nomor,
-                 "pov": "", "goal": "", "conflict": "", "outcome": "",
-                 "target_words": 0, "hook": "", "location": "", "opening": "",
-                 "tension": 0, "notes": ""}
-        for line in content.splitlines():
-            m = re.match(r"^-\s*([^:]+):\s*(.*)$", line)
-            if not m:
-                continue
-            key = m.group(1).strip().lower()
-            value = m.group(2).strip()
-            cocok = False
-            for medan, kunci_kunci in _SCENE_FIELDS:
-                if any(key.startswith(k) for k in kunci_kunci):
-                    card[medan] = _scene_value(value)
-                    cocok = True
-                    break
-            if cocok:
-                continue
-            for medan, awalan in _SCENE_PREFIX_FIELDS:
-                if not key.startswith(awalan):
-                    continue
-                if medan in ("tension", "target_words"):
-                    card[medan] = _scene_number(value)
-                else:
-                    card[medan] = _scene_value(value)
-                break
-        m = re.search(r"^Catatan:[ \t]*(.*)$", content, re.M)
-        if m:
-            sisa = content[m.end():].strip()
-            card["notes"] = _scene_value(" ".join(
-                x for x in (m.group(1).strip(), sisa) if x))
-        result["scenes"].append(card)
-    return result
+parse_scene_cards = scene.parse_cards
 
 
 def _scenes_for(akar, cid):
@@ -2425,6 +2347,12 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/scene":
+                chapter_name = str((q.get("chapter") or [""])[0]) or None
+                data_sc = _novel_raw(self.akar)
+                cfg_sc = publishing.merge(publishing.PROJECT_DEFAULTS, data_sc)
+                return self._json(200, scene.analyse(self.akar, cfg_sc, chapter_name))
 
             if jalur == "/api/dialogue":
                 bab = str((q.get("chapter") or [""])[0]) or None

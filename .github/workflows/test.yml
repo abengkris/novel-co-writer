@@ -74,7 +74,7 @@ jobs:
       - name: Suite lainnya
         # Dulu tidak pernah dijalankan CI; lihat docs/roadmap/IMPLEMENTATION_STATUS.md.
         run: |
-          for f in test_arc test_assets test_bahasa test_benchmark test_dialogue test_conflict_drill \
+          for f in test_arc test_assets test_bahasa test_benchmark test_dialogue test_scene test_conflict_drill \
                    test_device_recovery test_docs test_findings test_key_wrap test_kontras_webui test_ncw test_publish \
                    test_roadmap test_sync_client test_sync_lang test_sync_merge test_tui; do
             echo "== $f =="
