@@ -48,6 +48,7 @@ import scene
 import timeline as timeline_module
 import voice as voice_module
 import emotion as emotion_module
+import context as context_module
 import arc as arcs_module
 import dialogue as dialogue_module
 import project_paths
@@ -2350,6 +2351,18 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/retrieve":
+                chapter_rc = str((q.get("chapter") or [""])[0]) or None
+                if not chapter_rc or not chapter_rc.isdigit():
+                    raise GalatAPI(400, "bab_tidak_valid", varian="param")
+                budget = str((q.get("budget") or [""])[0]) or str(context_module.DEFAULT_BUDGET)
+                if not budget.isdigit():
+                    raise GalatAPI(400, "anggaran_tidak_valid")
+                data_rc = _novel_raw(self.akar)
+                cfg_rc = publishing.merge(publishing.PROJECT_DEFAULTS, data_rc)
+                return self._json(200, context_module.build(
+                    self.akar, cfg_rc, "bab-%02d" % int(chapter_rc), int(budget)))
 
             if jalur == "/api/emotion":
                 data_em = _novel_raw(self.akar)

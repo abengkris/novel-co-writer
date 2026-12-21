@@ -53,7 +53,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | Task | Status |
 |---|---|
 | A-001 Structured revision lifecycle | done — `SiklusRevisiTest` 8 |
-| A-002 Context retrieval and conflict detection | not started |
+| A-002 Context retrieval and conflict detection | done — `KonteksRetrievalTest` 7, `RetrieveWebTest` 2 |
 | A-003 Token estimation | not started |
 | A-004 Retry and provider resilience | not started |
 | A-005 Cost and usage observability | not started |

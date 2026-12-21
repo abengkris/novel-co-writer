@@ -3881,6 +3881,32 @@ class KontinuitasAITest(unittest.TestCase):
         self.assertIn("ncw.continuity.ignored", html)
 
 
+class RetrieveWebTest(unittest.TestCase):
+    """GET /api/retrieve: paket konteks relevansi lewat HTTP."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ncw-rcweb-"))
+        self._hub = _pasang_lifecycle(self, self.tmp)
+        self.proyek = self.tmp / "buku"
+        assert novel.run(["init", str(self.proyek), "--title", "C",
+                          "--author", "A"])[0] == 0
+        (self.proyek / "chapters" / "bab-01.md").write_text(
+            "# Bab 1 — Uji\n\nArum menutup warung.\n", encoding="utf-8")
+        self.server = ServerUji(self.proyek)
+        self._hub.tambah_server(self.server)
+
+    def test_konteks_terlacak_lewat_http(self):
+        status, data, _ = self.server.get_json("/api/retrieve?chapter=1")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["schema"], "novel-co-writer/context@1")
+        self.assertTrue(any(s["source"] == "chapters/bab-01.md"
+                            for s in data["sections"]))
+
+    def test_chapter_tidak_valid(self):
+        status, data, _ = self.server.get_json("/api/retrieve?chapter=x")
+        self.assertEqual(status, 400, data)
+
+
 class EmotionWebTest(unittest.TestCase):
     """GET /api/emotion: peta busur emosi lewat HTTP."""
 
