@@ -42,6 +42,7 @@ import tui
 import onboarding
 import story
 import findings as contract
+import arc as arcs
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -266,7 +267,8 @@ def cmd_init(args):
     if args.vendored:
         for name in ("novel.py", "publishing.py", "detect.py", "writer.py",
                      "messages.py", "project_paths.py", "tui.py", "onboarding.py",
-                     "story.py", "findings.py"):
+                     "story.py", "findings.py",
+                     "arc.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1818,6 +1820,30 @@ def cmd_finalize(args):
     return 0
 
 
+def cmd_arc(args):
+    cfg = load(args.dir)
+    data = arcs.summary(arcs.analyse(cfg["_akar"], cfg), args.character)
+    if args.character and not data["characters"]:
+        print(messages.t("cli.arc_unknown", nama=args.character))
+        return 1
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    for item in data["characters"]:
+        print(messages.t("cli.arc_head", nama=item["name"],
+                         status=messages.t("cli.arc_declared" if item["declared"]
+                                           else "cli.arc_undeclared")))
+        if item["chapters"]:
+            print(messages.t("cli.arc_chapters", daftar=", ".join(item["chapters"])))
+        for f in item["findings"]:
+            print(messages.t("cli.arc_finding", severity=f["severity"],
+                             kind=f["kind"], bab=f["location"]["chapter"],
+                             detail=f["evidence"]))
+    if not data["characters"]:
+        print(messages.t("cli.arc_empty"))
+    return 0
+
+
 def cmd_story(args):
     cfg = load(args.dir)
     index = story.story_index(cfg["_akar"], cfg)
@@ -3251,6 +3277,17 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "arc",
+        help=messages.t("help.arc.help"),
+        description=messages.t("help.arc.description"),
+        epilog=messages.t("help.arc.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--character", help=messages.t("help.arc.character"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.arc.json"))
+    p.set_defaults(func=cmd_arc)
 
     p = sub.add_parser(
         "finalize",

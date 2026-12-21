@@ -44,6 +44,7 @@ import messages
 import novel
 import onboarding
 import story
+import arc as arcs_module
 import project_paths
 import publishing
 import writer
@@ -1079,6 +1080,15 @@ def _bootstrap(akar):
     cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
     katalog = {kode: dict(messages.CATALOG.get(kode, {})) for kode in messages.CODES}
     codex, codex_sumber = _effective_codex(akar, data)
+    try:
+        arcs = {item["name"].lower(): item for item in arcs_module.analyse(akar, cfg)}
+    except Exception:
+        arcs = {}
+    codex = [dict(ent, arc={"declared": info["declared"],
+                            "points": len(info["turning_points"])})
+             if (info := arcs.get(str(ent.get("name") or "").lower()))
+             else dict(ent)
+             for ent in codex]
     voice, voice_sumber = _effective_voice(akar, data)
     target = data.get("daily_word_target")
     if target in (None, ""):
@@ -2414,6 +2424,11 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 if not maks.isdigit() or not (200 <= int(maks) <= 8000):
                     raise GalatAPI(400, "maks_tidak_valid")
                 return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+            if jalur == "/api/arc":
+                data_arc = _novel_raw(self.akar)
+                cfg_arc = publishing.merge(publishing.PROJECT_DEFAULTS, data_arc)
+                return self._json(200, arcs_module.summary(arcs_module.analyse(self.akar, cfg_arc)))
 
             if jalur == "/api/story":
                 data = _novel_raw(self.akar)

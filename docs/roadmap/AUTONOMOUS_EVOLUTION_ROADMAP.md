@@ -58,7 +58,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 
 | ID | Title | Priority | Complexity | Depends on | Status |
 |---|---|---|---|---|---|
-| L-001 | Character arc engine | P1 | XL | W-004, E-001, E-003 | not started |
+| L-001 | Character arc engine | P1 | XL | W-004, E-001, E-003 | done |
 | L-002 | Dialogue and subtext analyzer | P1 | XL | W-004, E-001, E-003 | not started |
 | L-003 | Scene effectiveness analyzer | P1 | XL | W-004, E-001, E-003 | not started |
 | L-004 | Deterministic timeline and continuity | P1 | L | W-002, W-004, E-001 | not started |
@@ -227,6 +227,25 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   duplicate dedupe, review + continuity same shape); `ReviewAITest` (fabricated
   quote now `uncertain`), `KontinuitasAITest` (severity `error`, `uncertain`),
   benchmark unchanged at 7/7 with the v1 baseline.
+
+### L-001 — Character arc engine
+
+- **Scope:** no representation of a character arc, no way to check whether a
+  declared turning point is supported by the manuscript.
+- **Done:** `arc.py` reads an optional `## Busur`/`## Arc` section from each
+  character card (desire, need, belief, internal conflict, external pressure,
+  initial and final state, turning points, decisions) and cross-checks turning
+  points against the chapters that mention the character (via `story.link_text`)
+  and the scene files. Findings are canonical (`source: "arc"`):
+  `arc-evidence`, `arc-unsupported`, `arc-stagnation`. `novel arc
+  [--character NAME] [--json]` prints it; `GET /api/arc` serves the same
+  document and the codex hover card shows the turning-point count. Cards
+  without the section are `declared: false` (not a defect); `Statis: ya`
+  suppresses stagnation noise.
+- **Evidence:** `tests/test_arc.py` 9 tests (positive arc, unsupported
+  transformation, static character, turning point without evidence, missing
+  chapter, no section, multiple characters, CLI JSON + unknown name exit 1,
+  legacy `novel.json` project).
 
 ## Phase 0 task detail
 

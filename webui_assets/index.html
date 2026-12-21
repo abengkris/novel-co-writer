@@ -833,6 +833,7 @@ textarea { resize: vertical; }
 <div id="codex-peek" data-testid="codex-quick-peek" hidden>
   <div class="peek-head"><span class="peek-name" id="peek-name"></span><span class="tag" id="peek-type"></span></div>
   <p id="peek-summary"></p>
+  <p id="peek-arc" hidden></p>
   <button class="ghost small" id="peek-edit">Edit di Codex</button>
 </div>
 
@@ -1641,6 +1642,15 @@ textarea { resize: vertical; }
     $('peek-type').textContent = entry.type;
     $('peek-type').setAttribute('data-type', entry.type);
     $('peek-summary').textContent = entry.summary || '';
+    var arcInfo = entry.arc;
+    var arcEl = $('peek-arc');
+    if (arcInfo && arcInfo.declared) {
+      arcEl.textContent = t('ui.arc.peek', {n: arcInfo.points});
+      arcEl.hidden = false;
+    } else {
+      arcEl.textContent = '';
+      arcEl.hidden = true;
+    }
     peek.hidden = false;
     var left = Math.min(rect.left, window.innerWidth - 300);
     var top = rect.bottom + 8;

@@ -90,6 +90,45 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `arc`
+
+```bash
+python3 novel.py arc
+python3 novel.py arc --character Arum
+python3 novel.py arc --json
+```
+
+Reads the optional `## Busur` (or `## Arc`) section of every character card in
+`bible/characters/`:
+
+```markdown
+## Busur
+- Keinginan: membuka cabang warung
+- Kebutuhan: diterima tetangga
+- Keyakinan: uang menyelesaikan segalanya
+- Konflik internal: takut gagal seperti ayahnya
+- Tekanan eksternal: harga bahan naik
+- Keadaan awal: penjual kecil yang bertahan
+- Keadaan akhir: pemilik dua warung
+- Titik balik: Bab 4, Bab 9
+- Statis: ya
+```
+
+A card without the section is reported as `declared: false` — missing arc
+information is not a defect, and `Statis: ya` marks an intentionally static
+character. Findings are deterministic and advisory (`source: "arc"`):
+`arc-evidence` (a turning point points at a chapter that does not exist or does
+not mention the character), `arc-unsupported` (a final state declared with no
+turning point at all), and `arc-stagnation` (a declared desire but the character
+appears in at most one chapter). `--json` emits
+`schema: novel-co-writer/arc@1`; the Web UI reads the same data from
+`GET /api/arc` and shows a turning-point count in the codex hover card.
+
+| Option | Function |
+|---|---|
+| `--character NAME` | Only this character; exit 1 when the name is unknown |
+| `--json` | Print the JSON document to stdout |
+
 ## `story`
 
 ```bash

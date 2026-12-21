@@ -200,3 +200,18 @@ are marked, not deleted.
 - **Cost:** an uncertain finding still reaches the author (by design); the Web
   UI shows severity labels mapped back to high/medium/low so the panel colours
   did not change.
+
+## AD-017 — The arc lives in the card, evidence comes from the chapters
+
+- **Context:** L-001 needs an inspectable arc without a new data store and
+  without flagging every character that lacks one.
+- **Decision:** the arc is an optional `## Busur` section in
+  `bible/characters/<slug>.md` (Markdown stays authoritative, no migration for
+  old projects). `arc.analyse()` treats a missing section as `declared: false`,
+  honours `Statis: ya`, and derives evidence by checking which chapters mention
+  the character through `story.link_text`. Findings go through the canonical
+  contract with `source: "arc"` and a chapter-level location, since the claim
+  itself lives in the card, not the manuscript.
+- **Cost:** field labels are Indonesian (`Keinginan`, `Titik balik`, …) because
+  the Bible is Indonesian; an English-only card can use `## Arc` plus the same
+  labels only.
