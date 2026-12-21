@@ -46,6 +46,7 @@ import arc as arcs
 import dialogue as dialogs
 import scene as scenes_mod
 import timeline as timeline_mod
+import voice as voice_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -272,7 +273,8 @@ def cmd_init(args):
                      "messages.py", "project_paths.py", "tui.py", "onboarding.py",
                      "story.py", "findings.py",
                      "arc.py", "dialogue.py",
-                     "scene.py", "timeline.py"):
+                     "scene.py", "timeline.py",
+                     "voice.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -1824,6 +1826,57 @@ def cmd_finalize(args):
     return 0
 
 
+def cmd_voice(args):
+    cfg = load(args.dir)
+    akar = cfg["_akar"]
+    if args.build:
+        samples = []
+        for path in args.sample or []:
+            p = Path(path)
+            if not p.is_file():
+                sys.exit(messages.t("cli.voice_sample_missing", path=path))
+            samples.append((path, p.read_text(encoding="utf-8")))
+        if not samples:
+            sys.exit(messages.t("cli.voice_no_samples"))
+        profile = voice_mod.build(samples)
+        voice_mod.save_profile(akar, profile)
+        print(messages.t("cli.voice_built", sampel=len(samples), kata=profile["words"],
+                         path=voice_mod._path(akar).relative_to(akar).as_posix()))
+        if profile["uncertain"]:
+            print(messages.t("cli.voice_uncertain", minimum=voice_mod.MIN_SAMPLE_WORDS))
+        return 0
+    profile = voice_mod.load_profile(akar)
+    if profile is None:
+        print(messages.t("cli.voice_no_profile"))
+        return 1
+    for chapter in args.allow or []:
+        voice_mod.allow(profile, chapter, "author: intentional")
+    for chapter in args.unallow or []:
+        voice_mod.unallow(profile, chapter)
+    if args.allow or args.unallow:
+        voice_mod.save_profile(akar, profile)
+    folder = akar / cfg["chapters"]
+    paths = sorted(folder.glob("bab-*.md"))
+    if args.bab:
+        paths = [p for p in paths if p.stem == "bab-%02d" % args.bab]
+    compared = []
+    for p in paths:
+        text = p.read_text(encoding="utf-8")
+        drift, findings = voice_mod.compare(profile, text, p.stem)
+        compared.append({"chapter": p.stem, "drift": drift, "findings": findings})
+    if args.json:
+        print(json.dumps({"schema": voice_mod.SCHEMA, "profile": profile,
+                          "chapters": compared}, ensure_ascii=False, indent=2))
+        return 0
+    print(messages.t("cli.voice_summary", bab=len(compared),
+                     temuan=sum(len(h["findings"]) for h in compared)))
+    for h in compared:
+        for f in h["findings"]:
+            print(messages.t("cli.voice_finding", kind=f["kind"],
+                             chapter=f["location"]["chapter"], detail=f["evidence"]))
+    return 0
+
+
 def cmd_timeline(args):
     cfg = load(args.dir)
     akar = cfg["_akar"]
@@ -3371,6 +3424,24 @@ def main(argv=None):
                    help=messages.t("help.review.undismiss"))
     p.add_argument("--ai", action="store_true", help=messages.t("help.review.ai"))
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser(
+        "voice",
+        help=messages.t("help.voice.help"),
+        description=messages.t("help.voice.description"),
+        epilog=messages.t("help.voice.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--build", action="store_true", help=messages.t("help.voice.build"))
+    p.add_argument("--sample", action="append", default=[], metavar="FILE",
+                   help=messages.t("help.voice.sample"))
+    p.add_argument("bab", nargs="?", type=int, help=messages.t("help.voice.bab"))
+    p.add_argument("--json", action="store_true", help=messages.t("help.voice.json"))
+    p.add_argument("--allow", action="append", default=[], metavar="BAB",
+                   help=messages.t("help.voice.allow"))
+    p.add_argument("--unallow", action="append", default=[], metavar="BAB",
+                   help=messages.t("help.voice.unallow"))
+    p.set_defaults(func=cmd_voice)
 
     p = sub.add_parser(
         "timeline",

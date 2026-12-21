@@ -17,6 +17,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | R-005 Snapshot restore | done | `SnapshotIntegrityTest` 10 tests OK (success, rollback, journal) | `feat/roadmap-phase-0-reliability` |
 | R-006 Timeline dedupe | done | `TimelineUpToTest` 2 tests OK; `novel context` uses `writer.timeline_up_to` | `feat/roadmap-phase-0-reliability` |
 | R-007 Docs and roadmap | done | `test_docs.py` 3 tests OK; `test_roadmap.py`, `test_help_bahasa.py` OK | `feat/roadmap-phase-0-reliability` |
+| R-008 Timing-test budget | done | `test_bible_200_berkas_di_bawah_anggaran`: best of 5 attempts, 0.5 s headroom (nominal budget stays 200 ms in `docs/roadmap.md`) | `feat/roadmap-phase-3-l005-voice` |
 
 ## Phase 1 — Core writer workflow
 
@@ -44,7 +45,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | L-002 Dialogue and subtext analyzer | done — `DialogSubteksTest` 7, `DialogueWebTest` 1 |
 | L-003 Scene effectiveness analyzer | done — `EfektivitasAdeganTest` 8, `SceneWebTest` 1 |
 | L-004 Deterministic timeline and continuity | done — `TimelineKontinuitasTest` 9, `TimelineWebTest` 1 |
-| L-005 Voice profile and drift analyzer | not started |
+| L-005 Voice profile and drift analyzer | done — `ProfilSuaraTest` 7, `VoiceWebTest` 1 |
 | L-006 Emotional arc mapping | not started |
 
 ## Phase 4 — AI editorial assistance

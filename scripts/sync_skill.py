@@ -43,6 +43,7 @@ BERKAS = [
     "dialogue.py",
     "scene.py",
     "timeline.py",
+    "voice.py",
 ]
 
 FOLDER = [

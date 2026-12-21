@@ -90,6 +90,35 @@ output. The manuscript files are never modified; `--pdf` additionally tries
 Exit codes: 0 ready (and exported unless `--no-export`), 1 blocked, 2 never
 returned directly — a failed export is reported as a blocking item.
 
+## `voice`
+
+```bash
+python3 novel.py voice --build --sample sampel-1.md --sample sampel-2.md
+python3 novel.py voice
+python3 novel.py voice 3 --json
+python3 novel.py voice 3 --allow bab-03
+```
+
+An **optional** author voice profile, built only from sample files the author
+names on the command line (never from the manuscript being edited), stored at
+`bible/voice-profile.json`. Comparison looks at narration only — dialogue
+belongs to the character — and reports labelled candidates (`subjective: true`,
+`source: "voice"`): `voice-drift-rhythm` (average sentence length far from the
+profile), `voice-drift-dialogue` (dialogue share), `voice-drift-pov` (first vs
+third person), `voice-drift-diction` (top-word overlap). Every candidate says
+"may be intentional"; `--allow bab-03` marks a chapter as a deliberate change
+and silences its findings. A profile built from fewer than 300 words is
+`uncertain` and raises nothing. Nothing is rewritten.
+
+| Option | Function |
+|---|---|
+| `--build --sample FILE` | Build/update the profile from author-approved samples (repeatable) |
+| `bab` | Compare only this chapter |
+| `--json` | Print `schema: novel-co-writer/voice@1` with profile + per-chapter drift |
+| `--allow BAB` / `--unallow BAB` | Mark a chapter as an intentional change |
+
+`GET /api/voice?chapter=bab-01` serves the same comparison.
+
 ## `timeline`
 
 ```bash

@@ -80,6 +80,7 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/api/preview?path=` | HTML from pandoc (or text mode when pandoc is missing) |
 | GET | `/api/unduh?path=&unduh=1` | send an `output/` file (pdf, epub, docx, html, json, md, txt, css) |
 | GET | `/api/notes` | inline revision notes (HTML comments) per chapter |
+| GET | `/api/voice?chapter=bab-01` | voice profile and per-chapter drift comparison |
 | GET | `/api/timeline?chapter=bab-01` | deterministic timeline and continuity checks |
 | GET | `/api/scene?chapter=bab-01` | scene plan cards and scene effectiveness candidates |
 | GET | `/api/dialogue?chapter=bab-01` | dialogue and subtext candidates for one chapter |
