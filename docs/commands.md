@@ -1135,3 +1135,15 @@ as a uniform rule; see `docs/detect.md`.
 | `--dry-run` | off | count the prompt, without calling the API |
 
 Exit codes: 0 draft written, 1 configuration/network/LLM failure, 2 context failed.
+
+## `scripts/ai_eval.py` — AI editorial quality evaluation
+
+```bash
+python3 scripts/ai_eval.py                 # mock (canned replies, free)
+python3 scripts/ai_eval.py --live --max-usd 0.05
+```
+
+Scores the benchmark's `needs: model` cases through `novel.review_ai_findings`:
+`evidence_accuracy`, `hallucination_rate`, `actionability`, `voice_preservation`.
+Mock runs are never `validated`; a live run needs an explicit `--max-usd`
+budget and is marked `validated: true`. `--baseline` exits 1 on a drop.

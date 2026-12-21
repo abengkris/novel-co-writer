@@ -50,6 +50,7 @@ BERKAS = [
     "tokens.py",
     "retry.py",
     "usage.py",
+    "ai_eval.py",
 ]
 
 FOLDER = [
