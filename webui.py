@@ -498,6 +498,14 @@ def _hentikan_job(proses, grace):
         return False, True, tersinyal
 
 
+def _chapter_count(akar):
+    """Number of chapter files — the honest denominator for a job's progress."""
+    try:
+        return len(list((Path(akar) / "chapters").glob("bab-*.md")))
+    except OSError:
+        return 0
+
+
 def _baca_aliran(proses, job):
     """Consume combined stdout+stderr without blocking the supervisor.
 
@@ -510,6 +518,9 @@ def _baca_aliran(proses, job):
             if len(teks) > JOBS_MAX_LINE:
                 teks = teks[:JOBS_MAX_LINE] + " …"
             job["log"].append(teks)
+            # A chapter heading line is real work finished, not an estimate.
+            if teks.startswith("== bab-") and " | " in teks:
+                job["progress_done"] = job.get("progress_done", 0) + 1
             kelebihan = len(job["log"]) - JOBS_MAX_LOG
             if kelebihan > 0:
                 del job["log"][:kelebihan]
@@ -535,7 +546,11 @@ def _start_job(akar, cmd, args):
         jid = f"{NOMOR_JOB:04d}"
         job = {"id": jid, "cmd": cmd, "args": list(args), "status": "antre",
                "log": [], "kode": None, "mulai": time.time(), "selesai": None,
-               "diminta_batal": False, "pid": None, "timeout": False}
+               "diminta_batal": False, "pid": None, "timeout": False,
+               # Only `check` prints one `== bab-NN.md | ...` line per chapter,
+               # so it is the only command with an honest progress count.
+               "progress_done": 0,
+               "progress_total": _chapter_count(akar) if cmd == "check" else 0}
         JOBS[jid] = job
         for usang in sorted(JOBS)[:-MAKS_JOB]:
             if JOBS[usang]["status"] not in ("jalan", "antre"):
@@ -647,7 +662,11 @@ def _ringkas_job(job, penuh=False):
     data = {"id": job["id"], "cmd": job["cmd"], "args": job["args"],
             "status": job["status"], "kode": job["kode"],
             "mulai": job["mulai"], "selesai": job["selesai"],
-            "timeout": bool(job.get("timeout", False))}
+            "timeout": bool(job.get("timeout", False)),
+            "elapsed": round((job["selesai"] or time.time()) - job["mulai"], 1)}
+    total = job.get("progress_total") or 0
+    data["progress"] = ({"done": job.get("progress_done", 0), "total": total}
+                        if total else None)
     data["log"] = job["log"][-600:] if penuh else job["log"][-20:]
     return data
 
@@ -781,7 +800,14 @@ def _chapters(akar):
     return result
 
 
+_FONTS_CACHE = None
+
+
 def _system_fonts():
+    """Font families from fc-list, cached: the call takes ~0.4 s per bootstrap."""
+    global _FONTS_CACHE
+    if _FONTS_CACHE is not None:
+        return _FONTS_CACHE
     semua = []
     if shutil.which("fc-list"):
         try:
@@ -807,6 +833,7 @@ def _system_fonts():
     for key in ("serif", "sans", "mono"):
         if not result[key]:
             result[key] = list(FONT_FALLBACK[key])
+    _FONTS_CACHE = result
     return result
 
 
@@ -1084,7 +1111,11 @@ def _onboarding_apply(akar, payload):
 def _bootstrap(akar):
     data = _novel_raw(akar)
     cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
-    katalog = {kode: dict(messages.CATALOG.get(kode, {})) for kode in messages.CODES}
+    # The page only calls t() with ui.* keys; shipping the other 200+ terminal
+    # strings would double the payload (167 KB -> 38 KB).
+    katalog = {kode: {k: v for k, v in messages.CATALOG.get(kode, {}).items()
+                      if k.startswith("ui.")}
+               for kode in messages.CODES}
     codex, codex_sumber = _effective_codex(akar, data)
     try:
         arcs = {item["name"].lower(): item for item in arcs_module.analyse(akar, cfg)}

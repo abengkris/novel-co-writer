@@ -115,7 +115,7 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | POST | `/api/refactor/apply` | apply the rename/replace |
 | POST | `/api/run` | `{cmd, args[]}` → 202 `{id}` |
 | GET | `/api/jobs` | the last 10 jobs |
-| GET | `/api/jobs/{id}` | status + incremental log |
+| GET | `/api/jobs/{id}` | status + incremental log + `elapsed`; `progress: {done, total}` for `check` jobs |
 | POST | `/api/jobs/{id}/cancel` | stop a running job |
 
 Examples:

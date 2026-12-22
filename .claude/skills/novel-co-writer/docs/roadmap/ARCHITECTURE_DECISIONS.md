@@ -397,3 +397,18 @@ are marked, not deleted.
 - **Cost:** the book language still wins for documents — a writer on an
   English terminal with an Indonesian book gets an Indonesian report, on
   purpose (AD-007). A real i18n layer for rule text (7.1/7.4) is still open.
+
+## AD-032 — Performance: measure first, honest progress only
+
+- **Context:** U-004 asks for a measured baseline, no false progress, and no
+  async processing without justification. A 60-chapter synthetic novel showed
+  `/api/check` at 6 s and `/api/bootstrap` at 178 KB, 167 KB of which was the
+  whole terminal message catalog the page never reads.
+- **Decision:** fix the two hot spots without new architecture — one
+  `finditer` per banned word, one `re.search` per sentence for openers,
+  bootstrap ships only `ui.*` keys (202 of 1156), `_system_fonts()` cached.
+  Job progress is `{done, total}` counted from real `check` output lines and
+  `None` for every other command; `elapsed` is added to every job. No async
+  processing.
+- **Cost:** the fonts cache never refreshes after a font is installed (a
+  server restart fixes it); progress only exists for `check`.

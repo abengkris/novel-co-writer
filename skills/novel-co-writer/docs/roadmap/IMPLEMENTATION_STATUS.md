@@ -66,7 +66,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | U-001 Mobile navigation | done — 4 new vis tests (drawer backdrop, Escape, focus, 320/768/1280) |
 | U-002 Accessibility | done — 5 new vis tests (skip link, aria-live, tabs, AX names) |
 | U-003 Unified language behavior | done — 6 new `test_lang.py` tests |
-| U-004 Performance and progress feedback | not started |
+| U-004 Performance and progress feedback | done — `test_perf.py` 5 tests; `docs/operations/PERFORMANCE.md` |
 | U-005 Publishing quality improvements | not started |
 | U-006 Unified writer dashboard | not started |
 
