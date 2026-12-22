@@ -89,7 +89,10 @@ def _live(corpus, max_usd):
                 "messages": [{"role": "user", "content": prompt}]}
         if used >= budget:
             raise SystemExit("live budget exhausted at %s" % case["id"])
-        answer = writer.complete(chat, konf)
+        try:
+            answer = writer.complete(chat, konf)
+        except RuntimeError as e:
+            raise SystemExit("live reply failed at %s: %s" % (case["id"], e))
         used += writer.perkiraan_biaya(writer.perkiraan_token(prompt),
                                        writer.perkiraan_token(answer), harga)
         return answer
