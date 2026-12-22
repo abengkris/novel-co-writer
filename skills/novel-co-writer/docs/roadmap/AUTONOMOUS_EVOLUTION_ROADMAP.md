@@ -84,7 +84,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | U-001 | Mobile navigation | P2 | M | R-001 | done |
 | U-002 | Accessibility | P2 | L | U-001 | done |
 | U-003 | Unified language behavior | P2 | M | R-007 | done |
-| U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | not started |
+| U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | done |
 | U-005 | Publishing quality improvements | P2 | M | W-005 | not started |
 | U-006 | Unified writer dashboard | P2 | XL | W-004, L-001, L-003 | not started |
 
@@ -471,6 +471,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   unchanged, review/context/retrieve follow the book language, missing
   `language` → id, `--lang fr` → id, `NOVEL_LANG=fr` → id); `test_novel` 177 OK,
   `test_context` 7 OK, `test_bahasa` 7 OK, `test_help_bahasa` 3 OK.
+
+### U-004 — Performance and progress feedback
+
+- **Scope:** `/api/check` took 6 s on a 60-chapter novel, `/api/bootstrap`
+  shipped 178 KB (167 KB of it the whole terminal message catalog), and a
+  running job gave no sign of life beyond its log.
+- **Done:** one `finditer` per banned word in `check_style` (was `search` +
+  `findall` twice) and one `re.search` per sentence for unique openers;
+  bootstrap ships only the `ui.*` keys the page calls (202 of 1156);
+  `_system_fonts()` cached; a job now carries `elapsed` and, for `check`,
+  `progress: {done, total}` counted from the real `== bab-NN.md | ...` lines
+  (no progress for commands that do not print them). No async processing.
+- **Evidence:** `scripts/perf_probe.py` + `docs/operations/PERFORMANCE.md`
+  (check 6.0→4.0 s, bootstrap 178.5→49.4 KB, build unchanged);
+  `tests/test_perf.py` 5 tests (ui-only translations, payload size, fonts
+  cache, check progress honest, no progress for other commands).
 
 ## Phase 0 task detail
 

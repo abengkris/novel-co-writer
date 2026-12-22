@@ -750,19 +750,23 @@ def check_style(cfg, path, ringkas=False):
     W = [len(s.split()) for s in S]
     rata, sd = st.mean(W), st.pstdev(W) if len(W) > 1 else 0
     p30 = 100 * sum(1 for x in W if x >= 30) / len(W)
-    pembuka = [re.findall(r"[A-Za-zÀ-ÿ']+", s)[0] for s in S if re.findall(r"[A-Za-zÀ-ÿ']+", s)]
+    pembuka = []
+    for s in S:
+        m = re.search(r"[A-Za-zÀ-ÿ']+", s)
+        if m:
+            pembuka.append(m.group(0))
     keragaman = 100 * len(set(pembuka)) / len(pembuka) if pembuka else 0
 
     for k in dilarang:
-        m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
-        n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
-        if n:
-            catatan.append(messages.t("check.note.voice_ban", kata=k, n=n) + _where(teks, m, nar))
+        hits = list(re.finditer(r"\b" + re.escape(k) + r"\b", nar, re.I))
+        if hits:
+            catatan.append(messages.t("check.note.voice_ban", kata=k, n=len(hits))
+                           + _where(teks, hits[0], nar))
     for k in dibatasi:
-        m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
-        n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
-        if total and n / total * 1000 > v["kata_batas"]:
-            catatan.append(messages.t("check.note.voice_limit", kata=k, n=n) + _where(teks, m, nar))
+        hits = list(re.finditer(r"\b" + re.escape(k) + r"\b", nar, re.I))
+        if total and len(hits) / total * 1000 > v["kata_batas"]:
+            catatan.append(messages.t("check.note.voice_limit", kata=k, n=len(hits))
+                           + _where(teks, hits[0], nar))
 
     catatan += _style_findings(nar, teks)
 
@@ -773,10 +777,10 @@ def check_style(cfg, path, ringkas=False):
         except ValueError:
             pass
     for k in DI_LEKAT + [x for x in EYD_LEKAT if x not in kbbi_keys]:
-        m = re.search(r"\b" + re.escape(k) + r"\b", teks, re.I)
-        n = len(re.findall(r"\b" + re.escape(k) + r"\b", teks, re.I))
-        if n:
-            catatan.append(messages.t("check.note.spelling", kata=k, n=n) + _where(teks, m))
+        hits = list(re.finditer(r"\b" + re.escape(k) + r"\b", teks, re.I))
+        if hits:
+            catatan.append(messages.t("check.note.spelling", kata=k, n=len(hits))
+                           + _where(teks, hits[0]))
 
     if not (v["rata_min"] <= rata <= v["rata_maks"]):
         catatan.append(messages.t("check.note.avg", rata=f"{rata:.1f}",
