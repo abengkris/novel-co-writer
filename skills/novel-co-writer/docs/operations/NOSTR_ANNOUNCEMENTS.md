@@ -7,6 +7,10 @@ evidence, and are published with `nostr-post "<text>"` (local signer at
 **not** parse flags, so `nostr-post --help` publishes the literal string
 `--help`.
 
+Policy v2 (2026-12-22): announce releases, milestones, security notes and the
+occasional headline feature only — not every PR. Rows 0–45 were written under
+the old every-PR policy and stay as history; do not use them as a template.
+
 | # | Event type | GitHub identifier | Published (UTC) | Nostr event id | Status |
 |---|---|---|---|---|---|
 | 0 | accidental probe | `--help` literal | 2026-12-21T00:59Z | `5ad7b89948f2c79ad56c0c6b65ed7814ad8d482f25d353e2a42b42c5cb320b8b` | Published (accidental, no deletion route on the signer) |
@@ -17,17 +21,6 @@ evidence, and are published with `nostr-post "<text>"` (local signer at
 | 5 | Pull request merged | PR #10 (`3c0f66e`) | 2026-12-21T03:41Z | `d27b390122cdd1f31ec2a824040aab70ead378d42eafa5cf5fcac95dd96320b5` | Published |
 | 6 | Pull request opened | PR #11 (L-001) | 2026-12-21T04:13Z | `7838aa624d8c98a9d45cdfeff26f6059e760503a5eadad9314a23668f120b0c8` | Published |
 | 7 | Pull request merged | PR #11 (`3cf17e4`) | 2026-12-21T04:13Z | `3c728c4cc00e5710d4ccefd269099ea6f068e6289bfafecd7bb7b24b0935cff6` | Published |
-
-## Rules
-
-- One announcement per push/PR/merge/release event; consolidated text for a
-  batch of commits in the same push.
-- Never announce before the GitHub operation is verified (merge confirmed, CI
-  green, release page exists).
-- Before publishing, check this table for the same GitHub identifier.
-- A failed or uncertain publish is recorded as `Failed` / `Pending` with the
-  reason; never mark it published without an event id.
-- No secrets, keys, private manuscript text, or unverified claims in the text.
 | 8 | Pull request opened | PR #12 (L-002) | 2026-12-21T05:13Z | `ca377a0468abfbdc5316639583210f303a0b1e79c077320c9b99e7e563cacd0c` | Published |
 | 9 | Pull request merged | PR #12 (`6f8a296`) | 2026-12-21T05:13Z | `f7c2e434504e4c2aaf8a7b3287577dacab65b4db4af643d1c02012fec30b5c4b` | Published |
 | 10 | Pull request opened | PR #13 (L-003) | 2026-12-21T05:46Z | `d264cc33edc8ce84455b39e633bf55c2a28fdf7c7db469d93c4a6e10e9ed16e5` | Published |
@@ -66,3 +59,28 @@ evidence, and are published with `nostr-post "<text>"` (local signer at
 | 43 | Pull request merged | PR #29 (`2420033`) | 2026-12-22T07:17Z | `66485677bf7c5150e15c3225c2fb493d026c1eb978c54705ce940ad6e8a5547a` | Published |
 | 44 | Pull request opened | PR #30 (audit follow-up) | 2026-12-22T12:39Z | `4fd65f35e40ae0a05bba6e79ac6943ff13f7a4ecedc41877e66ae04e56c025a5` | Published |
 | 45 | Pull request merged | PR #30 (`2c70e70`) | 2026-12-22T12:42Z | `c5c57a97e8971ea0c84d8a21e92644b48170a63700d5959c2ffbcc04897c6443` | Published |
+
+## Rules (policy v2, 2026-12-22)
+
+Announce only these event types:
+
+| Event type | When | Limit |
+|---|---|---|
+| `release` | a `vX.Y.Z` tag is pushed and the release page exists | one per release |
+| `milestone` | a roadmap phase is finished | one per phase |
+| `security` | a security-relevant fix or advisory | as needed |
+| `feature` | a user-visible capability lands before the next release | at most one per week, at merge only |
+
+Do not announce: PR opened; PR merged for routine work (docs, tests, refactors,
+chores, internal hardening); individual commits; a second post for a change
+already announced. Several qualifying items in one day become one consolidated
+post.
+
+Never announce before the GitHub operation is verified (merge confirmed, CI
+green, release page exists). Before publishing, check this table for the same
+GitHub identifier. A failed or uncertain publish is recorded as `Failed` /
+`Pending` with the reason; never mark it published without an event id.
+No secrets, keys, private manuscript text, or unverified claims in the text.
+
+Rows 0–45 predate this policy (every PR open and merge got a post) and are
+kept as history, not as a template.

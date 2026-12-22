@@ -441,3 +441,14 @@ are marked, not deleted.
   through `GET /api/dashboard`.
 - **Cost:** the dashboard recomputes findings per chapter on each request
   (about 1.5 s on 60 chapters); no cache until a real need appears.
+
+## AD-035 — Nostr is a low-volume feed
+
+- **Context:** ledger rows 0–45 announced every PR opened and every PR merged —
+  42 of 46 posts in two days, for a repo whose public surface is a CLI.
+- **Decision:** policy v2 in `docs/operations/NOSTR_ANNOUNCEMENTS.md`: only a
+  `release`, a finished `milestone`, a `security` note, or one headline
+  `feature` per week (at merge only). PR opened and routine PR merges are not
+  announced; rows 0–45 stay as history.
+- **Cost:** some user-visible work is announced only at the next release, and
+  the ledger is no longer a complete record of activity.

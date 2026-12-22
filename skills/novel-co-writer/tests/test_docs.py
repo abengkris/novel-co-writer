@@ -52,6 +52,21 @@ class DokumentasiTest(unittest.TestCase):
                     rusak.append((p.relative_to(AKAR).as_posix(), target))
         self.assertEqual(rusak, [], "tautan dokumen tidak menemukan berkasnya")
 
+    def test_ledger_nostr_satu_tabel_dan_kebijakan_v2(self):
+        teks = (AKAR / "docs" / "operations" / "NOSTR_ANNOUNCEMENTS.md").read_text(encoding="utf-8")
+        baris = teks.splitlines()
+        i_rules = next(i for i, b in enumerate(baris) if b.startswith("## Rules"))
+        data = [i for i, b in enumerate(baris) if re.match(r"^\| \d+ \|", b)]
+        self.assertTrue(data)
+        self.assertLess(max(data), i_rules, "baris tabel ada setelah ## Rules")
+        self.assertEqual(data, list(range(data[0], data[-1] + 1)), "tabel nostr berlubang")
+        for jenis in ("`release`", "`milestone`", "`security`", "`feature`"):
+            self.assertIn(jenis, teks)
+        self.assertIn("PR opened", teks.split("Do not announce", 1)[1])
+        agents = (AKAR / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertNotIn("Every meaningful GitHub event", agents)
+        self.assertIn("low-volume", agents)
+
 
 if __name__ == "__main__":
     unittest.main()

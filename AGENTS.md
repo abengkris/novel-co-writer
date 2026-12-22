@@ -76,11 +76,13 @@ reused, so a wrong upload means bumping again. See `docs/publish.md`.
 
 ## Announcements
 
-Every meaningful GitHub event for this repo is announced on Nostr with
-`nostr-post "<English text>"` (local signer; the text is the only argument, so
-flags like `--help` get published literally). Log each one in
-`docs/operations/NOSTR_ANNOUNCEMENTS.md` with the event id before considering it
-done; check that file first to avoid duplicates.
+Nostr is a low-volume feed (policy v2): announce a `vX.Y.Z` release, a finished
+roadmap milestone, a security note, or one headline user-visible feature (at
+most one per week, at merge only). Never announce a PR opened, a routine PR
+merge, or a commit — see `docs/operations/NOSTR_ANNOUNCEMENTS.md` `## Rules`.
+Post with `nostr-post "<English text>"` (local signer; the text is the only
+argument, so flags like `--help` get published literally) and log the event id
+in the ledger before considering it done.
 
 ## Pitfalls
 
