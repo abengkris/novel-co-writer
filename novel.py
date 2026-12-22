@@ -3431,6 +3431,14 @@ def main(argv=None):
     bahasa, folder = _global_opts(argumen)
     messages.begin(bahasa)
     messages.use_project(messages.project_language(folder or "."))
+    ap = _bangun_parser()
+    args = ap.parse_args(argumen)
+    args.message_lang = bahasa
+    return _jalankan(args)
+
+
+def _bangun_parser():
+    """The argparse tree for every subcommand (order matters: --help)."""
     ap = argparse.ArgumentParser(
         prog="novel",
         description=messages.t("help.main.description"),
@@ -3878,9 +3886,8 @@ def main(argv=None):
     writer.register(sub)
     tui.register(sub)
 
-    args = ap.parse_args(argumen)
-    args.message_lang = bahasa
-    return _jalankan(args)
+    return ap
+
 
 def run(argv=None):
     """Run the CLI in-process, without terminating the caller.
