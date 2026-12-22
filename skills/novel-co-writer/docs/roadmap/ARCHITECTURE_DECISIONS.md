@@ -382,3 +382,18 @@ are marked, not deleted.
   audit confirmed zero nameless controls.
 - **Cost:** the AX-tree audit is a Playwright test only (no axe-core
   dependency); a screen-reader pass is still the real proof.
+
+## AD-031 — One language per output: terminal axis and document axis
+
+- **Context:** U-003 asks that user-facing language is predictable and that no
+  output is accidentally mixed. AD-007 kept two axes on purpose: terminal
+  messages follow `--lang`/`NOVEL_LANG`/project, documents follow the book
+  language. What was missing was that `check` notes and the `review`/`context`
+  documents were hardcoded Indonesian, so `--lang en` still produced them.
+- **Decision:** keep the two axes, and move every remaining string into
+  `data/messages/{id,en}.json` (`check.note.*`, `doc.review.*`,
+  `doc.context.*`, `doc.retrieve.*`). An unsupported locale falls back to
+  `id` (predictable, no error). `docs/commands.md` names both axes.
+- **Cost:** the book language still wins for documents — a writer on an
+  English terminal with an Indonesian book gets an Indonesian report, on
+  purpose (AD-007). A real i18n layer for rule text (7.1/7.4) is still open.

@@ -24,8 +24,10 @@ language, so a `--lang` after the subcommand does not change terminal messages.
 
 Terminal messages for every command come from the `data/messages/` catalog
 (`id` and `en`). The documents a command writes follow the **book** language
-from the project file instead: `report`, `review`, and `context` stay in the
-manuscript language even when `--lang en` is active.
+from the project file instead: `report`, `review`, `context`, `retrieve` and
+the `check` notes stay in the manuscript language even when `--lang en` is
+active. An unknown locale code (`--lang fr`, `NOVEL_LANG=fr`) falls back to
+`id` without an error.
 
 ## Exit codes
 

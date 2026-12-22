@@ -83,7 +83,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 |---|---|---|---|---|---|
 | U-001 | Mobile navigation | P2 | M | R-001 | done |
 | U-002 | Accessibility | P2 | L | U-001 | done |
-| U-003 | Unified language behavior | P2 | M | R-007 | not started |
+| U-003 | Unified language behavior | P2 | M | R-007 | done |
 | U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | not started |
 | U-005 | Publishing quality improvements | P2 | M | W-005 | not started |
 | U-006 | Unified writer dashboard | P2 | XL | W-004, L-001, L-003 | not started |
@@ -455,6 +455,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   stop + Enter, AX-tree nameless-control audit across four panels, aria-live
   attributes, tab aria-selected + arrow keys, focus in/out of the mobile
   drawer); vis suite 49 OK.
+
+### U-003 — Unified language behavior
+
+- **Scope:** `check` printed Indonesian notes under `--lang en` (style notes,
+  rhythm, spelling, glossary, heading, numbers), and the `review` and
+  `context` documents were Indonesian even for an English book.
+- **Done:** every `check` note, the whole `review` markdown and the whole
+  `context` document now come from `data/messages/{id,en}.json`
+  (`check.note.*`, `doc.review.*`, `doc.context.*`, `doc.retrieve.*`);
+  documents follow the book language (`messages.render(cfg["language"])`),
+  terminal text follows `--lang`/`NOVEL_LANG`/project; an unsupported locale
+  falls back to `id`; `docs/commands.md` states the two axes explicitly.
+- **Evidence:** `tests/test_lang.py` 6 tests (English no-leak `check`, Indonesian
+  unchanged, review/context/retrieve follow the book language, missing
+  `language` → id, `--lang fr` → id, `NOVEL_LANG=fr` → id); `test_novel` 177 OK,
+  `test_context` 7 OK, `test_bahasa` 7 OK, `test_help_bahasa` 3 OK.
 
 ## Phase 0 task detail
 

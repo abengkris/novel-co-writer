@@ -685,7 +685,7 @@ def check_spelling(cfg, path):
                             if kutip else messages.t("check.kbbi_narasi_saja", nomor=line)))
         for d in dia:
             if re.search(r"\b" + re.escape(salah) + r"\b", d, re.I):
-                catatan.append(f"KBBI di dialog: '{salah}' -> '{benar}'")
+                catatan.append(messages.t("check.note.kbbi_dialog", salah=salah, benar=benar))
                 break
     return gagal, catatan
 
@@ -709,17 +709,17 @@ def _style_findings(nar, teks):
     """Return advisory notes about prose style. Nothing here blocks a draft."""
     catatan = []
 
-    def note(message, pola, sumber=nar):
+    def note(key, pola, sumber=nar):
         m = re.search(pola, sumber, re.I)
         if m:
-            catatan.append(message + _where(teks, m, sumber))
+            catatan.append(messages.t(key) + _where(teks, m, sumber))
 
-    note("'saya' di narasi", r"\bsaya\b")
-    note("em dash di narasi", r"—")
-    note("tanda kurung di narasi", r"[()]")
+    note("check.note.saya", r"\bsaya\b")
+    note("check.note.em_dash", r"—")
+    note("check.note.brackets", r"[()]")
     m = CAPITAL_TAG.search(teks)
     if m:
-        catatan.append("tag dialog kapital setelah kutip" + _where(teks, m))
+        catatan.append(messages.t("check.note.capital_tag") + _where(teks, m))
     return catatan
 
 
@@ -745,7 +745,7 @@ def check_style(cfg, path, ringkas=False):
     gagal, catatan = [], []
 
     if not S:
-        return ["tidak ada kalimat narasi"], []
+        return [messages.t("check.note.no_narration")], []
 
     W = [len(s.split()) for s in S]
     rata, sd = st.mean(W), st.pstdev(W) if len(W) > 1 else 0
@@ -757,12 +757,12 @@ def check_style(cfg, path, ringkas=False):
         m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
         if n:
-            catatan.append(f"kata dilarang: '{k}' x{n}" + _where(teks, m, nar))
+            catatan.append(messages.t("check.note.voice_ban", kata=k, n=n) + _where(teks, m, nar))
     for k in dibatasi:
         m = re.search(r"\b" + re.escape(k) + r"\b", nar, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", nar, re.I))
         if total and n / total * 1000 > v["kata_batas"]:
-            catatan.append(f"kata dibatasi: '{k}' x{n}" + _where(teks, m, nar))
+            catatan.append(messages.t("check.note.voice_limit", kata=k, n=n) + _where(teks, m, nar))
 
     catatan += _style_findings(nar, teks)
 
@@ -776,21 +776,22 @@ def check_style(cfg, path, ringkas=False):
         m = re.search(r"\b" + re.escape(k) + r"\b", teks, re.I)
         n = len(re.findall(r"\b" + re.escape(k) + r"\b", teks, re.I))
         if n:
-            catatan.append(f"ejaan belum EYD: '{k}' x{n}" + _where(teks, m))
+            catatan.append(messages.t("check.note.spelling", kata=k, n=n) + _where(teks, m))
 
     if not (v["rata_min"] <= rata <= v["rata_maks"]):
-        catatan.append(f"rata-rata {rata:.1f} (target {v['rata_min']}-{v['rata_maks']})")
+        catatan.append(messages.t("check.note.avg", rata=f"{rata:.1f}",
+                                   min=v["rata_min"], maks=v["rata_maks"]))
     if sd < v["sd_min"]:
-        catatan.append(f"stdev {sd:.1f} (minimal {v['sd_min']})")
+        catatan.append(messages.t("check.note.sd", sd=f"{sd:.1f}", min=v["sd_min"]))
 
     if p30 < v["p30_min"]:
-        catatan.append(f"kalimat 30+ kata {p30:.1f}%")
+        catatan.append(messages.t("check.note.p30", p30=f"{p30:.1f}"))
     if p30 > v["p30_maks"]:
-        catatan.append(f"kalimat 30+ kata {p30:.1f}% (banyak)")
+        catatan.append(messages.t("check.note.p30_high", p30=f"{p30:.1f}"))
     if keragaman < v["pembuka_min"]:
-        catatan.append(f"pembuka unik {keragaman:.0f}%")
+        catatan.append(messages.t("check.note.opener", persen=f"{keragaman:.0f}"))
     if dia and st.mean([len(d.split()) for d in dia]) < 4:
-        catatan.append("dialog pendek")
+        catatan.append(messages.t("check.note.short_dialog"))
 
     return gagal, catatan
 
@@ -813,14 +814,14 @@ def cmd_fakta(cfg, path):
         varian = m.group(1).strip().lower()
         for hit in re.finditer(r"\b" + re.escape(varian) + r"\b", nar, re.I):
             line = nar.count("\n", 0, hit.start()) + 1
-            gagal.append(f"'{varian}' di narasi baris {line}")
+            gagal.append(messages.t("check.note.glossary", varian=varian, baris=line))
 
     title = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
     nomor = re.search(r"bab-(\d+)(?:[-_.][^/\\]*)?\.md$", str(path))
     if not title:
-        gagal.append("judul tidak sesuai format '# Bab N — Judul'")
+        gagal.append(messages.t("check.note.heading"))
     elif nomor and int(title.group(1)) != int(nomor.group(1)):
-        gagal.append("nomor judul tidak cocok dengan nama berkas")
+        gagal.append(messages.t("check.note.heading_number"))
 
     acuan = set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", glos + "\n" + tim))
     terlihat = set()
@@ -832,7 +833,7 @@ def cmd_fakta(cfg, path):
         if lokasi in terlihat:
             continue
         terlihat.add(lokasi)
-        tinjau.append(f"angka {n} tidak ada di bible" + lokasi)
+        tinjau.append(messages.t("check.note.number", angka=n) + lokasi)
 
     return gagal, tinjau
 
@@ -1636,60 +1637,37 @@ def cmd_review(args):
     if not rows:
         rows = ["| — | — | — | — | — | — | — |"]
 
+    say = lambda key, **kw: messages.render(cfg.get("language") or messages.DEFAULT, key, **kw)  # noqa: E731
     line = [
-        f"# Review Bab {bab} — {title}", "",
-        "## Metrik", "",
-        "| Item | Nilai |", "|---|---:|",
-        f"| Kata | {words} |",
-        f"| Kalimat narasi | {m.get('kalimat', 0)} |",
-        f"| Rata-rata kata/kalimat | {m.get('rata', 0):.1f} |",
-        f"| Stdev | {m.get('sd', 0):.1f} |",
-        f"| Dialog | {len(dia)} baris ({rasio:.0f}% kata) |",
-        f"| Paragraf | {len(par)} |",
-        f"| Adegan (pemisah ***) | {adegan} |",
-        "", "## Temuan", "",
-        "| ID | Tingkat | Baris | Kutipan | Bukti | Saran | Status |",
+        say("doc.review.title", bab=bab, title=title), "",
+        say("doc.review.metrics"), "",
+        say("doc.review.metrics_head"), "|---|---:|",
+        say("doc.review.words", n=words),
+        say("doc.review.narration_sentences", n=m.get("kalimat", 0)),
+        say("doc.review.avg_sentence", n=f"{m.get('rata', 0):.1f}"),
+        say("doc.review.stdev", n=f"{m.get('sd', 0):.1f}"),
+        say("doc.review.dialogue", n=len(dia), persen=f"{rasio:.0f}"),
+        say("doc.review.paragraphs", n=len(par)),
+        say("doc.review.scenes", n=adegan),
+        "", say("doc.review.findings"), "",
+        say("doc.review.findings_head"),
         "|---|---|---:|---|---|---|---|",
         *rows,
-        "", "## Checklist struktur", "",
-        "- [ ] Bab punya pembuka yang mengikat dalam satu paragraf.",
-        "- [ ] Bab punya akhir yang menutup satu beat atau membuka loop.",
-        "- [ ] Ada satu perubahan: plot, tokoh, tema, atau dunia.",
-        "- [ ] Taruhan jelas. Pembaca tahu apa yang bisa hilang.",
-        "- [ ] Tempo tidak terburu-buru dan tidak berhenti.",
-        "", "## Checklist prosa", "",
-        "- [ ] Ritme bervariasi. Tidak semua kalimat pendek.",
-        "- [ ] Dialog terdengar berbeda antar tokoh.",
-        "- [ ] Eksposisi masuk lewat tindakan, bukan penjelasan.",
-        "- [ ] Tidak ada emosi yang dijelaskan setelah sudah terlihat.",
-        "- [ ] Baca keras. Tidak ada kalimat yang tersandung.",
-        "", "## Checklist kontinuitas", "",
-        "- [ ] Tanggal, hari, dan usia cocok dengan bible.",
-        "- [ ] Nama, benda, dan harga konsisten.",
-        "- [ ] Tokoh tidak tahu hal yang belum terjadi.",
-        "- [ ] Adegan sebelumnya tidak dilupakan.",
-        "", "## Tension map", "",
-        "| Adegan | Deskripsi | Skor 1-10 | Catatan |",
+        "", say("doc.review.checklist_structure"),
+        "", say("doc.review.checklist_prose"),
+        "", say("doc.review.checklist_continuity"),
+        "", say("doc.review.tension_map"), "",
+        say("doc.review.tension_head"),
         "|---|---|---:|---|",
         "| 1 |  |  |  |",
         "| 2 |  |  |  |",
         "| 3 |  |  |  |",
         "",
-        "Skor harus bergelombang, misalnya 3, 8, 4, 9. Jangan tiga adegan 8+ berturut-turut.",
+        say("doc.review.tension_note"),
         "",
     ]
     if bab == 1:
-        line += [
-            "## Checklist bab pembuka", "",
-            "- [ ] Genre dan nada terbangun di halaman pertama.",
-            "- [ ] Tokoh POV jelas dalam tiga paragraf.",
-            "- [ ] Satu pertanyaan utama dibuka.",
-            "- [ ] Aturan dunia tersirat, bukan info dump.",
-            "- [ ] Baris pertama tidak mulai dengan cuaca, bangun tidur, atau deskripsi.",
-            "- [ ] Halaman pertama punya tarikan ke halaman dua.",
-            "- [ ] Keinginan atau luka tokoh terasa, bukan dikatakan.",
-            "",
-        ]
+        line += [say("doc.review.checklist_opening"), ""]
     out = akar / "output" / "review" / f"bab-{bab:02d}.md"
     write(out, "\n".join(line))
     doc = {
@@ -1883,7 +1861,7 @@ def cmd_retrieve(args):
     if args.json:
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
-    print(context_mod.render(doc), end="")
+    print(context_mod.render(doc, cfg.get("language") or messages.DEFAULT), end="")
     for c in doc["conflicts"]:
         print(messages.t("cli.retrieve_conflict", kind=c["kind"], detail=c["detail"]))
     return 0
@@ -2970,12 +2948,13 @@ def check_draft(cfg, path, chapter_number=None, strict_voice=False):
     if chapter_number is not None:
         title = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
         if title and int(title.group(1)) != int(chapter_number):
-            number_message = "nomor judul tidak cocok dengan nama berkas"
+            number_message = messages.t("check.note.heading_number")
             if number_message not in gagal:
                 gagal.append(number_message)
 
-    dialog_pendek = "dialog pendek" in c1
-    c1 = [x for x in c1 if x != "dialog pendek"]
+    pendek = messages.t("check.note.short_dialog")
+    dialog_pendek = pendek in c1
+    c1 = [x for x in c1 if x != pendek]
     tinjau = c1 + t2 + c3
     if strict_voice:
         gagal += c1
@@ -3187,27 +3166,27 @@ def cmd_context(args):
     threads = baca(akar / "bible" / "plot-threads.md") if (akar / "bible" / "plot-threads.md").exists() else ""
     vcard = bible_file("voice_card")
     v = cfg["voice"]
+    doc = lambda key, **kw: messages.render(cfg.get("language") or messages.DEFAULT, key, **kw)  # noqa: E731
 
     # Numbered sections, each with its own word budget.
     parts = [
-        ("Kanon — ejaan, istilah, dan angka tetap",
-         glos or "_bible/canon-glossary.md belum ada._", 340),
-        ("Timeline sampai bab ini",
-         writer.timeline_up_to(tim, bab) or "_bible/timeline.md belum ada._", 220),
-        ("Voice Card — larangan dan batasan",
+        (doc("doc.context.sec_canon"),
+         glos or doc("doc.context.no_canon"), 340),
+        (doc("doc.context.sec_timeline"),
+         writer.timeline_up_to(tim, bab) or doc("doc.context.no_timeline"), 220),
+        (doc("doc.context.sec_voice"),
          "\n".join(x for x in (
-             ("Kata dilarang, jangan dipakai sama sekali:\n"
-              + _text_parts(vcard, "Dilarang", "Dibatasi"))
-             if _text_parts(vcard, "Dilarang", "Dibatasi") else "",
-             (f"Kata dibatasi, maksimal {v['kata_batas']} per 1.000 kata:\n"
-              + _text_parts(vcard, "Dibatasi", "Bebas"))
-             if _text_parts(vcard, "Dibatasi", "Bebas") else "",
-             f"Ambang mesin: rata-rata {v['rata_min']}-{v['rata_maks']} kata/kalimat, "
-             f"stdev minimal {v['sd_min']}, kalimat 30+ kata {v['p30_min']}-{v['p30_maks']}%, "
-             f"pembuka unik minimal {v['pembuka_min']}%.",
-         ) if x) or "_bible/voice-penulis.md belum ada._", 200),
-        ("Benang yang masih terbuka",
-         _benang_terbuka(threads) or "_Tidak ada benang terbuka yang tercatat._", 140),
+             (doc("doc.context.voice_ban", daftar=_text_parts(vcard, "Dilarang", "Dibatasi"))
+              if _text_parts(vcard, "Dilarang", "Dibatasi") else ""),
+             (doc("doc.context.voice_limit", batas=v['kata_batas'],
+                  daftar=_text_parts(vcard, "Dibatasi", "Bebas"))
+              if _text_parts(vcard, "Dibatasi", "Bebas") else ""),
+             doc("doc.context.thresholds", rata_min=v['rata_min'], rata_maks=v['rata_maks'],
+                 sd_min=v['sd_min'], p30_min=v['p30_min'], p30_maks=v['p30_maks'],
+                 pembuka_min=v['pembuka_min']),
+         ) if x) or doc("doc.context.no_voice"), 200),
+        (doc("doc.context.sec_threads"),
+         _benang_terbuka(threads) or doc("doc.context.no_threads"), 140),
     ]
 
     if rencana_p.exists():
@@ -3217,21 +3196,20 @@ def cmd_context(args):
             ket = " | ".join(x for x in (
                 k.get("pov"), k.get("lokasi"), k.get("keinginan"),
                 k.get("konflik"), k.get("hasil")) if x)
-            target = f" ({k['target']} kata)" if k.get("target") else ""
-            line.append(f"{k['nomor']}. {ket or '[isi]'}{target}")
-        plan_content = "\n".join(line) or "_Rencana ada tetapi kartunya kosong._"
+            target = doc("doc.context.plan_target", n=k["target"]) if k.get("target") else ""
+            line.append(doc("doc.context.plan_line", nomor=k["nomor"], isi=ket or "[isi]",
+                            target=target))
+        plan_content = "\n".join(line) or doc("doc.context.plan_empty")
     else:
-        plan_content = (f"_Belum ada rencana untuk bab {bab}._ "
-                       f"Buat dengan `novel cards {bab} --plan`.")
+        plan_content = doc("doc.context.no_plan", bab=bab)
 
     jejak = []
     for p in sebelum:
         t = baca(p)
-        jejak.append(
-            f"- Bab {_chapter_number(p)} — {_chapter_title(t, p)} ({len(t.split())} kata) — "
-            f"buka: “{_kutip(t, awal=True)}” | tutup: “{_kutip(t, awal=False)}”"
-        )
-    trace_content = "\n".join(jejak) or f"_Belum ada bab sebelum bab {bab}._"
+        jejak.append(doc("doc.context.trace_line", nomor=_chapter_number(p),
+                         judul=_chapter_title(t, p), kata=len(t.split()),
+                         buka=_kutip(t, awal=True), tutup=_kutip(t, awal=False)))
+    trace_content = "\n".join(jejak) or doc("doc.context.no_trace", bab=bab)
 
     name = _character_list(cfg) or _glossary_names(glos)
     name_counts = [(n, len(re.findall(r"\b" + re.escape(n.split()[0]) + r"\b", teks_sebelum)))
@@ -3239,37 +3217,41 @@ def cmd_context(args):
     name_counts = [(n, c) for n, c in sorted(name_counts, key=lambda x: (-x[1], x[0])) if c]
     angka_sebelum = _angka_ribuan(teks_sebelum)
     acuan = set(_angka_ribuan(glos + "\n" + tim))
-    number_lines = [f"- {n}" + ("" if n in acuan else "  (belum ada di bible)") for n in angka_sebelum]
+    number_lines = [f"- {n}" + ("" if n in acuan else doc("doc.context.not_in_bible"))
+                    for n in angka_sebelum]
     used_content = "\n".join(x for x in (
-        ("Nama yang sudah muncul: " + ", ".join(f"{n} ({c}x)" for n, c in name_counts[:12])) if name_counts else "",
-        "Angka ribuan yang sudah dipakai:\n" + "\n".join(number_lines) if number_lines else "",
-    ) if x) or "_Belum ada nama atau angka yang tercatat di bab sebelumnya._"
+        (doc("doc.context.names_seen",
+             daftar=", ".join(f"{n} ({c}x)" for n, c in name_counts[:12])) if name_counts else ""),
+        (doc("doc.context.numbers_used", daftar="\n".join(number_lines))
+         if number_lines else ""),
+    ) if x) or doc("doc.context.no_used")
 
     parts += [
-        (f"Rencana bab {bab}", plan_content, 180),
-        ("Jejak bab sebelumnya", trace_content, 220),
-        ("Nama dan angka yang sudah dipakai", used_content, 140),
+        (doc("doc.context.sec_plan", bab=bab), plan_content, 180),
+        (doc("doc.context.sec_trace"), trace_content, 220),
+        (doc("doc.context.sec_used"), used_content, 140),
     ]
 
     title_suffix = f" — {title}" if title else ""
     kepala = [
-        f"# Konteks Bab {bab}{title_suffix}", "",
-        "Paket konteks untuk menulis bab ini. Semua fakta di bawah diambil dari berkas proyek.",
-        "Tulis hanya dari bahan ini dan bible; jangan mengarang fakta di luar itu.", "",
-        f"- Novel: {cfg['title']} — {cfg['author']}",
-        f"- Bahasa: {cfg['language']}",
-        f"- Judul bab: {title or 'belum ada'}",
-        f"- Bab ini: {bab}; bab yang sudah ada: {len(semua)}",
-        "- Sumber terakhir diperbarui: "
-        + (f"`{sebelum[-1].relative_to(akar)}`" if sebelum else "belum ada bab"),
+        doc("doc.context.title", bab=bab, suffix=title_suffix), "",
+        doc("doc.context.intro"),
+        doc("doc.context.rule"), "",
+        doc("doc.context.novel", judul=cfg['title'], penulis=cfg['author']),
+        doc("doc.context.language", bahasa=cfg['language']),
+        doc("doc.context.chapter_title", judul=title or doc("doc.context.no_title")),
+        doc("doc.context.this_chapter", bab=bab, jumlah=len(semua)),
+        doc("doc.context.last_source",
+            path=(f"`{sebelum[-1].relative_to(akar)}`" if sebelum
+                  else doc("doc.context.no_previous"))),
         "",
     ]
     ekor = [
-        "## Sebelum mulai", "",
-        f"1. Tulis bab {bab} hanya dengan fakta di atas.",
-        "2. Jangan mengubah ejaan nama, istilah, atau angka dari Kanon.",
-        "3. Setelah selesai: `novel check` dan perbaiki sampai bersih.",
-        "4. Kalau menemukan fakta baru, tambahkan ke bible dulu, baru dipakai di bab.",
+        doc("doc.context.before_start"), "",
+        doc("doc.context.step1", bab=bab),
+        doc("doc.context.step2"),
+        doc("doc.context.step3"),
+        doc("doc.context.step4"),
         "",
     ]
 
