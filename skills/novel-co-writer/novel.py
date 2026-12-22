@@ -53,7 +53,6 @@ import revision as revision_mod
 import context as context_mod
 import tokens as tokens_mod
 import usage as usage_mod
-import dashboard as dashboard_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -852,7 +851,7 @@ def cmd_fakta(cfg, path):
             line = nar.count("\n", 0, hit.start()) + 1
             gagal.append(messages.t("check.note.glossary", varian=varian, baris=line))
 
-    title = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
+    title = publishing.CHAPTER_HEADING_RE.search(teks)
     nomor = re.search(r"bab-(\d+)(?:[-_.][^/\\]*)?\.md$", str(path))
     if not title:
         gagal.append(messages.t("check.note.heading"))
@@ -925,8 +924,8 @@ def cmd_kit(args):
     if not path.exists():
         sys.exit(messages.t("cli.no_file", path=path))
     teks = baca(path)
-    title = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
-    title = title.group(1) if title else "Tanpa Judul"
+    m = publishing.CHAPTER_HEADING_RE.search(teks)
+    title = m.group(2) if m else "Tanpa Judul"
     dia = dialog(teks)
     picked = [d for d in dia if 2 <= len(d.split()) <= 14]
     key = picked[::max(1, len(picked) // 12)][:12] if picked else []
@@ -1047,8 +1046,8 @@ def cmd_riset(args):
         return 0
 
     teks = path.read_text(encoding="utf-8")
-    title = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
-    title = title.group(1) if title else "Tanpa Judul"
+    m = publishing.CHAPTER_HEADING_RE.search(teks)
+    title = m.group(2) if m else "Tanpa Judul"
     angka = sorted(set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks)))
     name = sorted(set(re.findall(r"(?<=[a-z,] )[A-Z][a-z]{2,}", teks)))
 
@@ -1341,8 +1340,8 @@ def cmd_cold_read(args):
     if not p.exists():
         sys.exit(messages.t("cli.no_file", path=p))
     teks = p.read_text(encoding="utf-8").strip()
-    title = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
-    title = title.group(1) if title else "Tanpa Judul"
+    m = publishing.CHAPTER_HEADING_RE.search(teks)
+    title = m.group(2) if m else "Tanpa Judul"
 
     content = f"""# Cold Read — Bab {int(args.bab)} — {title}
 
@@ -1417,7 +1416,7 @@ def review_findings(cfg, path, chapter_number=None):
             "source": "deterministic",
         })
 
-    title = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
+    title = publishing.CHAPTER_HEADING_RE.search(teks)
     if not title:
         add("heading", "error", 1.0, None, say("review.evidence.heading"),
             say("review.action.heading", bab=chapter_number or "N"))
@@ -1620,8 +1619,8 @@ def cmd_review(args):
     if not p.exists():
         sys.exit(messages.t("cli.no_file", path=p))
     teks = p.read_text(encoding="utf-8")
-    title = re.search(r"^# Bab \d+ — (.+)$", teks, re.M)
-    title = title.group(1) if title else "Tanpa Judul"
+    m = publishing.CHAPTER_HEADING_RE.search(teks)
+    title = m.group(2) if m else "Tanpa Judul"
     m = metrik(teks)
     dia = dialog(teks)
     par = [x for x in teks.split("\n\n") if x.strip() and not x.startswith("#")]
@@ -2159,13 +2158,15 @@ def cmd_story(args):
 
 
 def cmd_dashboard(args):
+    import dashboard  # lazy: dashboard imports novel for the functions that own the numbers
+
     cfg = load(args.dir)
-    doc = dashboard_mod.build(cfg["_akar"], cfg)
+    doc = dashboard.build(cfg["_akar"], cfg)
     if args.json:
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
     out = cfg["_akar"] / cfg["output"] / "dasbor.md"
-    write(out, dashboard_mod.render(doc, cfg.get("language") or messages.DEFAULT))
+    write(out, dashboard.render(doc, cfg.get("language") or messages.DEFAULT))
     print(messages.t("cli.dashboard_written", path=out))
     return 0
 
@@ -2237,8 +2238,8 @@ def _chapter_number(p):
 
 
 def _chapter_title(teks, p):
-    m = re.search(r"^# Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
-    return m.group(1).strip() if m else Path(p).stem
+    m = publishing.CHAPTER_HEADING_RE.search(teks)
+    return m.group(2).strip() if m else Path(p).stem
 
 
 def count_scenes(teks):
@@ -2994,7 +2995,7 @@ def check_draft(cfg, path, chapter_number=None, strict_voice=False):
     gagal = g1 + g2 + g3
 
     if chapter_number is not None:
-        title = re.search(r"^# Bab (\d+) — (.+)$", teks, re.M)
+        title = publishing.CHAPTER_HEADING_RE.search(teks)
         if title and int(title.group(1)) != int(chapter_number):
             number_message = messages.t("check.note.heading_number")
             if number_message not in gagal:
@@ -3430,6 +3431,14 @@ def main(argv=None):
     bahasa, folder = _global_opts(argumen)
     messages.begin(bahasa)
     messages.use_project(messages.project_language(folder or "."))
+    ap = _bangun_parser()
+    args = ap.parse_args(argumen)
+    args.message_lang = bahasa
+    return _jalankan(args)
+
+
+def _bangun_parser():
+    """The argparse tree for every subcommand (order matters: --help)."""
     ap = argparse.ArgumentParser(
         prog="novel",
         description=messages.t("help.main.description"),
@@ -3877,9 +3886,8 @@ def main(argv=None):
     writer.register(sub)
     tui.register(sub)
 
-    args = ap.parse_args(argumen)
-    args.message_lang = bahasa
-    return _jalankan(args)
+    return ap
+
 
 def run(argv=None):
     """Run the CLI in-process, without terminating the caller.

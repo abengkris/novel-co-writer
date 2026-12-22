@@ -12,6 +12,8 @@ really zero is ``0``. An absent target is not a target of zero.
 
 from pathlib import Path
 
+import messages
+import novel
 import project_paths
 
 SCHEMA = "novel-co-writer/dashboard@1"
@@ -34,8 +36,6 @@ def _count(values):
 
 def build(akar, cfg=None):
     """The dashboard document (schema ``novel-co-writer/dashboard@1``)."""
-    import novel  # lazy: novel.py imports dashboard to register the command
-
     akar = Path(akar)
     if cfg is None:
         cfg = novel.load(str(akar))
@@ -117,8 +117,6 @@ def build(akar, cfg=None):
 
 def render(doc, lang=None):
     """Plain-text view of the dashboard (bilingual via the message catalog)."""
-    import messages
-
     say = lambda key, **kw: messages.render(lang, key, **kw)  # noqa: E731
     p = doc["project"]
     out = [say("doc.dashboard.title", judul=p.get("title") or "-"), ""]

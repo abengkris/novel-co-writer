@@ -2502,5 +2502,49 @@ class FinalisasiTest(unittest.TestCase):
         self.assertEqual(laporan["exports"], [])
 
 
+class BabHeadingContractTest(unittest.TestCase):
+    """The '# Bab N — Title' heading format has one source: CHAPTER_HEADING_RE."""
+
+    def test_regex_ada_di_satu_tempat(self):
+        # The heading pattern is compiled once, in publishing.py; every reader
+        # imports it instead of repeating the literal.
+        for nama in ("novel.py", "writer.py", "webui.py"):
+            teks = (AKAR / nama).read_text(encoding="utf-8")
+            for baris in teks.splitlines():
+                if "Bab" in baris and "re." in baris and "#" in baris \
+                        and "Rencana Adegan" not in baris:
+                    self.fail("%s masih punya regex judul sendiri: %s"
+                              % (nama, baris.strip()))
+        teks = (AKAR / "publishing.py").read_text(encoding="utf-8")
+        self.assertEqual(teks.count("CHAPTER_HEADING_RE = re.compile"), 1)
+
+    def test_contoh_katalog_cocok_dengan_regex(self):
+        import messages
+        for kode in ("id", "en"):
+            for key in ("check.note.heading", "review.evidence.heading",
+                        "review.action.heading"):
+                teks = messages.CATALOG[kode][key]
+                m = re.search(r"'([^']+)'", teks)
+                self.assertIsNotNone(m, (kode, key, teks))
+                contoh = m.group(1).replace("{bab}", "1").replace("N", "1")
+                self.assertIsNotNone(publishing.CHAPTER_HEADING_RE.search(contoh),
+                                     (kode, key, contoh))
+
+    def test_bentuk_kanonik_dan_variasi(self):
+        for baris in ("# Bab 1 — Hujan", "# Bab 12 – Hujan", "# Bab 3 - Hujan",
+                      "#  Bab  4  —  Hujan"):
+            m = publishing.CHAPTER_HEADING_RE.search(baris + "\n\nIsi.\n")
+            self.assertIsNotNone(m, baris)
+            self.assertEqual(m.group(2).strip(), "Hujan")
+        self.assertIsNone(publishing.CHAPTER_HEADING_RE.search("# Bab 1\n\nIsi.\n"))
+        self.assertIsNone(publishing.CHAPTER_HEADING_RE.search("## Bab 1 — Hujan\n"))
+
+    def test_pembaca_memakai_kontrak_yang_sama(self):
+        self.assertEqual(novel._chapter_title("# Bab 7 — Tujuh\n\nIsi.\n", "bab-07.md"),
+                         "Tujuh")
+        self.assertEqual(novel._chapter_title("# Bab 7 - Tujuh\n\nIsi.\n", "bab-07.md"),
+                         "Tujuh")
+        self.assertEqual(publishing._serial_title("# Bab 2 — Dua\n\nIsi.\n", {}), "Dua")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

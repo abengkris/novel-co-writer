@@ -179,7 +179,7 @@ class RetryProviderTest(unittest.TestCase):
     def test_401_tidak_dicoba_lagi(self):
         srv, base = _serve(Auth401)
         try:
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(RuntimeError):
                 writer.complete({"model": "m", "messages": []}, self._konf(base))
             self.assertEqual(Auth401.jumlah, 1)
         finally:

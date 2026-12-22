@@ -337,6 +337,13 @@ def load_publishing(cfg):
 
 CHAPTER_RE = re.compile(r"^bab-(\d+)(?:[-_.].*)?$", re.I)
 
+# The chapter heading contract: `# Bab N — Title`. Every reader (check,
+# review, kit, cold-read, serial, chapter titles) goes through this one
+# regex; the catalog example must match it (tests/test_novel.py:
+# BabHeadingContractTest). The dash class is lenient — en dash and hyphen
+# are accepted too — but the canonical form is the em dash.
+CHAPTER_HEADING_RE = re.compile(r"^#\s+Bab\s+(\d+)\s*[—–-]\s*(.+)$", re.M)
+
 
 def chapter_number(path):
     """Chapter number from `bab-NN.md` (or `bab-NN-revisi.md`); 0 if none.
@@ -672,9 +679,9 @@ def _write_safe(path, teks, force=False):
 
 
 def _serial_title(teks, cfg):
-    m = re.search(r"^#\s+Bab\s+\d+\s*[—–-]\s*(.+)$", teks, re.M)
+    m = CHAPTER_HEADING_RE.search(teks)
     if m:
-        return m.group(1).strip()
+        return m.group(2).strip()
     m = re.search(r"^#\s+(.+)$", teks, re.M)
     return m.group(1).strip() if m else messages.render(
         cfg.get("language") or messages.DEFAULT, "doc.serial.untitled")

@@ -645,17 +645,17 @@ class RedaksiKunciTest(unittest.TestCase):
 
     def test_panggil_body_provider_diredaksi(self):
         konf = self._konf(self._server_echo(401))
-        with self.assertRaises(SystemExit) as ctx:
+        with self.assertRaises(RuntimeError) as ctx:
             writer.complete({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
         pesan = str(ctx.exception)
         self.assertNotIn(self.KEY, pesan)
         self.assertIn("***", pesan)
-        self.assertIn("LLM menolak permintaan", pesan)
+        self.assertIn("HTTP 401", pesan)
 
     def test_urlerror_diredaksi(self):
         # Base URL yang tidak bisa dihubungi; masukkan key ke reason via port invalid host.
         konf = {"key": self.KEY, "base": "http://127.0.0.1:1/v1", "model": "m", "timeout": 2}
-        with self.assertRaises((SystemExit, RuntimeError)) as ctx:
+        with self.assertRaises(RuntimeError) as ctx:
             writer.complete({"model": "m", "messages": [{"role": "user", "content": "x"}]}, konf)
         # Tidak ada key di pesan (base URL tidak memuat key, tapi pastikan tidak bocor).
         self.assertNotIn(self.KEY, str(ctx.exception))
@@ -1076,6 +1076,30 @@ class ReviewAITest(unittest.TestCase):
         doc = self._jalankan(MockReviewRusak)
         self.assertFalse([f for f in doc["findings"] if f["source"] == "ai" and not f["uncertain"]])
         self.assertTrue(doc["findings"])
+
+    def test_provider_menolak_memberi_pesan_jelas_bukan_traceback(self):
+        class Tolak(MockLLM):
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(n)
+                self._kirim({"error": {"message": "bad key"}}, 401)
+
+            def do_GET(self):
+                self._kirim({"data": []})
+
+        srv, base = mulai_mock(Tolak)
+        try:
+            with mock.patch.dict(os.environ, {"LLM_API_KEY": "uji-kunci",
+                                              "LLM_BASE_URL": base,
+                                              "LLM_MODEL": "model-a"}):
+                kode, keluar, galat = novel.run(
+                    ["--dir", str(self.proyek), "review", "1", "--ai", "--json"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertEqual(kode, 1)
+        self.assertNotIn("Traceback", galat)
+        self.assertIn("HTTP 401", galat)
 
 
 if __name__ == "__main__":
