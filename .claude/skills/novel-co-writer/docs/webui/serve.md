@@ -88,6 +88,7 @@ ssh -L 8080:127.0.0.1:8080 user@vps
 | GET | `/api/dialogue?chapter=bab-01` | dialogue and subtext candidates for one chapter |
 | GET | `/api/arc` | character arcs: declared fields, chapters, turning points, findings |
 | GET | `/api/story` | unified story index: entities with stable ids, timeline, plot threads, scenes |
+| GET | `/api/dashboard` | writer dashboard: project, chapters, findings, story, revisions, readiness |
 | GET | `/api/onboarding` | guided onboarding state: `eligible`, `step`, `done`, `skipped`, `answers` |
 | POST | `/api/onboarding` | apply the answers for the current step, or `{skip: true}` to finish |
 | GET | `/api/analytics/presence` | character presence per chapter from the codex |

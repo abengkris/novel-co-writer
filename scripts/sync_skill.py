@@ -50,6 +50,7 @@ BERKAS = [
     "tokens.py",
     "retry.py",
     "usage.py",
+    "dashboard.py",
     "ai_eval.py",
 ]
 
