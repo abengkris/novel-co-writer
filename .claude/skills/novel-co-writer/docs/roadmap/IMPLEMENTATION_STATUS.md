@@ -104,4 +104,4 @@ device-recovery suites run instead of skipping.
   finding, `novel review 1 --ai` returned five verified suggestions. The Web UI
   AI transform and `write` were not re-run live; their mock tests pass.
 - Windows/macOS/Android hosts were not run; only Linux aarch64 with Python 3.14.
-- Phase 1–5 tasks are not started.
+- Phase 1–5 tasks are all `done` (see the tables above); no task is left `not started`.
