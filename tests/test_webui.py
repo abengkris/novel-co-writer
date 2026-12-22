@@ -571,6 +571,15 @@ class WebUITest(unittest.TestCase):
         status, _, _ = self.server.get("/assets/../../webui.py")
         self.assertIn(status, (400, 404))
 
+    def test_null_byte_ditolak_setelah_unquote(self):
+        # %00 is only decoded by unquote(); the check must run after it, or
+        # Path() raises ValueError and the request becomes a 500.
+        status, _, _ = self.server.get("/assets/x%00.png")
+        self.assertEqual(status, 400)
+        status, data = self.json_get("/api/file?path=a%00b")
+        self.assertEqual(status, 400)
+        self.assertEqual(data["error"]["kode"], "path_kosong")
+
     # ---------------------------------------------------------- API baca
     def test_project(self):
         status, data = self.json_get("/api/project")
@@ -2842,6 +2851,9 @@ class TulisKonkurenTest(unittest.TestCase):
             status, data = self.server.kirim("PUT", "/api/file", {
                 "path": rel, "isi": awal_isi + "\nGagal ditulis.\n", "if_match": awal_hash})
         self.assertEqual(status, 500, data)
+        # Pesan ke browser tidak memuat detail internal (path/traceback).
+        self.assertEqual(data["error"]["kode"], "internal")
+        self.assertNotIn("disk penuh", data["error"]["pesan"])
         # Berkas lama utuh.
         _, akhir = self._hash(rel)
         self.assertEqual(akhir, awal_isi)

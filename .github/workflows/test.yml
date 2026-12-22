@@ -51,7 +51,7 @@ jobs:
             echo "::warning::epubcheck/JRE gagal dipasang (mirror bermasalah); validate akan dilewati."
           command -v pandoc
       - name: Cek sintaks
-        run: python -m py_compile novel.py publishing.py detect.py webui.py writer.py
+        run: python -m py_compile novel.py project_paths.py publishing.py detect.py webui.py writer.py messages.py sync_client.py sync_merge.py tui.py onboarding.py story.py findings.py arc.py dialogue.py scene.py timeline.py voice.py emotion.py revision.py context.py tokens.py retry.py usage.py dashboard.py ai_eval.py
       - name: Pasang cryptography (extra sync)
         # Tanpa paket ini uji sync/device-recovery melewatkan diri (skip).
         run: python -m pip install cryptography
@@ -100,7 +100,7 @@ jobs:
           python-version: "3.12"
       - name: Pasang pandoc
         run: |
-          sudo apt-get update || sudo apt-get update
+          sudo apt-get update || echo "::warning::apt-get update gagal; memakai daftar paket yang sudah ada"
           sudo apt-get install -y --no-install-recommends pandoc
       - name: Pasang Playwright dan Chromium
         run: |
@@ -255,7 +255,7 @@ jobs:
           path: dist
       - name: Pasang pandoc (untuk novel doctor)
         run: |
-          sudo apt-get update || sudo apt-get update
+          sudo apt-get update || echo "::warning::apt-get update gagal; memakai daftar paket yang sudah ada"
           sudo apt-get install -y --no-install-recommends pandoc
           command -v pandoc
       - name: Daftar artifact

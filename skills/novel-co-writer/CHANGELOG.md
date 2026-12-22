@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased
+
+The reliability-first roadmap (phases 0–5, PRs #1–#28): an evidence-based
+editorial companion that still leaves every decision to the writer.
+
+### New commands
+
+- `novel review N` — structured editorial checklist and metrics per chapter.
+- `novel continuity N` — AI continuity audit whose quotes are verified against
+  the manuscript (a quote that does not match is marked `uncertain`).
+- `novel story` — one story index: entities with stable ids, timeline, plot
+  threads, scenes.
+- `novel arc` / `dialogue` / `scene` / `timeline` / `voice` / `emotion` —
+  literary analysis with evidence; heuristics stay subjective and dismissible.
+- `novel retrieve` — relevance-first context pack with sources and conflicts.
+- `novel revision` — structured revision lifecycle: draft, critique, compare,
+  approve. Only `approve` writes, with a base-hash check and a snapshot.
+- `novel tokens` / `usage` — labelled token estimates (range, never fake
+  precision) and a local usage ledger.
+- `novel finalize` — readiness check, snapshot, then export every format.
+- `novel dashboard [--json]` — one read-only overview (project, chapters,
+  findings, story, revisions, readiness); also `GET /api/dashboard` and a
+  panel in the editor.
+- `novel start` — guided onboarding for a new book.
+
+### Reliability and security
+
+- CSP with per-response SHA-256 hashes for the inline script and style.
+- Atomic, recoverable snapshot restore; one shared timeline implementation.
+- All 26 modules are compiled in CI; the suite list matches the test files.
+- `webui`: the access token is required for mutating API calls; path checks
+  reject traversal, hidden files and null bytes after URL decoding.
+- A hung `pandoc`/`epubcheck`/`fc-list` now times out instead of holding the
+  CLI or an HTTP thread forever; a timeout is reported like any other failure.
+- Credential files are created with mode 0600 from the first write (temp file
+  plus `os.replace`), closing the chmod-after-write window.
+- Sync presigned URLs must be `https://` (plain `http://` only on loopback).
+- An internal error no longer echoes the exception text to the browser; the
+  detail goes to the server's stderr.
+
+### Writer experience
+
+- Mobile navigation: a drawer with a backdrop, Escape to close, focus return
+  and `aria-expanded`.
+- Accessibility: skip link, honest `aria-live` status regions, tab semantics
+  with arrow keys, dialog roles; every control has an accessible name.
+- One language per output: the project language decides terminal, Web UI and
+  document text (report, pacing, scene cards, context, dashboard).
+- `novel check` is about 1.5× faster on a 60-chapter manuscript; job progress
+  in the Web UI reports real counts.
+- Publishing: `.ncw/publishing.json` wins over a leftover root copy, so
+  ISBN/publisher/BISAC reach the EPUB OPF; a failed pandoc run prints an
+  actionable message and writes a log.
+- `dashboard.py` and the dashboard keys join the bilingual catalog (`id`/`en`,
+  full parity).
+
 ## 2.42.0 — 2026-12-16
 
 An embedding page can install its own storage adapter.

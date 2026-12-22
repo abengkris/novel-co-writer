@@ -8,9 +8,12 @@ configured; `tests/test_bahasa.py` and `tests/test_help_bahasa.py` are the style
 
 ## Layout
 
-- Root modules are the package (`py-modules` in `pyproject.toml`): `novel.py` (CLI),
-  `publishing.py`, `detect.py`, `writer.py`, `webui.py`, `tui.py`, `messages.py`,
-  `project_paths.py`, `sync_client.py`, `sync_merge.py`.
+- Root modules are the package (`py-modules` in `pyproject.toml`, 26 modules):
+  `novel.py` (CLI), `publishing.py`, `detect.py`, `writer.py`, `webui.py`, `tui.py`,
+  `messages.py`, `project_paths.py`, `sync_client.py`, `sync_merge.py`, `onboarding.py`,
+  `story.py`, `findings.py`, `arc.py`, `dialogue.py`, `scene.py`, `timeline.py`,
+  `voice.py`, `emotion.py`, `revision.py`, `context.py`, `tokens.py`, `retry.py`,
+  `usage.py`, `dashboard.py`, `ai_eval.py`.
 - `data/messages/{id,en}.json` message catalogs; `templates/`, `references/`, `docs/`
   (English), `webui_assets/index.html` (the whole UI), `tests/` (plain `unittest`).
 - `skills/novel-co-writer/` and `.claude/skills/novel-co-writer/` are GENERATED mirrors.
@@ -30,7 +33,7 @@ NOVEL_WEB_TOKEN=<16+ chars> python3 webui.py --dir ./buku --host 0.0.0.0 --port 
 ## Build & test (run from repo root)
 
 ```bash
-python3 -m py_compile novel.py publishing.py detect.py webui.py writer.py
+python3 -m py_compile *.py
 python3 scripts/sync_skill.py --check     # after edits: python3 scripts/sync_skill.py
 python3 tests/test_novel.py               # also test_help_bahasa.py test_webui.py test_writer.py
 python3 tests/test_bahasa.py              # code-language gate; test_assets.py, test_kontras_webui.py

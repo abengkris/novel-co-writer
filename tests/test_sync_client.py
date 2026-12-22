@@ -275,6 +275,23 @@ class UjiDek(unittest.TestCase):
             self.assertEqual(first, again)
 
 
+class UjiUrlAman(unittest.TestCase):
+    def test_https_dan_loopback_http_diterima(self):
+        for url in ("https://api.novelcowriter.com/v1", "http://127.0.0.1:8787",
+                    "http://localhost:8787", "http://[::1]:8787"):
+            self.assertEqual(sc._safe_url(url), url)
+
+    def test_skema_lain_ditolak(self):
+        for url in ("file:///etc/passwd", "ftp://example.com/x",
+                    "http://evil.example.com/x", "gopher://x", ""):
+            with self.assertRaises(ValueError):
+                sc._safe_url(url)
+
+    def test_transport_menolak_base_tidak_aman(self):
+        with self.assertRaises(ValueError):
+            sc.HttpTransport("http://api.example.com", "tok")
+
+
 class UjiDebouncer(unittest.TestCase):
     def test_beberapa_pemicu_menjadi_satu_panggilan(self):
         calls = []

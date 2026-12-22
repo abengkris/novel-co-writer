@@ -331,6 +331,12 @@ sanitises the result (elements `script`, `iframe`, `object`, `style`, and `on*`
 attributes are dropped) before inserting it into the DOM. There is no
 client-side markdown library.
 
+`GET /api/preview` returns that raw pandoc HTML without sanitising it. The
+bundled editor no longer calls it; any consumer must sanitise the markup or
+render it only inside a sandboxed iframe (`sandbox` without
+`allow-scripts`). The `{"mode": "teks"}` response is plain text and safe to
+insert with `textContent`.
+
 ## Read allowlist
 
 Readable through the API: the contents of `chapters/`, `bible/`, `scenes/`,

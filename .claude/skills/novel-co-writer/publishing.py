@@ -1,5 +1,5 @@
-# language: en
 #!/usr/bin/env python3
+# language: en
 """Publishing module for Novel Co-Writer.
 
 Handles front and back matter, the cover, EPUB validation, print PDF,
@@ -255,6 +255,8 @@ def load_json(path):
 
 
 PDF_ENGINES = ("xelatex", "lualatex", "tectonic")
+# A hung pandoc/epubcheck must not hold the CLI or an HTTP thread forever.
+PANDOC_TIMEOUT = 300
 
 
 def pdf_engine():
@@ -902,17 +904,25 @@ def cmd_serial(args):
         print(messages.t("serial.no_pandoc"))
         return 2
 
-    html_result = subprocess.run(
-        ["pandoc", "-f", "markdown", "-t", "html5", "--wrap=none"],
-        input=clean, capture_output=True, text=True,
-    )
+    try:
+        html_result = subprocess.run(
+            ["pandoc", "-f", "markdown", "-t", "html5", "--wrap=none"],
+            input=clean, capture_output=True, text=True, timeout=PANDOC_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        print(messages.t("pub.pandoc_failed", galat=messages.t("pub.pandoc_timeout")))
+        return 1
     if html_result.returncode != 0:
         print(messages.t("pub.pandoc_failed", galat=(html_result.stderr or "").strip()[:300]))
         return 1
-    plain_result = subprocess.run(
-        ["pandoc", "-f", "markdown", "-t", "plain", "--wrap=none"],
-        input=clean, capture_output=True, text=True,
-    )
+    try:
+        plain_result = subprocess.run(
+            ["pandoc", "-f", "markdown", "-t", "plain", "--wrap=none"],
+            input=clean, capture_output=True, text=True, timeout=PANDOC_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        print(messages.t("pub.pandoc_failed", galat=messages.t("pub.pandoc_timeout")))
+        return 1
     if plain_result.returncode != 0:
         print(messages.t("pub.pandoc_failed", galat=(plain_result.stderr or "").strip()[:300]))
         return 1
@@ -965,7 +975,13 @@ def cmd_serial(args):
         temp_pdf = profile_dir / f".bab-{bab:02d}.novel-tmp.pdf"
         temp_pdf.unlink(missing_ok=True)
         cmd = _serial_pdf_command(cfg, index_title, temp_pdf, engine)
-        result = subprocess.run(cmd, input=clean, capture_output=True, text=True)
+        try:
+            result = subprocess.run(cmd, input=clean, capture_output=True, text=True,
+                                    timeout=PANDOC_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            temp_pdf.unlink(missing_ok=True)
+            print(messages.t("serial.pdf_failed", path=log_path))
+            return 1
         if result.returncode != 0 or not temp_pdf.exists() or temp_pdf.stat().st_size == 0:
             log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
             log += (result.stdout or "") + "\n" + (result.stderr or "") + "\n"
@@ -1430,7 +1446,11 @@ def validate_epub(epub):
         cmd = [path, str(epub)]
     else:
         return None, ""
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True,
+                                timeout=PANDOC_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return False, messages.t("pub.pandoc_timeout")
     keluaran = (result.stdout or "") + (result.stderr or "")
     ok = result.returncode == 0 and ("No errors" in keluaran or "0 errors" in keluaran)
     return ok, keluaran
@@ -1559,14 +1579,22 @@ def cmd_pdf(args):
         font = None
         dipilih = str(cfg.get("pdf_font") or "").strip()
         if shutil.which("fc-list"):
-            font_list = subprocess.run(["fc-list"], capture_output=True, text=True).stdout
+            font_list = subprocess.run(["fc-list"], capture_output=True, text=True,
+                                       timeout=10).stdout
             if dipilih and dipilih in font_list:
                 font = dipilih
             elif "DejaVu Serif" in font_list:
                 font = "DejaVu Serif"
         if font:
             cmd += ["-V", f"mainfont={font}", "-V", "monofont=DejaVu Sans Mono"]
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True,
+                                    timeout=PANDOC_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            write_atomic(log_path, messages.t("pub.pandoc_timeout") + "\n")
+            print(messages.t("pub.pdf_failed"))
+            print(messages.t("pub.pdf_log", path=log_path))
+            return 1
         if result.returncode != 0 or not target.exists():
             log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
             log += (result.stdout or "") + "\n" + (result.stderr or "") + "\n"
