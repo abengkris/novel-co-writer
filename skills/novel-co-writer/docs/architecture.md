@@ -4,7 +4,31 @@
 
 ```
 novel.py            main CLI
-publishing.py       front/back matter, cover, validate, pdf, report
+publishing.py       front/back matter, cover, validate, pdf, report, serial
+project_paths.py    .ncw/ vs legacy root resolution (the only place that decides)
+messages.py         message catalog lookup (id/en)
+detect.py           optional AI detection (Pangram)
+writer.py           draft chapter over an OpenAI-compatible LLM
+webui.py            local Web UI server (stdlib only)
+tui.py              terminal project screen
+sync_client.py      E2EE sync to ncw-cloud
+sync_merge.py       three-way merge for sync conflicts
+onboarding.py       guided new-book setup (`novel start`)
+findings.py         finding records and dismissals
+story.py            unified story index (entities, timeline, threads, scenes)
+arc.py              character arc analysis
+dialogue.py         dialogue and subtext candidates
+scene.py            scene effectiveness candidates
+timeline.py         deterministic timeline and continuity checks
+voice.py            author voice profile and drift
+emotion.py          emotional arc from the author's own annotations
+revision.py         structured revision lifecycle (draft/critique/approve)
+context.py          context pack for one chapter
+tokens.py           labelled token estimates
+retry.py            bounded backoff for transient provider failures
+usage.py            local usage ledger (`novel usage`)
+dashboard.py        one read-only project overview (`novel dashboard`)
+ai_eval.py          AI editorial quality evaluation over the benchmark
 data/
   kbbi-wordlist.json
 templates/

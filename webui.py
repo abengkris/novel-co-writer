@@ -1,5 +1,5 @@
-# language: en
 #!/usr/bin/env python3
+# language: en
 """Novel Co-Writer Web UI server — standard library only.
 
 One project per server: read, edit files (If-Match + history), and run heavy
@@ -227,7 +227,10 @@ def _path_aman(akar, rel):
     """
     if not rel or "\x00" in rel:
         raise GalatAPI(400, "path_kosong")
-    rel = unquote(rel).lstrip("/")
+    rel = unquote(rel)
+    if "\x00" in rel:
+        raise GalatAPI(400, "path_kosong")
+    rel = rel.lstrip("/")
     parts = Path(rel).parts
     ncw = len(parts) == 2 and parts[0] == ".ncw" and parts[1] in NCW_ROOT_FILES
     if any(b in REJECTED_NAMES or (b.startswith(".") and not ncw) for b in parts):
@@ -281,7 +284,10 @@ def _write_path(akar, rel):
     """Resolve a writable path; the file may not exist yet."""
     if not rel or "\x00" in rel:
         raise GalatAPI(400, "path_kosong")
-    rel = unquote(rel).lstrip("/")
+    rel = unquote(rel)
+    if "\x00" in rel:
+        raise GalatAPI(400, "path_kosong")
+    rel = rel.lstrip("/")
     parts = Path(rel).parts
     if any(b in REJECTED_NAMES or b.startswith(".") for b in parts):
         raise GalatAPI(400, "path_terlarang", varian="tulis")
@@ -689,8 +695,17 @@ def _save_server_env(value):
     p.parent.mkdir(parents=True, exist_ok=True)
     content = "".join(f"{k}={v}\n" for k, v in sorted(value.items()) if str(v).strip())
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    os.chmod(tmp, 0o600)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(str(tmp), 0o600)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
     os.replace(tmp, p)
     os.chmod(p, 0o600)
 
@@ -699,10 +714,15 @@ def _pratinjau(teks):
     """Markdown to HTML via pandoc; without pandoc return text mode."""
     if not shutil.which("pandoc"):
         return {"mode": "teks", "html": ""}
-    result = subprocess.run(
-        ["pandoc", "-f", "markdown", "-t", "html", "--wrap=none"],
-        input=teks, capture_output=True, text=True,
-    )
+    try:
+        result = subprocess.run(
+            ["pandoc", "-f", "markdown", "-t", "html", "--wrap=none"],
+            input=teks, capture_output=True, text=True,
+            timeout=publishing.PANDOC_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        raise GalatAPI(504, "pandoc_gagal",
+                       message=messages.t("pub.pandoc_timeout"))
     if result.returncode != 0:
         raise GalatAPI(500, "pandoc_gagal", message=(result.stderr or messages.t("ui.err.pandoc_gagal"))[:300])
     return {"mode": "html", "html": result.stdout}
@@ -1595,12 +1615,17 @@ def _publish(akar, payload):
         else:
             md = out / (name + ".md")
             html = out / (name + ".html")
-            result = subprocess.run(
-                ["pandoc", str(md), "-o", str(html), "--standalone",
-                 "--metadata", "title=" + cfg.get("title", ""),
-                 "--metadata", "author=" + cfg.get("author", ""),
-                 "--metadata", "lang=" + cfg.get("language", "id")],
-                capture_output=True, text=True)
+            try:
+                result = subprocess.run(
+                    ["pandoc", str(md), "-o", str(html), "--standalone",
+                     "--metadata", "title=" + cfg.get("title", ""),
+                     "--metadata", "author=" + cfg.get("author", ""),
+                     "--metadata", "lang=" + cfg.get("language", "id")],
+                    capture_output=True, text=True,
+                    timeout=publishing.PANDOC_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                raise GalatAPI(504, "html_gagal",
+                               message=messages.t("pub.pandoc_timeout"))
             if result.returncode != 0:
                 raise GalatAPI(500, "html_gagal", message=(result.stderr or "").strip()[:2000])
             files.append(html)
@@ -2204,6 +2229,13 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
         def _galat(self, exc):
             self._json(exc.status, {"error": {"kode": exc.kode, "pesan": exc.message}})
 
+        def _internal(self, exc):
+            # The detail goes to the operator's stderr, never to the browser:
+            # a traceback can carry absolute paths.
+            sys.stderr.write("internal error: %r\n" % (exc,))
+            self._json(500, {"error": {"kode": "internal",
+                                       "pesan": messages.t("ui.err.internal")}})
+
         # ------------------------------------------------------------ guards
         def _check_host(self):
             host = (self.headers.get("Host") or "").strip()
@@ -2301,10 +2333,13 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             except GalatAPI as e:
                 self._galat(e)
             except Exception as e:  # last resort: never kill the handler thread
-                self._json(500, {"error": {"kode": "internal", "pesan": str(e)}})
+                self._internal(e)
 
         def _aset(self, name):
-            calon = (ASET / unquote(name)).resolve()
+            name = unquote(name)
+            if "\x00" in name:
+                raise GalatAPI(400, "path_kosong")
+            calon = (ASET / name).resolve()
             if not calon.is_relative_to(ASET) or not calon.is_file():
                 raise GalatAPI(404, "aset_tidak_ada", nama=name)
             tipe = {
@@ -2599,7 +2634,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             except GalatAPI as e:
                 self._galat(e)
             except Exception as e:
-                self._json(500, {"error": {"kode": "internal", "pesan": str(e)}})
+                self._internal(e)
 
         def do_POST(self):
             self.akar = ctx["akar"]
@@ -2938,7 +2973,7 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
             except GalatAPI as e:
                 self._galat(e)
             except Exception as e:
-                self._json(500, {"error": {"kode": "internal", "pesan": str(e)}})
+                self._internal(e)
 
     return Handler
 

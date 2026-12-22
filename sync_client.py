@@ -29,6 +29,7 @@ import os
 import sys
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid as uuidlib
 from dataclasses import dataclass, field
@@ -345,11 +346,26 @@ class SyncConflict(Exception):
         self.latest_revision = latest_revision
 
 
+def _safe_url(url: str) -> str:
+    """Only https, or plain http on loopback.
+
+    A presigned URL comes from the server; a hostile or misconfigured answer
+    must not turn into a ``file://`` read or an arbitrary-host fetch.
+    """
+    parts = urllib.parse.urlsplit(str(url))
+    host = (parts.hostname or "").lower()
+    if parts.scheme == "https":
+        return url
+    if parts.scheme == "http" and host in ("localhost", "127.0.0.1", "::1"):
+        return url
+    raise ValueError(f"unsupported URL scheme: {parts.scheme or '(none)'}")
+
+
 class HttpTransport:
     """A ``urllib.request`` wrapper for /plan, /commit, and presigned URLs."""
 
     def __init__(self, base_url: str, token: str, timeout: float = 30.0) -> None:
-        self.base = base_url.rstrip("/")
+        self.base = _safe_url(base_url).rstrip("/")
         self.token = token
         self.timeout = timeout
 
@@ -413,13 +429,14 @@ class HttpTransport:
         return self._json("POST", f"/v1/sync/{project_id}/passphrase", payload, device_id)[1]
 
     def put_presigned(self, url: str, headers: Dict[str, str], body: bytes) -> None:
-        request = urllib.request.Request(url, data=body, method="PUT", headers=dict(headers))
+        request = urllib.request.Request(_safe_url(url), data=body, method="PUT",
+                                         headers=dict(headers))
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
             if response.status not in (200, 201):
                 raise SyncHttpError(response.status, "put_failed", {})
 
     def get_presigned(self, url: str) -> bytes:
-        with urllib.request.urlopen(url, timeout=self.timeout) as response:
+        with urllib.request.urlopen(_safe_url(url), timeout=self.timeout) as response:
             return response.read()
 
 
@@ -1099,11 +1116,21 @@ def _write_env_value(path: Path, key: str, value: str) -> None:
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     lines = [line for line in lines if not line.startswith(key + "=")]
     lines.append(f"{key}={value}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # Create the temp file with mode 0600 from the start: chmod after a
+    # plain write leaves a window where the secret is world-readable.
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        os.chmod(str(tmp), 0o600)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+    os.replace(str(tmp), str(path))
 
 
 # ---------------------------------------------------------------------------

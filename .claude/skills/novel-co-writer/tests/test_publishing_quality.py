@@ -59,6 +59,7 @@ class PublishingQualityTest(unittest.TestCase):
         self.assertEqual(data["copyright_holder"], "Uji")
         self.assertNotIn("{{AUTHOR}}", p.read_text(encoding="utf-8"))
 
+    @unittest.skipUnless(ADA_PANDOC, "pandoc tidak terpasang")
     def test_urutan_bab_dan_karakter_khusus_ke_epub(self):
         self._bab(3, "Karakter Khusus", "Kata “kutip” — dash… emoji 🎉 dan 中文.\n")
         kode, keluar, galat = novel.run(["--dir", str(self.proyek), "build"])
@@ -77,6 +78,7 @@ class PublishingQualityTest(unittest.TestCase):
         urut = [n for n in names if n.startswith("EPUB/text/ch")]
         self.assertEqual(urut, sorted(urut))
 
+    @unittest.skipUnless(ADA_PANDOC, "pandoc tidak terpasang")
     def test_epub_metadata_masuk_ke_opf(self):
         p = self.proyek / ".ncw" / "publishing.json"
         data = json.loads(p.read_text(encoding="utf-8"))

@@ -1,5 +1,5 @@
-# language: en
 #!/usr/bin/env python3
+# language: en
 """Novel Co-Writer: one tool for writing a novel consistently.
 
 Commands:
@@ -57,6 +57,8 @@ import dashboard as dashboard_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
+# A hung external tool must not hold the CLI or an HTTP thread forever.
+PANDOC_TIMEOUT = 300
 
 
 def _aset(name):
@@ -589,8 +591,9 @@ def cmd_build(args):
             "--metadata", f"lang={cfg['language']}",
         ]
         try:
-            subprocess.run(docx_cmd, check=True, capture_output=True, text=True)
-        except subprocess.CalledProcessError as e:
+            subprocess.run(docx_cmd, check=True, capture_output=True, text=True,
+                           timeout=PANDOC_TIMEOUT)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
             return _pandoc_failed(out, name, docx_cmd, e)
         tambah_pagebreak(docx)
 
@@ -618,8 +621,9 @@ def cmd_build(args):
         if deskripsi:
             cmd += ["--metadata", f"description={deskripsi}"]
         try:
-            subprocess.run(cmd, check=True, capture_output=True, text=True)
-        except subprocess.CalledProcessError as e:
+            subprocess.run(cmd, check=True, capture_output=True, text=True,
+                           timeout=PANDOC_TIMEOUT)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
             return _pandoc_failed(out, name, cmd, e)
         publishing.add_epub_metadata(epub, pub)
 
@@ -644,9 +648,13 @@ def _pandoc_failed(out, name, cmd, exc):
     """Write the failed pandoc command and its output to a log; return 1."""
     log_path = out / f"{name}.build.log"
     log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
-    log += (exc.stdout or "") + "\n" + (exc.stderr or "") + "\n"
+    log += (getattr(exc, "stdout", "") or "") + "\n"
+    log += (getattr(exc, "stderr", "") or "") + "\n"
     write(log_path, log)
-    print(messages.t("cli.build_pandoc_failed", kode=exc.returncode))
+    kode = getattr(exc, "returncode", None)
+    if kode is None:
+        kode = messages.t("cli.build_pandoc_timeout", detik=PANDOC_TIMEOUT)
+    print(messages.t("cli.build_pandoc_failed", kode=kode))
     print(messages.t("cli.build_pandoc_log", path=log_path))
     return 1
 

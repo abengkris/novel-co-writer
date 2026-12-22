@@ -1,5 +1,5 @@
-# language: en
 #!/usr/bin/env python3
+# language: en
 """Optional AI detection through Pangram.
 
 Uses the REST API directly, with no extra Python dependency.

@@ -114,7 +114,7 @@ and is not needed for anything here.
 If the newest version is not on PyPI yet, install straight from a Git tag:
 
 ```bash
-pipx install "git+https://github.com/abengkris/novel-co-writer.git@v2.39.0"
+pipx install "git+https://github.com/abengkris/novel-co-writer.git@v2.42.0"
 ```
 
 `./install.sh` and running `novel.py` directly remain the primary paths. A pip or

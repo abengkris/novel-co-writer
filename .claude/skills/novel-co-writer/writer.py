@@ -1,5 +1,5 @@
-# language: en
 #!/usr/bin/env python3
+# language: en
 """Draft-chapter writer over an OpenAI-compatible LLM — one call per chapter.
 
 This module is optional. Without an API key, every other feature keeps working.

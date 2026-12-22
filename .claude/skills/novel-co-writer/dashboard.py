@@ -131,7 +131,8 @@ def render(doc, lang=None):
                    arcs=doc["story"]["arcs"]["characters"]))
     out.append(say("doc.dashboard.revisions", total=doc["revisions"]["total"]))
     out.append(say("doc.dashboard.readiness",
-                   siap=("ya" if doc["readiness"]["ready"] else "belum"),
+                   siap=say("doc.dashboard.ready" if doc["readiness"]["ready"]
+                            else "doc.dashboard.not_ready"),
                    blocking=doc["readiness"]["blocking"],
                    warnings=doc["readiness"]["warnings"]))
     return "\n".join(out) + "\n"
