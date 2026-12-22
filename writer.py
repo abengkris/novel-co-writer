@@ -707,7 +707,8 @@ def _bersihkan(jawaban, bab, title):
     teks = jawaban.strip()
     teks = re.sub(r"^```(?:markdown|md)?\s*", "", teks)
     teks = re.sub(r"\s*```$", "", teks).strip()
-    if not re.match(rf"^#\s+Bab\s+{bab}\b", teks, re.M):
+    m = publishing.CHAPTER_HEADING_RE.search(teks)
+    if not (m and int(m.group(1)) == bab):
         teks = f"# Bab {bab} — {title}\n\n" + teks
     return teks.rstrip() + "\n"
 
