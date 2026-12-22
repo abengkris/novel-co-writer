@@ -2361,213 +2361,270 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
 
         def _api(self, jalur, q):
             if jalur == "/api/project":
-                return self._json(200, _project(self.akar))
-
+                return self._get_project()
             if jalur == "/api/bootstrap":
-                return self._json(200, _bootstrap(self.akar))
-
+                return self._get_bootstrap()
             if jalur.startswith("/api/chapters/"):
-                cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
-                content, hash_, mtime = publishing.read_file(p)
-                return self._json(200, {
-                    "id": cid,
-                    "title": _chapter_title(content or "", p),
-                    "isi": content or "",
-                    "hash": hash_,
-                    "mtime": mtime,
-                    "words": len((content or "").split()),
-                    "scenes": _scenes_for(self.akar, cid)["scenes"],
-                })
-
+                return self._get_chapter(jalur)
             if jalur == "/api/bible":
-                return self._json(200, _bible_cards(self.akar))
-
+                return self._get_bible()
             if jalur == "/api/tree":
-                return self._json(200, {"akar": str(self.akar), "pohon": _tree(self.akar)})
-
+                return self._get_tree()
             if jalur == "/api/unduh":
-                p = _check_download(self.akar, self._satu(q, "path"))
-                lampiran = self._satu(q, "unduh") == "1"
-                disposisi = "attachment" if lampiran else "inline"
-                tipe = DOWNLOAD_MIME.get(p.suffix.lower(), "application/octet-stream")
-                return self._send(200, p.read_bytes(), tipe, {
-                    "Content-Disposition": f'{disposisi}; filename="{p.name}"'})
-
+                return self._get_download(q)
             if jalur == "/api/file":
-                rel = self._satu(q, "path")
-                p = _check_read(self.akar, rel)
-                if p.suffix.lower() not in JENIS_TEKS:
-                    raise GalatAPI(415, "biner", nama=p.name)
-                if p.stat().st_size > BATAS_BACA:
-                    raise GalatAPI(413, "terlalu_besar", varian="berkas")
-                content, hash_, mtime = publishing.read_file(p)
-                self._json(200, {
-                    "path": p.relative_to(self.akar).as_posix(),
-                    "isi": content,
-                    "hash": hash_,
-                    "mtime": mtime,
-                    "kata": len(content.split()),
-                    "baris": content.count("\n") + (1 if content else 0),
-                })
-
+                return self._get_file(q)
             if jalur == "/api/context":
-                bab = self._satu(q, "bab")
-                if not bab.isdigit() or not (1 <= int(bab) <= 999):
-                    raise GalatAPI(400, "bab_tidak_valid", varian="param")
-                maks = self._satu(q, "maks_kata", "1200")
-                if not maks.isdigit() or not (200 <= int(maks) <= 8000):
-                    raise GalatAPI(400, "maks_tidak_valid")
-                return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
-
+                return self._get_context(q)
             if jalur == "/api/retrieve":
-                chapter_rc = str((q.get("chapter") or [""])[0]) or None
-                if not chapter_rc or not chapter_rc.isdigit():
-                    raise GalatAPI(400, "bab_tidak_valid", varian="param")
-                budget = str((q.get("budget") or [""])[0]) or str(context_module.DEFAULT_BUDGET)
-                if not budget.isdigit():
-                    raise GalatAPI(400, "anggaran_tidak_valid")
-                data_rc = _novel_raw(self.akar)
-                cfg_rc = publishing.merge(publishing.PROJECT_DEFAULTS, data_rc)
-                return self._json(200, context_module.build(
-                    self.akar, cfg_rc, "bab-%02d" % int(chapter_rc), int(budget)))
-
+                return self._get_retrieve(q)
             if jalur == "/api/emotion":
-                data_em = _novel_raw(self.akar)
-                cfg_em = publishing.merge(publishing.PROJECT_DEFAULTS, data_em)
-                return self._json(200, emotion_module.analyse(self.akar, cfg_em))
-
+                return self._get_emotion()
             if jalur == "/api/voice":
-                chapter_vc = str((q.get("chapter") or [""])[0]) or None
-                profile = voice_module.load_profile(self.akar)
-                if not profile:
-                    return self._json(200, {"schema": voice_module.SCHEMA,
-                                            "profile": None, "chapters": []})
-                data_vc = _novel_raw(self.akar)
-                cfg_vc = publishing.merge(publishing.PROJECT_DEFAULTS, data_vc)
-                folder = self.akar / cfg_vc.get("chapters", "chapters")
-                paths = sorted(folder.glob("bab-*.md")) if folder.is_dir() else []
-                if chapter_vc:
-                    paths = [p for p in paths if p.stem == chapter_vc]
-                out = []
-                for p in paths:
-                    try:
-                        text = p.read_text(encoding="utf-8")
-                    except (OSError, UnicodeDecodeError):
-                        continue
-                    drift, items = voice_module.compare(profile, text, p.stem)
-                    out.append({"chapter": p.stem, "drift": drift, "findings": items})
-                return self._json(200, {"schema": voice_module.SCHEMA,
-                                        "profile": profile, "chapters": out})
-
+                return self._get_voice(q)
             if jalur == "/api/timeline":
-                chapter_tl = str((q.get("chapter") or [""])[0]) or None
-                data_tl = _novel_raw(self.akar)
-                cfg_tl = publishing.merge(publishing.PROJECT_DEFAULTS, data_tl)
-                return self._json(200, timeline_module.analyse(self.akar, cfg_tl, chapter_tl))
-
+                return self._get_timeline(q)
             if jalur == "/api/scene":
-                chapter_name = str((q.get("chapter") or [""])[0]) or None
-                data_sc = _novel_raw(self.akar)
-                cfg_sc = publishing.merge(publishing.PROJECT_DEFAULTS, data_sc)
-                return self._json(200, scene.analyse(self.akar, cfg_sc, chapter_name))
-
+                return self._get_scene(q)
             if jalur == "/api/dialogue":
-                bab = str((q.get("chapter") or [""])[0]) or None
-                data_dlg = _novel_raw(self.akar)
-                cfg_dlg = publishing.merge(publishing.PROJECT_DEFAULTS, data_dlg)
-                return self._json(200, dialogue_module.analyse(self.akar, cfg_dlg, bab))
-
+                return self._get_dialogue(q)
             if jalur == "/api/arc":
-                data_arc = _novel_raw(self.akar)
-                cfg_arc = publishing.merge(publishing.PROJECT_DEFAULTS, data_arc)
-                return self._json(200, arcs_module.summary(arcs_module.analyse(self.akar, cfg_arc)))
-
+                return self._get_arc()
             if jalur == "/api/story":
-                data = _novel_raw(self.akar)
-                cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
-                return self._json(200, story.story_index(self.akar, cfg))
-
+                return self._get_story()
             if jalur == "/api/dashboard":
-                data = _novel_raw(self.akar)
-                cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
-                return self._json(200, dashboard_mod.build(self.akar, cfg))
-
+                return self._get_dashboard()
             if jalur == "/api/onboarding":
-                return self._json(200, _onboarding_payload(self.akar))
-
+                return self._get_onboarding()
             if jalur == "/api/notes":
-                return self._json(200, {"notes": _notes_for(self.akar)})
-
+                return self._get_notes()
             if jalur == "/api/analytics/presence":
-                return self._json(200, _presence(self.akar))
-
+                return self._get_presence()
             if jalur == "/api/check":
-                # Full check: notes now carry lines the panel can jump to, and
-                # they no longer block, so --ringkas would hide them entirely.
-                result = _jalankan(self.akar, ["check"])
-                result["rinci"] = _parse_check(result["keluaran"])
-                return self._json(200, result)
-
+                return self._get_check()
             if jalur == "/api/preview":
-                p = _check_read(self.akar, self._satu(q, "path"))
-                if p.stat().st_size > BATAS_BACA:
-                    raise GalatAPI(413, "terlalu_besar", varian="berkas")
-                data = _pratinjau(p.read_text(encoding="utf-8"))
-                data["path"] = p.relative_to(self.akar).as_posix()
-                return self._json(200, data)
-
+                return self._get_preview(q)
             if jalur == "/api/history":
-                p = _check_write(self.akar, self._satu(q, "path"))
-                version = self._satu(q, "versi")
-                if version:
-                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
-                        raise GalatAPI(400, "versi_tidak_valid")
-                    folder = _history_folder(self.akar, p).resolve()
-                    sumber = (folder / version).resolve()
-                    if not sumber.is_relative_to(folder) or not sumber.is_file():
-                        raise GalatAPI(404, "versi_tidak_ada")
-                    return self._json(200, {"versi": version,
-                                            "isi": sumber.read_text(encoding="utf-8")})
-                return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
-                                        "versi": _list_history(self.akar, p)})
-
+                return self._get_history(q)
             if jalur == "/api/settings":
-                konf = writer.konfigurasi(self.akar, include_project=False)
-                envs = _baca_env_server()
-                pangram = (os.environ.get("PANGRAM_API_KEY")
-                           or envs.get("PANGRAM_API_KEY") or "")
-                return self._json(200, {
-                    "llm": {"base_url": konf["base"], "model": konf["model"],
-                            "key_set": bool(konf["key"]),
-                            "di_server": "LLM_API_KEY" in envs},
-                    "pangram": {"key_set": bool(pangram)},
-                })
-
+                return self._get_settings()
             if jalur == "/api/pdf/engine":
-                mesin = publishing.pdf_engine()
-                return self._json(200, {"ada": bool(mesin), "mesin": mesin,
-                                        "perintah": _perintah_mesin_pdf()})
-
+                return self._get_pdf_engine()
             if jalur == "/api/projects":
-                return self._json(200, {
-                    "akar": str(self.akar),
-                    "proyek": [_project_info(p) for p in _list_projects(ctx["roots"])],
-                })
-
+                return self._get_projects()
             if jalur == "/api/jobs":
-                with JOBS_LOCK:
-                    jobs = [_ringkas_job(j, penuh=False) for j in JOBS.values()]
-                jobs.sort(key=lambda x: x["id"], reverse=True)
-                return self._json(200, {"jobs": jobs[:10]})
-
+                return self._get_jobs()
             if jalur.startswith("/api/jobs/"):
-                jid = jalur.rsplit("/", 1)[-1]
-                job = JOBS.get(jid)
-                if not job:
-                    raise GalatAPI(404, "job_tidak_ada", jid=jid)
-                return self._json(200, _ringkas_job(job, penuh=True))
+                return self._get_job(jalur)
 
             raise GalatAPI(404, "tidak_ada", varian="endpoint", jalur=jalur)
+
+        def _get_project(self):
+            return self._json(200, _project(self.akar))
+
+        def _get_bootstrap(self):
+            return self._json(200, _bootstrap(self.akar))
+
+        def _get_chapter(self, jalur):
+            cid, p = _chapter_path(self.akar, jalur.rsplit("/", 1)[-1])
+            content, hash_, mtime = publishing.read_file(p)
+            return self._json(200, {
+                "id": cid,
+                "title": _chapter_title(content or "", p),
+                "isi": content or "",
+                "hash": hash_,
+                "mtime": mtime,
+                "words": len((content or "").split()),
+                "scenes": _scenes_for(self.akar, cid)["scenes"],
+            })
+
+        def _get_bible(self):
+            return self._json(200, _bible_cards(self.akar))
+
+        def _get_tree(self):
+            return self._json(200, {"akar": str(self.akar), "pohon": _tree(self.akar)})
+
+        def _get_download(self, q):
+            p = _check_download(self.akar, self._satu(q, "path"))
+            lampiran = self._satu(q, "unduh") == "1"
+            disposisi = "attachment" if lampiran else "inline"
+            tipe = DOWNLOAD_MIME.get(p.suffix.lower(), "application/octet-stream")
+            return self._send(200, p.read_bytes(), tipe, {
+                "Content-Disposition": f'{disposisi}; filename="{p.name}"'})
+
+        def _get_file(self, q):
+            rel = self._satu(q, "path")
+            p = _check_read(self.akar, rel)
+            if p.suffix.lower() not in JENIS_TEKS:
+                raise GalatAPI(415, "biner", nama=p.name)
+            if p.stat().st_size > BATAS_BACA:
+                raise GalatAPI(413, "terlalu_besar", varian="berkas")
+            content, hash_, mtime = publishing.read_file(p)
+            self._json(200, {
+                "path": p.relative_to(self.akar).as_posix(),
+                "isi": content,
+                "hash": hash_,
+                "mtime": mtime,
+                "kata": len(content.split()),
+                "baris": content.count("\n") + (1 if content else 0),
+            })
+
+        def _get_context(self, q):
+            bab = self._satu(q, "bab")
+            if not bab.isdigit() or not (1 <= int(bab) <= 999):
+                raise GalatAPI(400, "bab_tidak_valid", varian="param")
+            maks = self._satu(q, "maks_kata", "1200")
+            if not maks.isdigit() or not (200 <= int(maks) <= 8000):
+                raise GalatAPI(400, "maks_tidak_valid")
+            return self._json(200, _jalankan(self.akar, ["context", bab, "--cetak", "--maks-kata", maks]))
+
+        def _get_retrieve(self, q):
+            chapter_rc = str((q.get("chapter") or [""])[0]) or None
+            if not chapter_rc or not chapter_rc.isdigit():
+                raise GalatAPI(400, "bab_tidak_valid", varian="param")
+            budget = str((q.get("budget") or [""])[0]) or str(context_module.DEFAULT_BUDGET)
+            if not budget.isdigit():
+                raise GalatAPI(400, "anggaran_tidak_valid")
+            data_rc = _novel_raw(self.akar)
+            cfg_rc = publishing.merge(publishing.PROJECT_DEFAULTS, data_rc)
+            return self._json(200, context_module.build(
+                self.akar, cfg_rc, "bab-%02d" % int(chapter_rc), int(budget)))
+
+        def _get_emotion(self):
+            data_em = _novel_raw(self.akar)
+            cfg_em = publishing.merge(publishing.PROJECT_DEFAULTS, data_em)
+            return self._json(200, emotion_module.analyse(self.akar, cfg_em))
+
+        def _get_voice(self, q):
+            chapter_vc = str((q.get("chapter") or [""])[0]) or None
+            profile = voice_module.load_profile(self.akar)
+            if not profile:
+                return self._json(200, {"schema": voice_module.SCHEMA,
+                                        "profile": None, "chapters": []})
+            data_vc = _novel_raw(self.akar)
+            cfg_vc = publishing.merge(publishing.PROJECT_DEFAULTS, data_vc)
+            folder = self.akar / cfg_vc.get("chapters", "chapters")
+            paths = sorted(folder.glob("bab-*.md")) if folder.is_dir() else []
+            if chapter_vc:
+                paths = [p for p in paths if p.stem == chapter_vc]
+            out = []
+            for p in paths:
+                try:
+                    text = p.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                drift, items = voice_module.compare(profile, text, p.stem)
+                out.append({"chapter": p.stem, "drift": drift, "findings": items})
+            return self._json(200, {"schema": voice_module.SCHEMA,
+                                    "profile": profile, "chapters": out})
+
+        def _get_timeline(self, q):
+            chapter_tl = str((q.get("chapter") or [""])[0]) or None
+            data_tl = _novel_raw(self.akar)
+            cfg_tl = publishing.merge(publishing.PROJECT_DEFAULTS, data_tl)
+            return self._json(200, timeline_module.analyse(self.akar, cfg_tl, chapter_tl))
+
+        def _get_scene(self, q):
+            chapter_name = str((q.get("chapter") or [""])[0]) or None
+            data_sc = _novel_raw(self.akar)
+            cfg_sc = publishing.merge(publishing.PROJECT_DEFAULTS, data_sc)
+            return self._json(200, scene.analyse(self.akar, cfg_sc, chapter_name))
+
+        def _get_dialogue(self, q):
+            bab = str((q.get("chapter") or [""])[0]) or None
+            data_dlg = _novel_raw(self.akar)
+            cfg_dlg = publishing.merge(publishing.PROJECT_DEFAULTS, data_dlg)
+            return self._json(200, dialogue_module.analyse(self.akar, cfg_dlg, bab))
+
+        def _get_arc(self):
+            data_arc = _novel_raw(self.akar)
+            cfg_arc = publishing.merge(publishing.PROJECT_DEFAULTS, data_arc)
+            return self._json(200, arcs_module.summary(arcs_module.analyse(self.akar, cfg_arc)))
+
+        def _get_story(self):
+            data = _novel_raw(self.akar)
+            cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
+            return self._json(200, story.story_index(self.akar, cfg))
+
+        def _get_dashboard(self):
+            data = _novel_raw(self.akar)
+            cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
+            return self._json(200, dashboard_mod.build(self.akar, cfg))
+
+        def _get_onboarding(self):
+            return self._json(200, _onboarding_payload(self.akar))
+
+        def _get_notes(self):
+            return self._json(200, {"notes": _notes_for(self.akar)})
+
+        def _get_presence(self):
+            return self._json(200, _presence(self.akar))
+
+        def _get_check(self):
+            # Full check: notes now carry lines the panel can jump to, and
+            # they no longer block, so --ringkas would hide them entirely.
+            result = _jalankan(self.akar, ["check"])
+            result["rinci"] = _parse_check(result["keluaran"])
+            return self._json(200, result)
+
+        def _get_preview(self, q):
+            p = _check_read(self.akar, self._satu(q, "path"))
+            if p.stat().st_size > BATAS_BACA:
+                raise GalatAPI(413, "terlalu_besar", varian="berkas")
+            data = _pratinjau(p.read_text(encoding="utf-8"))
+            data["path"] = p.relative_to(self.akar).as_posix()
+            return self._json(200, data)
+
+        def _get_history(self, q):
+            p = _check_write(self.akar, self._satu(q, "path"))
+            version = self._satu(q, "versi")
+            if version:
+                if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
+                    raise GalatAPI(400, "versi_tidak_valid")
+                folder = _history_folder(self.akar, p).resolve()
+                sumber = (folder / version).resolve()
+                if not sumber.is_relative_to(folder) or not sumber.is_file():
+                    raise GalatAPI(404, "versi_tidak_ada")
+                return self._json(200, {"versi": version,
+                                        "isi": sumber.read_text(encoding="utf-8")})
+            return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
+                                    "versi": _list_history(self.akar, p)})
+
+        def _get_settings(self):
+            konf = writer.konfigurasi(self.akar, include_project=False)
+            envs = _baca_env_server()
+            pangram = (os.environ.get("PANGRAM_API_KEY")
+                       or envs.get("PANGRAM_API_KEY") or "")
+            return self._json(200, {
+                "llm": {"base_url": konf["base"], "model": konf["model"],
+                        "key_set": bool(konf["key"]),
+                        "di_server": "LLM_API_KEY" in envs},
+                "pangram": {"key_set": bool(pangram)},
+            })
+
+        def _get_pdf_engine(self):
+            mesin = publishing.pdf_engine()
+            return self._json(200, {"ada": bool(mesin), "mesin": mesin,
+                                    "perintah": _perintah_mesin_pdf()})
+
+        def _get_projects(self):
+            return self._json(200, {
+                "akar": str(self.akar),
+                "proyek": [_project_info(p) for p in _list_projects(ctx["roots"])],
+            })
+
+        def _get_jobs(self):
+            with JOBS_LOCK:
+                jobs = [_ringkas_job(j, penuh=False) for j in JOBS.values()]
+            jobs.sort(key=lambda x: x["id"], reverse=True)
+            return self._json(200, {"jobs": jobs[:10]})
+
+        def _get_job(self, jalur):
+            jid = jalur.rsplit("/", 1)[-1]
+            job = JOBS.get(jid)
+            if not job:
+                raise GalatAPI(404, "job_tidak_ada", jid=jid)
+            return self._json(200, _ringkas_job(job, penuh=True))
 
         # ------------------------------------------------------------ writes
         def do_PUT(self):
@@ -2644,337 +2701,390 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 self._check_origin()
                 jalur = urlparse(self.path).path
                 if jalur == "/api/chapters":
-                    data = self._badan()
-                    nomor = max([c["number"] for c in _chapters(self.akar)] or [0]) + 1
-                    if nomor > 999:
-                        raise GalatAPI(400, "bab_penuh")
-                    cid = "bab-%02d" % nomor
-                    p = self.akar / "chapters" / (cid + ".md")
-                    with _write_lock(self.akar):
-                        if p.exists():
-                            raise GalatAPI(409, "bab_ada", cid=cid)
-                        content = "# Bab %d\n\n" % nomor
-                        publishing.write_atomic(p, content)
-                    return self._json(201, {"id": cid, "title": _chapter_title(content, p),
-                                          "isi": content, "words": len(content.split())})
+                    return self._post_chapters()
                 if jalur == "/api/onboarding":
-                    data = self._badan()
-                    with _write_lock(self.akar):
-                        state = _onboarding_apply(self.akar, data)
-                    return self._json(200, state)
+                    return self._post_onboarding()
                 if jalur == "/api/snapshots":
-                    data = self._badan()
-                    cid, p = _chapter_path(self.akar, data.get("chapter"), must_exist=True)
-                    with _write_lock(self.akar):
-                        content = data.get("text")
-                        if not isinstance(content, str):
-                            content = p.read_text(encoding="utf-8")
-                        name = _snapshot_save(self.akar, cid, content)
-                    return self._json(201, {"name": name, "snapshots": _snapshot_list(self.akar)})
+                    return self._post_snapshots()
                 if jalur == "/api/codex/import":
-                    # Server-side derivation only: never trust client entries,
-                    # and never overwrite manual codex without `replace`.
-                    data = self._badan()
-                    with _write_lock(self.akar):
-                        old_data = _novel_raw(self.akar)
-                        derived = _bible_codex(self.akar)
-                        if not derived:
-                            raise GalatAPI(404, "bible_kosong")
-                        if (_normalise_codex(old_data.get("codex") or [])
-                                and data.get("replace") is not True):
-                            return self._json(409, {"error": {
-                                "kode": "codex_ada",
-                                "pesan": messages.t("ui.codex.ada")}})
-                        updates = {"codex": derived}
-                        voice = _bible_voice(self.akar, old_data)
-                        if data.get("voice", True) and voice and not str(
-                                old_data.get("voice_guide") or "").strip():
-                            updates["voice_guide"] = voice
-                        _write_novel(self.akar, updates)
-                    return self._json(200, _bootstrap(self.akar))
+                    return self._post_codex_import()
                 if jalur == "/api/snapshots/restore":
-                    data = self._badan()
-                    name = str(data.get("name") or "")
-                    sumber_mode = str(data.get("source") or "ui")
-                    if sumber_mode == "legacy":
-                        cid = _chapter_id(data.get("chapter") or "")
-                        sumber = _legacy_snapshot_path(self.akar, cid, name)
-                    elif sumber_mode == "ui":
-                        m = SNAPSHOT_RE.match(name)
-                        if not m:
-                            raise GalatAPI(400, "snapshot_tidak_valid", varian="nama")
-                        folder = _snapshot_dir(self.akar).resolve()
-                        sumber = (folder / name).resolve()
-                        if not sumber.is_relative_to(folder) or not sumber.is_file():
-                            raise GalatAPI(404, "snapshot_tidak_ada")
-                        cid = m.group(1)
-                    else:
-                        raise GalatAPI(400, "snapshot_tidak_valid", varian="source")
-                    cid, p = _chapter_path(self.akar, cid, must_exist=True)
-                    with _write_lock(self.akar):
-                        lama, hash_lama, _ = publishing.read_file(p)
-                        if data.get("if_match") not in (None, "") and str(data["if_match"]) != hash_lama:
-                            return self._json(409, {"error": {"kode": "konflik",
-                                "pesan": messages.t("ui.konflik.bab")}})
-                        if lama is not None and lama != sumber.read_text(encoding="utf-8"):
-                            _snapshot_save(self.akar, cid, lama)
-                        content = sumber.read_text(encoding="utf-8")
-                        publishing.write_atomic(p, content)
-                        _, hash_baru, mtime = publishing.read_file(p)
-                    return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
-                                            "isi": content, "words": len(content.split())})
+                    return self._post_snapshots_restore()
                 if jalur == "/api/ai/transform":
-                    data = self._badan()
-                    # Configuration first, then the notice: answering "accept the
-                    # notice" only to then hear "no key" is two refusals for one fix.
-                    if not writer.konfigurasi(self.akar, include_project=False)["key"]:
-                        raise GalatAPI(400, "kunci_llm")
-                    # M4.4: the first call in a project is refused until the client
-                    # has recorded that the managed relay reads prompt plaintext.
-                    # Recorded in `.ncw/workspace.json` so it travels with the book.
-                    if not _workspace_raw(self.akar).get("ai_disclosure"):
-                        raise GalatAPI(400, "disclosure_ai")
-                    chat, konf, codex_ctx = _ai_chat(self.akar, data)
-                    def aliran():
-                        yield {"event": "codex_context", "type": "codex_context",
-                               "entries": codex_ctx}
-                        yield {"type": "start"}
-                        try:
-                            for potongan in writer.stream_chat(chat, konf):
-                                yield {"type": "token", "text": potongan}
-                            yield {"type": "done"}
-                        except RuntimeError as e:
-                            yield {"type": "error", "message": str(e)}
-                    return self._sse(aliran())
+                    return self._post_ai_transform()
                 if jalur == "/api/publish":
-                    with _write_lock_execution(self.akar):
-                        result = _publish(self.akar, self._badan())
-                    return self._json(200, result)
+                    return self._post_publish()
                 if jalur == "/api/detect":
-                    return self._json(200, _detect(self.akar, self._badan()))
+                    return self._post_detect()
                 if jalur == "/api/continuity/estimate":
-                    return self._json(200, _continuity_estimate(self.akar, self._badan()))
+                    return self._post_continuity_estimate()
                 if jalur == "/api/continuity/check":
-                    return self._json(200, _continuity_check(self.akar, self._badan()))
+                    return self._post_continuity_check()
                 if jalur == "/api/refactor/preview":
-                    return self._json(200, _refactor_preview(self.akar, self._badan()))
+                    return self._post_refactor_preview()
                 if jalur == "/api/refactor/apply":
-                    return self._json(200, _refactor_apply(self.akar, self._badan()))
+                    return self._post_refactor_apply()
                 if jalur == "/api/open":
-                    data = self._badan()
-                    tujuan = str(data.get("path") or "").strip()
-                    if not tujuan:
-                        raise GalatAPI(400, "path_kosong", varian="field")
-                    p = Path(tujuan).resolve()
-                    if p not in _list_projects(ctx["roots"]):
-                        raise GalatAPI(403, "di_luar_izin")
-                    ctx["akar"] = p
-                    return self._json(200, {"akar": str(p), "proyek": _project(p)})
-
+                    return self._post_open()
                 if jalur == "/api/run":
-                    data = self._badan()
-                    cmd = str(data.get("cmd") or "")
-                    if not cmd:
-                        raise GalatAPI(400, "perintah_kosong")
-                    args = _validasi_argumen(cmd, data.get("args") or [])
-                    job = _start_job(self.akar, cmd, args)
-                    return self._json(202, {"id": job["id"], "status": job["status"]})
-
+                    return self._post_run()
                 if jalur.startswith("/api/jobs/") and jalur.endswith("/cancel"):
-                    jid = jalur.split("/")[3]
-                    job = JOBS.get(jid)
-                    if not job:
-                        raise GalatAPI(404, "job_tidak_ada", jid=jid)
-                    job["diminta_batal"] = True
-                    # Send a quick signal to the process group so cancellation
-                    # does not depend on output. The supervisor in _jalankan_job
-                    # still leads SIGTERM -> grace -> SIGKILL and reaping.
-                    proses = job.get("_proses")
-                    if proses is not None:
-                        try:
-                            _sinyal_grup(proses, signal.SIGTERM)
-                        except OSError:
-                            pass
-                    elif job.get("pid"):
-                        # Fallback: signal the PID without killing the server itself.
-                        pid = job["pid"]
-                        if pid and pid != os.getpid():
-                            try:
-                                os.kill(pid, signal.SIGTERM)
-                            except OSError:
-                                pass
-                    return self._json(200, {"id": jid, "status": job["status"],
-                                            "diminta_batal": True})
-
+                    return self._post_jobs_cancel(jalur)
                 if jalur == "/api/settings/llm":
-                    data = self._badan()
-                    value = _baca_env_server()
-                    base = str(data.get("base_url") or "").strip().rstrip("/")
-                    model = str(data.get("model") or "").strip()
-                    key = str(data.get("api_key") or "").strip()
-                    if base and not re.match(r"^https?://[A-Za-z0-9_.:\-/]+$", base):
-                        raise GalatAPI(400, "base_tidak_valid")
-                    if model and not re.fullmatch(r"[A-Za-z0-9._:/-]{1,80}", model):
-                        raise GalatAPI(400, "model_tidak_valid")
-                    if key and len(key) < 8:
-                        raise GalatAPI(400, "kunci_terlalu_pendek")
-                    if base:
-                        value["LLM_BASE_URL"] = base
-                    if model:
-                        value["LLM_MODEL"] = model
-                    if key:
-                        value["LLM_API_KEY"] = key
-                    if data.get("hapus_key"):
-                        value.pop("LLM_API_KEY", None)
-                    _save_server_env(value)
-                    return self._json(200, {"ok": True,
-                                            "key_set": bool(value.get("LLM_API_KEY")),
-                                            "base_url": value.get("LLM_BASE_URL", writer.BASE_BAWAAN),
-                                            "model": value.get("LLM_MODEL", writer.MODEL_BAWAAN)})
-
+                    return self._post_settings_llm()
                 if jalur == "/api/settings/test":
-                    konf = writer.konfigurasi(self.akar, include_project=False)
-                    if not konf["key"]:
-                        raise GalatAPI(400, "kunci_kosong")
-                    try:
-                        model = writer.list_models(konf)
-                    except Exception as e:  # network/HTTP: report it, no 500
-                        message = writer._sensor(str(e)[:700], konf)
-                        return self._json(200, {"ok": False, "pesan": message,
-                                                "base_url": konf["base"]})
-                    return self._json(200, {"ok": True, "jumlah": len(model),
-                                            "contoh": model[:5], "base_url": konf["base"],
-                                            "catatan": "" if model else
-                                            messages.t("ui.model.tanpa_daftar")})
-
+                    return self._post_settings_test()
                 if jalur == "/api/promote":
-                    data = self._badan()
-                    bab = str(data.get("bab") or "").strip()
-                    if not bab.isdigit() or not (1 <= int(bab) <= 999):
-                        raise GalatAPI(400, "bab_tidak_valid", varian="nomor")
-                    chapter_number = int(bab)
-                    draft = self.akar / "drafts" / f"bab-{chapter_number:02d}.md"
-                    if not draft.exists():
-                        raise GalatAPI(404, "draf_tidak_ada", nomor=chapter_number)
-                    target = self.akar / "chapters" / f"bab-{chapter_number:02d}.md"
-                    with _write_lock_execution(self.akar):
-                        lama, hash_lama, _ = publishing.read_file(target)
-                        if str(data.get("if_match") or "") != hash_lama:
-                            return self._json(409, {
-                                "error": {"kode": "konflik",
-                                          "pesan": messages.t("ui.konflik.bab")},
-                                "sekarang": {"isi": lama or "", "hash": hash_lama},
-                            })
-
-                        if_match_draft = str(data.get("if_match_draf") or "").strip()
-                        paksa = bool(data.get("paksa"))
-                        try:
-                            cfg = novel.load(str(self.akar))
-                            check = novel.check_draft(cfg, draft, chapter_number=chapter_number)
-                        except (RuntimeError, SystemExit) as e:
-                            raise GalatAPI(422, "draf_tidak_terbaca", message=str(e)) from e
-
-                        if if_match_draft and if_match_draft != check["hash"]:
-                            return self._json(409, {
-                                "error": {"kode": "draf_berubah",
-                                          "pesan": messages.t("ui.konflik.draf_dimuat")},
-                                "sekarang": {"isi": check["isi"], "hash": check["hash"]},
-                            })
-
-                        tinjau = list(check["tinjau"])
-                        if check["dialog_pendek"]:
-                            tinjau.append("dialog pendek (bukan kegagalan)")
-                        ringkasan_validasi = {
-                            "ok": check["ok"],
-                            "masalah": check["masalah"],
-                            "tinjau": tinjau,
-                        }
-
-                        if not check["ok"] and not paksa:
-                            contoh = "; ".join(check["masalah"][:3])
-                            return self._json(422, {
-                                "error": {
-                                    "kode": "validasi_gagal",
-                                    "pesan": (f"Draf memiliki {len(check['masalah'])} masalah check "
-                                              f"({contoh}). Perbaiki draf sebelum promote."),
-                                },
-                                "validasi": ringkasan_validasi,
-                            })
-
-                        _, hash_draf_kini, _ = publishing.read_file(draft)
-                        if hash_draf_kini != check["hash"]:
-                            return self._json(409, {
-                                "error": {"kode": "draf_berubah",
-                                          "pesan": messages.t("ui.konflik.draf_validasi")},
-                            })
-
-                        content = check["isi"]
-                        # The snapshot runs INSIDE the same lock; because the
-                        # project lock is reentrant per thread, the snapshot ->
-                        # CLI -> _jalankan call does not deadlock.
-                        snap = _wajib_snapshot(self.akar, "sebelum-promote")
-
-                        _, hash_draf_akhir, _ = publishing.read_file(draft)
-                        if hash_draf_akhir != check["hash"]:
-                            return self._json(409, {
-                                "error": {"kode": "draf_berubah",
-                                          "pesan": messages.t("ui.konflik.draf_pasca_validasi")},
-                            })
-                        _, hash_target_akhir, _ = publishing.read_file(target)
-                        if hash_target_akhir != hash_lama:
-                            return self._json(409, {
-                                "error": {"kode": "konflik",
-                                          "pesan": messages.t("ui.konflik.bab_promote")},
-                            })
-
-                        if lama is not None and lama != content:
-                            _save_history(self.akar, target, lama)
-                        publishing.write_atomic(target, content)
-                        _, hash_baru, mtime = publishing.read_file(target)
-                        return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
-                                                "hash": hash_baru, "mtime": mtime,
-                                                "kata": check["kata"],
-                                                "snapshot": snap["keluaran"],
-                                                "validasi": ringkasan_validasi})
-
+                    return self._post_promote()
                 if jalur == "/api/snapshot":
-                    label = str(self._badan().get("label") or "").strip()
-                    if label and not re.fullmatch(r"[A-Za-z0-9 _-]{1,40}", label):
-                        raise GalatAPI(400, "label_tidak_valid")
-                    return self._json(200, _wajib_snapshot(self.akar, label or None))
+                    return self._post_snapshot()
                 if jalur == "/api/history/restore":
-                    data = self._badan()
-                    p = _check_write(self.akar, str(data.get("path") or ""))
-                    version = str(data.get("versi") or "")
-                    if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
-                        raise GalatAPI(400, "versi_tidak_valid")
-                    folder = _history_folder(self.akar, p).resolve()
-                    sumber = (folder / version).resolve()
-                    if not sumber.is_relative_to(folder) or not sumber.is_file():
-                        raise GalatAPI(404, "versi_tidak_ada")
-                    with _write_lock_execution(self.akar):
-                        lama, hash_lama, _ = publishing.read_file(p)
-                        if str(data.get("if_match") or "") != hash_lama:
-                            return self._json(409, {
-                                "error": {"kode": "konflik", "pesan": messages.t("ui.konflik.berkas")},
-                                "sekarang": {"isi": lama or "", "hash": hash_lama},
-                            })
-                        content = sumber.read_text(encoding="utf-8")
-                        snap = _wajib_snapshot(self.akar, "sebelum-restore")
-                        if lama is not None and lama != content:
-                            _save_history(self.akar, p, lama)
-                        publishing.write_atomic(p, content)
-                        _, hash_baru, mtime = publishing.read_file(p)
-                        return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
-                                                "hash": hash_baru, "mtime": mtime,
-                                                "kata": len(content.split()),
-                                                "snapshot": snap["keluaran"]})
+                    return self._post_history_restore()
                 raise GalatAPI(404, "tidak_ada", varian="endpoint", jalur=jalur)
             except GalatAPI as e:
                 self._galat(e)
             except Exception as e:
                 self._internal(e)
 
+        def _post_chapters(self):
+            data = self._badan()
+            nomor = max([c["number"] for c in _chapters(self.akar)] or [0]) + 1
+            if nomor > 999:
+                raise GalatAPI(400, "bab_penuh")
+            cid = "bab-%02d" % nomor
+            p = self.akar / "chapters" / (cid + ".md")
+            with _write_lock(self.akar):
+                if p.exists():
+                    raise GalatAPI(409, "bab_ada", cid=cid)
+                content = "# Bab %d\n\n" % nomor
+                publishing.write_atomic(p, content)
+            return self._json(201, {"id": cid, "title": _chapter_title(content, p),
+                                  "isi": content, "words": len(content.split())})
+
+        def _post_onboarding(self):
+            data = self._badan()
+            with _write_lock(self.akar):
+                state = _onboarding_apply(self.akar, data)
+            return self._json(200, state)
+
+        def _post_snapshots(self):
+            data = self._badan()
+            cid, p = _chapter_path(self.akar, data.get("chapter"), must_exist=True)
+            with _write_lock(self.akar):
+                content = data.get("text")
+                if not isinstance(content, str):
+                    content = p.read_text(encoding="utf-8")
+                name = _snapshot_save(self.akar, cid, content)
+            return self._json(201, {"name": name, "snapshots": _snapshot_list(self.akar)})
+
+        def _post_codex_import(self):
+            # Server-side derivation only: never trust client entries,
+            # and never overwrite manual codex without `replace`.
+            data = self._badan()
+            with _write_lock(self.akar):
+                old_data = _novel_raw(self.akar)
+                derived = _bible_codex(self.akar)
+                if not derived:
+                    raise GalatAPI(404, "bible_kosong")
+                if (_normalise_codex(old_data.get("codex") or [])
+                        and data.get("replace") is not True):
+                    return self._json(409, {"error": {
+                        "kode": "codex_ada",
+                        "pesan": messages.t("ui.codex.ada")}})
+                updates = {"codex": derived}
+                voice = _bible_voice(self.akar, old_data)
+                if data.get("voice", True) and voice and not str(
+                        old_data.get("voice_guide") or "").strip():
+                    updates["voice_guide"] = voice
+                _write_novel(self.akar, updates)
+            return self._json(200, _bootstrap(self.akar))
+
+        def _post_snapshots_restore(self):
+            data = self._badan()
+            name = str(data.get("name") or "")
+            sumber_mode = str(data.get("source") or "ui")
+            if sumber_mode == "legacy":
+                cid = _chapter_id(data.get("chapter") or "")
+                sumber = _legacy_snapshot_path(self.akar, cid, name)
+            elif sumber_mode == "ui":
+                m = SNAPSHOT_RE.match(name)
+                if not m:
+                    raise GalatAPI(400, "snapshot_tidak_valid", varian="nama")
+                folder = _snapshot_dir(self.akar).resolve()
+                sumber = (folder / name).resolve()
+                if not sumber.is_relative_to(folder) or not sumber.is_file():
+                    raise GalatAPI(404, "snapshot_tidak_ada")
+                cid = m.group(1)
+            else:
+                raise GalatAPI(400, "snapshot_tidak_valid", varian="source")
+            cid, p = _chapter_path(self.akar, cid, must_exist=True)
+            with _write_lock(self.akar):
+                lama, hash_lama, _ = publishing.read_file(p)
+                if data.get("if_match") not in (None, "") and str(data["if_match"]) != hash_lama:
+                    return self._json(409, {"error": {"kode": "konflik",
+                        "pesan": messages.t("ui.konflik.bab")}})
+                if lama is not None and lama != sumber.read_text(encoding="utf-8"):
+                    _snapshot_save(self.akar, cid, lama)
+                content = sumber.read_text(encoding="utf-8")
+                publishing.write_atomic(p, content)
+                _, hash_baru, mtime = publishing.read_file(p)
+            return self._json(200, {"id": cid, "hash": hash_baru, "mtime": mtime,
+                                    "isi": content, "words": len(content.split())})
+
+        def _post_ai_transform(self):
+            data = self._badan()
+            # Configuration first, then the notice: answering "accept the
+            # notice" only to then hear "no key" is two refusals for one fix.
+            if not writer.konfigurasi(self.akar, include_project=False)["key"]:
+                raise GalatAPI(400, "kunci_llm")
+            # M4.4: the first call in a project is refused until the client
+            # has recorded that the managed relay reads prompt plaintext.
+            # Recorded in `.ncw/workspace.json` so it travels with the book.
+            if not _workspace_raw(self.akar).get("ai_disclosure"):
+                raise GalatAPI(400, "disclosure_ai")
+            chat, konf, codex_ctx = _ai_chat(self.akar, data)
+            def aliran():
+                yield {"event": "codex_context", "type": "codex_context",
+                       "entries": codex_ctx}
+                yield {"type": "start"}
+                try:
+                    for potongan in writer.stream_chat(chat, konf):
+                        yield {"type": "token", "text": potongan}
+                    yield {"type": "done"}
+                except RuntimeError as e:
+                    yield {"type": "error", "message": str(e)}
+            return self._sse(aliran())
+
+        def _post_publish(self):
+            with _write_lock_execution(self.akar):
+                result = _publish(self.akar, self._badan())
+            return self._json(200, result)
+
+        def _post_detect(self):
+            return self._json(200, _detect(self.akar, self._badan()))
+
+        def _post_continuity_estimate(self):
+            return self._json(200, _continuity_estimate(self.akar, self._badan()))
+
+        def _post_continuity_check(self):
+            return self._json(200, _continuity_check(self.akar, self._badan()))
+
+        def _post_refactor_preview(self):
+            return self._json(200, _refactor_preview(self.akar, self._badan()))
+
+        def _post_refactor_apply(self):
+            return self._json(200, _refactor_apply(self.akar, self._badan()))
+
+        def _post_open(self):
+            data = self._badan()
+            tujuan = str(data.get("path") or "").strip()
+            if not tujuan:
+                raise GalatAPI(400, "path_kosong", varian="field")
+            p = Path(tujuan).resolve()
+            if p not in _list_projects(ctx["roots"]):
+                raise GalatAPI(403, "di_luar_izin")
+            ctx["akar"] = p
+            return self._json(200, {"akar": str(p), "proyek": _project(p)})
+
+        def _post_run(self):
+            data = self._badan()
+            cmd = str(data.get("cmd") or "")
+            if not cmd:
+                raise GalatAPI(400, "perintah_kosong")
+            args = _validasi_argumen(cmd, data.get("args") or [])
+            job = _start_job(self.akar, cmd, args)
+            return self._json(202, {"id": job["id"], "status": job["status"]})
+
+        def _post_jobs_cancel(self, jalur):
+            jid = jalur.split("/")[3]
+            job = JOBS.get(jid)
+            if not job:
+                raise GalatAPI(404, "job_tidak_ada", jid=jid)
+            job["diminta_batal"] = True
+            # Send a quick signal to the process group so cancellation
+            # does not depend on output. The supervisor in _jalankan_job
+            # still leads SIGTERM -> grace -> SIGKILL and reaping.
+            proses = job.get("_proses")
+            if proses is not None:
+                try:
+                    _sinyal_grup(proses, signal.SIGTERM)
+                except OSError:
+                    pass
+            elif job.get("pid"):
+                # Fallback: signal the PID without killing the server itself.
+                pid = job["pid"]
+                if pid and pid != os.getpid():
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except OSError:
+                        pass
+            return self._json(200, {"id": jid, "status": job["status"],
+                                    "diminta_batal": True})
+
+        def _post_settings_llm(self):
+            data = self._badan()
+            value = _baca_env_server()
+            base = str(data.get("base_url") or "").strip().rstrip("/")
+            model = str(data.get("model") or "").strip()
+            key = str(data.get("api_key") or "").strip()
+            if base and not re.match(r"^https?://[A-Za-z0-9_.:\-/]+$", base):
+                raise GalatAPI(400, "base_tidak_valid")
+            if model and not re.fullmatch(r"[A-Za-z0-9._:/-]{1,80}", model):
+                raise GalatAPI(400, "model_tidak_valid")
+            if key and len(key) < 8:
+                raise GalatAPI(400, "kunci_terlalu_pendek")
+            if base:
+                value["LLM_BASE_URL"] = base
+            if model:
+                value["LLM_MODEL"] = model
+            if key:
+                value["LLM_API_KEY"] = key
+            if data.get("hapus_key"):
+                value.pop("LLM_API_KEY", None)
+            _save_server_env(value)
+            return self._json(200, {"ok": True,
+                                    "key_set": bool(value.get("LLM_API_KEY")),
+                                    "base_url": value.get("LLM_BASE_URL", writer.BASE_BAWAAN),
+                                    "model": value.get("LLM_MODEL", writer.MODEL_BAWAAN)})
+
+        def _post_settings_test(self):
+            konf = writer.konfigurasi(self.akar, include_project=False)
+            if not konf["key"]:
+                raise GalatAPI(400, "kunci_kosong")
+            try:
+                model = writer.list_models(konf)
+            except Exception as e:  # network/HTTP: report it, no 500
+                message = writer._sensor(str(e)[:700], konf)
+                return self._json(200, {"ok": False, "pesan": message,
+                                        "base_url": konf["base"]})
+            return self._json(200, {"ok": True, "jumlah": len(model),
+                                    "contoh": model[:5], "base_url": konf["base"],
+                                    "catatan": "" if model else
+                                    messages.t("ui.model.tanpa_daftar")})
+
+        def _post_promote(self):
+            data = self._badan()
+            bab = str(data.get("bab") or "").strip()
+            if not bab.isdigit() or not (1 <= int(bab) <= 999):
+                raise GalatAPI(400, "bab_tidak_valid", varian="nomor")
+            chapter_number = int(bab)
+            draft = self.akar / "drafts" / f"bab-{chapter_number:02d}.md"
+            if not draft.exists():
+                raise GalatAPI(404, "draf_tidak_ada", nomor=chapter_number)
+            target = self.akar / "chapters" / f"bab-{chapter_number:02d}.md"
+            with _write_lock_execution(self.akar):
+                lama, hash_lama, _ = publishing.read_file(target)
+                if str(data.get("if_match") or "") != hash_lama:
+                    return self._json(409, {
+                        "error": {"kode": "konflik",
+                                  "pesan": messages.t("ui.konflik.bab")},
+                        "sekarang": {"isi": lama or "", "hash": hash_lama},
+                    })
+
+                if_match_draft = str(data.get("if_match_draf") or "").strip()
+                paksa = bool(data.get("paksa"))
+                try:
+                    cfg = novel.load(str(self.akar))
+                    check = novel.check_draft(cfg, draft, chapter_number=chapter_number)
+                except (RuntimeError, SystemExit) as e:
+                    raise GalatAPI(422, "draf_tidak_terbaca", message=str(e)) from e
+
+                if if_match_draft and if_match_draft != check["hash"]:
+                    return self._json(409, {
+                        "error": {"kode": "draf_berubah",
+                                  "pesan": messages.t("ui.konflik.draf_dimuat")},
+                        "sekarang": {"isi": check["isi"], "hash": check["hash"]},
+                    })
+
+                tinjau = list(check["tinjau"])
+                if check["dialog_pendek"]:
+                    tinjau.append("dialog pendek (bukan kegagalan)")
+                ringkasan_validasi = {
+                    "ok": check["ok"],
+                    "masalah": check["masalah"],
+                    "tinjau": tinjau,
+                }
+
+                if not check["ok"] and not paksa:
+                    contoh = "; ".join(check["masalah"][:3])
+                    return self._json(422, {
+                        "error": {
+                            "kode": "validasi_gagal",
+                            "pesan": (f"Draf memiliki {len(check['masalah'])} masalah check "
+                                      f"({contoh}). Perbaiki draf sebelum promote."),
+                        },
+                        "validasi": ringkasan_validasi,
+                    })
+
+                _, hash_draf_kini, _ = publishing.read_file(draft)
+                if hash_draf_kini != check["hash"]:
+                    return self._json(409, {
+                        "error": {"kode": "draf_berubah",
+                                  "pesan": messages.t("ui.konflik.draf_validasi")},
+                    })
+
+                content = check["isi"]
+                # The snapshot runs INSIDE the same lock; because the
+                # project lock is reentrant per thread, the snapshot ->
+                # CLI -> _jalankan call does not deadlock.
+                snap = _wajib_snapshot(self.akar, "sebelum-promote")
+
+                _, hash_draf_akhir, _ = publishing.read_file(draft)
+                if hash_draf_akhir != check["hash"]:
+                    return self._json(409, {
+                        "error": {"kode": "draf_berubah",
+                                  "pesan": messages.t("ui.konflik.draf_pasca_validasi")},
+                    })
+                _, hash_target_akhir, _ = publishing.read_file(target)
+                if hash_target_akhir != hash_lama:
+                    return self._json(409, {
+                        "error": {"kode": "konflik",
+                                  "pesan": messages.t("ui.konflik.bab_promote")},
+                    })
+
+                if lama is not None and lama != content:
+                    _save_history(self.akar, target, lama)
+                publishing.write_atomic(target, content)
+                _, hash_baru, mtime = publishing.read_file(target)
+                return self._json(200, {"path": target.relative_to(self.akar).as_posix(),
+                                        "hash": hash_baru, "mtime": mtime,
+                                        "kata": check["kata"],
+                                        "snapshot": snap["keluaran"],
+                                        "validasi": ringkasan_validasi})
+
+        def _post_snapshot(self):
+            label = str(self._badan().get("label") or "").strip()
+            if label and not re.fullmatch(r"[A-Za-z0-9 _-]{1,40}", label):
+                raise GalatAPI(400, "label_tidak_valid")
+            return self._json(200, _wajib_snapshot(self.akar, label or None))
+
+        def _post_history_restore(self):
+            data = self._badan()
+            p = _check_write(self.akar, str(data.get("path") or ""))
+            version = str(data.get("versi") or "")
+            if not re.fullmatch(r"[A-Za-z0-9._-]+\.md", version):
+                raise GalatAPI(400, "versi_tidak_valid")
+            folder = _history_folder(self.akar, p).resolve()
+            sumber = (folder / version).resolve()
+            if not sumber.is_relative_to(folder) or not sumber.is_file():
+                raise GalatAPI(404, "versi_tidak_ada")
+            with _write_lock_execution(self.akar):
+                lama, hash_lama, _ = publishing.read_file(p)
+                if str(data.get("if_match") or "") != hash_lama:
+                    return self._json(409, {
+                        "error": {"kode": "konflik", "pesan": messages.t("ui.konflik.berkas")},
+                        "sekarang": {"isi": lama or "", "hash": hash_lama},
+                    })
+                content = sumber.read_text(encoding="utf-8")
+                snap = _wajib_snapshot(self.akar, "sebelum-restore")
+                if lama is not None and lama != content:
+                    _save_history(self.akar, p, lama)
+                publishing.write_atomic(p, content)
+                _, hash_baru, mtime = publishing.read_file(p)
+                return self._json(200, {"path": p.relative_to(self.akar).as_posix(),
+                                        "hash": hash_baru, "mtime": mtime,
+                                        "kata": len(content.split()),
+                                        "snapshot": snap["keluaran"]})
     return Handler
 
 
