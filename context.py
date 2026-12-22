@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 import findings as contract
+import messages
 import publishing
 import story
 import timeline as timeline_module
@@ -86,7 +87,9 @@ def collect(akar, cfg, chapter):
                     and (t.get("closed") is None or t["closed"] > number)]
     if open_threads:
         pieces.append({"name": "threads", "source": "bible/plot-threads.md",
-                       "text": "\n".join("- %s (dibuka Bab %s)" % (t["name"], t["opened"])
+                       "text": "\n".join(messages.render(cfg.get("language") or messages.DEFAULT,
+                                              "doc.context.thread_line",
+                                              name=t["name"], opened=t["opened"])
                                          for t in open_threads),
                        "relevance": "supporting"})
 
@@ -141,12 +144,13 @@ def _has_tokenizer():
     return token_mod._tokenizer("a", "") is not None
 
 
-def render(doc):
+def render(doc, lang=None):
     """Plain text view of the pack, with the source of each section."""
-    lines = ["# Konteks %s (anggaran %d token, terpakai %d)" % (
-        doc["chapter"], doc["budget_tokens"], doc["used_tokens"]), ""]
+    say = lambda key, **kw: messages.render(lang, key, **kw)  # noqa: E731
+    lines = [say("doc.retrieve.title", chapter=doc["chapter"],
+                 budget=doc["budget_tokens"], used=doc["used_tokens"]), ""]
     for sec in doc["sections"]:
         lines += ["## %s  [%s]" % (sec["name"], sec["source"]), sec["text"], ""]
     for item in doc["dropped"]:
-        lines.append("dipotong: %s (%d token)" % (item["name"], item["tokens"]))
+        lines.append(say("doc.retrieve.dropped", name=item["name"], tokens=item["tokens"]))
     return "\n".join(lines).rstrip() + "\n"
