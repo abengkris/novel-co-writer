@@ -23,6 +23,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import statistics as st
 import subprocess
@@ -241,6 +242,8 @@ def cmd_init(args):
         if src.is_dir():
             continue
         rel = src.relative_to(TEMPLATE)
+        if rel.as_posix() == "publishing.json":
+            continue  # written to .ncw/publishing.json below, not to the root
         teks = src.read_text(encoding="utf-8")
         for a, b in value.items():
             teks = teks.replace(a, b)
@@ -266,8 +269,10 @@ def cmd_init(args):
     project_paths.write_json(jalur / project_paths.CODEX_FILE, codex_awal)
     sumber_pub = TEMPLATE / "publishing.json"
     if sumber_pub.is_file():
-        write(jalur / project_paths.PUBLISHING_FILE,
-              sumber_pub.read_text(encoding="utf-8"))
+        teks = sumber_pub.read_text(encoding="utf-8")
+        for a, b in value.items():
+            teks = teks.replace(a, b)
+        write(jalur / project_paths.PUBLISHING_FILE, teks)
     project_paths.write_json(jalur / project_paths.WORKSPACE_FILE, {})
 
     write(dest / ".gitignore",
@@ -575,13 +580,17 @@ def cmd_build(args):
             docx_masukan = [str(docx_cover)] + masukan
 
         docx = out / f"{name}.docx"
-        subprocess.run([
+        docx_cmd = [
             "pandoc", *docx_masukan, "-o", str(docx),
             "--metadata", f"title={cfg['title']}",
             "--metadata", f"author={cfg['author']}",
             "--metadata", f"date={cfg['date']}",
             "--metadata", f"lang={cfg['language']}",
-        ], check=True)
+        ]
+        try:
+            subprocess.run(docx_cmd, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as e:
+            return _pandoc_failed(out, name, docx_cmd, e)
         tambah_pagebreak(docx)
 
         epub = out / f"{name}.epub"
@@ -607,7 +616,10 @@ def cmd_build(args):
             cmd.append(f"--epub-cover-image={cover}")
         if deskripsi:
             cmd += ["--metadata", f"description={deskripsi}"]
-        subprocess.run(cmd, check=True)
+        try:
+            subprocess.run(cmd, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as e:
+            return _pandoc_failed(out, name, cmd, e)
         publishing.add_epub_metadata(epub, pub)
 
     valid, keluaran = publishing.validate_epub(epub)
@@ -625,6 +637,17 @@ def cmd_build(args):
     print(messages.t("cli.build_size", label="epub", ukuran=epub.stat().st_size))
     print(messages.t("cli.build_total", bab=len(bab),
                      kata=sum(len(p.read_text(encoding='utf-8').split()) for p in bab)))
+
+
+def _pandoc_failed(out, name, cmd, exc):
+    """Write the failed pandoc command and its output to a log; return 1."""
+    log_path = out / f"{name}.build.log"
+    log = "$ " + " ".join(shlex.quote(x) for x in cmd) + "\n\n"
+    log += (exc.stdout or "") + "\n" + (exc.stderr or "") + "\n"
+    write(log_path, log)
+    print(messages.t("cli.build_pandoc_failed", kode=exc.returncode))
+    print(messages.t("cli.build_pandoc_log", path=log_path))
+    return 1
 
 
 def tambah_pagebreak(path):

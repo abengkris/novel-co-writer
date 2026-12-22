@@ -321,11 +321,12 @@ def load_config(project):
 
 def load_publishing(cfg):
     akar, _, bawaan = _project_paths(cfg["_akar"])
-    # `publishing` in novel.json is still used as a relative name, but in
-    # `.ncw/` mode the file lives inside that directory.
-    p = akar / cfg.get("publishing", "publishing.json")
+    # The current layout's file wins: in `.ncw/` mode that is
+    # `.ncw/publishing.json`. A stray root `publishing.json` (an old project
+    # file, or the template copy init used to leave behind) must not shadow it.
+    p = bawaan
     if not p.exists():
-        p = bawaan
+        p = akar / cfg.get("publishing", "publishing.json")
     pub = dict(BAWAAN)
     if p.exists():
         pub = merge(pub, load_json(p))
