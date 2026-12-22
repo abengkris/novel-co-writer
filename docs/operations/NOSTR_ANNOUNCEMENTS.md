@@ -62,3 +62,5 @@ evidence, and are published with `nostr-post "<text>"` (local signer at
 | 39 | Pull request merged | PR #27 (`1d172ff`) | 2026-12-22T04:32Z | `01520f8c6fcbad9213402772c0a31c42ef7a876ce85afea64fbda5b7699b2456` | Published |
 | 40 | Pull request opened | PR #28 (U-006) | 2026-12-22T05:37Z | `b16a638b2c63d0edf664752ea61b4335a4b3cf2dcfff050ab0fabc0bb0ec23b3` | Published |
 | 41 | Pull request merged | PR #28 (`732250b`) | 2026-12-22T05:37Z | `fa6c6a201829ee3cad8f89c40f5d29b3bf13b55693561700b84f32c7504c4c8d` | Published |
+| 42 | Pull request opened | PR #29 (audit hardening) | 2026-12-22T07:17Z | `a3bf970adace73a400a8228d6ea6c2831300648852109ebc19228d36f3bb9362` | Published |
+| 43 | Pull request merged | PR #29 (`2420033`) | 2026-12-22T07:17Z | `66485677bf7c5150e15c3225c2fb493d026c1eb978c54705ce940ad6e8a5547a` | Published |
