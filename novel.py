@@ -53,7 +53,6 @@ import revision as revision_mod
 import context as context_mod
 import tokens as tokens_mod
 import usage as usage_mod
-import dashboard as dashboard_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -2159,13 +2158,15 @@ def cmd_story(args):
 
 
 def cmd_dashboard(args):
+    import dashboard  # lazy: dashboard imports novel for the functions that own the numbers
+
     cfg = load(args.dir)
-    doc = dashboard_mod.build(cfg["_akar"], cfg)
+    doc = dashboard.build(cfg["_akar"], cfg)
     if args.json:
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
     out = cfg["_akar"] / cfg["output"] / "dasbor.md"
-    write(out, dashboard_mod.render(doc, cfg.get("language") or messages.DEFAULT))
+    write(out, dashboard.render(doc, cfg.get("language") or messages.DEFAULT))
     print(messages.t("cli.dashboard_written", path=out))
     return 0
 
