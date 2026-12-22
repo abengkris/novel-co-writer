@@ -44,6 +44,7 @@ import messages
 import novel
 import onboarding
 import story
+import dashboard as dashboard_mod
 import scene
 import timeline as timeline_module
 import voice as voice_module
@@ -2450,6 +2451,11 @@ def make_handler(ctx, token="", host_diizinkan=None, origin_diizinkan=None):
                 data = _novel_raw(self.akar)
                 cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
                 return self._json(200, story.story_index(self.akar, cfg))
+
+            if jalur == "/api/dashboard":
+                data = _novel_raw(self.akar)
+                cfg = publishing.merge(publishing.PROJECT_DEFAULTS, data)
+                return self._json(200, dashboard_mod.build(self.akar, cfg))
 
             if jalur == "/api/onboarding":
                 return self._json(200, _onboarding_payload(self.akar))

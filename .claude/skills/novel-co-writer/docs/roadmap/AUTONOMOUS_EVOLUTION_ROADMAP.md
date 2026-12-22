@@ -86,7 +86,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | U-003 | Unified language behavior | P2 | M | R-007 | done |
 | U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | done |
 | U-005 | Publishing quality improvements | P2 | M | W-005 | done |
-| U-006 | Unified writer dashboard | P2 | XL | W-004, L-001, L-003 | not started |
+| U-006 | Unified writer dashboard | P2 | XL | W-004, L-001, L-003 | done |
 
 ## Phase 1 task detail
 
@@ -502,6 +502,22 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   wins, copyright_holder filled, special characters + chapter order in the
   EPUB, ISBN/publisher/bisac in the OPF, pandoc failure message + log, EPUB
   passes epubcheck, 12-chapter export).
+
+### U-006 — Unified writer dashboard
+
+- **Scope:** no single view of project state: chapters, findings, story,
+  revisions and readiness lived in separate commands.
+- **Done:** `dashboard.py` (`novel-co-writer/dashboard@1`) builds one read-only
+  document from the functions that own each number (`review_findings`,
+  `story_index`, `arc.analyse`, `revision.list_records`, `_finalize_report`);
+  `novel dashboard [--json]` writes `output/dasbor.md`; `GET /api/dashboard`
+  and a "Dasbor Penulis" section in the Web UI Asisten panel show the same
+  document. A missing value is `null`, a real zero is `0` (absent target is
+  not a target of zero).
+- **Evidence:** `tests/test_dashboard.py` 9 tests (empty project, missing
+  target vs zero, numbers equal the summarised command, dismissed counted
+  apart, small and large novel, missing metadata flagged, revisions/readiness,
+  CLI json + render, `/api/dashboard`); `test_docs`, `test_bahasa` OK.
 
 ## Phase 0 task detail
 

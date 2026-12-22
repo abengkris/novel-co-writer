@@ -68,7 +68,7 @@ Baseline: `main` at `9109162` (version 2.42.0), 2026-12-20.
 | U-003 Unified language behavior | done — 6 new `test_lang.py` tests |
 | U-004 Performance and progress feedback | done — `test_perf.py` 5 tests; `docs/operations/PERFORMANCE.md` |
 | U-005 Publishing quality improvements | done — `test_publishing_quality.py` 7 tests |
-| U-006 Unified writer dashboard | not started |
+| U-006 Unified writer dashboard | done — `test_dashboard.py` 9 tests |
 
 ## Test inventory (baseline + additions)
 

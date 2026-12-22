@@ -53,6 +53,7 @@ import revision as revision_mod
 import context as context_mod
 import tokens as tokens_mod
 import usage as usage_mod
+import dashboard as dashboard_mod
 
 AKAR = Path(__file__).resolve().parent
 VERSION = "2.42.0"
@@ -287,7 +288,7 @@ def cmd_init(args):
                      "voice.py", "emotion.py",
                      "revision.py", "context.py",
                      "tokens.py", "retry.py",
-                     "usage.py"):
+                     "usage.py", "dashboard.py"):
             src = AKAR / name
             if src.exists():
                 shutil.copy2(src, dest / name)
@@ -2149,6 +2150,18 @@ def cmd_story(args):
     return 0
 
 
+def cmd_dashboard(args):
+    cfg = load(args.dir)
+    doc = dashboard_mod.build(cfg["_akar"], cfg)
+    if args.json:
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+        return 0
+    out = cfg["_akar"] / cfg["output"] / "dasbor.md"
+    write(out, dashboard_mod.render(doc, cfg.get("language") or messages.DEFAULT))
+    print(messages.t("cli.dashboard_written", path=out))
+    return 0
+
+
 CONTINUITY_SCHEMA = "novel-co-writer/continuity@1"
 _CONTINUITY_ERRORS = {
     "bab_tidak_valid": "cli.continuity_bab_invalid",
@@ -3726,6 +3739,16 @@ def main(argv=None):
     )
     p.add_argument("--json", action="store_true", help=messages.t("help.story.json"))
     p.set_defaults(func=cmd_story)
+
+    p = sub.add_parser(
+        "dashboard",
+        help=messages.t("help.dashboard.help"),
+        description=messages.t("help.dashboard.description"),
+        epilog=messages.t("help.dashboard.epilog"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--json", action="store_true", help=messages.t("help.dashboard.json"))
+    p.set_defaults(func=cmd_dashboard)
 
     p = sub.add_parser(
         "start",

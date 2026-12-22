@@ -427,3 +427,17 @@ are marked, not deleted.
   and returns 1 instead of raising.
 - **Cost:** old projects with only a root `publishing.json` still work (the
   fallback is kept); the build log is left behind until the next success.
+
+## AD-034 — The dashboard summarises; it never recomputes
+
+- **Context:** U-006 asks for one project overview whose numbers reflect the
+  actual stored data with no duplicate source of truth and where missing data
+  is distinguished from zero.
+- **Decision:** `dashboard.build` calls the function that owns each number
+  (`review_findings`, `story_index`, `arc.analyse`, `revision.list_records`,
+  `_finalize_report`) and never keeps its own copy; a value read from the
+  project file is returned as stored, so an absent `daily_word_target` is
+  `null` while an explicit `0` stays `0`. The Web UI reads the same document
+  through `GET /api/dashboard`.
+- **Cost:** the dashboard recomputes findings per chapter on each request
+  (about 1.5 s on 60 chapters); no cache until a real need appears.

@@ -679,6 +679,14 @@ textarea { resize: vertical; }
         <div class="assist-group">
           <div class="assist-eyebrow" id="assist-group-work">Kerja</div>
 
+          <details class="section" id="dashboard-block" data-testid="dashboard-block" open>
+            <summary><span id="dashboard-title">Dasbor Penulis</span></summary>
+            <div class="section-body stack">
+              <div class="muted" id="dashboard-hint"></div>
+              <div id="dashboard-body" data-testid="dashboard-body"></div>
+            </div>
+          </details>
+
           <details class="section" id="continuity-block" data-testid="continuity-block" open>
             <summary><span id="continuity-title">Pemeriksa Kontinuitas AI</span><span class="section-badge" id="continuity-badge" hidden></span></summary>
             <div class="section-body stack">
@@ -1165,6 +1173,7 @@ textarea { resize: vertical; }
       renderContinuityChapters();
       renderCrutchWords();
       loadNotes();
+      loadDashboard();
       loadPresence();
       loadOnboarding();
       renderCodex();
@@ -2603,6 +2612,35 @@ textarea { resize: vertical; }
     }).catch(function () { /* server without the Start endpoint */ });
   }
 
+  function loadDashboard() {
+    return api('/api/dashboard').then(function (data) {
+      state.dashboard = data;
+      renderDashboard();
+    }).catch(function () { /* dasbor tidak boleh memblokir menulis */ });
+  }
+
+  function renderDashboard() {
+    var box = $('dashboard-body');
+    if (!box) return;
+    box.replaceChildren();
+    var d = state.dashboard;
+    if (!d) { box.textContent = t('ui.dashboard.empty'); return; }
+    var p = d.project || {};
+    var baris = [
+      t('ui.dashboard.chapters', { n: p.chapters || 0, kata: p.words || 0 }),
+      t('ui.dashboard.findings', { n: (d.findings || {}).open || 0 }),
+      t('ui.dashboard.story', { n: (d.story || {}).entities || 0 }),
+      t('ui.dashboard.revisions', { n: (d.revisions || {}).total || 0 }),
+      t('ui.dashboard.readiness', { n: (d.readiness || {}).blocking || 0 }),
+    ];
+    baris.forEach(function (teks) {
+      var div = document.createElement('div');
+      div.className = 'muted';
+      div.textContent = teks;
+      box.appendChild(div);
+    });
+  }
+
   function loadNotes() {
     return api('/api/notes').then(function (data) {
       state.notes = data.notes || [];
@@ -3148,6 +3186,8 @@ textarea { resize: vertical; }
     $('typewriter-label').title = t('ui.typewriter.hint');
     applyTypewriter();
     $('notes-title').textContent = t('ui.notes.title');
+    $('dashboard-title').textContent = t('ui.dashboard.title');
+    $('dashboard-hint').textContent = t('ui.dashboard.hint');
     $('notes-hint').textContent = t('ui.notes.hint');
     renderNotes();
     $('diction-title').textContent = t('ui.diction.title');

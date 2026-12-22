@@ -415,6 +415,28 @@ codex and Bible. A name that matches nothing yields an empty `refs` list.
 |---|---|
 | `--json` | Print the full index (`entities`, `timeline`, `threads`, `scenes`) |
 
+## `dashboard`
+
+```bash
+python3 novel.py dashboard
+python3 novel.py dashboard --json
+```
+
+One read-only overview of the project from the data already stored: chapters
+and words, open findings (dismissed ones counted apart), story entities and
+open threads, revision proposals, and publishing readiness. Every number is
+taken from the function that owns it (`review_findings`, `story_index`,
+`arc.analyse`, `revision.list_records`, `_finalize_report`), so the dashboard
+cannot disagree with the command it summarises. Nothing is written except
+`output/dasbor.md` (the plain-text view). A value that is not recorded is
+`null` — an absent target is not a target of zero.
+
+The Web UI shows the same document in the Asisten panel (`GET /api/dashboard`).
+
+| Option | Function |
+|---|---|
+| `--json` | Print the dashboard document (`schema: novel-co-writer/dashboard@1`) |
+
 ## `start`
 
 Guided setup for a new book: it creates the project when the folder has none,
