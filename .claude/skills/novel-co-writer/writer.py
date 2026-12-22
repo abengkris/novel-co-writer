@@ -266,27 +266,11 @@ def _post_json(url, konf, badan, timeout):
 def complete(chat, konf, timeout=None):
     """POST /chat/completions and return the assistant message content.
 
-    Transient provider failures (429, 5xx, timeout, connection error, malformed
-    JSON) are retried by :mod:`retry` with bounded exponential backoff; 400/401/
-    403/404 fail on the first attempt.
+    Thin wrapper over :func:`chat_with_usage`: a provider error raises
+    ``RuntimeError`` (or :class:`TanpaNaskah`) instead of calling ``sys.exit``,
+    so the caller decides the exit code.
     """
-    url = konf["base"] + "/chat/completions"
-    badan = json.dumps(chat).encode("utf-8")
-    try:
-        data = retry_mod.call(lambda: _post_json(url, konf, badan,
-                                                 timeout or konf["timeout"]))
-    except urllib.error.HTTPError as e:
-        sys.exit(messages.t("writer.reply_rejected", detail=_http_error_message(e, url, konf=konf)))
-    except urllib.error.URLError as e:
-        sys.exit(_url_error_message(e, konf["base"], konf=konf))
-    try:
-        message = data["choices"][0]["message"]
-    except (KeyError, IndexError, TypeError):
-        sys.exit(messages.t("writer.reply_no_content"))
-    content = message.get("content") if isinstance(message, dict) else None
-    if isinstance(content, str) and content.strip():
-        return content
-    raise TanpaNaskah(_empty_reply_message(data, message, konf))
+    return chat_with_usage(chat, konf, timeout)[0]
 
 
 def list_models(konf):

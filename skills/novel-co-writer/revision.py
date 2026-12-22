@@ -129,7 +129,7 @@ def draft(akar, cfg, chapter, instruction="", konf=None, model=None):
         text = _clean(text)
         if not text.strip():
             raise RuntimeError("empty reply")
-    except (Exception, SystemExit) as e:  # writer.complete exits on HTTP errors
+    except Exception as e:  # chat_with_usage raises RuntimeError on HTTP errors
         rec["state"] = "failed"
         rec["error"] = str(getattr(e, "code", None) or e)[:500]
         usage_mod.record(akar, "revision-draft", rec["model"], ok=False,
