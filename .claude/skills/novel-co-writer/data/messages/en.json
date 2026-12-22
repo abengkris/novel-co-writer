@@ -55,6 +55,8 @@
   "cli.build_fix_images": "Fix the images above; no output files were written.",
   "cli.build_install_pandoc": "Install pandoc (https://pandoc.org/installing.html), then run `novel build` again.",
   "cli.build_needs_pandoc": "pandoc was not found. build needs pandoc; no output files were written.",
+  "cli.build_pandoc_failed": "pandoc failed (exit {kode}); no output was reported as ready.",
+  "cli.build_pandoc_log": "The command and its output: {path}",
   "cli.build_size": "{label} {ukuran:>7} bytes",
   "cli.build_total": "{bab} chapters, {kata} words",
   "cli.cards_count": "{jumlah} cards created.",

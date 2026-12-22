@@ -85,7 +85,7 @@ Baseline at the start of this program (2026-12-20, branch `main`):
 | U-002 | Accessibility | P2 | L | U-001 | done |
 | U-003 | Unified language behavior | P2 | M | R-007 | done |
 | U-004 | Performance and progress feedback | P2 | L | R-001, W-004 | done |
-| U-005 | Publishing quality improvements | P2 | M | W-005 | not started |
+| U-005 | Publishing quality improvements | P2 | M | W-005 | done |
 | U-006 | Unified writer dashboard | P2 | XL | W-004, L-001, L-003 | not started |
 
 ## Phase 1 task detail
@@ -487,6 +487,21 @@ Baseline at the start of this program (2026-12-20, branch `main`):
   (check 6.0→4.0 s, bootstrap 178.5→49.4 KB, build unchanged);
   `tests/test_perf.py` 5 tests (ui-only translations, payload size, fonts
   cache, check progress honest, no progress for other commands).
+
+### U-005 — Publishing quality improvements
+
+- **Scope:** `load_publishing` preferred a stray root `publishing.json` over
+  `.ncw/publishing.json` (init wrote both, with an unsubstituted
+  `{{AUTHOR}}` in the `.ncw/` copy); a pandoc failure crashed with a
+  traceback instead of an actionable message.
+- **Done:** `.ncw/publishing.json` is the single copy (init no longer writes
+  a root copy and fills `{{AUTHOR}}`); `load_publishing` reads the current
+  layout first; a pandoc failure prints the exit code and writes the command
+  plus its output to `output/<name>.build.log` and returns 1.
+- **Evidence:** `tests/test_publishing_quality.py` 7 tests (ncw publishing
+  wins, copyright_holder filled, special characters + chapter order in the
+  EPUB, ISBN/publisher/bisac in the OPF, pandoc failure message + log, EPUB
+  passes epubcheck, 12-chapter export).
 
 ## Phase 0 task detail
 

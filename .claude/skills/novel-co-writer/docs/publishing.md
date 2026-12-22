@@ -1,7 +1,7 @@
 # Publishing Guide
 
 All publishing data lives in `.ncw/publishing.json` (legacy projects: `publishing.json`
-in the root). The file is optional: without it, `build` still produces a book, just
+in the root; a new project has only the `.ncw/` copy). The file is optional: without it, `build` still produces a book, just
 without the copyright page, cover, and back matter.
 
 ## Fields

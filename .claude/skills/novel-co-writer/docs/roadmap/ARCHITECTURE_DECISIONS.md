@@ -412,3 +412,18 @@ are marked, not deleted.
   processing.
 - **Cost:** the fonts cache never refreshes after a font is installed (a
   server restart fixes it); progress only exists for `check`.
+
+## AD-033 — Publishing: one publishing.json, and pandoc failures that speak
+
+- **Context:** U-005 asks that export behaviour is preserved, output is
+  structurally valid, errors are actionable, and the manuscript is never
+  silently modified. `init` wrote `publishing.json` twice (root template copy
+  with `{{AUTHOR}}` and `.ncw/publishing.json`), and `load_publishing` read
+  the root copy first, so edits to the documented `.ncw/` file were ignored.
+  A pandoc failure raised a bare traceback.
+- **Decision:** `.ncw/publishing.json` is the only copy in a new project and
+  `load_publishing` prefers the current layout's path; a pandoc failure
+  prints the exit code and writes `output/<name>.build.log` (command + output)
+  and returns 1 instead of raising.
+- **Cost:** old projects with only a root `publishing.json` still work (the
+  fallback is kept); the build log is left behind until the next success.
