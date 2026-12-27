@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.42.0 — 2026-12-26
 
 The reliability-first roadmap (phases 0–5, PRs #1–#28): an evidence-based
 editorial companion that still leaves every decision to the writer.
@@ -56,7 +56,7 @@ editorial companion that still leaves every decision to the writer.
 - `dashboard.py` and the dashboard keys join the bilingual catalog (`id`/`en`,
   full parity).
 
-## 2.42.0 — 2026-12-16
+### Embedding adapter
 
 An embedding page can install its own storage adapter.
 
