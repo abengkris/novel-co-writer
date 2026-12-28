@@ -2546,5 +2546,20 @@ class BabHeadingContractTest(unittest.TestCase):
                          "Tujuh")
         self.assertEqual(publishing._serial_title("# Bab 2 — Dua\n\nIsi.\n", {}), "Dua")
 
+class PlaceholderCheckTest(unittest.TestCase):
+    """An untouched init chapter must fail check, not read as OK."""
+
+    def test_bab_placeholder_gagal(self):
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-ph-"))
+        try:
+            proyek = tmp / "buku"
+            assert novel.run(["init", str(proyek), "--title", "T", "--author", "A"])[0] == 0
+            kode, keluar, _ = novel.run(["--dir", str(proyek), "check"])
+            self.assertEqual(kode, 1)
+            self.assertIn("placeholder", keluar.lower())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

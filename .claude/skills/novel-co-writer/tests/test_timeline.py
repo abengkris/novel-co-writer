@@ -45,6 +45,12 @@ class TimelineKontinuitasTest(unittest.TestCase):
         self.assertEqual(temuan[0]["location"]["chapter"], "bab-02")
         self.assertIn("rabu", temuan[0]["evidence"])
 
+    def test_hari_di_dialog_bukan_tanggal_bab(self):
+        # "Kamu punya waktu sampai Rabu" is a deadline, not the day the chapter is set.
+        self._tulis("bible/timeline.md", "# Timeline\n\n- Bab 1 — Senin pagi.\n")
+        self._bab(1, 'Senin pagi Arum membuka warung. "Kamu punya waktu sampai Rabu," kata Nur.')
+        self.assertEqual(self._analisis()["findings"], [])
+
     def test_kontradiksi_usia(self):
         self._tulis("bible/characters/arum.md", "# Arum\n\n- Usia: 30\n")
         self._bab(1, "Arum berusia 45 tahun dan membuka warung.")
