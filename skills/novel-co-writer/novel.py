@@ -298,7 +298,7 @@ def cmd_init(args):
     print(messages.t("init.done", path=dest))
     print(messages.t("init.ncw"))
     print(messages.t("init.next"))
-    perintah = f"{sys.executable} {AKAR / 'novel.py'}"
+    perintah = "python3 novel.py"
     for i in range(1, 3):
         print(messages.t(f"init.step{i}"))
     for i in (3, 4):
@@ -418,7 +418,7 @@ def cmd_adopsi(args):
           + (messages.t("adopsi.uuid_src") if uuid_ada else ""))
     print(messages.t("adopsi.chapters", jumlah=len(bab)))
     print(messages.t("adopsi.next"))
-    perintah = f"{sys.executable} {AKAR / 'novel.py'}"
+    perintah = "python3 novel.py"
     print(messages.t("cli.next_check", perintah=perintah))
     print(messages.t("cli.next_build", perintah=perintah))
 
@@ -2451,7 +2451,7 @@ def cmd_cards(args):
             print(messages.t("cli.exists_force", path=out))
         else:
             print(messages.t("cli.cards_written", path=out))
-            print(messages.t("cli.cards_detail", jml=jml, kata=words))
+            print(messages.t("cli.cards_detail", jml=jml, kata=kata))
             dibuat += 1
 
     if args.all:
