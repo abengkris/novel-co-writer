@@ -60,10 +60,28 @@ def parse_timeline(text):
     return entries
 
 
+_DIALOGUE = re.compile(r'"[^"]*"|“[^”]*”')
+
+
+def _narration(text):
+    """Drop quoted dialogue. A weekday a character names is a plan or a deadline
+    ("you have until Wednesday"), not the date the chapter happens on."""
+    return _DIALOGUE.sub(" ", str(text or ""))
+
+
+_WEEKDAY_DATE = re.compile(
+    r"\bhari\s+(%s)\b|\b(%s)\s+(?:pagi|siang|sore|malam)\b"
+    % ("|".join(DAYS), "|".join(DAYS)))
+
+
 def chapter_signals(text):
-    """Weekdays, relative-time words, and ages mentioned in one chapter."""
-    low = str(text or "").lower()
-    days = sorted({d for d in DAYS if re.search(r"\b%s\b" % d, low)})
+    """Weekdays, relative-time words, and ages mentioned in one chapter.
+
+    A weekday only counts as the chapter's date when it is used like one ("hari
+    Senin", "Senin pagi"). "sampai Rabu" or "Rabu yang makin dekat" is a deadline
+    someone is talking about, not when the scene happens."""
+    low = _narration(text).lower()
+    days = sorted({(m.group(1) or m.group(2)) for m in _WEEKDAY_DATE.finditer(low)})
     relative = sorted({r for r in RELATIVE if r in low})
     ages = sorted({int(m.group(1)) for m in _AGE.finditer(text or "")})
     return {"weekdays": days, "relative": relative, "ages": ages}

@@ -858,6 +858,11 @@ def cmd_fakta(cfg, path):
     elif nomor and int(title.group(1)) != int(nomor.group(1)):
         gagal.append(messages.t("check.note.heading_number"))
 
+    # The template ships a placeholder body; an untouched chapter must not read as
+    # "OK" just because a bracketed sentence has plausible rhythm.
+    if "Tulis adegan pertama" in teks:
+        gagal.append(messages.t("check.note.placeholder"))
+
     acuan = set(re.findall(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", glos + "\n" + tim))
     terlihat = set()
     for m in re.finditer(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?!\d)", teks):

@@ -24,6 +24,7 @@
   "check.note.capital_tag": "capitalised dialogue tag after a quote",
   "check.note.em_dash": "em dash in narration",
   "check.note.glossary": "'{varian}' in narration line {baris}",
+  "check.note.placeholder": "chapter still holds the template placeholder; write it first",
   "check.note.heading": "heading is not in the '# Bab N — Title' format",
   "check.note.heading_number": "heading number does not match the file name",
   "check.note.kbbi_dialog": "KBBI in dialogue: '{salah}' -> '{benar}'",

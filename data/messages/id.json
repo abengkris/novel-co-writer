@@ -24,6 +24,7 @@
   "check.note.capital_tag": "tag dialog kapital setelah kutip",
   "check.note.em_dash": "em dash di narasi",
   "check.note.glossary": "'{varian}' di narasi baris {baris}",
+  "check.note.placeholder": "bab masih berisi placeholder template; tulis isinya dulu",
   "check.note.heading": "judul tidak sesuai format '# Bab N — Judul'",
   "check.note.heading_number": "nomor judul tidak cocok dengan nama berkas",
   "check.note.kbbi_dialog": "KBBI di dialog: '{salah}' -> '{benar}'",
