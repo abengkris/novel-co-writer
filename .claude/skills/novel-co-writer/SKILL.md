@@ -52,9 +52,15 @@ Message language follows `--lang` before the command, then `NOVEL_LANG`, then
 | Command | Function |
 |---|---|
 | `init <folder> --title --author [--lang] [--date]` | Create a new project |
+| `adopsi [folder]` | Adopt an existing folder as a project, without a config file |
+| `migrate-ncw` | Move a legacy project's config into `.ncw/` |
+| `start [folder] --title --author` | Guided setup for a new book |
 | `doctor` | Check pandoc, config, and required files |
 | `check [--ringkas]` | Run the voice and fact checker for all chapters |
+| `timeline` | Deterministic timeline and continuity check |
+| `continuity` | AI continuity audit with verified quotes |
 | `build` | Produce `output/buku.md`, `.docx`, `.epub` |
+| `finalize` | Readiness check, snapshot, then export every format |
 | `compare lama.md baru.md [--ketat]` | Compare two versions |
 | `kit <N>` | Create a kit skeleton for chapter N |
 | `riset [N]` | Research ledger summary or a brief for chapter N |
@@ -62,9 +68,21 @@ Message language follows `--lang` before the command, then `NOVEL_LANG`, then
 | `cold-read <N>` | A reading file for a new reader |
 | `review <N>` | Chapter review checklist and metrics |
 | `cards [N] [--plan]` | Scene cards and plan |
+| `scene [N]` | Scene effectiveness candidates from the scene plan |
+| `dialogue <N>` | Dialogue and subtext candidates for one chapter |
+| `arc [--character NAME]` | Character arc: fields, chapters, evidence |
+| `story` | Unified story data: entities, timeline, threads, scenes |
+| `dashboard` | One-page project overview |
 | `outline [N] [--all] [--book]` | Chapter and whole-book outline |
 | `pacing` | Whole-book pacing blueprint |
 | `context <N> [--maks-kata] [--cetak]` | Context package for writing chapter N |
+| `retrieve <N> [--budget]` | Relevance-based context package with sources and conflicts |
+| `tokens [text ...] [--file FILE]` | Labelled token estimates (ranges, no false precision) |
+| `usage` | Usage ledger: calls, tokens, cost per model |
+| `voice [N] [--build]` | Optional author voice profile and drift comparison |
+| `emotion` | Emotion arc map from the author's own annotations |
+| `revision {draft\|list\|show\|critique\|approve\|reject} [id]` | Structured revision cycle |
+| `promote <N> [--strict-voice] [--force]` | Validate a draft and promote it into `chapters/` |
 | `pitch` | Logline, blurb, synopsis, query |
 | `detect` | AI detection via Pangram (**experimental**, Indonesian not supported) |
 | `package [--force]` | Create front and back matter |
