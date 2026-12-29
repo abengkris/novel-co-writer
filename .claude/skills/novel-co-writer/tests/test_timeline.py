@@ -88,6 +88,14 @@ class TimelineKontinuitasTest(unittest.TestCase):
         data = self._analisis()
         self.assertTrue(any("relative" in u["reason"] for u in data["unknowns"]))
 
+    def test_waktu_relatif_jauh_bukan_unknown(self):
+        # "Tiga tahun lalu" is backstory, not a claim about this chapter's date.
+        self._tulis("bible/timeline.md", "# Timeline\n\n- Bab 1 — Senin pagi.\n")
+        self._bab(1, "Senin pagi Arum membuka warung yang tinggal tiga tahun lalu.")
+        data = self._analisis()
+        self.assertFalse(any("relative" in u["reason"] for u in data["unknowns"]),
+                         data["unknowns"])
+
     def test_hari_ambigu_jadi_unknown(self):
         self._tulis("bible/timeline.md", "# Timeline\n\n- Bab 1 — Senin pagi.\n")
         self._bab(1, "Senin pagi ia berangkat, Selasa malam ia pulang.")
