@@ -2449,6 +2449,14 @@ class FinalisasiTest(unittest.TestCase):
     def _hash(self, rel):
         return hashlib.sha256((self.proyek / rel).read_bytes()).hexdigest()
 
+    def test_peringatan_ritme_punya_detail(self):
+        # A metric finding has no quoted line; finalize must still say what it measured.
+        _kode, laporan, _ = self._laporan()
+        ritme = [w for w in laporan["warnings"]
+                 if w["code"] == "finding" and w["kind"] == "rhythm"]
+        self.assertTrue(ritme, laporan["warnings"])
+        self.assertTrue(ritme[0]["detail"].strip(), ritme[0])
+
     def _laporan(self):
         kode, keluar, galat = novel.run(["--dir", str(self.proyek), "finalize",
                                          "--no-export", "--json"])
@@ -2557,6 +2565,21 @@ class PlaceholderCheckTest(unittest.TestCase):
             kode, keluar, _ = novel.run(["--dir", str(proyek), "check"])
             self.assertEqual(kode, 1)
             self.assertIn("placeholder", keluar.lower())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class PitchSummaryTest(unittest.TestCase):
+    def test_tanpa_bisac_tidak_mencetak_placeholder(self):
+        tmp = Path(tempfile.mkdtemp(prefix="ncw-pitch-"))
+        try:
+            proyek = tmp / "buku"
+            assert novel.run(["init", str(proyek), "--title", "T", "--author", "A"])[0] == 0
+            (proyek / "chapters" / "bab-01.md").write_text(
+                "# Bab 1 — Hujan\n\nArum menutup warung lalu pulang.\n", encoding="utf-8")
+            kode, keluar, _ = novel.run(["--dir", str(proyek), "pitch"])
+            self.assertEqual(kode, 0)
+            self.assertNotIn("BISAC", keluar)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

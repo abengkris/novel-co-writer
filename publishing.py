@@ -1663,7 +1663,11 @@ def cmd_pitch(args):
     out = akar / cfg["output"] / "pitch.md"
     write_atomic(out, content)
     print(messages.t("pub.pitch_path", path=out))
-    print(messages.t("pub.pitch_summary", kata=total, bab=len(bab), bisac=bisac))
+    if pub.get("bisac"):
+        print(messages.t("pub.pitch_summary", kata=total, bab=len(bab), bisac=bisac))
+    else:
+        # No BISAC yet: say nothing rather than print the doc's "[fill in BISAC]" marker.
+        print(messages.t("pub.pitch_summary_nobisac", kata=total, bab=len(bab)))
     return 0
 
 

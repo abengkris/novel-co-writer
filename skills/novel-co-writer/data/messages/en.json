@@ -744,6 +744,7 @@
   "pub.pdf_no_marks": "Read-only PDF, not a print file: no crop marks. Set trim or bleed_mm\nin publishing.json to get A4 crop marks.",
   "pub.pdf_written": "PDF {path} ({ukuran} bytes)",
   "pub.pitch_path": "Pitch: {path}",
+  "pub.pitch_summary_nobisac": "{kata} words | {bab} chapters",
   "pub.pitch_summary": "{kata} words | {bab} chapters | {bisac}",
   "pub.problem": "problems found",
   "pub.read_failed": "Could not read {path}: {galat}.",
