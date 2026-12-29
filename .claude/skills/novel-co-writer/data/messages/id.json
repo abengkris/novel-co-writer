@@ -138,8 +138,8 @@
   "cli.next_check": "  {perintah} check",
   "cli.no_chapters": "Tidak ada chapters/bab-*.md",
   "cli.no_file": "Tidak ada {path}",
-  "cli.no_plan_cards": "Tidak ada kartu rencana. Jalankan novel cards N --plan dulu.",
-  "cli.no_plan_in": "Tidak ada kartu rencana di {folder}. Jalankan novel cards N --plan dulu.",
+  "cli.no_plan_cards": "Belum ada kartu rencana. Kartu adegan (cards --all, output/scene-cards/) tidak dipakai outline; buat rencana dulu: novel cards N --plan.",
+  "cli.no_plan_in": "Belum ada kartu rencana di {folder}. Itu terpisah dari kartu adegan di output/scene-cards/; buat dengan: novel cards N --plan.",
   "cli.no_scene_cards": "{path} tidak punya kartu adegan.",
   "cli.no_scene_cards_skip": "Lewati: {path} tidak punya kartu adegan",
   "cli.no_snapshot": "Belum ada snapshot.",
@@ -1261,6 +1261,7 @@
   "writer.reply_rejected": "LLM menolak permintaan. {detail}",
   "writer.reply_unreadable": "Balasan LLM tidak bisa dibaca: {galat}",
   "writer.requesting": "Meminta draf Bab {bab} dari {model} …",
+  "writer.retry_raise": "  Anggaran token dinaikkan ke {maks_token} untuk percobaan berikutnya.",
   "writer.retry_empty": "Balasan tanpa naskah (percobaan {i}/{n}); mencoba lagi …",
   "writer.url_error": "Tidak bisa menghubungi {url}: {reason}"
 }

@@ -63,6 +63,7 @@ class MockPenalaran(MockLLM):
     """
 
     maks_terakhir = None
+    maks_semua = []
     jumlah_panggilan = 0
 
     def do_POST(self):
@@ -70,6 +71,7 @@ class MockPenalaran(MockLLM):
         data = json.loads(self.rfile.read(n) or b"{}")
         MockPenalaran.jumlah_panggilan += 1
         MockPenalaran.maks_terakhir = data.get("max_tokens")
+        MockPenalaran.maks_semua.append(data.get("max_tokens"))
         maks = data.get("max_tokens") or 0
         self._kirim({"choices": [{
             "finish_reason": "length",
@@ -84,11 +86,13 @@ class MockPenalaranSekali(MockLLM):
     """Percobaan pertama kosong, percobaan kedua berisi naskah."""
 
     jumlah_panggilan = 0
+    maks_dikirim = []
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
-        self.rfile.read(n)
+        data = json.loads(self.rfile.read(n) or b"{}")
         MockPenalaranSekali.jumlah_panggilan += 1
+        MockPenalaranSekali.maks_dikirim.append(data.get("max_tokens"))
         if MockPenalaranSekali.jumlah_panggilan == 1:
             self._kirim({"choices": [{
                 "finish_reason": "length",
@@ -323,6 +327,23 @@ class PenalaranTest(unittest.TestCase):
         finally:
             srv.shutdown(); srv.server_close()
 
+    def test_anggaran_naik_saat_mengulang(self):
+        MockPenalaranSekali.jumlah_panggilan = 0
+        MockPenalaranSekali.maks_dikirim = []
+        srv, base = mulai_mock(MockPenalaranSekali)
+        try:
+            self._env_untuk(base)
+            kode, keluar, galat = novel.run(["--dir", str(self.proyek), "write", "1"])
+            self.assertEqual(kode, 0, keluar + galat)
+            self.assertEqual(len(MockPenalaranSekali.maks_dikirim), 2)
+            self.assertGreater(MockPenalaranSekali.maks_dikirim[1],
+                               MockPenalaranSekali.maks_dikirim[0])
+            self.assertIn("Anggaran token dinaikkan", keluar)
+        finally:
+            MockPenalaranSekali.jumlah_panggilan = 0
+            MockPenalaranSekali.maks_dikirim = []
+            srv.shutdown(); srv.server_close()
+
     def test_coba_satu_tidak_mengulang(self):
         srv, base = mulai_mock(MockPenalaran)
         try:
@@ -356,11 +377,13 @@ class PenalaranTest(unittest.TestCase):
             srv.shutdown(); srv.server_close()
 
     def test_anggaran_bawaan_masih_dua_koma_dua_kali_target(self):
+        MockPenalaran.maks_semua = []
         srv, base = mulai_mock(MockPenalaran)
         try:
             self._env_untuk(base)
             novel.run(["--dir", str(self.proyek), "write", "1", "--target", "1000"])
-            self.assertEqual(MockPenalaran.maks_terakhir, 2200)
+            # The first attempt uses the default 2.2x target; later attempts escalate.
+            self.assertEqual(MockPenalaran.maks_semua[0], 2200)
         finally:
             srv.shutdown(); srv.server_close()
 

@@ -721,6 +721,9 @@ def _title_from_context(konteks, bab):
 
 # ------------------------------------------------------------------ commands
 
+MAKS_TOKEN_CEILING = 8000
+
+
 def cmd_write(args):
     # Lazy import: novel.py imports writer to register the subcommand.
     import novel
@@ -784,6 +787,11 @@ def cmd_write(args):
             if i == percobaan:
                 sys.exit(str(e))
             print(messages.t("writer.retry_empty", i=i, n=percobaan))
+            # A reasoning model that spent the whole budget thinking fails the same
+            # way on an identical retry; give the next attempt room to finish.
+            if maks_token < MAKS_TOKEN_CEILING:
+                maks_token = min(maks_token * 2, MAKS_TOKEN_CEILING)
+                print(messages.t("writer.retry_raise", maks_token=maks_token))
         except SystemExit as e:
             usage_mod.record(akar, "write", konf["model"], ok=False, error=str(e),
                              chapter="bab-%02d" % bab,

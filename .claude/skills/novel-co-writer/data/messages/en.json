@@ -138,8 +138,8 @@
   "cli.next_check": "  {perintah} check",
   "cli.no_chapters": "No chapters/bab-*.md files",
   "cli.no_file": "{path} is missing",
-  "cli.no_plan_cards": "No scene plans yet. Run novel cards N --plan first.",
-  "cli.no_plan_in": "No scene plans in {folder}. Run novel cards N --plan first.",
+  "cli.no_plan_cards": "No plan cards yet. Scene cards (cards --all, output/scene-cards/) are not what outline reads; create a plan first: novel cards N --plan.",
+  "cli.no_plan_in": "No plan cards in {folder}. That is separate from the scene cards in output/scene-cards/; create one with: novel cards N --plan.",
   "cli.no_scene_cards": "{path} has no scene cards.",
   "cli.no_scene_cards_skip": "Skipped: {path} has no scene cards",
   "cli.no_snapshot": "No snapshots yet.",
@@ -1261,6 +1261,7 @@
   "writer.reply_rejected": "The LLM rejected the request. {detail}",
   "writer.reply_unreadable": "The LLM reply could not be read: {galat}",
   "writer.requesting": "Requesting a draft of Chapter {bab} from {model} …",
+  "writer.retry_raise": "  Token budget raised to {maks_token} for the next attempt.",
   "writer.retry_empty": "Empty reply (attempt {i}/{n}); retrying …",
   "writer.url_error": "Cannot reach {url}: {reason}"
 }
