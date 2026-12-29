@@ -22,6 +22,9 @@ MONTHS = ("januari", "februari", "maret", "april", "mei", "juni", "juli",
           "agustus", "september", "oktober", "november", "desember")
 RELATIVE = ("kemarin", "besok", "tadi malam", "nanti", "minggu lalu",
             "bulan lalu", "tahun lalu", "lusa")
+# Only these make a claim about the neighbouring day; "tiga tahun lalu" is backstory
+# and would turn every chapter that mentions the past into an "unknown".
+NEAR_RELATIVE = ("kemarin", "besok", "tadi malam", "lusa")
 _DATE = re.compile(r"(\d{1,2})\s+(%s)\s*(\d{4})?" % "|".join(MONTHS), re.I)
 _AGE = re.compile(r"\b(?:berusia|usia|umur)\w*\s*(?:nya\s*)?(\d{1,3})\b", re.I)
 _CARD_AGE = re.compile(r"^-\s*Usia\s*:\s*(\d{1,3})", re.M | re.I)
@@ -151,9 +154,10 @@ def analyse(akar, cfg=None, chapter=None):
             unknowns.append({"chapter": p.stem, "reason": "no timeline entry"})
         elif not entry.get("weekday") and not entry.get("date"):
             unknowns.append({"chapter": p.stem, "reason": "timeline entry has no date"})
-        if sig["relative"]:
+        dekat = [r for r in sig["relative"] if r in NEAR_RELATIVE]
+        if dekat:
             unknowns.append({"chapter": p.stem,
-                             "reason": "relative time: " + ", ".join(sig["relative"])})
+                             "reason": "relative time: " + ", ".join(dekat)})
         if entry and entry.get("weekday") and sig["weekdays"]:
             if len(sig["weekdays"]) > 1:
                 unknowns.append({"chapter": p.stem,
