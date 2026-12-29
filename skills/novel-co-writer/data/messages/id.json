@@ -744,6 +744,7 @@
   "pub.pdf_no_marks": "PDF baca, belum file cetak: tanpa tanda potong. Set trim atau bleed_mm\ndi publishing.json untuk mendapatkan tanda potong A4.",
   "pub.pdf_written": "PDF {path} ({ukuran} byte)",
   "pub.pitch_path": "Pitch: {path}",
+  "pub.pitch_summary_nobisac": "{kata} kata | {bab} bab",
   "pub.pitch_summary": "{kata} kata | {bab} bab | {bisac}",
   "pub.problem": "ada masalah",
   "pub.read_failed": "Tidak bisa membaca {path}: {galat}.",

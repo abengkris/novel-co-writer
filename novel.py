@@ -1771,9 +1771,10 @@ def _finalize_report(cfg):
     for p in bab:
         temuan.extend(review_findings(cfg, p, publishing.chapter_number(p)))
     for f in temuan:
+        # A metric finding has no quoted line; its evidence is the only text there is.
         item = {"code": "finding", "severity": f["severity"], "kind": f["kind"],
                 "line": f["location"]["line"],
-                "detail": " ".join(str(f.get("quote") or "").split())[:60]}
+                "detail": " ".join(str(f.get("quote") or f.get("evidence") or "").split())[:60]}
         if f["severity"] == "error":
             blocking.append(item)
         else:
